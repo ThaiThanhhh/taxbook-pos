@@ -10,6 +10,21 @@ pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tessera
 
 class OCRService:
     @staticmethod
+    def check_image_quality(image_bytes: bytes) -> Dict[str, Any]:
+        nparr = np.frombuffer(image_bytes, np.uint8)
+        img = cv2.imdecode(nparr, cv2.IMREAD_GRAYSCALE)
+        if img is None:
+            raise ValueError("Không thể đọc định dạng ảnh đầu vào")
+
+        # Đo độ nét bằng phương sai Laplacian (ảnh mờ chỉ số < 60)
+        blur_score = float(cv2.Laplacian(img, cv2.CV_64F).var())
+        is_sharp = blur_score >= 60.0
+        return {
+            "is_sharp": is_sharp,
+            "blur_score": round(blur_score, 2),
+            "warning": None if is_sharp else "Ảnh chụp hơi mờ hoặc thiếu sáng, vui lòng kiểm tra lại số liệu.",
+        }
+    @staticmethod
     def preprocess_image(image_bytes: bytes) -> np.ndarray:
         """
         Tiền xử lý ảnh hóa đơn nâng cao với OpenCV:
@@ -128,7 +143,7 @@ class OCRService:
         date_pattern = r'\b(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}[/-]\d{1,2}[/-]\d{1,2})\b'
         date_match = re.search(date_pattern, text)
         date = date_match.group(0) if date_match else None
-
+        
         # Chuẩn hóa ngày hóa đơn sang định dạng ISO (YYYY-MM-DD) cho PostgreSQL
         invoice_date_iso = None
         if date:
@@ -138,11 +153,6 @@ class OCRService:
             else:
                 invoice_date_iso = f"{parts[2]}-{parts[1].zfill(2)}-{parts[0].zfill(2)}"
                 
-        # 2. Ngày hóa đơn (DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD)
-        date_pattern = r'\b(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}[/-]\d{1,2}[/-]\d{1,2})\b'
-        date_match = re.search(date_pattern, text)
-        date = date_match.group(0) if date_match else None
-
         # Tiền hàng trước thuế (Cộng tiền hàng / Subtotal)
         subtotal_pattern = r'(?:cộng\s*tiền\s*hàng|tiền\s*trước\s*thuế|subtotal)[\s:]*([0-9.,]+)'
         subtotal_match = re.search(subtotal_pattern, text, re.IGNORECASE)
@@ -220,8 +230,11 @@ class OCRService:
             if abs(expected_vat - vat_amount) > 10:
                 is_vat_valid = False
 
+
         # 4. Đánh giá độ tin cậy
         need_confirmation = True if (not mst or not total_amount or not date or not is_vat_valid) else False
+        core_fields = [vendor_name, mst, invoice_number, date, total_amount]
+        confidence_score = round(sum(1 for f in core_fields if f is not None) / len(core_fields), 2)
         return {
             "vendor_name": vendor_name,
             "vendor_address": vendor_address,
@@ -248,6 +261,7 @@ class OCRService:
             "amount_in_words": amount_in_words,
             "raw_text": text,
             "need_user_confirmation": need_confirmation,
+            "confidence_score": confidence_score,
             "items": items,
         }
 
@@ -256,7 +270,11 @@ class OCRService:
         """
         Pipeline xử lý hoàn chỉnh
         """
+        quality = cls.check_image_quality(image_bytes)
         processed_img = cls.preprocess_image(image_bytes)
         raw_text = cls.extract_raw_text(processed_img)
         parsed_data = cls.parse_invoice_data(raw_text)
+        parsed_data["image_quality"] = quality
+        if not quality["is_sharp"]:
+            parsed_data["need_user_confirmation"] = True
         return parsed_data
