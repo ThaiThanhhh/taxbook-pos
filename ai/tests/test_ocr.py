@@ -288,3 +288,35 @@ def test_parse_invoice_line_items_extraction():
     }
     assert result["items"][1]["name"] == "Dịch vụ triển khai hệ thống"
     assert result["items"][1]["line_total"] == 500000.0
+
+def test_check_image_quality_blurry():
+    """Unit test kiểm tra cảnh báo khi ảnh đầu vào bị mờ (blur_score < 60)"""
+    blurry_img = np.full((200, 200), 128, dtype=np.uint8)
+    _, encoded_img = cv2.imencode('.jpg', blurry_img)
+
+    quality = OCRService.check_image_quality(encoded_img.tobytes())
+    assert quality["is_sharp"] is False
+    assert quality["blur_score"] < 60.0
+    assert quality["warning"] is not None
+
+def test_parse_invoice_confidence_score():
+    """Unit test kiểm tra tính điểm tin cậy confidence_score dựa trên 5 trường cốt lõi"""
+    mock_text = """
+    CÔNG TY CỔ PHẦN ZENTECH
+    Mã số thuế: 0312345678
+    Số hóa đơn: 0004589
+    Ngày xuất: 29/11/2026
+    Tổng cộng tiền thanh toán: 1.500.000 VNĐ
+    """
+    result = OCRService.parse_invoice_data(mock_text)
+    assert result["confidence_score"] == 1.0
+
+def test_process_invoice_blurry_triggers_confirmation():
+    """Unit test kiểm tra pipeline tự bật cờ xác nhận người dùng khi ảnh bị mờ"""
+    blurry_img = np.full((200, 200, 3), 128, dtype=np.uint8)
+    _, encoded_img = cv2.imencode('.jpg', blurry_img)
+
+    with patch.object(OCRService, "extract_raw_text", return_value="CÔNG TY ABC\nMST: 0312345678\nNgày: 29/11/2026\nTổng cộng: 500.000"):
+        result = OCRService.process_invoice(encoded_img.tobytes())
+        assert result["image_quality"]["is_sharp"] is False
+        assert result["need_user_confirmation"] is True
