@@ -6,6 +6,8 @@ import 'package:dt13_pos/core/network/token_storage.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
+import 'package:dt13_pos/features/settings/data/bank_settings_provider.dart';
+import 'package:dt13_pos/features/settings/data/bank_settings_store.dart';
 import 'package:dt13_pos/features/settings/presentation/settings_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,6 +38,15 @@ class _FakeTokenStorage implements TokenStorage {
     await onClear(clearCalls);
     events.add('clear:done');
   }
+}
+
+/// BankSettingsStore không làm gì; ngăn FlutterSecureStorage chạy trong test.
+final class _NoopBankStore implements BankSettingsStore {
+  @override
+  Future<BankSettings> load() async => const BankSettings();
+
+  @override
+  Future<void> save(BankSettings settings) async {}
 }
 
 class _Harness {
@@ -78,6 +89,11 @@ Future<_Harness> _pumpSettings(
     ProviderScope(
       overrides: [
         tokenStorageProvider.overrideWithValue(storage),
+        // BankSettingsCard gọi bankSettingsStoreProvider: override bằng store
+        // rỗng để không kéo FlutterSecureStorage trong test.
+        bankSettingsStoreProvider.overrideWithValue(
+          _NoopBankStore(),
+        ),
         // Chứng minh đăng xuất không chạm DB: mọi lần đọc đều bị đếm và ném lỗi.
         localDatabaseProvider.overrideWith((ref) {
           harness.dbReads++;

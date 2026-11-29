@@ -37,6 +37,11 @@ dependencies:
   # Rủi ro: thấp. v7 của package mới có từ 4.x; nâng major phải chạy lại test
   # f08_two_orders (kiểm ký tự version '7').
   uuid: 4.6.0
+  # F10: render QR chuyển khoản từ chuỗi payload. Dart thuần, không native,
+  # không build_runner (chỉ phụ thuộc flutter + qr ^3.0.1).
+  # Rủi ro: chưa quét bằng app ngân hàng thật; demo khách chỉ tiền mặt cho đến
+  # khi format payload được xác nhận.
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:
