@@ -152,7 +152,7 @@ void main() {
     expect(find.byType(ProductTile), findsNWidgets(_fixture.length));
   });
 
-  testWidgets('f06_pay_shows_not_saved', (tester) async {
+  testWidgets('f06_pay_button_enabled_after_add', (tester) async {
     await _pumpSales(tester, _FakeCatalog((_) async => _fixture));
     await tester.pumpAndSettle();
 
@@ -162,10 +162,7 @@ void main() {
     await tester.tap(_tile('com-suon'));
     await tester.pump();
     expect(tester.getSize(payButton).height, AppSpacing.buttonHeightLarge);
-
-    await tester.tap(payButton);
-    await tester.pump();
-    expect(find.text('Chưa lưu được'), findsOneWidget);
+    expect(tester.widget<FilledButton>(payButton).onPressed, isNotNull);
   });
 
   testWidgets('f06_tile_size_and_text', (tester) async {

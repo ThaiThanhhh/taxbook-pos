@@ -220,9 +220,11 @@ void main() {
     expect(cart.orderDiscountRejected, isTrue);
     expect(cart.totals.totalVnd, 5000);
     expect(tester.widget<FilledButton>(payButton).onPressed, isNull);
+    // Nút disabled nên tap không gây side-effect nào.
     await tester.tap(payButton);
     await tester.pump();
-    expect(find.text(CartBar.notSavedMessage), findsNothing);
+    // Không hiện bất kỳ SnackBar nào khi nút đang disabled.
+    expect(find.byType(SnackBar), findsNothing);
   });
 
   testWidgets('f07_discount_follows_subtotal', (tester) async {

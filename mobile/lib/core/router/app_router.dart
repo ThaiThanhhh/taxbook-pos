@@ -1,3 +1,4 @@
+import 'package:dt13_pos/core/ports/checkout_port.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/widgets/design_gallery_screen.dart';
 import 'package:dt13_pos/features/auth/presentation/login_screen.dart';
@@ -28,7 +29,11 @@ GoRouter appRouter(Ref ref) {
       GoRoute(path: AppRoutes.sales, builder: (_, _) => const SalesScreen()),
       GoRoute(
         path: AppRoutes.payment,
-        builder: (_, _) => const PaymentScreen(),
+        builder: (_, state) => PaymentScreen(
+          request: state.extra is CheckoutRequest
+              ? state.extra as CheckoutRequest
+              : null,
+        ),
       ),
       GoRoute(
         path: AppRoutes.history,

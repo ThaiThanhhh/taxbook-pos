@@ -5,30 +5,15 @@ import 'package:dt13_pos/core/ports/order_write_dao.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
 import 'package:dt13_pos/core/utils/uuid_v7_id_generator.dart';
-import 'package:dt13_pos/features/sales/data/product_catalog_provider.dart';
+import 'package:dt13_pos/core/widgets/secondary_button.dart';
 import 'package:dt13_pos/features/sales/data/save_order_provider.dart';
-import 'package:dt13_pos/features/sales/domain/product.dart';
+import 'package:dt13_pos/features/sales/domain/cart_calc.dart';
 import 'package:dt13_pos/features/sales/domain/save_order.dart';
 import 'package:dt13_pos/features/sales/presentation/cart_notifier.dart';
-import 'package:dt13_pos/features/sales/presentation/sales_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/cash_exact_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-const _fixture = <Product>[
-  Product(
-    id: 'com-suon',
-    name: 'Cơm sườn',
-    unitPriceVnd: 45000,
-    unitLabel: 'phần',
-  ),
-];
-
-final class _FakeCatalog implements ProductCatalog {
-  @override
-  Future<List<Product>> listForSale() async => _fixture;
-}
 
 final class _FixedClock implements Clock {
   @override
@@ -70,7 +55,18 @@ final class _FakeDao implements OrderWriteDao {
   Future<void> insertOutbox(NewOutboxEntry entry) async {}
 }
 
-Future<ProviderContainer> _pump(WidgetTester tester, _FakeDao dao) async {
+/// Bơm CashExactButton trực tiếp — không dùng SalesScreen vì nút đó không
+/// cần GoRouter (không push route). Truyền thêm [line] để giỏ có sẵn hàng.
+Future<ProviderContainer> _pump(
+  WidgetTester tester,
+  _FakeDao dao, {
+  CartLine line = const CartLine(
+    productId: 'com-suon',
+    name: 'Cơm sườn',
+    unitPriceVnd: 45000,
+    quantity: 1,
+  ),
+}) async {
   tester.view.physicalSize = const Size(400, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -78,7 +74,6 @@ Future<ProviderContainer> _pump(WidgetTester tester, _FakeDao dao) async {
   final clock = _FixedClock();
   final container = ProviderContainer(
     overrides: [
-      productCatalogProvider.overrideWithValue(_FakeCatalog()),
       saveOrderProvider.overrideWithValue(
         SaveOrder(
           dao: dao,
@@ -90,29 +85,40 @@ Future<ProviderContainer> _pump(WidgetTester tester, _FakeDao dao) async {
     ],
   );
   addTearDown(container.dispose);
+
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MaterialApp(theme: AppTheme.light(), home: const SalesScreen()),
+      child: MaterialApp(
+        theme: AppTheme.light(),
+        home: const Scaffold(body: CashExactButton()),
+      ),
     ),
   );
-  await tester.pumpAndSettle();
+  await tester.pump();
+
+  // Thêm hàng vào giỏ trực tiếp qua container.
+  container.read(cartProvider.notifier).add(line);
+  await tester.pump();
+
   return container;
 }
 
+/// CashExactButton render SecondaryButton → AppButton(secondary) → FilledButton.
+/// Tìm theo text vẫn được, nhưng dùng SecondaryButton để rõ ràng hơn.
 Finder get _cashButton =>
-    find.widgetWithText(FilledButton, CashExactButton.label);
+    find.widgetWithText(SecondaryButton, CashExactButton.label);
 
 void main() {
   testWidgets('f08_button_saves_and_clears_cart', (tester) async {
     final dao = _FakeDao();
     final container = await _pump(tester, dao);
 
-    expect(tester.widget<FilledButton>(_cashButton).onPressed, isNull);
-
-    await tester.tap(find.byKey(const ValueKey('com-suon')));
-    await tester.pump();
-    expect(tester.widget<FilledButton>(_cashButton).onPressed, isNotNull);
+    // Có hàng trong giỏ → nút enabled.
+    expect(
+      tester.widget<SecondaryButton>(_cashButton).onPressed,
+      isNotNull,
+    );
     expect(tester.getSize(_cashButton).height, AppSpacing.buttonHeightLarge);
 
     await tester.tap(_cashButton);
@@ -122,14 +128,17 @@ void main() {
     expect(dao.orders, 1);
     expect(container.read(cartProvider).isEmpty, isTrue);
     expect(find.text('Đã lưu đơn A1-261113-0001'), findsOneWidget);
-    expect(tester.widget<FilledButton>(_cashButton).onPressed, isNull);
+
+    // Sau khi lưu, giỏ rỗng → nút disabled.
+    expect(
+      tester.widget<SecondaryButton>(_cashButton).onPressed,
+      isNull,
+    );
   });
 
   testWidgets('f08_button_double_tap_one_transaction', (tester) async {
     final dao = _FakeDao()..gate = Completer<void>();
     final container = await _pump(tester, dao);
-    await tester.tap(find.byKey(const ValueKey('com-suon')));
-    await tester.pump();
 
     await tester.tap(_cashButton);
     await tester.pump();
@@ -156,15 +165,16 @@ void main() {
   testWidgets('f08_button_failure_keeps_cart_and_allows_retry', (tester) async {
     final dao = _FakeDao()..failOnOrder = true;
     final container = await _pump(tester, dao);
-    await tester.tap(find.byKey(const ValueKey('com-suon')));
-    await tester.pump();
 
     await tester.tap(_cashButton);
     await tester.pumpAndSettle();
 
     expect(find.text(CashExactButton.failedMessage), findsOneWidget);
     expect(container.read(cartProvider).lines, hasLength(1));
-    expect(tester.widget<FilledButton>(_cashButton).onPressed, isNotNull);
+    expect(
+      tester.widget<SecondaryButton>(_cashButton).onPressed,
+      isNotNull,
+    );
 
     dao.failOnOrder = false;
     await tester.tap(_cashButton);
