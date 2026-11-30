@@ -1,11 +1,24 @@
+import os
+import json
+import urllib.request
 from datetime import datetime
 from typing import Dict, Any
-
 
 class LedgerAssistantService:
     @staticmethod
     def fetch_ledger_summary(household_id: str, period: str = "2026-11") -> Dict[str, Any]:
         # TODO: Thay bằng API lấy sổ sách thật từ Backend (SV 03)
+        backend_url = os.getenv("BACKEND_API_URL", "http://localhost:8080")
+        try:
+            url = f"{backend_url}/api/reports/ledger-summary?householdId={household_id}&period={period}"
+            req = urllib.request.Request(url, headers={"Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=2.5) as resp:
+                if resp.status == 200:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                    if isinstance(payload, dict) and "total_revenue" in payload:
+                        return payload
+        except Exception:
+            pass
         mock_db = {
             "HKD_COMTAM_01": {
                 "household_name": "Quán Cơm Tấm Sài Gòn (Hộ mẫu 01)",
@@ -96,5 +109,10 @@ class LedgerAssistantService:
             "intent": intent,
             "answer": answer,
             "citations": citations,
-            "disclaimer": "Số liệu được trích xuất trực tiếp từ sổ sách điện tử của hộ kinh doanh."
+            "disclaimer": "Số liệu được trích xuất trực tiếp từ sổ sách điện tử của hộ kinh doanh.",
+            "suggested_questions": [
+                "Tháng này quán nộp bao nhiêu thuế?",
+                "Lợi nhuận ròng tháng này là bao nhiêu?",
+                "Món nào đang bán chạy nhất?",
+            ],
         }
