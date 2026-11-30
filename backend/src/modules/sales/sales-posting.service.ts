@@ -113,27 +113,47 @@ export class SalesPostingService {
     const results = [];
 
     for (const sale of orderedSales) {
-      // Dữ liệu kế toán phải được backend xác định.
-      // Nếu không lấy được thì dừng để tránh ghi sai.
-      const accounting = await resolveAccountingContext(sale);
-
-      if (
-        !accounting?.entryDate ||
-        !accounting?.sectorCode
-      ) {
-        throw new Error(
-          'Thiếu ngày bán hoặc mã ngành từ backend',
-        );
-      }
-
-      const context: SaleLedgerContext = {
-        householdId,
-        entryDate: accounting.entryDate,
-        sectorCode: accounting.sectorCode,
-      };
-
       try {
-        // Lưu Sales và Ledger trong một transaction
+        // 1. Kiểm tra số tiền của đơn.
+        this.salesService.calculateSaleTotal(sale);
+
+        // 2. Kiểm tra đơn cũ trước khi lấy ngày kế toán.
+        const existing =
+          await this.salesRepository.findExistingForSync(
+            householdId,
+            deviceId,
+            sale,
+          );
+
+        if (existing) {
+          results.push({
+            client_op_id: sale.client_op_id,
+            ...existing,
+          });
+
+          continue;
+        }
+
+        // 3. Chỉ đơn mới cần lấy cấu hình kế toán.
+        const accounting =
+          await resolveAccountingContext(sale);
+
+        if (
+          !accounting?.entryDate ||
+          !accounting?.sectorCode
+        ) {
+          throw new Error(
+            'Thiếu ngày bán hoặc mã ngành từ backend',
+          );
+        }
+
+        const context: SaleLedgerContext = {
+          householdId,
+          entryDate: accounting.entryDate,
+          sectorCode: accounting.sectorCode,
+        };
+
+        // 4. Lưu Sales và Ledger cùng transaction.
         const saved = await this.saveAcceptedSale(
           deviceId,
           sale,
@@ -145,7 +165,6 @@ export class SalesPostingService {
           ...saved,
         });
       } catch (error) {
-        // Lỗi nghiệp vụ của một đơn không chặn đơn sau
         if (
           error instanceof BadRequestException ||
           error instanceof ConflictException
@@ -169,15 +188,13 @@ export class SalesPostingService {
           continue;
         }
 
-        // Lỗi hệ thống cần được báo ra để thử lại
+        // Không che giấu lỗi database hoặc lỗi hệ thống.
         throw error;
       }
     }
-
-    return {
+        return {
       results,
       server_time: new Date().toISOString(),
     };
   }
-
 }

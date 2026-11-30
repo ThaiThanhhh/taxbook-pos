@@ -1,7 +1,10 @@
 
 import 'reflect-metadata';
 
-import { INestApplication } from '@nestjs/common';
+import {
+  ServiceUnavailableException,
+  type INestApplication,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { jest } from '@jest/globals';
 import { sign } from 'jsonwebtoken';
@@ -79,13 +82,25 @@ describe('SalesSyncController - HTTP', () => {
       controllers: [SalesSyncController],
       providers: [
         LedgerAuthGuard,
-        SalesAccountingContextService,
+        {
+  provide: SalesAccountingContextService,
+  useValue: {
+    resolve: jest.fn(async () => {
+      throw new ServiceUnavailableException(
+        'Chưa cấu hình nguồn dữ liệu kế toán cho Sales',
+      );
+    }),
+  },
+},
         SalesPostingService,
         SalesService,
-        {
-          provide: SalesRepository,
-          useValue: { createSale },
-        },
+          {
+  provide: SalesRepository,
+  useValue: {
+    createSale,
+    findExistingForSync: jest.fn(async () => null),
+  },
+},
         {
           provide: SalesLedgerAdapter,
           useValue: { recordAcceptedSale: jest.fn() },

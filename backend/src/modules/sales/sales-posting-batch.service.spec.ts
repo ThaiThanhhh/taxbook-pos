@@ -96,9 +96,22 @@ describe('SalesPostingService - syncAcceptedSalesBatch', () => {
       },
     );
 
-    const repository = {
-      createSale,
-    } as unknown as SalesRepository;
+    const findExistingForSync = jest.fn<
+      (
+        householdId: string,
+        deviceId: string,
+        sale: SyncSaleDto,
+      ) => Promise<{
+        sale_id: string;
+        status: string;
+        duplicate: true;
+      } | null>
+    >(async () => null);
+
+  const repository = {
+  createSale,
+  findExistingForSync,
+} as unknown as SalesRepository;
 
     const adapter = {
       recordAcceptedSale,
@@ -113,10 +126,12 @@ describe('SalesPostingService - syncAcceptedSalesBatch', () => {
     );
 
     return {
-      postingService,
-      createSale,
-      recordAcceptedSale,
-    };
+  postingService,
+  createSale,
+  findExistingForSync,
+  recordAcceptedSale,
+};
+
   }
 
   it('Xử lý đúng thứ tự và ghi Ledger cho từng đơn', async () => {
@@ -239,4 +254,48 @@ describe('SalesPostingService - syncAcceptedSalesBatch', () => {
 
     expect(createSale).not.toHaveBeenCalled();
   });
+
+it('Gửi lại đơn đã SYNCED không cần lấy lại ngày kế toán', async () => {
+  const {
+  postingService,
+  findExistingForSync,
+  createSale,
+  recordAcceptedSale,
+} = setup();
+
+  // Giả lập đơn đã được PostgreSQL ghi nhận trước đó.
+  findExistingForSync.mockResolvedValueOnce({
+  sale_id: 'sale-old-001',
+  status: 'SYNCED',
+  duplicate: true,
+});
+
+  // Giả lập cấu hình kế toán hiện không thể truy xuất.
+  const resolveAccounting = jest.fn(async () => {
+    throw new Error('Accounting context unavailable');
+  });
+
+  const result =
+    await postingService.syncAcceptedSalesBatch(
+      'household-001',
+      'dev-001',
+      [makeSale(1)],
+      resolveAccounting,
+    );
+
+  expect(result.results[0]).toMatchObject({
+    client_op_id: makeSale(1).client_op_id,
+    sale_id: 'sale-old-001',
+    status: 'SYNCED',
+    duplicate: true,
+  });
+
+  // Đơn cũ không được ghi Ledger lần nữa.
+  expect(recordAcceptedSale).not.toHaveBeenCalled();
+
+  // Không cần tính lại ngày ghi sổ của đơn đã lưu.
+  expect(resolveAccounting).not.toHaveBeenCalled();
+  expect(createSale).not.toHaveBeenCalled();
+});
+
 });

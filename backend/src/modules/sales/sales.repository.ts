@@ -1,7 +1,7 @@
-
 import {
   ConflictException,
   Injectable,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 
 import {
@@ -19,9 +19,81 @@ interface SaleAmounts {
 export class SalesRepository {
   constructor(private readonly database: Database) {}
 
+  // Kiểm tra đơn đã đồng bộ trước khi lấy cấu hình kế toán.
+  // Chỉ được truy vấn database sandbox.
+  async findExistingForSync(
+    householdId: string,
+    deviceId: string,
+    sale: SyncSaleDto,
+  ) {
+    let url: URL;
 
-  // Tìm đơn bán thuộc đúng hộ kinh doanh
-  
+    try {
+      url = new URL(process.env.DATABASE_URL ?? '');
+    } catch {
+      throw new ServiceUnavailableException(
+        'Cấu hình database không hợp lệ',
+      );
+    }
+
+    if (
+      !['postgresql:', 'postgres:'].includes(url.protocol) ||
+      !['localhost', '127.0.0.1'].includes(url.hostname) ||
+      url.pathname !== '/taxbook_sales_test'
+    ) {
+      throw new ServiceUnavailableException(
+        'Chỉ được kiểm tra Sales trong database sandbox',
+      );
+    }
+
+    const db = await this.database.query<{ db: string }>(
+      'SELECT current_database() AS db',
+    );
+
+    if (db.rows[0]?.db !== 'taxbook_sales_test') {
+      throw new ServiceUnavailableException(
+        'Database thực tế không phải sandbox',
+      );
+    }
+
+    const result = await this.database.query<{
+      id: string;
+      device_id: string;
+      local_seq: number;
+      status: string;
+    }>(
+      `SELECT id, device_id, local_seq, status
+       FROM public.sales
+       WHERE household_id = $1
+         AND client_op_id = $2
+       LIMIT 1`,
+      [householdId, sale.client_op_id],
+    );
+
+    const existing = result.rows[0];
+
+    if (!existing) {
+      return null;
+    }
+
+    if (
+      existing.device_id !== deviceId ||
+      Number(existing.local_seq) !== sale.local_seq
+    ) {
+      throw new ConflictException(
+        'client_op_id không khớp thiết bị hoặc thứ tự đơn',
+      );
+    }
+
+    return {
+      sale_id: existing.id,
+      status: existing.status,
+      duplicate: true as const,
+    };
+  }
+
+
+
   // Lấy chi tiết đơn bán thuộc đúng hộ kinh doanh
   async findById(householdId: string, saleId: string) {
     const result = await this.database.query<{

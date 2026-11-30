@@ -426,4 +426,72 @@ const savedSale = await database.query<{
     expect(postingCount).toBe(1);
   }, 20000);
 
+  it('findExistingForSync kiểm tra đơn cũ trên PostgreSQL thật', async () => {
+    const sale = makeSale();
+    const deviceId = `test-${randomUUID()}`;
+
+    // Đánh dấu để afterAll tự xóa dữ liệu test.
+    testOperationIds.push(sale.client_op_id);
+
+    const created = await repository.createSale(
+      householdId,
+      deviceId,
+      sale,
+      amounts,
+    );
+
+    expect(created.status).toBe('SYNCED');
+
+    const previousUrl = process.env.DATABASE_URL;
+
+    if (!previousUrl) {
+      throw new Error('Thiếu DATABASE_URL');
+    }
+
+    // Hàm mới yêu cầu URL trỏ tới sandbox.
+    // Chỉ thay đổi biến môi trường tạm thời trong bài test.
+    const sandboxUrl = new URL(previousUrl);
+    sandboxUrl.pathname = '/taxbook_sales_test';
+
+    process.env.DATABASE_URL = sandboxUrl.toString();
+
+    try {
+      // 1. Đúng hộ và thiết bị: nhận lại đơn cũ.
+      const existing = await repository.findExistingForSync(
+        householdId,
+        deviceId,
+        sale,
+      );
+
+      expect(existing).toEqual({
+        sale_id: created.sale_id,
+        status: 'SYNCED',
+        duplicate: true,
+      });
+
+      // 2. Hộ khác không được xem đơn.
+      const otherHousehold =
+        await repository.findExistingForSync(
+          'household-other-999',
+          deviceId,
+          sale,
+        );
+
+      expect(otherHousehold).toBeNull();
+
+      // 3. Sai thiết bị phải bị từ chối.
+      await expect(
+        repository.findExistingForSync(
+          householdId,
+          'wrong-device',
+          sale,
+        ),
+      ).rejects.toThrow(
+        'client_op_id không khớp thiết bị hoặc thứ tự đơn',
+      );
+    } finally {
+      process.env.DATABASE_URL = previousUrl;
+    }
+  }, 20000);
+
 });
