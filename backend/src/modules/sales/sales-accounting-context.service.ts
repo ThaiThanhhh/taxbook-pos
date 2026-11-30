@@ -1,4 +1,4 @@
-
+import type { SaleTimeZone } from './sales-offline-time.policy';
 import {
   BadRequestException,
   Injectable,
@@ -27,6 +27,66 @@ const VALID_SECTORS: SectorCode[] = [
 @Injectable()
 export class SalesAccountingContextService {
   constructor(private readonly database: Database) {}
+
+  async getTimeZone(householdId: string): Promise<SaleTimeZone> {
+    if (!householdId?.trim()) {
+      throw new BadRequestException('Thiếu mã hộ kinh doanh');
+    }
+
+    // Chỉ làm việc trên database thử nghiệm.
+    let url: URL;
+
+    try {
+      url = new URL(process.env.DATABASE_URL ?? '');
+    } catch {
+      throw new ServiceUnavailableException(
+        'DATABASE_URL không hợp lệ',
+      );
+    }
+
+    if (
+      !['postgres:', 'postgresql:'].includes(url.protocol) ||
+      !['localhost', '127.0.0.1'].includes(url.hostname) ||
+      url.pathname !== '/taxbook_sales_test'
+    ) {
+      throw new ServiceUnavailableException(
+        'Chỉ được truy cập database sandbox',
+      );
+    }
+
+    // Xác minh database thực tế.
+    const db = await this.database.query<{ db: string }>(
+      'SELECT current_database() AS db',
+    );
+
+    if (db.rows[0]?.db !== 'taxbook_sales_test') {
+      throw new ServiceUnavailableException(
+        'Database thực tế không phải sandbox',
+      );
+    }
+
+    const result = await this.database.query<{
+      time_zone: string;
+    }>(
+      `SELECT time_zone
+       FROM public.sales_accounting_config
+       WHERE household_id = $1`,
+      [householdId],
+    );
+
+    const timeZone = result.rows[0]?.time_zone;
+
+    if (
+      timeZone !== 'Asia/Ho_Chi_Minh' &&
+      timeZone !== 'UTC'
+    ) {
+      throw new ServiceUnavailableException(
+        'Hộ kinh doanh chưa có múi giờ hợp lệ',
+      );
+    }
+
+    return timeZone;
+  }
 
   async resolve(
     householdId: string,

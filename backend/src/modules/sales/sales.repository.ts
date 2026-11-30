@@ -1,3 +1,4 @@
+import { lockAndCheckCrossTable } from './sales-cross-table.guard';
 import {
   ConflictException,
   Injectable,
@@ -214,6 +215,17 @@ async createSale(
 ) {
 
     return this.database.transaction(async (client) => {
+      // Khóa transaction theo hộ kinh doanh.
+      // Kiểm tra đơn chưa tồn tại trong bảng chờ đối soát.
+      await lockAndCheckCrossTable(
+        client,
+        householdId,
+        deviceId,
+        sale.client_op_id,
+        sale.local_seq,
+        'sales_sync_review',
+      );
+
       // 1. Lưu thông tin đơn bán
 
       const inserted = await client.query<{ id: string }>(

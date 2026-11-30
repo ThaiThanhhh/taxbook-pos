@@ -39,12 +39,29 @@ describe('SalesRepository - createSale', () => {
       rows: Record<string, unknown>[];
     }>,
   ) {
-    const query = jest.fn(
-      async (sql: string, _values?: unknown[]) => {
-        return handler(sql);
-      },
-    );
+const query = jest.fn(
+  async (sql: string, _values?: unknown[]) => {
+    // 1. Giả lập xác minh database sandbox.
+    if (sql.includes('current_database()')) {
+      return {
+        rows: [{ db: 'taxbook_sales_test' }],
+      };
+    }
 
+    // 2. Giả lập PostgreSQL advisory lock.
+    if (sql.includes('pg_advisory_xact_lock')) {
+      return { rows: [] };
+    }
+
+    // 3. Giả lập đơn chưa tồn tại trong bảng đối soát.
+    if (sql.includes('FROM public.sales_sync_review')) {
+      return { rows: [] };
+    }
+
+    // 4. Giữ nguyên logic mock của các bài test cũ.
+    return handler(sql);
+  },
+);
     const transaction = jest.fn(
       async (
         work: (client: {
@@ -92,19 +109,23 @@ describe('SalesRepository - createSale', () => {
     });
 
     expect(transaction).toHaveBeenCalledTimes(1);
-    expect(query).toHaveBeenCalledTimes(3);
+    expect(query).toHaveBeenCalledTimes(6)
     // Kiểm tra household_id được truyền vào câu INSERT
-expect(query.mock.calls[0][1]?.[0]).toBe(
+expect(query.mock.calls[3][1]?.[0]).toBe(
   'household-001',
 );
 
     const queries = query.mock.calls.map(
       ([sql]) => sql,
     );
+expect(queries[0]).toContain('current_database()');
+expect(queries[1]).toContain('pg_advisory_xact_lock');
+expect(queries[2]).toContain('FROM public.sales_sync_review');
 
-    expect(queries[0]).toContain('INSERT INTO sales');
-    expect(queries[1]).toContain('INSERT INTO sale_items');
-    expect(queries[2]).toContain('INSERT INTO payments');
+expect(queries[3]).toContain('INSERT INTO sales');
+expect(queries[4]).toContain('INSERT INTO sale_items');
+expect(queries[5]).toContain('INSERT INTO payments');
+
   });
 
   it('Không tạo thêm đơn khi gửi trùng client_op_id', async () => {
@@ -143,7 +164,7 @@ expect(query.mock.calls[0][1]?.[0]).toBe(
       duplicate: true,
     });
 
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(5)
   });
 
   it('Từ chối mã giao dịch trùng nhưng khác thiết bị', async () => {

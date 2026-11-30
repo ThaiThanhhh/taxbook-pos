@@ -1,3 +1,4 @@
+import { SalesSyncReviewRepository } from './sales-sync-review.repository';
 import { SalesSyncController } from './sales-sync.controller';
 import { SalesAccountingContextService } from './sales-accounting-context.service';
 import { Module } from '@nestjs/common';
@@ -19,13 +20,14 @@ import { SalesPostingService } from './sales-posting.service';
   SalesSyncController,
 ],
   providers: [
-    SalesAccountingContextService,
-    LedgerAuthGuard,
-    SalesRepository,
-    SalesService,
-    SalesLedgerAdapter,
-    SalesPostingService,
-  ],
+  SalesAccountingContextService,
+  LedgerAuthGuard,
+  SalesRepository,
+  SalesSyncReviewRepository,
+  SalesService,
+  SalesLedgerAdapter,
+  SalesPostingService,
+],
 
   exports: [SalesService],
 })
