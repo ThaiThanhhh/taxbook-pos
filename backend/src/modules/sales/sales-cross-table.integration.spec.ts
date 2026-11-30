@@ -13,8 +13,11 @@ import { Database } from '../../common/database';
 import type { SyncSaleDto } from './dto/sync-sales.dto';
 import { SalesRepository } from './sales.repository';
 import { SalesSyncReviewRepository } from './sales-sync-review.repository';
+const describeWithDatabase = process.env.DATABASE_URL
+  ? describe
+  : describe.skip;
 
-describe('Sales vs Review - PostgreSQL Concurrency', () => {
+describeWithDatabase('Sales vs Review - PostgreSQL Concurrency', () => {
   let database: Database | undefined;
   let sandboxVerified = false;
 

@@ -15,8 +15,11 @@ import {
   type SyncSaleDto,
 } from './dto/sync-sales.dto';
 import { SalesSyncReviewRepository } from './sales-sync-review.repository';
+const describeWithDatabase = process.env.DATABASE_URL
+  ? describe
+  : describe.skip;
 
-describe('SalesSyncReviewRepository - PostgreSQL Integration', () => {
+describeWithDatabase('SalesSyncReviewRepository - PostgreSQL Integration', () => {
   let database: Database | undefined;
   let sandboxVerified = false;
 
