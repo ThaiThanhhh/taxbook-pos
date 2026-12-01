@@ -1,3 +1,4 @@
+import re
 import os
 import json
 import urllib.request
@@ -41,16 +42,56 @@ class LedgerAssistantService:
             }
         }
         return mock_db.get(household_id, mock_db["HKD_COMTAM_01"])
+    @staticmethod
+    def extract_period(question: str) -> str:
+        """Nhận diện kỳ báo cáo từ câu hỏi tự nhiên (VD: tháng 10/2026 -> 2026-10, quý 4/2026 -> 2026-Q4)"""
+        q = question.lower()
+        month_match = re.search(r'tháng\s*(\d{1,2})(?:[/-](\d{4}))?', q)
+        if month_match:
+            month = month_match.group(1).zfill(2)
+            year = month_match.group(2) or "2026"
+            return f"{year}-{month}"
 
+        quarter_match = re.search(r'quý\s*([1-4])(?:[/-](\d{4}))?', q)
+        if quarter_match:
+            quarter = quarter_match.group(1)
+            year = quarter_match.group(2) or "2026"
+            return f"{year}-Q{quarter}"
+
+        return "2026-11"
     @classmethod
     def answer_question(cls, question: str, household_id: str = "HKD_COMTAM_01") -> Dict[str, Any]:
         q = question.lower().strip()
-        data = cls.fetch_ledger_summary(household_id)
+        period = cls.extract_period(question)
+        data = cls.fetch_ledger_summary(household_id, period=period)
 
         def fmt_vnd(amount: float) -> str:
             return f"{amount:,.0f}".replace(",", ".") + " VNĐ"
 
-        if any(kw in q for kw in ["thuế", "nộp bao nhiêu", "kê khai", "gtgt", "tncn"]):
+        if any(kw in q for kw in ["thuế suất", "bao nhiêu phần trăm", "100 triệu", "ngưỡng", "thông tư 40"]):
+            answer = (
+                "Theo Thông tư 40/2021/TT-BTC, hộ kinh doanh lĩnh vực ăn uống/dịch vụ chịu thuế suất "
+                "3% thuế GTGT và 1,5% thuế TNCN trên doanh thu (tổng 4,5%). "
+                "Nếu tổng doanh thu cả năm dương lịch từ 100 triệu đồng trở xuống thì được miễn nộp cả 2 loại thuế này."
+            )
+            intent = "TAX_POLICY_INQUIRY"
+            citations = [
+                "Điều 4 & Phụ lục I - Thông tư 40/2021/TT-BTC của Bộ Tài chính"
+            ]
+
+        elif any(kw in q for kw in ["hóa đơn", "chứng từ", "tỷ suất", "biên lợi nhuận"]):
+            margin = round((data["net_profit"] / data["total_revenue"]) * 100, 1) if data["total_revenue"] else 0
+            answer = (
+                f"Trong {data['period']}, hệ thống ghi nhận {data['invoice_count']} hóa đơn bán ra và "
+                f"{data['expense_invoice_count']} hóa đơn chi phí đầu vào. "
+                f"Biên lợi nhuận ròng đạt {margin}% trên tổng doanh thu."
+            )
+            intent = "INVOICE_STATS_INQUIRY"
+            citations = [
+                f"Thống kê chứng từ điện tử {data['period']} (Đồng bộ lúc {data['last_synced_at']})"
+            ]
+
+        elif any(kw in q for kw in ["thuế", "nộp bao nhiêu", "kê khai", "gtgt", "tncn"]):
             answer = (
                 f"Trong {data['period']}, tổng số thuế dự kiến phải nộp của {data['household_name']} là "
                 f"{fmt_vnd(data['total_tax_payable'])} (gồm thuế GTGT 3%: {fmt_vnd(data['vat_payable'])} "

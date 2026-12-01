@@ -35,3 +35,24 @@ def test_ask_general_help():
     data = res.json()
     assert data["intent"] == "GENERAL_HELP"
     assert len(data["suggested_questions"]) == 3
+def test_extract_period_from_question():
+    from app.services.assistant_service import LedgerAssistantService
+    assert LedgerAssistantService.extract_period("Doanh thu tháng 10/2026 là bao nhiêu?") == "2026-10"
+    assert LedgerAssistantService.extract_period("Thuế quý 4/2026 nộp bao nhiêu?") == "2026-Q4"
+    assert LedgerAssistantService.extract_period("Tháng này lãi bao nhiêu?") == "2026-11"
+
+
+def test_ask_tax_policy_inquiry():
+    res = client.post("/assistant/ask", json={"question": "Doanh thu dưới 100 triệu có nộp thuế không?"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["intent"] == "TAX_POLICY_INQUIRY"
+    assert "Thông tư 40/2021/TT-BTC" in data["answer"]
+
+
+def test_ask_invoice_stats_inquiry():
+    res = client.post("/assistant/ask", json={"question": "Tháng này có bao nhiêu hóa đơn và biên lợi nhuận thế nào?"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["intent"] == "INVOICE_STATS_INQUIRY"
+    assert "3420 hóa đơn bán ra" in data["answer"]
