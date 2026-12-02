@@ -56,3 +56,15 @@ def test_ask_invoice_stats_inquiry():
     data = res.json()
     assert data["intent"] == "INVOICE_STATS_INQUIRY"
     assert "3420 hóa đơn bán ra" in data["answer"]
+
+def test_get_assistant_suggestions():
+    res = client.get("/assistant/suggestions")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "success"
+    assert len(data["suggestions"]) >= 3
+
+
+def test_ask_empty_whitespace_question_returns_400():
+    res = client.post("/assistant/ask", json={"question": "   "})
+    assert res.status_code == 400

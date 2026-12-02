@@ -21,3 +21,15 @@ async def ask_ledger_assistant(payload: AskRequest):
         question=payload.question,
         household_id=payload.household_id
     )
+@router.get("/suggestions", summary="Lấy danh sách câu hỏi gợi ý nhanh cho màn hình chat")
+def get_suggested_questions():
+    return {
+        "status": "success",
+        "suggestions": [
+            "Tháng này quán nộp bao nhiêu thuế?",
+            "Lợi nhuận ròng tháng này là bao nhiêu?",
+            "Món nào đang bán chạy nhất?",
+            "Doanh thu dưới 100 triệu có phải nộp thuế không?",
+            "Tháng này có bao nhiêu hóa đơn và biên lợi nhuận thế nào?"
+        ]
+    }
