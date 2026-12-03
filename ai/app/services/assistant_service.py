@@ -1,4 +1,5 @@
 import re
+import time
 import os
 import json
 import urllib.request
@@ -6,9 +7,32 @@ from datetime import datetime
 from typing import Dict, Any
 
 class LedgerAssistantService:
+    _ledger_cache: Dict[str, Any] = {}
+    _cache_ttl: int = 60  # Lưu đệm 60 giây cho mỗi hộ kinh doanh + kỳ báo cáo
     @staticmethod
     def fetch_ledger_summary(household_id: str, period: str = "2026-11") -> Dict[str, Any]:
         # TODO: Thay bằng API lấy sổ sách thật từ Backend (SV 03)
+        cache_key = f"{household_id}:{period}"
+        now = time.time()
+        cached_item = LedgerAssistantService._ledger_cache.get(cache_key)
+        if cached_item and (now - cached_item["timestamp"] < LedgerAssistantService._cache_ttl):
+            return cached_item["data"]
+
+        backend_url = os.getenv("BACKEND_API_URL", "http://localhost:8080")
+        try:
+            url = f"{backend_url}/api/reports/ledger-summary?householdId={household_id}&period={period}"
+            req = urllib.request.Request(url, headers={"Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=2.5) as resp:
+                if resp.status == 200:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                    if isinstance(payload, dict) and "total_revenue" in payload:
+                        LedgerAssistantService._ledger_cache[cache_key] = {
+                            "timestamp": now,
+                            "data": payload
+                        }
+                        return payload
+        except Exception:
+            pass
         backend_url = os.getenv("BACKEND_API_URL", "http://localhost:8080")
         try:
             url = f"{backend_url}/api/reports/ledger-summary?householdId={household_id}&period={period}"
@@ -41,7 +65,10 @@ class LedgerAssistantService:
                 "last_synced_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             }
         }
-        return mock_db.get(household_id, mock_db["HKD_COMTAM_01"])
+        result = mock_db.get(household_id, mock_db["HKD_COMTAM_01"])
+        LedgerAssistantService._ledger_cache[cache_key] = {"timestamp": now, "data": result}
+        return result
+    
     @staticmethod
     def extract_period(question: str) -> str:
         """Nhận diện kỳ báo cáo từ câu hỏi tự nhiên (VD: tháng 10/2026 -> 2026-10, quý 4/2026 -> 2026-Q4)"""

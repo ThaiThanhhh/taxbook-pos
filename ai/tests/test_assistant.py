@@ -68,3 +68,18 @@ def test_get_assistant_suggestions():
 def test_ask_empty_whitespace_question_returns_400():
     res = client.post("/assistant/ask", json={"question": "   "})
     assert res.status_code == 400
+
+def test_response_includes_process_time_header():
+    res = client.get("/healthcheck")
+    assert res.status_code == 200
+    assert "X-Process-Time-Ms" in res.headers
+    assert float(res.headers["X-Process-Time-Ms"]) >= 0
+
+
+def test_ledger_summary_caching():
+    from app.services.assistant_service import LedgerAssistantService
+    LedgerAssistantService._ledger_cache.clear()
+    first = LedgerAssistantService.fetch_ledger_summary("HKD_COMTAM_01", "2026-11")
+    assert "HKD_COMTAM_01:2026-11" in LedgerAssistantService._ledger_cache
+    second = LedgerAssistantService.fetch_ledger_summary("HKD_COMTAM_01", "2026-11")
+    assert first == second
