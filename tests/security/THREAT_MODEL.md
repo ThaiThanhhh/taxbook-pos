@@ -26,7 +26,7 @@ Cột "Trạng thái": **Có** là đã thấy trong code hoặc cấu hình; **
 | T5 | Số hóa đơn trùng hoặc đảo thứ tự | A4 | Server cấp số hóa đơn; xử lý theo `local_seq` | Có (máy chủ giả). Chưa kiểm chứng trên backend thật | TC-SYNC-004, TC-SYNC-005 |
 | T6 | Sửa số liệu sau khi chốt kỳ thuế | A1, A4 | Khóa kỳ, trả `PERIOD_LOCKED` | Có một phần (Ledger/Tax) | TC-TAX-008 (chưa chạy) |
 | T7 | Dữ liệu thật hoặc ảnh hóa đơn chưa che lọt vào repo | A3, A5 | Quy ước: chỉ dùng dữ liệu giả lập (`tools/seed`, SEED=2026); không commit ảnh gốc | Có quy ước. Chưa có công cụ kiểm ảnh | Rà soát thủ công trước khi merge |
-| T8 | Cổng Postgres (5432) và mock (4010) mở ra mạng LAN | A1, A2 | Docker Compose hiện ánh xạ cổng ra mọi giao diện mạng; nên gắn `127.0.0.1:5432:5432` và `127.0.0.1:4010:4010`; mật khẩu demo `change_me` chỉ dùng local | **Chưa** (phát hiện khi rà `docker-compose.yml`) | Việc cần làm |
+| T8 | Cổng Postgres (5432) và mock (4010) mở ra mạng LAN | A1, A2 | Trước đây Docker Compose ánh xạ cổng ra mọi giao diện mạng; nay đã gắn `127.0.0.1:5432:5432` và `127.0.0.1:4010:4010`; mật khẩu demo `change_me` chỉ dùng local | Có (đã sửa trong PR #35, cổng chỉ mở cho 127.0.0.1) | `docker compose ps` |
 | T9 | Khóa ký JWT yếu hoặc để mặc định | A2 | `JWT_SECRET` ngẫu nhiên từ 32 ký tự, đặt trong `.env` | Có yêu cầu trong README backend. Chưa kiểm chứng | Cần kiểm tra khi triển khai |
 | T10 | Nhánh `main` bị đẩy trực tiếp hoặc merge khi chưa duyệt | A5 | Bật bảo vệ nhánh `main`, bắt buộc có người duyệt và CI xanh | **Chưa** (cần quyền chủ repo) | Việc cần làm |
 | T11 | Thư viện có lỗ hổng đã biết | A5 | Chạy `npm audit` định kỳ cho `backend/` và `mobile/` | **Chưa** chạy | Việc cần làm |
