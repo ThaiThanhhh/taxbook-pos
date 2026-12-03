@@ -1,4 +1,5 @@
 import random
+import uuid
 
 from may_chu_gia import MayChuGia, TOKEN_DUNG
 
@@ -8,7 +9,7 @@ def tao_don(device_id, bat_dau, so_luong):
     ds = []
     for seq in range(bat_dau, bat_dau + so_luong):
         ds.append({
-            "client_op_id": "%s-%04d" % (device_id, seq),
+            "client_op_id": str(uuid.uuid5(uuid.NAMESPACE_URL, "%s-%04d" % (device_id, seq))),
             "device_id": device_id,
             "local_seq": seq,
             "total_vnd": 45_000 + seq,
