@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
       POSTGRES_DB: ${POSTGRES_DB:-dt13}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
 
@@ -14,9 +14,10 @@ services:
     image: stoplight/prism:5
     command: mock -h 0.0.0.0 -p 4010 --no-multiprocess /api/openapi.yaml
     ports:
-      - "${MOCK_PORT:-4010}:4010"
+      - "127.0.0.1:${MOCK_PORT:-4010}:4010"
     volumes:
       - ./api:/api:ro
 
 volumes:
   pgdata:
+
