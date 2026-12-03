@@ -20,6 +20,9 @@ jobs:
       - name: Chay thu bo sinh du lieu (neu co)
         run: |
           if [ -f tools/seed/sinh_du_lieu.py ]; then python tools/seed/sinh_du_lieu.py; fi
+      - name: Quet bi mat ro ri (neu co cong cu)
+        run: |
+          if [ -f tests/security/quet_bi_mat.py ]; then python tests/security/quet_bi_mat.py; fi
 
   kiem-tra-openapi:
     runs-on: ubuntu-latest
