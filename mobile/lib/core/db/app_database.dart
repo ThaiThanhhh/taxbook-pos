@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:dt13_pos/core/db/db_values.dart';
 import 'package:dt13_pos/core/db/local_database.dart';
 import 'package:dt13_pos/core/db/tables.dart';
+import 'package:dt13_pos/core/ports/outbox_summary.dart';
 
 part 'app_database.g.dart';
 
@@ -61,5 +62,34 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
     }
     requireValidOutboxState(row.state.value);
     return into(outbox).insert(row);
+  }
+
+  /// F12 – đếm outbox cho banner; phát lại mỗi khi bảng `outbox` đổi.
+  /// Chỉ đọc, một câu SELECT, không đụng `orders`.
+  Stream<OutboxSummary> watchOutboxSummary() {
+    final waitingStates = [
+      OutboxState.pending,
+      OutboxState.sending,
+      OutboxState.failedRetryable,
+    ];
+    final placeholders = List.filled(waitingStates.length, '?').join(', ');
+    return customSelect(
+      'SELECT '
+      'COALESCE(SUM(CASE WHEN state IN ($placeholders) THEN 1 ELSE 0 END), 0) '
+      'AS waiting, '
+      'COALESCE(SUM(CASE WHEN state = ? THEN 1 ELSE 0 END), 0) '
+      'AS needs_review '
+      'FROM outbox',
+      variables: [
+        for (final s in waitingStates) Variable<String>(s.dbValue),
+        Variable<String>(OutboxState.failedPermanent.dbValue),
+      ],
+      readsFrom: {outbox},
+    ).watchSingle().map(
+      (row) => OutboxSummary(
+        waiting: row.read<int>('waiting'),
+        needsReview: row.read<int>('needs_review'),
+      ),
+    );
   }
 }

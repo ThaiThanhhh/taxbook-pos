@@ -1,9 +1,7 @@
 /// F11 – gửi hàng đợi outbox lên server. Dart thuần: không Flutter, không
 /// Dio, không drift, không import features/sales.
 ///
-/// Chưa tự chạy khi mở app, chưa gắn theo dõi mạng: nơi gọi [OutboxWorker.run]
-/// sẽ nối ở bước sau. App chỉ được giữ MỘT [OutboxWorker] (mutex nằm trong
-/// đối tượng).
+/// App chỉ được giữ MỘT [OutboxWorker] (mutex nằm trong đối tượng).
 ///
 /// Trạng thái một mục:
 /// `pending → sending → done | failed_retryable | failed_permanent`.
@@ -20,24 +18,18 @@ import 'package:dt13_pos/features/sync/domain/backoff.dart';
 import 'package:dt13_pos/features/sync/domain/outbox_store.dart';
 import 'package:dt13_pos/features/sync/domain/sync_remote.dart';
 
-/// Phân loại phản hồi HTTP theo quy tắc ghi trong [SyncAck]:
-///
-/// 1. 2xx → `done`.
-/// 2. `retryable: false` → `failed_permanent`.
-/// 3. 422, 400, 401, 403, 404, 409 thiếu cờ → `failed_permanent`.
-/// 4. 408, 429 thiếu cờ → `failed_retryable`.
-/// 5. `retryable: true`, hoặc 5xx thiếu cờ → `failed_retryable`.
+/// Body không đọc được → thử lại, kể cả khi HTTP báo thành công.
+/// Nếu đọc được: 2xx thành công; 422 hoặc cờ false thì dừng gửi.
 OutboxState classifyAck(SyncAck ack) {
+  if (ack.errorCode != null) return OutboxState.failedRetryable;
   if (ack.statusCode >= 200 && ack.statusCode < 300) {
     return OutboxState.done;
   }
-  // Cờ tường minh từ server luôn ưu tiên.
-  final r = ack.retryable;
-  if (r != null) {
-    return r ? OutboxState.failedRetryable : OutboxState.failedPermanent;
+  if (ack.statusCode == 422 || ack.retryable == false) {
+    return OutboxState.failedPermanent;
   }
-  // Thiếu cờ: suy từ mã HTTP.
-  const permanentWhenMissingFlag = {400, 401, 403, 404, 409, 422};
+  if (ack.retryable == true) return OutboxState.failedRetryable;
+  const permanentWhenMissingFlag = {400, 401, 403, 404, 409};
   if (permanentWhenMissingFlag.contains(ack.statusCode)) {
     return OutboxState.failedPermanent;
   }
@@ -189,7 +181,9 @@ final class OutboxWorker {
       return (
         state: state,
         statusCode: ack.statusCode,
-        errorCode: state == OutboxState.done ? null : 'http_${ack.statusCode}',
+        errorCode: state == OutboxState.done
+            ? null
+            : ack.errorCode ?? 'http_${ack.statusCode}',
         orderId: state == OutboxState.done ? ack.orderId : null,
       );
     } on SyncTransportException catch (e) {

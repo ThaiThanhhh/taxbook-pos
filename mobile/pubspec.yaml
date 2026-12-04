@@ -42,6 +42,15 @@ dependencies:
   # Rủi ro: chưa quét bằng app ngân hàng thật; demo khách chỉ tiền mặt cho đến
   # khi format payload được xác nhận.
   qr_flutter: ^4.1.0
+  # F12: biết lúc mất mạng / có mạng lại để gọi OutboxWorker (không dùng
+  # workmanager). Khóa 7.3.2; kéo thêm connectivity_plus_platform_interface,
+  # dbus, nm (chỉ Linux). Không đụng build_runner.
+  # Rủi ro: plugin native (Android tự thêm quyền ACCESS_NETWORK_STATE qua
+  # manifest của plugin); chỉ báo "có Wi-Fi/4G", KHÔNG bảo đảm ra được
+  # internet (Wi-Fi quán không có mạng vẫn báo online) -> worker gửi lỗi sẽ
+  # rơi vào failed_retryable + backoff như F11. Test không gọi plugin, dùng
+  # NetworkStatus giả.
+  connectivity_plus: 7.3.2
 
 dev_dependencies:
   flutter_test:

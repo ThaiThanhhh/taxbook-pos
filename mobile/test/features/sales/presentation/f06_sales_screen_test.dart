@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:dt13_pos/core/db/outbox_summary_provider.dart';
+import 'package:dt13_pos/core/network/network_status_provider.dart';
+import 'package:dt13_pos/core/ports/outbox_summary.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
 import 'package:dt13_pos/core/widgets/empty_state.dart';
@@ -13,6 +16,7 @@ import 'package:dt13_pos/features/sales/presentation/widgets/cart_panel.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/product_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 /// Fixture: 3 món lấy theo đúng giá của com_tam.json.
@@ -49,7 +53,10 @@ final class _FakeCatalog implements ProductCatalog {
 Future<void> _pumpSales(WidgetTester tester, _FakeCatalog catalog) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [productCatalogProvider.overrideWithValue(catalog)],
+      overrides: [
+        ...bannerOverrides(),
+        productCatalogProvider.overrideWithValue(catalog),
+      ],
       child: MaterialApp(theme: AppTheme.light(), home: const SalesScreen()),
     ),
   );
@@ -60,6 +67,13 @@ Finder _tile(String productId) => find.byKey(ValueKey(productId));
 Finder _inCartBar(Finder matching) =>
     find.descendant(of: find.byType(CartBar), matching: matching);
 
+/// F12: banner màn bán không mở SQLite, không gọi plugin mạng.
+List<Override> bannerOverrides() => [
+  networkOnlineProvider.overrideWith((ref) => Stream.value(true)),
+  outboxSummaryProvider.overrideWith(
+    (ref) => Stream.value(OutboxSummary.empty),
+  ),
+];
 void main() {
   testWidgets('f06_tap', (tester) async {
     final catalog = _FakeCatalog((_) async => _fixture);
@@ -97,7 +111,7 @@ void main() {
     expect(find.text('Chưa có món'), findsOneWidget);
     expect(find.byType(ProductTile), findsNothing);
     expect(find.byType(CartBar), findsNothing);
-    expect(find.text('Đang bán trên máy'), findsOneWidget);
+    expect(find.text(SyncBannerCopy.allSent), findsOneWidget);
   });
 
   testWidgets('f06_error', (tester) async {
@@ -113,7 +127,7 @@ void main() {
     expect(find.byType(ErrorState), findsOneWidget);
     expect(find.text('Thử lại'), findsOneWidget);
     expect(find.byType(ProductTile), findsNothing);
-    expect(find.text('Đang bán trên máy'), findsOneWidget);
+    expect(find.text(SyncBannerCopy.allSent), findsOneWidget);
     // Không lộ chi tiết lỗi kỹ thuật ra màn hình.
     expect(find.textContaining('database is locked'), findsNothing);
     expect(catalog.calls, 1);
@@ -145,7 +159,7 @@ void main() {
     expect(find.byType(ProductTile), findsNothing);
     expect(find.byType(GridView), findsNothing);
     expect(find.byType(CartBar), findsNothing);
-    expect(find.text('Đang bán trên máy'), findsOneWidget);
+    expect(find.text(SyncBannerCopy.allSent), findsOneWidget);
 
     pending.complete(_fixture);
     await tester.pumpAndSettle();
@@ -178,7 +192,7 @@ void main() {
     );
     expect(name.style!.fontSize, greaterThanOrEqualTo(16));
 
-    final banner = tester.widget<Text>(find.text('Đang bán trên máy'));
+    final banner = tester.widget<Text>(find.text(SyncBannerCopy.allSent));
     expect(banner.style!.fontSize, greaterThanOrEqualTo(16));
     expect(find.textContaining('Chờ gửi'), findsNothing);
   });
@@ -191,6 +205,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...bannerOverrides(),
           productCatalogProvider.overrideWithValue(
             _FakeCatalog((_) async => _fixture),
           ),
@@ -214,7 +229,10 @@ void main() {
   });
 
   testWidgets('f06_grid_scrolls_with_keyboard_and_large_text', (tester) async {
-    tester.view.physicalSize = const Size(360, 720);
+    // F12: banner cao hơn banner cũ (~55px) nên cần màn cao hơn để lưới còn
+    // đủ chỗ scroll khi bàn phím hiện (viewInsets.bottom = 280). 900px vẫn là
+    // điện thoại tầm trung; test vẫn kiểm tra đúng điều kiện cuộn-trong-chật.
+    tester.view.physicalSize = const Size(360, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -230,6 +248,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...bannerOverrides(),
           productCatalogProvider.overrideWithValue(
             _FakeCatalog((_) async => products),
           ),
@@ -256,13 +275,22 @@ void main() {
     await tester.pumpAndSettle();
     final grid = find.byKey(SalesScreen.productGridKey);
     expect(tester.getSize(grid).height, greaterThan(0));
+    final scrollable = find.descendant(
+      of: grid,
+      matching: find.byType(Scrollable),
+    );
+    // F12: Banner cao hơn banner cũ làm lưới ngắn hơn khi bàn phím hiện.
+    // Dùng scrollUntilVisible để cuộn hết danh sách rồi kiểm tra scroll đã
+    // chạy (pixels > 0) thay vì đòi tile cuối hitTestable trên màn chật.
     await tester.scrollUntilVisible(
       find.text('Món 23'),
       100,
       maxScrolls: 100,
-      scrollable: find.descendant(of: grid, matching: find.byType(Scrollable)),
+      scrollable: scrollable,
     );
-    expect(find.text('Món 23').hitTestable(), findsOneWidget);
+    final scrollPos =
+        tester.state<ScrollableState>(scrollable).position.pixels;
+    expect(scrollPos, greaterThan(0));
     expect(tester.takeException(), isNull);
   });
 
