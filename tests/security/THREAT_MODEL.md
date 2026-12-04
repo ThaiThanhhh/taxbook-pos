@@ -29,7 +29,7 @@ Cột "Trạng thái": **Có** là đã thấy trong code hoặc cấu hình; **
 | T8 | Cổng Postgres (5432) và mock (4010) mở ra mạng LAN | A1, A2 | Trước đây Docker Compose ánh xạ cổng ra mọi giao diện mạng; nay đã gắn `127.0.0.1:5432:5432` và `127.0.0.1:4010:4010`; mật khẩu demo `change_me` chỉ dùng local | Có (đã sửa trong PR #35, cổng chỉ mở cho 127.0.0.1) | `docker compose ps` |
 | T9 | Khóa ký JWT yếu hoặc để mặc định | A2 | `JWT_SECRET` ngẫu nhiên từ 32 ký tự, đặt trong `.env` | Có yêu cầu trong README backend. Chưa kiểm chứng | Cần kiểm tra khi triển khai |
 | T10 | Nhánh `main` bị đẩy trực tiếp hoặc merge khi chưa duyệt | A5 | Bật bảo vệ nhánh `main`, bắt buộc có người duyệt và CI xanh | **Chưa** (cần quyền chủ repo) | Việc cần làm |
-| T11 | Thư viện có lỗ hổng đã biết | A5 | Chạy `npm audit` định kỳ cho `backend/` và `mobile/` | **Chưa** chạy | Việc cần làm |
+| T11 | Thư viện có lỗ hổng đã biết | A5 | Chạy `npm audit` định kỳ cho `backend/`; `ai/` dùng `pip-audit`; `mobile/` là Flutter nên cần công cụ riêng | Có một phần: quét backend ngày 04/12 ra 26 lỗ hổng (1 nghiêm trọng, 2 cao) nhưng đều ở thư viện chỉ dùng khi phát triển; thư viện chạy thật ra 0. Chưa quét `ai/` và `mobile/` | `npm audit`, `npm audit --omit=dev` |
 | T12 | OCR/AI đọc sai hoặc bị lừa, ghi sai chi phí | A1 | Chi phí OCR luôn ở trạng thái nháp, người dùng phải xác nhận mới ghi sổ | Có (theo README Ledger) | TC-AI-001 (chưa chạy) |
 | T13 | CORS quá rộng cho API | A1 | Giới hạn nguồn được gọi theo môi trường | Chưa kiểm chứng (nhánh AI mới thêm cấu hình CORS) | Cần rà soát |
 | T14 | Dữ liệu cá nhân trong sao kê bị lộ qua log | A3 | Không ghi nội dung sao kê và token vào log | Chưa kiểm chứng | Cần rà soát |
@@ -38,7 +38,7 @@ Cột "Trạng thái": **Có** là đã thấy trong code hoặc cấu hình; **
 
 1. Bật bảo vệ nhánh `main` (T10) – chủ repo.
 2. Gắn cổng Docker vào `127.0.0.1` (T8) – Tấn Tài.
-3. Chạy `npm audit` cho `backend/` (T11) – Tấn Tài.
+3. Quét `ai/` bằng pip-audit và theo dõi lỗ hổng thư viện dev của backend (T11) – Tấn Tài. Backend đã quét 04/12.
 4. Viết và chạy TC-SEC-001: hộ A không thấy dữ liệu hộ B trên backend thật (T1) – Tấn Tài, sau khi Sales được merge.
 5. Đưa `quet_bi_mat.py` vào CI (T3) – Tấn Tài.
 6. Rà log và CORS (T13, T14) – nhờ Dũng và Hoài Bảo.
