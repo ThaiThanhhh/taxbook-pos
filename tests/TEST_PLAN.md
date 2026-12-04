@@ -1,6 +1,6 @@
 # Kế hoạch kiểm thử DT13 "Bán là có sổ"
 
-Chủ: Tấn Tài (QA/DevOps) · Phiên bản v0.2 · Theo SRS v1.0 (dự thảo)
+Chủ: Tấn Tài (QA/DevOps) · Phiên bản v0.3 · Theo SRS v1.0 (dự thảo)
 
 ## 1. Phạm vi
 - Hợp đồng API (api/openapi.yaml), đồng bộ offline, số thuế, E2E, tải, bảo mật, khả dụng.
@@ -73,7 +73,7 @@ Chủ: Tấn Tài (QA/DevOps) · Phiên bản v0.2 · Theo SRS v1.0 (dự thảo
 - Bảng đối chiếu của giảng viên.
 - Tham số thuế đang DRAFT_UNVERIFIED.
 
-## 9. Test case bổ sung (tuần 2)
+## 9. Test case bổ sung (tuần 2 đến tuần 4)
 | Test case | Nội dung | Nơi chạy |
 |---|---|---|
 | TC-SYNC-001 | Gửi lại lô, không tạo thêm đơn, số hóa đơn giữ nguyên (UAT-02) | tests/sync |
@@ -82,16 +82,26 @@ Chủ: Tấn Tài (QA/DevOps) · Phiên bản v0.2 · Theo SRS v1.0 (dự thảo
 | TC-SYNC-004 | Gửi lộn xộn thứ tự, số hóa đơn vẫn theo local_seq | tests/sync |
 | TC-SYNC-005 | Hai thiết bị cùng đồng bộ, không trùng số hóa đơn | tests/sync |
 | TC-SYNC-006 | Sai token trả 401, không lưu đơn | tests/sync |
+| TC-SYNC-007..012 | Gọi thẳng backend thật POST /api/v1/sync/sales: thiếu token, sai token, client_op_id không phải UUID, gửi lại không trùng, gửi lộn xộn, quá 200 đơn | tests/sync/test_dong_bo_http.py (chờ backend) |
 | TC-API-002 | Không token bị từ chối 401 | tests/contract |
 | TC-API-003 | Có token trả 200 và JSON hợp lệ | tests/contract |
 | TC-API-004 | Kỳ thuế có đủ trường id, label, revenue_vnd, vat_vnd, pit_vnd, status | tests/contract |
+| TC-TAX-010 | Đọc bảng đối chiếu CSV của BA, so với hàm tính thuế | tests/tax/test_bang_csv.py |
+| TC-SEC-002 | Quét bí mật rò rỉ trong các file Git theo dõi | tests/security/quet_bi_mat.py |
+| TC-LOAD-001 | 100 đơn đồng bộ dưới 30 giây | tests/load/test_tai_100_don.py |
 
-## 10. Kết quả chạy (cập nhật 18/11/2026)
+## 10. Kết quả chạy (cập nhật 04/12/2026)
 | Nhóm | Số test | Kết quả | Chạy trên | Lệnh |
 |---|---|---|---|---|
 | TC-TAX-001..006 | 6 | Đạt 6/6 | hàm tính độc lập | python tests/tax/test_tax_vectors.py |
+| TC-TAX-010 | 6 dòng | Đạt 6/6 dòng | hàm tính độc lập | python tests/tax/test_bang_csv.py |
 | TC-SYNC-001..006 | 6 | Đạt 6/6 | máy chủ giả | python tests/sync/test_dong_bo.py |
+| TC-SYNC-007..012 | 6 | Chưa chạy (tự bỏ qua) | cần backend thật và BACKEND_TOKEN | python tests/sync/test_dong_bo_http.py |
 | TC-API-002..004 | 3 | Đạt 3/3 | mock Prism cổng 4010 | python tests/contract/test_hop_dong_mock.py |
-| Còn lại | | Chưa chạy | cần backend thật | |
+| TC-LOAD-001 | 1 | Đạt (chỉ trên máy chủ giả) | máy chủ giả | python tests/load/test_tai_100_don.py |
+| TC-SEC-002 | 1 | Đạt, 0 cảnh báo | các file Git theo dõi | python tests/security/quet_bi_mat.py |
+| Còn lại | | Chưa chạy | cần backend thật hoặc phần của nhóm khác | |
 
-Dữ liệu giả lập: 50 hộ, 20.000 giao dịch, 8.314 dòng sao kê, 80 đơn kịch bản mất mạng (tools/seed, SEED=2026).
+Tổng cộng 18 test case đạt trong bảng Test_case_DT13_QA.xlsx. Dữ liệu giả lập: 50 hộ, 20.000 giao dịch, 8.314 dòng sao kê, 80 đơn kịch bản mất mạng (tools/seed, SEED=2026).
+
+Lưu ý: backend thật trả `sale_id`, `status`, `duplicate` cho mỗi đơn và chưa trả số hóa đơn ngay khi đồng bộ. Các kiểm tra số hóa đơn (TC-SYNC-001..005) hiện chỉ đúng trên máy chủ giả, cần chốt với Dũng cách kiểm tra trên backend thật.
