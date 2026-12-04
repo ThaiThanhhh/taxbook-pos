@@ -33,3 +33,11 @@ def get_suggested_questions():
             "Tháng này có bao nhiêu hóa đơn và biên lợi nhuận thế nào?"
         ]
     }
+@router.post("/refresh-cache", summary="Xóa cache sổ sách để đồng bộ số liệu mới nhất")
+def refresh_ledger_cache(household_id: str | None = None):
+    cleared = LedgerAssistantService.clear_cache(household_id)
+    return {
+        "status": "success",
+        "cleared_entries": cleared,
+        "household_id": household_id or "ALL"
+    }

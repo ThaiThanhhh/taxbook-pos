@@ -83,3 +83,18 @@ def test_ledger_summary_caching():
     assert "HKD_COMTAM_01:2026-11" in LedgerAssistantService._ledger_cache
     second = LedgerAssistantService.fetch_ledger_summary("HKD_COMTAM_01", "2026-11")
     assert first == second
+def test_ask_tax_simulation():
+    res = client.post("/assistant/ask", json={"question": "Nếu doanh thu 200 triệu thì nộp bao nhiêu thuế?"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["intent"] == "TAX_SIMULATION"
+    assert "9.000.000 VNĐ" in data["answer"]
+
+
+def test_refresh_cache_endpoint():
+    client.post("/assistant/ask", json={"question": "Tháng này lãi bao nhiêu?", "household_id": "HKD_COMTAM_01"})
+    res = client.post("/assistant/refresh-cache?household_id=HKD_COMTAM_01")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "success"
+    assert data["cleared_entries"] >= 1

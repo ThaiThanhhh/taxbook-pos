@@ -68,6 +68,18 @@ class LedgerAssistantService:
         result = mock_db.get(household_id, mock_db["HKD_COMTAM_01"])
         LedgerAssistantService._ledger_cache[cache_key] = {"timestamp": now, "data": result}
         return result
+
+    @classmethod
+    def clear_cache(cls, household_id: str | None = None) -> int:
+        """Xóa cache sổ sách theo hộ kinh doanh hoặc toàn bộ"""
+        if not household_id:
+            count = len(cls._ledger_cache)
+            cls._ledger_cache.clear()
+            return count
+        keys_to_delete = [k for k in cls._ledger_cache if k.startswith(f"{household_id}:")]
+        for k in keys_to_delete:
+            del cls._ledger_cache[k]
+        return len(keys_to_delete)
     
     @staticmethod
     def extract_period(question: str) -> str:
@@ -95,7 +107,28 @@ class LedgerAssistantService:
         def fmt_vnd(amount: float) -> str:
             return f"{amount:,.0f}".replace(",", ".") + " VNĐ"
 
-        if any(kw in q for kw in ["thuế suất", "bao nhiêu phần trăm", "100 triệu", "ngưỡng", "thông tư 40"]):
+        sim_match = re.search(r'(?:doanh thu|nếu|tính thử).*?(\d+(?:[.,]\d+)?)\s*triệu', q)
+        if sim_match and any(kw in q for kw in ["thuế", "nộp", "tính"]):
+            rev_million = float(sim_match.group(1).replace(",", "."))
+            assumed_rev = rev_million * 1_000_000
+            vat = assumed_rev * 0.03
+            pit = assumed_rev * 0.015
+            total_tax = vat + pit
+            note = (
+                " (Lưu ý: Nếu tổng doanh thu cả năm dương lịch từ 100 triệu trở xuống thì được miễn nộp)."
+                if assumed_rev <= 100_000_000 else ""
+            )
+            answer = (
+                f"Với mức doanh thu giả định {fmt_vnd(assumed_rev)} (ngành ăn uống), số thuế dự kiến gồm: "
+                f"thuế GTGT 3% là {fmt_vnd(vat)} và thuế TNCN 1,5% là {fmt_vnd(pit)}. "
+                f"Tổng cộng: {fmt_vnd(total_tax)}.{note}"
+            )
+            intent = "TAX_SIMULATION"
+            citations = [
+                "Công thức tính thuế khoán/kê khai ngành ăn uống - Thông tư 40/2021/TT-BTC"
+            ]
+
+        elif any(kw in q for kw in ["thuế suất", "bao nhiêu phần trăm", "100 triệu", "ngưỡng", "thông tư 40"]):
             answer = (
                 "Theo Thông tư 40/2021/TT-BTC, hộ kinh doanh lĩnh vực ăn uống/dịch vụ chịu thuế suất "
                 "3% thuế GTGT và 1,5% thuế TNCN trên doanh thu (tổng 4,5%). "
