@@ -3,7 +3,7 @@
 Người lập: Tấn Tài (QA/DevOps) · Cập nhật: 04/12/2026 · Theo TEST_PLAN v0.1 · Bảng test case chi tiết: Test_case_DT13_QA.xlsx
 
 ## 1. Tóm tắt
-- Có **32 test case**, đã chạy và **đạt 18**, **14 chưa chạy** (cần backend thật hoặc phần của nhóm khác). Chưa có test nào thất bại.
+- Có **38 test case**, đã chạy và **đạt 18**, **6 chờ backend** (đã viết sẵn test gọi backend thật, tự bỏ qua khi chưa có backend), **14 chưa chạy** (cần phần của nhóm khác). Chưa có test nào thất bại.
 - Toàn bộ test hiện chạy trên **hàm tính độc lập, máy chủ giả và mock**. Backend chưa có bản chạy được trên nhánh chính.
 - Dữ liệu giả lập đạt yêu cầu đề: 50 hộ, 5 nhóm ngành, 20.000 giao dịch.
 - Hạ tầng: có Docker Compose (Postgres và mock API), có CI chạy test, lint OpenAPI và quét bí mật rò rỉ.
@@ -16,6 +16,7 @@ Người lập: Tấn Tài (QA/DevOps) · Cập nhật: 04/12/2026 · Theo TEST_
 | Số thuế | TC-TAX-001..006 | 6 | Đạt 6/6 | hàm tính độc lập | python tests/tax/test_tax_vectors.py |
 | Bảng đối chiếu CSV của BA | TC-TAX-010 | 6 dòng | Đạt 6/6 dòng | hàm tính độc lập | python tests/tax/test_bang_csv.py |
 | Đồng bộ offline | TC-SYNC-001..006 | 6 | Đạt 6/6 | máy chủ giả | python tests/sync/test_dong_bo.py |
+| Đồng bộ (backend thật) | TC-SYNC-007..012 | 6 | Chưa chạy (tự bỏ qua) | backend thật, cần BACKEND_TOKEN | python tests/sync/test_dong_bo_http.py |
 | Hợp đồng API | TC-API-002..004 | 3 | Đạt 3/3 | mock Prism cổng 4010 | python tests/contract/test_hop_dong_mock.py |
 | Tải | TC-LOAD-001 | 1 | Đạt | máy chủ giả | python tests/load/test_tai_100_don.py |
 | Bảo mật | TC-SEC-002 | 1 | Đạt (0 cảnh báo) | các file Git theo dõi | python tests/security/quet_bi_mat.py |
