@@ -3,7 +3,7 @@ import 'package:dt13_pos/core/network/network_status_provider.dart';
 import 'package:dt13_pos/core/ports/outbox_summary.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
-import 'package:dt13_pos/features/sales/presentation/sales_screen.dart';
+import 'package:dt13_pos/features/sales/presentation/widgets/sync_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

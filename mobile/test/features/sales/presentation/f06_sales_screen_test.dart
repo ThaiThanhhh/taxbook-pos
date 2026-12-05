@@ -14,6 +14,7 @@ import 'package:dt13_pos/features/sales/presentation/sales_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/cart_bar.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/cart_panel.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/product_tile.dart';
+import 'package:dt13_pos/features/sales/presentation/widgets/sync_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
