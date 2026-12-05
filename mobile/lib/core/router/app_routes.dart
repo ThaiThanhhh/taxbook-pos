@@ -5,11 +5,15 @@ abstract final class AppRoutes {
   static const String welcome = '/welcome';
   static const String onboarding = '/onboarding';
   static const String sales = '/sales';
+  static const String ledger = '/ledger';
+  static const String reports = '/reports';
+  static const String tax = '/tax';
   static const String payment = '/payment';
   static const String history = '/history';
   static const String settings = '/settings';
   static const String guide = '/guide';
   static const String assistant = '/assistant';
+  static const String ocrConfirmation = '/ocr-confirmation';
   static const String dailyProfit = '/reports/daily-profit';
   static const String topProducts = '/reports/top-products';
 
@@ -23,6 +27,9 @@ abstract final class AppRoutes {
     welcome,
     onboarding,
     sales,
+    ledger,
+    reports,
+    tax,
     payment,
     history,
     settings,
