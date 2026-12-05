@@ -94,10 +94,7 @@ final class _FakeServer implements SyncRemote {
           return SyncAck(statusCode: 200, orderId: existing);
         }
         preCreate(idempotencyKey);
-        return SyncAck(
-          statusCode: 201,
-          orderId: created[idempotencyKey],
-        );
+        return SyncAck(statusCode: 201, orderId: created[idempotencyKey]);
     }
   }
 }
@@ -209,18 +206,12 @@ void main() {
   group('classifyAck', () {
     test('f11_classify', () {
       // 1. 2xx → done, cờ bị bỏ qua.
-      expect(
-        classifyAck(const SyncAck(statusCode: 200)),
-        OutboxState.done,
-      );
+      expect(classifyAck(const SyncAck(statusCode: 200)), OutboxState.done);
       expect(
         classifyAck(const SyncAck(statusCode: 201, retryable: true)),
         OutboxState.done,
       );
-      expect(
-        classifyAck(const SyncAck(statusCode: 204)),
-        OutboxState.done,
-      );
+      expect(classifyAck(const SyncAck(statusCode: 204)), OutboxState.done);
 
       // 2. retryable: false tường minh → permanent (bất kể mã).
       expect(
@@ -519,8 +510,7 @@ void main() {
   test('f11_permanent_no_retry', () async {
     final db = await _openDb();
     final clock = _FakeClock(_t0());
-    final server = _FakeServer()
-    ..reply(_key(1), [const _Status(400)]);
+    final server = _FakeServer()..reply(_key(1), [const _Status(400)]);
     await _seed(db, 1);
     final worker = _worker(db, server, clock);
 

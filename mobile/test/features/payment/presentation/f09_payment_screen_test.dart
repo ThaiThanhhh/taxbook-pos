@@ -110,10 +110,7 @@ void main() {
       request: const CheckoutRequest(totalVnd: 45000, itemCount: 1),
     );
     // Ô chưa nhập gì
-    expect(
-      tester.widget<FilledButton>(_confirmButton).onPressed,
-      isNull,
-    );
+    expect(tester.widget<FilledButton>(_confirmButton).onPressed, isNull);
   });
 
   // F09-4: Nhập thiếu → hiện 'Còn thiếu', không chỉ đổi màu, nút disabled
@@ -123,15 +120,9 @@ void main() {
       request: const CheckoutRequest(totalVnd: 45000, itemCount: 1),
     );
     await _enterTender(tester, '40000');
-    expect(
-      find.textContaining(PaymentScreen.shortPrefix),
-      findsOneWidget,
-    );
+    expect(find.textContaining(PaymentScreen.shortPrefix), findsOneWidget);
     expect(find.textContaining('5.000'), findsWidgets);
-    expect(
-      tester.widget<FilledButton>(_confirmButton).onPressed,
-      isNull,
-    );
+    expect(tester.widget<FilledButton>(_confirmButton).onPressed, isNull);
   });
 
   // F09-5: Nhập đủ → hiện 'Tiền thối 0 ₫', nút enabled
@@ -144,10 +135,7 @@ void main() {
     );
     await _enterTender(tester, '45000');
     expect(find.text(PaymentScreen.changeLabel), findsOneWidget);
-    expect(
-      tester.widget<FilledButton>(_confirmButton).onPressed,
-      isNotNull,
-    );
+    expect(tester.widget<FilledButton>(_confirmButton).onPressed, isNotNull);
   });
 
   // F09-6: Nhập thừa → hiện tiền thối đúng
@@ -228,17 +216,11 @@ void main() {
       request: const CheckoutRequest(totalVnd: 45000, itemCount: 1),
     );
     // Ô trống → không phải 0, nút disabled
-    expect(
-      tester.widget<FilledButton>(_confirmButton).onPressed,
-      isNull,
-    );
+    expect(tester.widget<FilledButton>(_confirmButton).onPressed, isNull);
     // Gõ '0' → khách đưa 0, hiện 'Còn thiếu'
     await _enterTender(tester, '0');
     expect(find.textContaining(PaymentScreen.shortPrefix), findsOneWidget);
-    expect(
-      tester.widget<FilledButton>(_confirmButton).onPressed,
-      isNull,
-    );
+    expect(tester.widget<FilledButton>(_confirmButton).onPressed, isNull);
   });
 
   // F09-11: PaymentResult.method = 'cash'

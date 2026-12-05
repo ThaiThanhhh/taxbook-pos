@@ -106,8 +106,9 @@ class _BankSettingsCard extends ConsumerStatefulWidget {
   const _BankSettingsCard();
 
   static const Key binFieldKey = ValueKey('settings-bank-bin');
-  static const Key accountNumberFieldKey =
-      ValueKey('settings-bank-account-number');
+  static const Key accountNumberFieldKey = ValueKey(
+    'settings-bank-account-number',
+  );
   static const Key accountNameFieldKey = ValueKey('settings-bank-account-name');
   static const Key saveButtonKey = ValueKey('settings-bank-save');
 

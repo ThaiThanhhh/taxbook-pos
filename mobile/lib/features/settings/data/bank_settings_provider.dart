@@ -39,10 +39,7 @@ final class SecureBankSettingsStore implements BankSettingsStore {
 
   @override
   Future<void> save(BankSettings settings) async {
-    await storage.write(
-      key: BankSettingsKeys.bankBin,
-      value: settings.bankBin,
-    );
+    await storage.write(key: BankSettingsKeys.bankBin, value: settings.bankBin);
     await storage.write(
       key: BankSettingsKeys.accountNumber,
       value: settings.accountNumber,
@@ -56,8 +53,7 @@ final class SecureBankSettingsStore implements BankSettingsStore {
 
 /// Provider cho [BankSettingsStore]. Override trong test bằng fake.
 @Riverpod(keepAlive: true)
-BankSettingsStore bankSettingsStore(Ref ref) =>
-    const SecureBankSettingsStore();
+BankSettingsStore bankSettingsStore(Ref ref) => const SecureBankSettingsStore();
 
 /// Trạng thái cài đặt ngân hàng: load từ store, cập nhật khi lưu.
 ///
@@ -66,8 +62,7 @@ BankSettingsStore bankSettingsStore(Ref ref) =>
 @riverpod
 class BankSettingsNotifier extends _$BankSettingsNotifier {
   @override
-  Future<BankSettings> build() =>
-      ref.watch(bankSettingsStoreProvider).load();
+  Future<BankSettings> build() => ref.watch(bankSettingsStoreProvider).load();
 
   /// Lưu và cập nhật state.
   Future<void> save(BankSettings settings) async {

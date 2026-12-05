@@ -34,10 +34,8 @@ class PaymentScreen extends ConsumerStatefulWidget {
   static const String dueLabel = 'Phải thu';
   static const String changeLabel = 'Tiền thối';
   static const String shortPrefix = 'Còn thiếu';
-  static const String noAccountMessage =
-      'Chưa có số tài khoản. Vào Cài đặt.';
-  static const String pendingAddInfo =
-      'Nội dung sẽ là số phiếu sau khi lưu';
+  static const String noAccountMessage = 'Chưa có số tài khoản. Vào Cài đặt.';
+  static const String pendingAddInfo = 'Nội dung sẽ là số phiếu sau khi lưu';
 
   static const Key tenderFieldKey = ValueKey('payment-tender-field');
   static const Key confirmButtonKey = ValueKey('payment-confirm-btn');
@@ -177,10 +175,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
 // ── Chọn phương thức ─────────────────────────────────────────────────────────
 
 class _MethodSelector extends StatelessWidget {
-  const _MethodSelector({
-    required this.selected,
-    required this.onChanged,
-  });
+  const _MethodSelector({required this.selected, required this.onChanged});
 
   final _PayMethod selected;
   final ValueChanged<_PayMethod> onChanged;
@@ -231,12 +226,8 @@ class _MethodTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = selected ? AppColors.primary : AppColors.textSecondary;
     final border = selected
-        ? const Border(
-            bottom: BorderSide(color: AppColors.primary, width: 2),
-          )
-        : const Border(
-            bottom: BorderSide(color: AppColors.border),
-          );
+        ? const Border(bottom: BorderSide(color: AppColors.primary, width: 2))
+        : const Border(bottom: BorderSide(color: AppColors.border));
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -318,8 +309,7 @@ class _CashPanel extends StatelessWidget {
           label: PaymentScreen.confirmLabel,
           size: AppButtonSize.large,
           isLoading: confirming,
-          onPressed:
-              canConfirm && !confirming ? () => onConfirm(quote!) : null,
+          onPressed: canConfirm && !confirming ? () => onConfirm(quote!) : null,
         ),
       ],
     );
@@ -391,10 +381,7 @@ class _QrPanel extends ConsumerWidget {
                 ),
                 const SizedBox(width: AppSpacing.padding),
                 Expanded(
-                  child: MoneyText(
-                    dueVnd,
-                    style: AppTypography.titleMedium,
-                  ),
+                  child: MoneyText(dueVnd, style: AppTypography.titleMedium),
                 ),
               ],
             ),
@@ -452,10 +439,7 @@ class _QuoteRow extends StatelessWidget {
     if (q.canConfirm) {
       return Row(
         children: [
-          const Text(
-            PaymentScreen.changeLabel,
-            style: AppTypography.bodyLarge,
-          ),
+          const Text(PaymentScreen.changeLabel, style: AppTypography.bodyLarge),
           const SizedBox(width: AppSpacing.padding),
           Expanded(child: MoneyText(q.changeVnd)),
         ],

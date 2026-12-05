@@ -42,9 +42,7 @@ Future<void> _pump(
   addTearDown(tester.view.reset);
 
   final effectiveClock = clock ?? _FixedClock();
-  final store = _FakeBankStore(
-    bankSettings ?? const BankSettings(),
-  );
+  final store = _FakeBankStore(bankSettings ?? const BankSettings());
 
   await tester.pumpWidget(
     ProviderScope(
@@ -168,10 +166,7 @@ void main() {
       ),
     );
     await _switchToQr(tester);
-    expect(
-      tester.widget<FilledButton>(_confirmButton).onPressed,
-      isNotNull,
-    );
+    expect(tester.widget<FilledButton>(_confirmButton).onPressed, isNotNull);
   });
 
   // F10-6: tab QR, bấm Đã nhận tiền → PaymentResult.method = 'bank_qr'

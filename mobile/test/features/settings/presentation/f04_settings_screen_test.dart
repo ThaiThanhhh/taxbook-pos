@@ -91,9 +91,7 @@ Future<_Harness> _pumpSettings(
         tokenStorageProvider.overrideWithValue(storage),
         // BankSettingsCard gọi bankSettingsStoreProvider: override bằng store
         // rỗng để không kéo FlutterSecureStorage trong test.
-        bankSettingsStoreProvider.overrideWithValue(
-          _NoopBankStore(),
-        ),
+        bankSettingsStoreProvider.overrideWithValue(_NoopBankStore()),
         // Chứng minh đăng xuất không chạm DB: mọi lần đọc đều bị đếm và ném lỗi.
         localDatabaseProvider.overrideWith((ref) {
           harness.dbReads++;

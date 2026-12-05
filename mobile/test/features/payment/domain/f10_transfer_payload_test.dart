@@ -15,25 +15,22 @@ void main() {
     expect(result, isNull);
   });
 
-  test(
-    'f10_amount: đủ 3 trường, amount 45000, addInfo A1-261113-0001 '
-    '→ chứa 45000 không dấu chấm, chứa addInfo',
-    () {
-      final result = transferPayloadText(
-        bankBin: '970415',
-        accountNumber: '1234567890',
-        accountName: 'Nguyen Van A',
-        amountVnd: 45000,
-        addInfo: 'A1-261113-0001',
-      );
-      expect(result, isNotNull);
-      // Phải chứa '45000' dạng số, không dấu chấm
-      expect(result, contains('45000'));
-      expect(result, isNot(contains('45.000')));
-      // Phải chứa addInfo nguyên văn
-      expect(result, contains('A1-261113-0001'));
-    },
-  );
+  test('f10_amount: đủ 3 trường, amount 45000, addInfo A1-261113-0001 '
+      '→ chứa 45000 không dấu chấm, chứa addInfo', () {
+    final result = transferPayloadText(
+      bankBin: '970415',
+      accountNumber: '1234567890',
+      accountName: 'Nguyen Van A',
+      amountVnd: 45000,
+      addInfo: 'A1-261113-0001',
+    );
+    expect(result, isNotNull);
+    // Phải chứa '45000' dạng số, không dấu chấm
+    expect(result, contains('45000'));
+    expect(result, isNot(contains('45.000')));
+    // Phải chứa addInfo nguyên văn
+    expect(result, contains('A1-261113-0001'));
+  });
 
   test('f10_amount_zero: amountVnd 0 → ném TransferPayloadError', () {
     expect(
@@ -83,29 +80,33 @@ void main() {
     expect(result, isNull);
   });
 
-  test('f10_whitespace_account_number: account_number toàn khoảng trắng → null',
-      () {
-    final result = transferPayloadText(
-      bankBin: '970415',
-      accountNumber: '   ',
-      accountName: 'Nguyen Van A',
-      amountVnd: 45000,
-      addInfo: 'SO-PHIEU',
-    );
-    expect(result, isNull);
-  });
+  test(
+    'f10_whitespace_account_number: account_number toàn khoảng trắng → null',
+    () {
+      final result = transferPayloadText(
+        bankBin: '970415',
+        accountNumber: '   ',
+        accountName: 'Nguyen Van A',
+        amountVnd: 45000,
+        addInfo: 'SO-PHIEU',
+      );
+      expect(result, isNull);
+    },
+  );
 
-  test('f10_whitespace_account_name: account_name toàn khoảng trắng → null',
-      () {
-    final result = transferPayloadText(
-      bankBin: '970415',
-      accountNumber: '1234567890',
-      accountName: '   ',
-      amountVnd: 45000,
-      addInfo: 'SO-PHIEU',
-    );
-    expect(result, isNull);
-  });
+  test(
+    'f10_whitespace_account_name: account_name toàn khoảng trắng → null',
+    () {
+      final result = transferPayloadText(
+        bankBin: '970415',
+        accountNumber: '1234567890',
+        accountName: '   ',
+        amountVnd: 45000,
+        addInfo: 'SO-PHIEU',
+      );
+      expect(result, isNull);
+    },
+  );
 
   test('f10_negative_amount: amountVnd -1 → ném', () {
     expect(
@@ -160,19 +161,21 @@ void main() {
     expect(result, contains('1'));
   });
 
-  test('f10_large_amount: amountVnd 999999999 → chứa đúng số không dấu chấm',
-      () {
-    final result = transferPayloadText(
-      bankBin: '970415',
-      accountNumber: '1234567890',
-      accountName: 'Nguyen Van A',
-      amountVnd: 999999999,
-      addInfo: 'LARGE',
-    );
-    expect(result, isNotNull);
-    expect(result, contains('999999999'));
-    expect(result, isNot(contains('999.999.999')));
-  });
+  test(
+    'f10_large_amount: amountVnd 999999999 → chứa đúng số không dấu chấm',
+    () {
+      final result = transferPayloadText(
+        bankBin: '970415',
+        accountNumber: '1234567890',
+        accountName: 'Nguyen Van A',
+        amountVnd: 999999999,
+        addInfo: 'LARGE',
+      );
+      expect(result, isNotNull);
+      expect(result, contains('999999999'));
+      expect(result, isNot(contains('999.999.999')));
+    },
+  );
 
   test('f10_all_three_missing: tất cả rỗng → null (không ném)', () {
     final result = transferPayloadText(

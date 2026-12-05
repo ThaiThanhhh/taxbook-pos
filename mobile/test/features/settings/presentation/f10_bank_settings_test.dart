@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 final class _FakeBankStore implements BankSettingsStore {
   _FakeBankStore({BankSettings? initial})
-      : _settings = initial ?? const BankSettings();
+    : _settings = initial ?? const BankSettings();
 
   BankSettings _settings;
   int saveCalls = 0;
@@ -48,26 +48,19 @@ Future<_FakeBankStore> _pumpSettings(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [bankSettingsStoreProvider.overrideWithValue(store)],
-      child: MaterialApp(
-        theme: AppTheme.light(),
-        home: const SettingsScreen(),
-      ),
+      child: MaterialApp(theme: AppTheme.light(), home: const SettingsScreen()),
     ),
   );
   await tester.pumpAndSettle();
   return store;
 }
 
-String _fieldText(WidgetTester tester, Key key) =>
-    tester
-        .widget<EditableText>(
-          find.descendant(
-            of: find.byKey(key),
-            matching: find.byType(EditableText),
-          ),
-        )
-        .controller
-        .text;
+String _fieldText(WidgetTester tester, Key key) => tester
+    .widget<EditableText>(
+      find.descendant(of: find.byKey(key), matching: find.byType(EditableText)),
+    )
+    .controller
+    .text;
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
@@ -110,7 +103,10 @@ void main() {
     await _pumpSettings(tester);
 
     await tester.enterText(
-      find.descendant(of: find.byKey(_binKey), matching: find.byType(EditableText)),
+      find.descendant(
+        of: find.byKey(_binKey),
+        matching: find.byType(EditableText),
+      ),
       '970415',
     );
     await tester.pump();
@@ -124,15 +120,24 @@ void main() {
     final store = await _pumpSettings(tester);
 
     await tester.enterText(
-      find.descendant(of: find.byKey(_binKey), matching: find.byType(EditableText)),
+      find.descendant(
+        of: find.byKey(_binKey),
+        matching: find.byType(EditableText),
+      ),
       '970415',
     );
     await tester.enterText(
-      find.descendant(of: find.byKey(_accountKey), matching: find.byType(EditableText)),
+      find.descendant(
+        of: find.byKey(_accountKey),
+        matching: find.byType(EditableText),
+      ),
       '1234567890',
     );
     await tester.enterText(
-      find.descendant(of: find.byKey(_nameKey), matching: find.byType(EditableText)),
+      find.descendant(
+        of: find.byKey(_nameKey),
+        matching: find.byType(EditableText),
+      ),
       'Nguyen Van A',
     );
     await tester.pump();
