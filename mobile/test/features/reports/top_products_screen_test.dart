@@ -1,88 +1,79 @@
-import 'package:dt13_pos/core/theme/app_theme.dart';
-import 'package:dt13_pos/features/reports/data/report_providers.dart';
-import 'package:dt13_pos/features/reports/data/report_repository.dart';
-import 'package:dt13_pos/features/reports/domain/report_models.dart';
+import 'package:dt13_pos/core/widgets/empty_state.dart';
+import 'package:dt13_pos/core/widgets/error_state.dart';
+import 'package:dt13_pos/features/reports/data/reports_providers.dart';
+import 'package:dt13_pos/features/reports/domain/top_product.dart';
 import 'package:dt13_pos/features/reports/presentation/top_products_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('Xuất báo cáo mở sheet và sao chép nội dung tóm tắt được', (
-    tester,
-  ) async {
-    final copiedTexts = _mockClipboard();
-    addTearDown(_clearClipboardMock);
+  final from = DateTime(2026, 11);
+  final to = DateTime(2026, 11, 5);
+
+  Widget createWidgetUnderTest(Override override) {
+    return ProviderScope(
+      retry: (count, error) => null,
+      overrides: [override],
+      child: MaterialApp(
+        home: TopProductsScreen(
+          initialRange: DateTimeRange(start: from, end: to),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('Hiển thị danh sách sản phẩm bán chạy', (tester) async {
+    const products = [
+      TopProduct(
+        productId: 'p-1',
+        name: 'Trà sữa',
+        qty: 50,
+        revenueVnd: 1500000,
+      ),
+    ];
 
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          reportRepositoryProvider.overrideWithValue(
-            _FakeReportRepository(
-              products: const [
-                TopProduct(
-                  productId: 'p-1',
-                  name: 'Cà phê',
-                  qty: 12,
-                  revenueVnd: 600000,
-                ),
-              ],
-            ),
-          ),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.light(),
-          home: const TopProductsScreen(),
+      createWidgetUnderTest(
+        topProductsProvider(
+          from: from,
+          to: to,
+        ).overrideWith((ref) async => products),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sản phẩm bán chạy'), findsOneWidget);
+    expect(find.text('Trà sữa'), findsOneWidget);
+    expect(find.text('Đã bán: 50'), findsOneWidget);
+    expect(find.text('1.500.000 ₫'), findsOneWidget);
+  });
+
+  testWidgets('Hiển thị EmptyState khi danh sách rỗng', (tester) async {
+    await tester.pumpWidget(
+      createWidgetUnderTest(
+        topProductsProvider(
+          from: from,
+          to: to,
+        ).overrideWith((ref) async => <TopProduct>[]),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(EmptyState), findsOneWidget);
+  });
+
+  testWidgets('Hiển thị ErrorState khi có lỗi', (tester) async {
+    await tester.pumpWidget(
+      createWidgetUnderTest(
+        topProductsProvider(from: from, to: to).overrideWith(
+          (ref) => Future<List<TopProduct>>.error(Exception('Lỗi mạng')),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Xuất báo cáo'));
-    await tester.pumpAndSettle();
-    expect(find.text('Xuất báo cáo sản phẩm bán chạy'), findsOneWidget);
-    await tester.tap(find.text('Sao chép nội dung báo cáo'));
-    await tester.pumpAndSettle();
-
-    expect(copiedTexts, hasLength(1));
-    expect(copiedTexts.single, contains('1. Cà phê'));
-    expect(copiedTexts.single, contains('Số lượng đã bán: 12'));
-    expect(find.text('Đã sao chép báo cáo vào bộ nhớ tạm'), findsOneWidget);
+    expect(find.byType(ErrorState), findsOneWidget);
   });
-}
-
-List<String> _mockClipboard() {
-  final copiedTexts = <String>[];
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-      .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.setData') {
-          final arguments = call.arguments as Map<Object?, Object?>;
-          copiedTexts.add(arguments['text']! as String);
-        }
-        return null;
-      });
-  return copiedTexts;
-}
-
-void _clearClipboardMock() {
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-      .setMockMethodCallHandler(SystemChannels.platform, null);
-}
-
-class _FakeReportRepository implements ReportRepository {
-  _FakeReportRepository({required this.products});
-
-  final List<TopProduct> products;
-
-  @override
-  Future<DailyProfit> fetchDailyProfit(DateTime date) async {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<List<TopProduct>> fetchTopProducts({
-    required DateTime from,
-    required DateTime to,
-  }) async => products;
 }

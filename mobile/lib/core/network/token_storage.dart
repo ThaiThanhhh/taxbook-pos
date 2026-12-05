@@ -1,22 +1,24 @@
-/// Nơi lưu access token.
-///
-/// TODO(gia-bao): thay [InMemoryTokenStorage] bằng flutter_secure_storage
-/// (Keychain/Keystore) khi làm luồng đăng nhập thật.
+/// Nơi lưu access token. Implementation production dùng kho khóa hệ điều hành.
 abstract interface class TokenStorage {
   Future<String?> readAccessToken();
   Future<void> saveAccessToken(String token);
   Future<void> clear();
 }
 
+/// Implementation lưu token trên RAM phục vụ unit và widget test.
 class InMemoryTokenStorage implements TokenStorage {
-  String? _accessToken;
+  String? _token;
 
   @override
-  Future<String?> readAccessToken() async => _accessToken;
+  Future<String?> readAccessToken() async => _token;
 
   @override
-  Future<void> saveAccessToken(String token) async => _accessToken = token;
+  Future<void> saveAccessToken(String token) async {
+    _token = token;
+  }
 
   @override
-  Future<void> clear() async => _accessToken = null;
+  Future<void> clear() async {
+    _token = null;
+  }
 }
