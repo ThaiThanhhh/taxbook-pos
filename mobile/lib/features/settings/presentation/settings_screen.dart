@@ -7,6 +7,8 @@ import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/app_text_field.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
+import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
+import 'package:dt13_pos/features/onboarding/domain/business_profile.dart';
 import 'package:dt13_pos/features/settings/data/bank_settings_provider.dart';
 import 'package:dt13_pos/features/settings/data/bank_settings_store.dart';
 import 'package:flutter/material.dart';
@@ -95,6 +97,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 const SizedBox(height: AppSpacing.padding),
                 const _BankSettingsCard(),
+                const SizedBox(height: AppSpacing.padding),
+                const _UtilitiesCard(),
               ],
             ),
     );
@@ -222,6 +226,62 @@ class _BankSettingsCardState extends ConsumerState<_BankSettingsCard> {
               onPressed: _dirty && !_saving ? _save : null,
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _UtilitiesCard extends ConsumerWidget {
+  const _UtilitiesCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final BusinessProfile? profile = ref
+        .watch(businessProfileNotifierProvider)
+        .value;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Tiện ích & Hỗ trợ',
+            style: AppTypography.titleSmall.copyWith(
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.padding / 2),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.smart_toy_outlined),
+            title: const Text('Trợ lý AI hỏi đáp thuế HKDN 2026'),
+            subtitle: const Text('Tra cứu ngưỡng thuế, tỷ lệ tính và hóa đơn'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(AppRoutes.assistant),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.store_outlined),
+            title: const Text('Hồ sơ hộ kinh doanh'),
+            subtitle: Text(
+              profile != null
+                  ? '${profile.businessName} (MST: ${profile.taxCode})'
+                  : 'Chưa thiết lập thông tin hộ kinh doanh',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(AppRoutes.onboarding),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.help_outline),
+            title: const Text('Hướng dẫn sử dụng'),
+            subtitle: const Text('Quy trình bán hàng, ghi sổ và kê khai thuế'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(AppRoutes.guide),
+          ),
         ],
       ),
     );

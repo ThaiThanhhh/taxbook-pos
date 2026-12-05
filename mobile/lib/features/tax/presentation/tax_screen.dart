@@ -5,6 +5,8 @@ import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
+import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
+import 'package:dt13_pos/features/onboarding/domain/business_profile.dart';
 import 'package:dt13_pos/features/tax/domain/tax_engine.dart';
 import 'package:dt13_pos/features/tax/presentation/providers/tax_provider.dart';
 import 'package:flutter/material.dart';
@@ -39,6 +41,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final profile = ref.watch(businessProfileNotifierProvider).value;
     final calculations = {
       for (final sector in TaxSector.values)
         sector: ref.watch(
@@ -78,7 +81,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
                 ),
               ),
             ),
-            Expanded(child: _buildPeriodContent(calculations)),
+            Expanded(child: _buildPeriodContent(calculations, profile)),
           ],
         ),
       ),
@@ -87,6 +90,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
 
   Widget _buildPeriodContent(
     Map<TaxSector, AsyncValue<TaxCalculation>> calculations,
+    BusinessProfile? profile,
   ) {
     if (calculations.values.any((value) => value.hasError)) {
       final error = calculations.values.firstWhere((value) => value.hasError);
@@ -136,6 +140,12 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
       (total, calculation) => total + calculation.tncnLoiNhuan,
     );
 
+    final orderedSectors = [
+      if (profile != null) profile.primarySector,
+      for (final sector in TaxSector.values)
+        if (profile == null || sector != profile.primarySector) sector,
+    ];
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.padding,
@@ -144,6 +154,10 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
         AppSpacing.padding,
       ),
       children: [
+        if (profile != null) ...[
+          _BusinessProfileBanner(profile: profile),
+          const SizedBox(height: AppSpacing.padding),
+        ],
         const _UnverifiedNotice(),
         const SizedBox(height: AppSpacing.padding),
         _OverviewCard(
@@ -154,8 +168,12 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
         const SizedBox(height: AppSpacing.padding),
         const Text('Chi tiết theo ngành nghề', style: AppTypography.titleSmall),
         const SizedBox(height: AppSpacing.padding),
-        for (final sector in TaxSector.values) ...[
-          _SectorCard(sector: sector, calculation: data[sector]!),
+        for (final sector in orderedSectors) ...[
+          _SectorCard(
+            sector: sector,
+            calculation: data[sector]!,
+            isPrimary: profile?.primarySector == sector,
+          ),
           const SizedBox(height: AppSpacing.padding),
         ],
         Text(
@@ -165,6 +183,39 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _BusinessProfileBanner extends StatelessWidget {
+  const _BusinessProfileBanner({required this.profile});
+
+  final BusinessProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Row(
+        children: [
+          const Icon(Icons.verified_user_outlined, color: AppColors.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(profile.businessName, style: AppTypography.titleSmall),
+                const SizedBox(height: 2),
+                Text(
+                  'MST: ${profile.taxCode} • Ngành chính: ${_sectorLabel(profile.primarySector)}',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -297,10 +348,15 @@ class _TaxMethodTotal extends StatelessWidget {
 }
 
 class _SectorCard extends StatelessWidget {
-  const _SectorCard({required this.sector, required this.calculation});
+  const _SectorCard({
+    required this.sector,
+    required this.calculation,
+    this.isPrimary = false,
+  });
 
   final TaxSector sector;
   final TaxCalculation calculation;
+  final bool isPrimary;
 
   @override
   Widget build(BuildContext context) {
@@ -308,7 +364,24 @@ class _SectorCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(_sectorLabel(sector), style: AppTypography.titleSmall),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _sectorLabel(sector),
+                  style: AppTypography.titleSmall,
+                ),
+              ),
+              if (isPrimary)
+                Chip(
+                  label: const Text('Ngành chính'),
+                  visualDensity: VisualDensity.compact,
+                  backgroundColor: Theme.of(
+                    context,
+                  ).colorScheme.primaryContainer,
+                ),
+            ],
+          ),
           const SizedBox(height: 12),
           _DetailLine(label: 'Doanh thu', amount: calculation.annualRevenue),
           _DetailLine(label: 'Chi phí', amount: calculation.totalExpense),

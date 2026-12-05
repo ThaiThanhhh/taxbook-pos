@@ -1,12 +1,14 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/features/assistant/domain/ocr_invoice_result.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 const _expenseCategories = [
   'Văn phòng phẩm',
@@ -69,7 +71,16 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
     final formState = ref.watch(formProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Đối soát hóa đơn')),
+      appBar: AppBar(
+        title: const Text('Đối soát hóa đơn'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.smart_toy_outlined),
+            tooltip: 'Hỏi Trợ lý AI về hóa đơn này',
+            onPressed: () => context.push(AppRoutes.assistant),
+          ),
+        ],
+      ),
       body: SafeArea(
         top: false,
         child: Column(
