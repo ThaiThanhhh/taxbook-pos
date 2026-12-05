@@ -98,3 +98,24 @@ def test_refresh_cache_endpoint():
     data = res.json()
     assert data["status"] == "success"
     assert data["cleared_entries"] >= 1
+def test_ask_tax_simulation_retail_sector():
+    res = client.post(
+        "/assistant/ask",
+        json={"question": "Nếu doanh thu 200 triệu thì nộp bao nhiêu thuế?", "sector": "RETAIL"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["intent"] == "TAX_SIMULATION"
+    assert data["sector"] == "RETAIL"
+    assert "3.000.000 VNĐ" in data["answer"]
+
+
+def test_ask_tax_policy_service_sector():
+    res = client.post(
+        "/assistant/ask",
+        json={"question": "Ngành của tôi chịu thuế suất bao nhiêu phần trăm?", "sector": "SERVICE"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["intent"] == "TAX_POLICY_INQUIRY"
+    assert "5% thuế GTGT và 2% thuế TNCN" in data["answer"]

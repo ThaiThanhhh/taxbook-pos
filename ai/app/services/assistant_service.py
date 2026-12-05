@@ -9,6 +9,11 @@ from typing import Dict, Any
 class LedgerAssistantService:
     _ledger_cache: Dict[str, Any] = {}
     _cache_ttl: int = 60  # Lưu đệm 60 giây cho mỗi hộ kinh doanh + kỳ báo cáo
+    TAX_RATES_BY_SECTOR: Dict[str, Dict[str, Any]] = {
+        "FNB": {"name": "Ăn uống / Dịch vụ ăn uống", "vat": 0.03, "pit": 0.015},
+        "RETAIL": {"name": "Phân phối, cung cấp hàng hóa (Bán lẻ / Tạp hóa)", "vat": 0.01, "pit": 0.005},
+        "SERVICE": {"name": "Dịch vụ không bao thầu nguyên vật liệu", "vat": 0.05, "pit": 0.02},
+    }
     @staticmethod
     def fetch_ledger_summary(household_id: str, period: str = "2026-11") -> Dict[str, Any]:
         # TODO: Thay bằng API lấy sổ sách thật từ Backend (SV 03)
@@ -99,10 +104,12 @@ class LedgerAssistantService:
 
         return "2026-11"
     @classmethod
-    def answer_question(cls, question: str, household_id: str = "HKD_COMTAM_01") -> Dict[str, Any]:
+    def answer_question(cls, question: str, household_id: str = "HKD_COMTAM_01", sector: str = "FNB") -> Dict[str, Any]:
         q = question.lower().strip()
         period = cls.extract_period(question)
         data = cls.fetch_ledger_summary(household_id, period=period)
+        sector_key = (sector or "FNB").upper()
+        tax_cfg = cls.TAX_RATES_BY_SECTOR.get(sector_key, cls.TAX_RATES_BY_SECTOR["FNB"])
 
         def fmt_vnd(amount: float) -> str:
             return f"{amount:,.0f}".replace(",", ".") + " VNĐ"
@@ -111,27 +118,32 @@ class LedgerAssistantService:
         if sim_match and any(kw in q for kw in ["thuế", "nộp", "tính"]):
             rev_million = float(sim_match.group(1).replace(",", "."))
             assumed_rev = rev_million * 1_000_000
-            vat = assumed_rev * 0.03
-            pit = assumed_rev * 0.015
+            vat = assumed_rev * tax_cfg["vat"]
+            pit = assumed_rev * tax_cfg["pit"]
             total_tax = vat + pit
+            vat_pct = f"{tax_cfg['vat']*100:g}%"
+            pit_pct = f"{tax_cfg['pit']*100:g}%"
             note = (
                 " (Lưu ý: Nếu tổng doanh thu cả năm dương lịch từ 100 triệu trở xuống thì được miễn nộp)."
                 if assumed_rev <= 100_000_000 else ""
             )
             answer = (
-                f"Với mức doanh thu giả định {fmt_vnd(assumed_rev)} (ngành ăn uống), số thuế dự kiến gồm: "
-                f"thuế GTGT 3% là {fmt_vnd(vat)} và thuế TNCN 1,5% là {fmt_vnd(pit)}. "
+                f"Với mức doanh thu giả định {fmt_vnd(assumed_rev)} (ngành {tax_cfg['name']}), số thuế dự kiến gồm: "
+                f"thuế GTGT {vat_pct} là {fmt_vnd(vat)} và thuế TNCN {pit_pct} là {fmt_vnd(pit)}. "
                 f"Tổng cộng: {fmt_vnd(total_tax)}.{note}"
             )
             intent = "TAX_SIMULATION"
             citations = [
-                "Công thức tính thuế khoán/kê khai ngành ăn uống - Thông tư 40/2021/TT-BTC"
+                f"Công thức tính thuế ngành {tax_cfg['name']} - Thông tư 40/2021/TT-BTC"
             ]
 
         elif any(kw in q for kw in ["thuế suất", "bao nhiêu phần trăm", "100 triệu", "ngưỡng", "thông tư 40"]):
+            vat_pct = f"{tax_cfg['vat']*100:g}%"
+            pit_pct = f"{tax_cfg['pit']*100:g}%"
+            total_pct = f"{(tax_cfg['vat'] + tax_cfg['pit'])*100:g}%"
             answer = (
-                "Theo Thông tư 40/2021/TT-BTC, hộ kinh doanh lĩnh vực ăn uống/dịch vụ chịu thuế suất "
-                "3% thuế GTGT và 1,5% thuế TNCN trên doanh thu (tổng 4,5%). "
+                f"Theo Thông tư 40/2021/TT-BTC, hộ kinh doanh lĩnh vực {tax_cfg['name']} chịu thuế suất "
+                f"{vat_pct} thuế GTGT và {pit_pct} thuế TNCN trên doanh thu (tổng {total_pct}). "
                 "Nếu tổng doanh thu cả năm dương lịch từ 100 triệu đồng trở xuống thì được miễn nộp cả 2 loại thuế này."
             )
             intent = "TAX_POLICY_INQUIRY"
@@ -206,6 +218,7 @@ class LedgerAssistantService:
         return {
             "status": "success",
             "household_id": household_id,
+            "sector": sector_key,
             "question": question,
             "intent": intent,
             "answer": answer,
