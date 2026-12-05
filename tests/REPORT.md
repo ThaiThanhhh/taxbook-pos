@@ -1,10 +1,11 @@
 # Báo cáo kiểm thử DT13 "Bán là có sổ"
 
-Người lập: Tấn Tài (QA/DevOps) · Cập nhật: 04/12/2026 · Theo TEST_PLAN v0.1 · Bảng test case chi tiết: Test_case_DT13_QA.xlsx
+Người lập: Tấn Tài (QA/DevOps) · Cập nhật: 05/12/2026 · Theo TEST_PLAN v0.1 · Bảng test case chi tiết: Test_case_DT13_QA.xlsx
 
 ## 1. Tóm tắt
-- Có **38 test case**, đã chạy và **đạt 18**, **6 chờ backend** (đã viết sẵn test gọi backend thật, tự bỏ qua khi chưa có backend), **14 chưa chạy** (cần phần của nhóm khác). Chưa có test nào thất bại.
-- Toàn bộ test hiện chạy trên **hàm tính độc lập, máy chủ giả và mock**. Backend chưa có bản chạy được trên nhánh chính.
+- Có **46 test case**, đã chạy và **đạt 26**, **6 chờ backend** (test đồng bộ POST /sync/sales, tự bỏ qua khi chưa có backend), **14 chưa chạy** (cần phần của nhóm khác). Chưa có test nào thất bại.
+- Đã chạy **8 test nghiệm thu trên backend Ledger/Tax thật** (chạy cục bộ với Postgres, cả 8 đạt). Các test còn lại chạy trên hàm tính độc lập, máy chủ giả và mock.
+- Test của backend (do nhóm viết): 40 test, 39 đạt, 1 bỏ qua vì cần Postgres. npm audit: 26 lỗ hổng, **tất cả nằm ở gói dev**, phần chạy thật (runtime) là 0.
 - Dữ liệu giả lập đạt yêu cầu đề: 50 hộ, 5 nhóm ngành, 20.000 giao dịch.
 - Hạ tầng: có Docker Compose (Postgres và mock API), có CI chạy test, lint OpenAPI và quét bí mật rò rỉ.
 - Bảo mật: có threat model v0.1 (14 mối đe dọa) và công cụ quét bí mật, kết quả trên main là 0 cảnh báo.
@@ -17,6 +18,7 @@ Người lập: Tấn Tài (QA/DevOps) · Cập nhật: 04/12/2026 · Theo TEST_
 | Bảng đối chiếu CSV của BA | TC-TAX-010 | 6 dòng | Đạt 6/6 dòng | hàm tính độc lập | python tests/tax/test_bang_csv.py |
 | Đồng bộ offline | TC-SYNC-001..006 | 6 | Đạt 6/6 | máy chủ giả | python tests/sync/test_dong_bo.py |
 | Đồng bộ (backend thật) | TC-SYNC-007..012 | 6 | Chưa chạy (tự bỏ qua) | backend thật, cần BACKEND_TOKEN | python tests/sync/test_dong_bo_http.py |
+| Nghiệm thu Ledger/Tax (backend thật) | TC-ACC-001..008 | 8 | Đạt 8/8 (05/12, chạy cục bộ) | backend Ledger/Tax + Postgres cục bộ | python tests/acceptance/test_nghiem_thu_ledger.py (cần BACKEND_TOKEN, BACKEND_TOKEN_B) |
 | Hợp đồng API | TC-API-002..004 | 3 | Đạt 3/3 | mock Prism cổng 4010 | python tests/contract/test_hop_dong_mock.py |
 | Tải | TC-LOAD-001 | 1 | Đạt | máy chủ giả | python tests/load/test_tai_100_don.py |
 | Bảo mật | TC-SEC-002 | 1 | Đạt (0 cảnh báo) | các file Git theo dõi | python tests/security/quet_bi_mat.py |
@@ -46,19 +48,21 @@ Sinh bằng tools/seed/sinh_du_lieu.py, SEED=2026 (cố định). Không dùng d
 | 6 | File tax-test-vectors.csv không phải UTF-8 (chữ có dấu bị lỗi) | Test đã đọc dự phòng bằng cp1252, chỉ đọc các cột số | Thái |
 | 7 | POST /sync/sales đã viết trên nhánh feature/QDung-backend-sales-invoice nhưng **chưa merge vào main**; backend kiểm tra client_op_id phải là UUID | Chưa chạy được test đồng bộ và test tải trên backend thật | Dũng |
 | 8 | Docker Compose ban đầu mở cổng 5432 và 4010 ra cả mạng LAN | Đã sửa, cổng chỉ mở cho 127.0.0.1 (PR #35) | Đã xong |
+| 9 | Có 7 file .pyc (do Python tự sinh) đã bị commit vào thư mục ai/ | Làm repo bẩn, dễ gây xung đột khi merge | Người phụ trách ai/ (xóa và thêm .gitignore) |
 
 ## 5. Rủi ro và việc chưa làm
-- Chưa có test chạy với backend thật (cần POST /sync/sales và /tax/... trên main, đổi biến BASE_URL).
+- Test đồng bộ và test tải vẫn chưa chạy trên backend thật (POST /sync/sales chưa có trên main). Phần Ledger/Tax đã chạy thật.
 - Main chưa bật bảo vệ nhánh (cần quyền chủ repo).
-- Chưa chạy npm audit cho backend và mobile.
-- Chưa có test phân quyền (hộ A không thấy dữ liệu hộ B) trên backend thật (TC-SEC-001).
+- Chưa chạy npm audit cho mobile, và chưa chạy pip-audit cho ai/.
+- Phân quyền giữa các hộ đã được test trên Ledger (hộ B không thấy và không xác nhận được dữ liệu hộ A). Chưa test cho các API khác khi có.
+- Chưa test khóa kỳ thuế (cần dữ liệu kỳ đã khóa trong DB).
 - Chưa làm: bảng đối chiếu của giảng viên (test đã sẵn sàng, chỉ cần file CSV), test tờ khai, đối soát sao kê (TC-LED-004), test E2E với app.
 
 ## 6. Kế hoạch tuần tới
 1. Nhắn nhóm duyệt và merge các PR, bắt đầu từ #28 (CI) và #35 (Docker).
 2. Khi nhánh sales-invoice được merge: chạy lại TC-SYNC và TC-LOAD-001 bằng BASE_URL trỏ vào backend thật.
-3. Chạy npm audit cho backend và mobile.
-4. Viết TC-SEC-001 trên backend thật.
+3. Chạy npm audit cho mobile và pip-audit cho ai/.
+4. Viết test khóa kỳ thuế (UAT-12) khi có dữ liệu kỳ đã khóa.
 5. Thêm test cho nhóm RENTAL_AGENT và DIGITAL_CONTENT khi Thái có tỷ lệ.
 6. Chạy bảng đối chiếu của giảng viên khi có file.
 
@@ -76,3 +80,4 @@ Sinh bằng tools/seed/sinh_du_lieu.py, SEED=2026 (cố định). Không dùng d
 | #35 | Docker Compose và hướng dẫn chạy | Chờ duyệt |
 | #36 | Threat model và công cụ quét bí mật | Chờ duyệt |
 | tan-tai/load-test | Khung test tải 100 đơn | Chờ duyệt |
+| tan-tai/acceptance-test | 8 test nghiệm thu Ledger/Tax trên backend thật | Chờ tạo/duyệt |
