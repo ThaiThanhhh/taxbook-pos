@@ -16,7 +16,6 @@ dependencies:
   go_router: ^18.1.2
   intl: ^0.20.3
   riverpod_annotation: ^4.0.7
-  shared_preferences: ^2.5.6
   # F04: lưu access token bền vững qua Keystore/Keychain thay cho RAM.
   # Rủi ro: plugin native, cần rebuild và thử trên máy thật; lỗi kho khóa phải xử lý.
   flutter_secure_storage: 11.2.0
