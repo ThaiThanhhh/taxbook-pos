@@ -7,6 +7,10 @@ import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/features/reports/data/reports_providers.dart';
+import 'package:dt13_pos/features/reports/domain/report_exporter.dart';
+import 'package:dt13_pos/features/reports/domain/report_models.dart'
+    as export_models;
+import 'package:dt13_pos/features/reports/presentation/widgets/report_export_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -54,12 +58,31 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
     setState(() => _range = _dateOnly(picked));
   }
 
+  void _showExport(
+    BuildContext context,
+    List<export_models.TopProduct> products,
+  ) {
+    unawaited(
+      ReportExportSheet.show(
+        context,
+        title: 'Xuất báo cáo sản phẩm bán chạy',
+        textContent: ReportExporter.formatTopProductsText(
+          products,
+          from: _range.start,
+          to: _range.end,
+        ),
+        csvContent: ReportExporter.formatTopProductsCsv(products),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final dateFormat = DateFormat('dd/MM/yyyy');
     final productsAsync = ref.watch(
       topProductsProvider(from: _range.start, to: _range.end),
     );
+    final products = productsAsync.value;
 
     return Scaffold(
       appBar: AppBar(
@@ -69,6 +92,21 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
             icon: const Icon(Icons.date_range),
             tooltip: 'Chọn khoảng ngày',
             onPressed: () => unawaited(_pickRange()),
+          ),
+          IconButton(
+            icon: const Icon(Icons.ios_share),
+            tooltip: 'Xuất báo cáo',
+            onPressed: products != null && products.isNotEmpty
+                ? () => _showExport(context, [
+                    for (final item in products)
+                      export_models.TopProduct(
+                        productId: item.productId,
+                        name: item.name,
+                        qty: item.qty,
+                        revenueVnd: item.revenueVnd,
+                      ),
+                  ])
+                : null,
           ),
         ],
       ),
