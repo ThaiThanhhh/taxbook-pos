@@ -42,6 +42,7 @@ dependencies:
   # Rủi ro: chưa quét bằng app ngân hàng thật; demo khách chỉ tiền mặt cho đến
   # khi format payload được xác nhận.
   qr_flutter: ^4.1.0
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:
