@@ -7,6 +7,10 @@ import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/features/reports/data/reports_providers.dart';
+import 'package:dt13_pos/features/reports/domain/report_exporter.dart';
+import 'package:dt13_pos/features/reports/domain/report_models.dart'
+    as export_models;
+import 'package:dt13_pos/features/reports/presentation/widgets/report_export_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -44,9 +48,32 @@ class _DailyProfitScreenState extends ConsumerState<DailyProfitScreen> {
     }
   }
 
+  void _showExport(
+    BuildContext context, {
+    required int revenueVnd,
+    required int expenseVnd,
+    required int profitVnd,
+  }) {
+    final exportData = export_models.DailyProfit(
+      date: _selectedDate,
+      revenueVnd: revenueVnd,
+      expenseVnd: expenseVnd,
+      profitVnd: profitVnd,
+    );
+    unawaited(
+      ReportExportSheet.show(
+        context,
+        title: 'Xuất báo cáo lãi/lỗ',
+        textContent: ReportExporter.formatDailyProfitText(exportData),
+        csvContent: ReportExporter.formatDailyProfitCsv(exportData),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final profitAsync = ref.watch(dailyProfitProvider(_selectedDate));
+    final profit = profitAsync.value;
 
     return Scaffold(
       appBar: AppBar(
@@ -56,6 +83,20 @@ class _DailyProfitScreenState extends ConsumerState<DailyProfitScreen> {
             icon: const Icon(Icons.calendar_today),
             tooltip: 'Chọn ngày',
             onPressed: () => unawaited(_selectDate()),
+          ),
+          IconButton(
+            icon: const Icon(Icons.ios_share),
+            tooltip: 'Xuất báo cáo',
+            onPressed:
+                profit != null &&
+                    (profit.revenueVnd != 0 || profit.expenseVnd != 0)
+                ? () => _showExport(
+                    context,
+                    revenueVnd: profit.revenueVnd,
+                    expenseVnd: profit.expenseVnd,
+                    profitVnd: profit.profitVnd,
+                  )
+                : null,
           ),
         ],
       ),
