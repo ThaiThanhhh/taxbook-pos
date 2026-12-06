@@ -9,6 +9,7 @@ Khong co backend/token -> SKIP (khong lam CI do).
 import json
 import os
 import sys
+import unittest
 import uuid
 import urllib.error
 import urllib.request
@@ -18,8 +19,8 @@ TOKEN_A = os.environ.get("BACKEND_TOKEN", "")
 TOKEN_B = os.environ.get("BACKEND_TOKEN_B", "")
 
 
-class BoQua(Exception):
-    pass
+class BoQua(unittest.SkipTest):
+    """Danh dau SKIP cho ca pytest (CI) va che do chay truc tiep."""
 
 
 def goi(method, path, token=None, body=None, key=None):
