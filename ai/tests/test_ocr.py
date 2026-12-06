@@ -320,3 +320,4 @@ def test_process_invoice_blurry_triggers_confirmation():
         result = OCRService.process_invoice(encoded_img.tobytes())
         assert result["image_quality"]["is_sharp"] is False
         assert result["need_user_confirmation"] is True
+
