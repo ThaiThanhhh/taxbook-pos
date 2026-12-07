@@ -1,6 +1,6 @@
 # Báo cáo kiểm thử DT13 "Bán là có sổ"
 
-Người lập: Tấn Tài (QA/DevOps) · Cập nhật: 06/12/2026 · Theo TEST_PLAN v0.1 · Bảng test case chi tiết: Test_case_DT13_QA.xlsx
+Người lập: Tấn Tài (QA/DevOps) · Cập nhật: 07/12/2026 · Theo TEST_PLAN v0.1 · Bảng test case chi tiết: Test_case_DT13_QA.xlsx
 
 ## 1. Tóm tắt
 - Có **46 test case**, đã chạy và **đạt 26**, **6 chờ backend** (test đồng bộ POST /sync/sales, tự bỏ qua khi chưa có backend), **14 chưa chạy** (cần phần của nhóm khác). Chưa có test nào thất bại.
@@ -9,7 +9,7 @@ Người lập: Tấn Tài (QA/DevOps) · Cập nhật: 06/12/2026 · Theo TEST_
 - Dữ liệu giả lập đạt yêu cầu đề: 50 hộ, 5 nhóm ngành, 20.000 giao dịch.
 - Hạ tầng: có Docker Compose (Postgres và mock API), có CI chạy test, lint OpenAPI và quét bí mật rò rỉ (đã nằm trên main).
 - Bảo mật: có threat model v0.1 (14 mối đe dọa) và công cụ quét bí mật, kết quả trên main là 0 cảnh báo.
-- **Tất cả PR của phần QA/DevOps (#13 đến #38) đã được merge vào main ngày 05/12.** Sau khi merge phát hiện test nghiệm thu làm CI đỏ (pytest tính lỗi thiếu token là FAIL, không phải SKIP); bản sửa nằm ở nhánh tan-tai/fix-skip-pytest, chờ duyệt.
+- **Tất cả PR của phần QA/DevOps (#13 đến #38) đã được merge vào main ngày 05/12.** Sau khi merge phát hiện test nghiệm thu làm CI đỏ (pytest tính lỗi thiếu token là FAIL, không phải SKIP); bản sửa đã được merge ngày 06/12 (PR #41).
 
 ## 2. Kết quả chạy
 | Nhóm test | Mã TC | Số test | Kết quả | Chạy trên | Lệnh chạy lại |
@@ -60,13 +60,13 @@ Sinh bằng tools/seed/sinh_du_lieu.py, SEED=2026 (cố định). Không dùng d
 - Chưa làm: bảng đối chiếu của giảng viên (test đã sẵn sàng, chỉ cần file CSV), test tờ khai, đối soát sao kê (TC-LED-004), test E2E với app.
 
 ## 6. Kế hoạch tuần tới
-1. Merge bản sửa tan-tai/fix-skip-pytest để CI xanh trở lại (việc gấp nhất).
-2. Chạy TC-SYNC-007..012 và TC-LOAD-001 trên backend thật, ghi số giây đo được (hạn 07/12).
-3. Chạy npm audit cho mobile và pip-audit cho ai/.
-4. Viết test khóa kỳ thuế (UAT-12) khi có dữ liệu kỳ đã khóa.
-5. Thêm test cho nhóm RENTAL_AGENT và DIGITAL_CONTENT khi tax-params.v1-draft.json vào config/tax.
-6. Chạy bảng đối chiếu của giảng viên khi có file.
-7. Chạy test biên và làm tròn trên API thật khi có calculate (hạn 10/12); soạn kịch bản demo Gate 2 (hạn 12/12).
+1. Chạy TC-SYNC-007..012 và TC-LOAD-001 trên backend thật, ghi số giây đo được (hạn 07/12).
+2. Chạy npm audit cho mobile và pip-audit cho ai/.
+3. Viết test khóa kỳ thuế (UAT-12) khi có dữ liệu kỳ đã khóa.
+4. Thêm test cho nhóm RENTAL_AGENT và DIGITAL_CONTENT khi tax-params.v1-draft.json vào config/tax.
+5. Chạy bảng đối chiếu của giảng viên khi có file.
+6. Chạy test biên và làm tròn trên API thật khi POST /tax/periods/{id}/calculate có (hạn 10/12). Hiện main mới có hàm lõi tính thuế, chưa có đường API.
+7. Kịch bản demo Gate 2: đã soạn (tests/demo/DEMO_GATE2.md, chờ merge); phần bán trên app thật cần nhánh integration/mobile của Gia Bảo; số hóa đơn chính thức liên tục chưa kiểm tra được vì backend chưa trả invoice_no.
 
 ## 7. Trạng thái PR
 | PR | Nội dung | Trạng thái |
@@ -83,4 +83,6 @@ Sinh bằng tools/seed/sinh_du_lieu.py, SEED=2026 (cố định). Không dùng d
 | #36 | Threat model và công cụ quét bí mật | Đã merge 05/12 |
 | #37 | Khung test tải 100 đơn | Đã merge 05/12 |
 | #38 | 8 test nghiệm thu Ledger/Tax trên backend thật | Đã merge 05/12 (có lỗi SKIP/FAIL trên CI, xem bản sửa) |
-| tan-tai/fix-skip-pytest | Sửa test nghiệm thu để pytest tính SKIP khi thiếu token | Chờ duyệt |
+| #41 | Sửa test nghiệm thu để pytest tính SKIP khi thiếu token | Đã merge 06/12 |
+| #42 | Test biên 1/3/50 tỷ, làm tròn; cập nhật báo cáo | Chờ duyệt |
+| tan-tai/demo-gate2 | Test tải 100 đơn trên backend thật, script và kịch bản demo 80 đơn | Chờ tạo PR |
