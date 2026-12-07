@@ -84,5 +84,27 @@ void main() {
       expect(entry.isReversal, isFalse);
       expect(entry.title, 'Sổ ngân hàng');
     });
+    test('nhận diện đủ 5 nhóm ngành chuẩn ADR-012', () {
+      final rental = LedgerEntry.fromJson(const {
+        'id': 'entry-6',
+        'book': 'REVENUE',
+        'entry_date': '2026-11-05',
+        'type': 'REVENUE',
+        'amount_vnd': 1200000,
+        'ref_type': 'SALE',
+        'category': 'RENTAL_AGENT',
+      });
+      final digital = LedgerEntry.fromJson(const {
+        'id': 'entry-7',
+        'book': 'REVENUE',
+        'entry_date': '2026-11-05',
+        'type': 'REVENUE',
+        'amount_vnd': 500000,
+        'ref_type': 'SALE',
+        'category': 'DIGITAL_CONTENT',
+      });
+      expect(rental.subtitle, 'Sổ doanh thu • Cho thuê tài sản / Đại lý');
+      expect(digital.subtitle, 'Sổ doanh thu • Nội dung số');
+    });
   });
 }

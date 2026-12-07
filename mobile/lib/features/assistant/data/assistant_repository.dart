@@ -68,6 +68,18 @@ class AssistantRepository {
       );
     }
 
+    if (_containsAny(normalizedQuestion, ['đa ngành', 'nhiều ngành'])) {
+      return const AskResponse(
+        answer:
+            'Hộ kinh doanh hoạt động đa ngành nghề phải theo dõi doanh thu '
+            'riêng từng nhóm ngành để áp dụng đúng thuế suất tương ứng. '
+            'Ngưỡng miễn thuế 1 tỷ VND/năm (BR-06) được xét trên tổng doanh '
+            'thu của tất cả các ngành cộng lại.',
+        sources: [AnswerSource(type: 'LAW', id: 'HKDN-2026-MULTI-SECTOR')],
+        isFallback: true,
+      );
+    }
+
     if (_containsAny(normalizedQuestion, [
       'doanh thu',
       'ngưỡng',
@@ -92,13 +104,17 @@ class AssistantRepository {
       'goods_distribution',
       'service',
       'production_transport',
+      'rental_agent',
+      'digital_content',
     ])) {
       return const AskResponse(
         answer:
-            'Thuế suất theo nhóm ngành nghề: phân phối hàng hóa '
-            '(GOODS_DISTRIBUTION) GTGT 1%, TNCN 0,5%; dịch vụ (SERVICE) '
-            'GTGT 5%, TNCN 2%; sản xuất, vận tải (PRODUCTION_TRANSPORT) '
-            'GTGT 3%, TNCN 1,5%; ngành nghề khác (OTHER) GTGT 2%, TNCN 1%.',
+            'Thuế suất theo 5 nhóm ngành nghề chuẩn (ADR-012): '
+            'Phân phối hàng hóa (GOODS_DISTRIBUTION) GTGT 1%, TNCN 0,5%; '
+            'Dịch vụ (SERVICE) GTGT 5%, TNCN 2%; '
+            'Sản xuất, vận tải, ăn uống (PRODUCTION_TRANSPORT) GTGT 3%, TNCN 1,5%; '
+            'Cho thuê tài sản, đại lý (RENTAL_AGENT) GTGT 5%, TNCN 5%; '
+            'Nội dung số (DIGITAL_CONTENT) GTGT 5%, TNCN 2%.',
         sources: [AnswerSource(type: 'LAW', id: 'HKDN-2026-RATES')],
         isFallback: true,
       );

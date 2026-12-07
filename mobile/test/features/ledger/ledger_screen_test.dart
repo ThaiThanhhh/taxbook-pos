@@ -49,7 +49,9 @@ void main() {
 
     expect(find.text('Sổ thu chi'), findsOneWidget);
     expect(find.text('Bán hàng'), findsOneWidget);
-    expect(find.text('90.000 ₫'), findsOneWidget);
+    expect(find.text('Ghi tăng'), findsOneWidget);
+    expect(find.text('Chênh lệch'), findsOneWidget);
+    expect(find.text('90.000 ₫'), findsNWidgets(3));
   });
 
   testWidgets('Hiển thị nhãn Hủy đơn khi refType là SALE_REVERSAL', (
@@ -83,7 +85,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hủy đơn'), findsNWidgets(2));
-    expect(find.text('-90.000 ₫'), findsOneWidget);
+    expect(find.text('Ghi giảm'), findsOneWidget);
+    expect(find.text('Chênh lệch'), findsOneWidget);
+    expect(find.text('-90.000 ₫'), findsNWidgets(3));
   });
 
   testWidgets('Hiển thị EmptyState khi sổ rỗng', (tester) async {

@@ -85,7 +85,12 @@ class LedgerEntry {
       case 'GOODS_DISTRIBUTION':
         return 'Phân phối hàng hóa';
       case 'PRODUCTION_TRANSPORT':
+      case 'OTHER':
         return 'Sản xuất / Vận tải';
+      case 'RENTAL_AGENT':
+        return 'Cho thuê tài sản / Đại lý';
+      case 'DIGITAL_CONTENT':
+        return 'Nội dung số';
       default:
         return sector;
     }

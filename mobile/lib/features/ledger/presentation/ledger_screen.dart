@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
@@ -9,6 +12,7 @@ import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 enum LedgerBookFilter {
@@ -43,6 +47,32 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     _selectedDate = DateTime(base.year, base.month, base.day);
   }
 
+  bool get _isToday {
+    final now = DateTime.now();
+    return _selectedDate.year == now.year &&
+        _selectedDate.month == now.month &&
+        _selectedDate.day == now.day;
+  }
+
+  void _shiftDate(int days) {
+    setState(() {
+      _selectedDate = _selectedDate.add(Duration(days: days));
+    });
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedDate = DateTime(picked.year, picked.month, picked.day);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final pageAsync = ref.watch(
@@ -57,8 +87,14 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
       appBar: AppBar(
         title: const Text('Sổ thu chi'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.document_scanner_outlined),
+            tooltip: 'Quét hóa đơn chi phí',
+            onPressed: () => context.push(AppRoutes.assistant),
+          ),
           PopupMenuButton<LedgerBookFilter>(
             initialValue: _selectedFilter,
+            tooltip: 'Chọn loại sổ',
             onSelected: (val) => setState(() => _selectedFilter = val),
             itemBuilder: (context) => LedgerBookFilter.values
                 .map((f) => PopupMenuItem(value: f, child: Text(f.label)))
@@ -66,22 +102,97 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           ),
         ],
       ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.push(AppRoutes.assistant),
+        icon: const Icon(Icons.document_scanner_outlined),
+        label: const Text('Quét hóa đơn'),
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.all(AppSpacing.padding),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Ngày: ${DateFormat('dd/MM/yyyy').format(_selectedDate)}',
-                  style: AppTypography.titleSmall,
-                ),
-                Text(_selectedFilter.label, style: AppTypography.bodyMedium),
-              ],
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.padding,
+              12,
+              AppSpacing.padding,
+              8,
+            ),
+            child: AppCard(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.chevron_left),
+                    tooltip: 'Ngày trước',
+                    onPressed: () => _shiftDate(-1),
+                  ),
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => unawaited(_pickDate()),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.calendar_today_outlined,
+                              size: 16,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Ngày: ${DateFormat('dd/MM/yyyy').format(_selectedDate)}',
+                              style: AppTypography.titleSmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (!_isToday)
+                    TextButton(
+                      onPressed: () {
+                        final now = DateTime.now();
+                        setState(() {
+                          _selectedDate = DateTime(
+                            now.year,
+                            now.month,
+                            now.day,
+                          );
+                        });
+                      },
+                      child: const Text('Hôm nay'),
+                    ),
+                  IconButton(
+                    icon: const Icon(Icons.chevron_right),
+                    tooltip: 'Ngày sau',
+                    onPressed: () => _shiftDate(1),
+                  ),
+                ],
+              ),
             ),
           ),
+          SizedBox(
+            height: 44,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.padding,
+              ),
+              itemCount: LedgerBookFilter.values.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final filter = LedgerBookFilter.values[index];
+                return ChoiceChip(
+                  label: Text(filter.label),
+                  selected: _selectedFilter == filter,
+                  onSelected: (_) => setState(() => _selectedFilter = filter),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
           Expanded(
             child: pageAsync.when(
               data: (page) {
@@ -92,18 +203,36 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                     message: 'Không có giao dịch nào trong ngày này.',
                   );
                 }
+
+                final totalIn = entries
+                    .where((e) => e.signedAmount > 0)
+                    .fold<int>(0, (sum, e) => sum + e.signedAmount);
+                final totalOut = entries
+                    .where((e) => e.signedAmount < 0)
+                    .fold<int>(0, (sum, e) => sum + e.signedAmount.abs());
+                final netAmount = totalIn - totalOut;
+
                 return ListView.separated(
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.padding,
-                    0,
+                    4,
                     AppSpacing.padding,
-                    AppSpacing.padding,
+                    88,
                   ),
-                  itemCount: entries.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: AppSpacing.padding),
+                  itemCount: entries.length + 1,
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
-                    final item = entries[index];
+                    if (index == 0) {
+                      return _LedgerDaySummaryCard(
+                        filterLabel: _selectedFilter.label,
+                        entryCount: entries.length,
+                        totalIn: totalIn,
+                        totalOut: totalOut,
+                        netAmount: netAmount,
+                        hasMore: page.hasMore,
+                      );
+                    }
+                    final item = entries[index - 1];
                     return _LedgerItemCard(item: item);
                   },
                 );
@@ -127,6 +256,118 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
   }
 }
 
+class _LedgerDaySummaryCard extends StatelessWidget {
+  const _LedgerDaySummaryCard({
+    required this.filterLabel,
+    required this.entryCount,
+    required this.totalIn,
+    required this.totalOut,
+    required this.netAmount,
+    required this.hasMore,
+  });
+
+  final String filterLabel;
+  final int entryCount;
+  final int totalIn;
+  final int totalOut;
+  final int netAmount;
+  final bool hasMore;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(filterLabel, style: AppTypography.titleSmall),
+              ),
+              Text(
+                '$entryCount bút toán',
+                style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _SummaryMetric(
+                  label: 'Ghi tăng',
+                  amount: totalIn,
+                  color: AppColors.success,
+                ),
+              ),
+              Expanded(
+                child: _SummaryMetric(
+                  label: 'Ghi giảm',
+                  amount: -totalOut,
+                  color: AppColors.error,
+                ),
+              ),
+              Expanded(
+                child: _SummaryMetric(
+                  label: 'Chênh lệch',
+                  amount: netAmount,
+                  color: AppColors.primary,
+                ),
+              ),
+            ],
+          ),
+          if (hasMore) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Đang hiển thị 50 giao dịch đầu tiên trong ngày.',
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryMetric extends StatelessWidget {
+  const _SummaryMetric({
+    required this.label,
+    required this.amount,
+    required this.color,
+  });
+
+  final String label;
+  final int amount;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppTypography.bodySmall.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 2),
+        DefaultTextStyle.merge(
+          style: AppTypography.bodyMedium.copyWith(
+            color: color,
+            fontWeight: FontWeight.w600,
+          ),
+          child: MoneyText(amount),
+        ),
+      ],
+    );
+  }
+}
+
 class _LedgerItemCard extends StatelessWidget {
   const _LedgerItemCard({required this.item});
 
@@ -139,20 +380,30 @@ class _LedgerItemCard extends StatelessWidget {
     return AppCard(
       child: Row(
         children: [
-          Icon(
-            item.isNegative ? Icons.arrow_downward : Icons.arrow_upward,
-            color: color,
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              item.isNegative ? Icons.arrow_downward : Icons.arrow_upward,
+              color: color,
+              size: 20,
+            ),
           ),
-          const SizedBox(width: AppSpacing.padding),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(item.title, style: AppTypography.titleSmall),
-                    if (item.isReversal) ...[
-                      const SizedBox(width: 8),
+                    if (item.isReversal)
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 6,
@@ -169,13 +420,19 @@ class _LedgerItemCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                    ],
                   ],
                 ),
-                Text(item.subtitle, style: AppTypography.bodySmall),
+                const SizedBox(height: 2),
+                Text(
+                  item.subtitle,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
               ],
             ),
           ),
+          const SizedBox(width: 8),
           MoneyText(item.signedAmount),
         ],
       ),

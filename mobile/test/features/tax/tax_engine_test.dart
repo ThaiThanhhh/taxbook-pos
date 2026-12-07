@@ -1,4 +1,5 @@
 import 'package:dt13_pos/features/tax/domain/tax_engine.dart';
+import 'package:dt13_pos/features/tax/domain/tax_params.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -32,7 +33,7 @@ void main() {
       tncnLoiNhuan: 45000000,
     ),
     (
-      id: 'TC-TAX-004',
+      id: 'TC-TAX-004 (Biên 1 tỷ thuộc khung miễn thuế - ADR-018)',
       sector: TaxSector.SERVICE,
       revenue: 1000000000,
       expense: 0,
@@ -41,7 +42,7 @@ void main() {
       tncnLoiNhuan: 0,
     ),
     (
-      id: 'TC-TAX-005',
+      id: 'TC-TAX-005 (Vượt ngưỡng 1 tỷ 1 đồng)',
       sector: TaxSector.SERVICE,
       revenue: 1000000001,
       expense: 900000000,
@@ -50,13 +51,58 @@ void main() {
       tncnLoiNhuan: 15000000,
     ),
     (
-      id: 'TC-TAX-006',
+      id: 'TC-TAX-006 (Khung > 3–50 tỷ)',
       sector: TaxSector.GOODS_DISTRIBUTION,
       revenue: 4000000000,
       expense: 3500000000,
       gtgt: 40000000,
       tncnCach1: null,
       tncnLoiNhuan: 85000000,
+    ),
+    (
+      id: 'TC-TAX-007 (Cho thuê tài sản / đại lý - ADR-012)',
+      sector: TaxSector.RENTAL_AGENT,
+      revenue: 2000000000,
+      expense: 1000000000,
+      gtgt: 100000000,
+      tncnCach1: 50000000,
+      tncnLoiNhuan: 150000000,
+    ),
+    (
+      id: 'TC-TAX-008 (Nội dung thông tin số - ADR-012)',
+      sector: TaxSector.DIGITAL_CONTENT,
+      revenue: 2000000000,
+      expense: 1200000000,
+      gtgt: 100000000,
+      tncnCach1: 20000000,
+      tncnLoiNhuan: 120000000,
+    ),
+    (
+      id: 'TC-TAX-009 (Biên 3 tỷ thuộc khung dưới 15% - ADR-018)',
+      sector: TaxSector.GOODS_DISTRIBUTION,
+      revenue: 3000000000,
+      expense: 2000000000,
+      gtgt: 30000000,
+      tncnCach1: 10000000,
+      tncnLoiNhuan: 150000000,
+    ),
+    (
+      id: 'TC-TAX-010 (Biên 50 tỷ thuộc khung dưới 17% - ADR-018)',
+      sector: TaxSector.GOODS_DISTRIBUTION,
+      revenue: 50000000000,
+      expense: 40000000000,
+      gtgt: 500000000,
+      tncnCach1: null,
+      tncnLoiNhuan: 1700000000,
+    ),
+    (
+      id: 'TC-TAX-011 (Vượt biên 50 tỷ áp dụng bậc 20% - ADR-018)',
+      sector: TaxSector.GOODS_DISTRIBUTION,
+      revenue: 50000000001,
+      expense: 40000000000,
+      gtgt: 500000000,
+      tncnCach1: null,
+      tncnLoiNhuan: 2000000000,
     ),
   ];
 
@@ -73,4 +119,24 @@ void main() {
       expect(result.tncnLoiNhuan, testCase.tncnLoiNhuan);
     });
   }
+
+  test(
+    'recalculates dynamically when TaxParams thresholds change (ADR-013)',
+    () {
+      final raisedThresholdParams = TaxParams.defaults.copyWith(
+        exemptThresholdVnd: 1500000000,
+      );
+      final customEngine = TaxEngine(params: raisedThresholdParams);
+
+      final result = customEngine.calculateTax(
+        sector: TaxSector.SERVICE,
+        annualRevenue: 1400000000,
+        totalExpense: 900000000,
+      );
+
+      expect(result.gtgt, 0);
+      expect(result.tncnCach1, 0);
+      expect(result.tncnLoiNhuan, 0);
+    },
+  );
 }

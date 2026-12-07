@@ -11,7 +11,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class AssistantChatScreen extends ConsumerStatefulWidget {
-  const AssistantChatScreen({super.key});
+  const AssistantChatScreen({super.key, this.initialQuestion});
+
+  final String? initialQuestion;
 
   @override
   ConsumerState<AssistantChatScreen> createState() =>
@@ -23,9 +25,21 @@ class _AssistantChatScreenState extends ConsumerState<AssistantChatScreen> {
     'Doanh thu dưới 1 tỷ đóng thuế gì?',
     'Thuế suất từng ngành nghề 2026',
     'Cách ghi sổ hóa đơn OCR',
+    'Hộ kinh doanh đa ngành tính thuế thế nào?',
   ];
 
   final TextEditingController _controller = TextEditingController();
+  bool _hasPrefilledContext = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialQuestion?.trim();
+    if (initial != null && initial.isNotEmpty) {
+      _controller.text = initial;
+      _hasPrefilledContext = true;
+    }
+  }
 
   @override
   void dispose() {
@@ -44,7 +58,10 @@ class _AssistantChatScreenState extends ConsumerState<AssistantChatScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Xóa hội thoại',
-            onPressed: ref.read(assistantChatProvider.notifier).clearHistory,
+            onPressed: () {
+              setState(() => _hasPrefilledContext = false);
+              ref.read(assistantChatProvider.notifier).clearHistory();
+            },
           ),
         ],
       ),
@@ -93,6 +110,43 @@ class _AssistantChatScreenState extends ConsumerState<AssistantChatScreen> {
             ),
             if (chatState.isSending)
               const LinearProgressIndicator(minHeight: 2),
+            if (_hasPrefilledContext)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.padding,
+                  8,
+                  AppSpacing.padding,
+                  0,
+                ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.receipt_long_outlined,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Đã điền sẵn thông tin hóa đơn để hỏi Trợ lý AI.',
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             _buildComposer(chatState.isSending),
           ],
         ),
@@ -109,6 +163,8 @@ class _AssistantChatScreenState extends ConsumerState<AssistantChatScreen> {
             child: TextField(
               controller: _controller,
               enabled: !isSending,
+              minLines: 1,
+              maxLines: 3,
               textInputAction: TextInputAction.send,
               onSubmitted: (text) => unawaited(_send(text)),
               decoration: const InputDecoration(
@@ -134,6 +190,9 @@ class _AssistantChatScreenState extends ConsumerState<AssistantChatScreen> {
     final question = text.trim();
     if (question.isEmpty) return;
     _controller.clear();
+    if (_hasPrefilledContext) {
+      setState(() => _hasPrefilledContext = false);
+    }
     try {
       await ref.read(assistantChatProvider.notifier).sendMessage(question);
     } on DioException catch (error) {
@@ -204,7 +263,7 @@ class _MessageBubble extends StatelessWidget {
                   ),
                 ),
               ],
-              if (message.sources.isNotEmpty) ...[
+              if (message.sources.isNotEmpty || message.isFallback) ...[
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
@@ -212,6 +271,18 @@ class _MessageBubble extends StatelessWidget {
                   children: [
                     for (final source in message.sources)
                       _SourceChip(source: source),
+                    if (message.isFallback)
+                      Chip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(
+                          'Tra cứu nhanh offline',
+                          style: AppTypography.labelSmall.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        backgroundColor: AppColors.background,
+                        side: BorderSide.none,
+                      ),
                   ],
                 ),
               ],
@@ -233,7 +304,7 @@ class _SourceChip extends StatelessWidget {
     return Chip(
       visualDensity: VisualDensity.compact,
       label: Text(
-        'Nguồn: ${source.type} • ${source.id}',
+        'Nguồn: ${source.type} •${source.id}',
         style: AppTypography.labelSmall,
       ),
       backgroundColor: AppColors.primaryContainer,

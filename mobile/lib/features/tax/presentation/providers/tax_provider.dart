@@ -1,4 +1,6 @@
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
+import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
+import 'package:dt13_pos/features/tax/data/tax_params_repository.dart';
 import 'package:dt13_pos/features/tax/domain/tax_engine.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,6 +9,7 @@ final taxProvider =
       TaxCalculation,
       ({TaxSector sector, DateTime from, DateTime to})
     >((ref, query) async {
+      final paramsFuture = ref.watch(taxParamsProvider.future);
       final revenuePageFuture = ref.watch(
         ledgerPageProvider(
           from: query.from,
@@ -21,6 +24,8 @@ final taxProvider =
           book: 'EXPENSE',
         ).future,
       );
+
+      final params = await paramsFuture;
       final pages = await Future.wait([revenuePageFuture, expensePageFuture]);
       final revenuePage = pages[0];
       final expensePage = pages[1];
@@ -31,23 +36,32 @@ final taxProvider =
         );
       }
 
+      final profile = ref.watch(businessProfileNotifierProvider).value;
+      final fallbackSector =
+          profile?.primarySector ?? TaxSector.GOODS_DISTRIBUTION;
+
       final annualRevenue = revenuePage.items
-          .where((entry) => _sectorForCategory(entry.category) == query.sector)
+          .where(
+            (entry) =>
+                _sectorForCategory(entry.category, fallbackSector) ==
+                query.sector,
+          )
           .fold<int>(0, (total, entry) => total + entry.signedAmount);
       final totalExpense = expensePage.items
-          .where((entry) => _sectorForCategory(entry.category) == query.sector)
+          .where(
+            (entry) =>
+                _sectorForCategory(entry.category, fallbackSector) ==
+                query.sector,
+          )
           .fold<int>(0, (total, entry) => total + entry.amountVnd.abs());
 
-      return const TaxEngine().calculateTax(
+      return TaxEngine(params: params).calculateTax(
         sector: query.sector,
         annualRevenue: annualRevenue,
         totalExpense: totalExpense,
       );
     });
 
-TaxSector _sectorForCategory(String? category) => switch (category) {
-  'GOODS_DISTRIBUTION' => TaxSector.GOODS_DISTRIBUTION,
-  'SERVICE' => TaxSector.SERVICE,
-  'PRODUCTION_TRANSPORT' => TaxSector.PRODUCTION_TRANSPORT,
-  _ => TaxSector.OTHER,
-};
+TaxSector _sectorForCategory(String? category, TaxSector fallbackSector) {
+  return TaxSector.tryFromCode(category) ?? fallbackSector;
+}
