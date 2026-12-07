@@ -1,0 +1,376 @@
+const assert = require('node:assert/strict');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const { randomUUID } = require('node:crypto');
+const { readFile } = require('node:fs/promises');
+const { resolve } = require('node:path');
+const { sign } = require('jsonwebtoken');
+const { createApp } = require('../dist/app');
+const { Database } = require('../dist/common/database');
+const { LedgerService } = require('../dist/modules/ledger/ledger.service');
+const { LedgerSummaryService } = require('../dist/modules/ledger/ledger-summary.service');
+const { TaxPeriodService } = require('../dist/modules/tax/tax-period.service');
+const { lockHousehold } = require('../dist/modules/ledger/helpers');
+const { migrate, migrationPlan } = require('../dist/rehearsal/migrations');
+const { sandbox } = require('../dist/rehearsal/sandbox');
+
+const A = 'demo-a', B = 'demo-b';
+const date = '2026-10-30';
+const range = { from: '2026-10-01', to: '2026-10-31' };
+const payment = (method, amount_vnd) => [{ method, amount_vnd }];
+const input = { sale_id: 'demo-sale', entry_date: date, amount_vnd: 150000,
+  sector_code: 'SERVICE', payments: payment('QR_TRANSFER', 150000) };
+const manual = { date, amount_vnd: 20000, category: 'supplies' };
+
+async function openSession() {
+  const fixture = await sandbox();
+  let app, db, snapshotPool;
+  async function close() {
+    try {
+      if (app) await app.close();
+      else if (db) await db.onModuleDestroy();
+    } finally {
+      try { if (snapshotPool) await snapshotPool.onModuleDestroy(); }
+      finally { await fixture.close(); }
+    }
+  }
+  try {
+    const migration = await migrate(fixture.pool, await migrationPlan());
+    process.env.DATABASE_URL = fixture.connectionString;
+    const secret = randomUUID() + randomUUID();
+    process.env.JWT_SECRET = secret;
+    process.env.JWT_ISSUER = 'taxbook-pos';
+    process.env.JWT_AUDIENCE = 'taxbook-pos-api';
+    process.env.TAX_CONFIG_DIR = resolve(__dirname, '../../config/tax');
+    db = new Database();
+    app = await createApp(db);
+    await app.listen(0, '127.0.0.1');
+    const base = (await app.getUrl()) + '/api/v1';
+    const ledger = app.get(LedgerService);
+    const summary = app.get(LedgerSummaryService);
+    const tax = app.get(TaxPeriodService);
+    function snapshotReader() {
+      snapshotPool ??= new Database();
+      return new TaxPeriodService(snapshotPool, new LedgerSummaryService(snapshotPool));
+    }
+    const period = randomUUID();
+    const expenseKey = randomUUID();
+    const ocrEntries = new Map();
+    const sales = new Map();
+    const periodB = randomUUID();
+    let snapshotB, expense, ocr, snapshotId, matchedLine;
+    const events = [];
+    await db.query('CREATE TABLE fake_sale(household_id text,id text,status text,PRIMARY KEY(household_id,id))');
+    await db.query("INSERT INTO tax_period(id,household_id,label,start_date,end_date) VALUES ($1,$2,'2026-10',$3,$4)", [period,A,range.from,range.to]);
+
+    await db.query("INSERT INTO tax_period(id,household_id,label,start_date,end_date) VALUES ($1,$2,'2026-10',$3,$4)", [periodB,B,range.from,range.to]);
+
+    function authorization(household, role) {
+      return 'Bearer ' + sign({ household_id: household, role }, secret,
+        { issuer: 'taxbook-pos', audience: 'taxbook-pos-api', expiresIn: '2m' });
+    }
+    async function request(path, { household = A, role = 'OWNER', method = 'GET', body, key = randomUUID(), status = 200 } = {}) {
+      const headers = { 'Idempotency-Key': key };
+      if (household) headers.authorization = authorization(household, role);
+      let payload = body;
+      if (body !== undefined && !(body instanceof FormData)) {
+        headers['content-type'] = 'application/json';
+        payload = JSON.stringify(body);
+      }
+      const response = await fetch(base + path, { method, headers, body: payload });
+      const result = await response.json();
+      if (response.status !== status && response.status >= 400) {
+        throw Object.assign(new Error(result.error?.message || 'Backend rejected request'), { status: response.status, details: result.error });
+      }
+      assert.equal(response.status, status, JSON.stringify(result));
+      return result;
+    }
+    async function postSale(household, posting, fail = false) {
+      return db.transaction(async client => {
+        await client.query("INSERT INTO fake_sale VALUES ($1,$2,'ACCEPTED') ON CONFLICT DO NOTHING", [household,posting.sale_id]);
+        const posted = await ledger.recordSale(household, posting, client);
+        if (fail) throw new Error('fixture caller rollback');
+        return posted;
+      });
+    }
+    async function upload(household = A, csvText) {
+      const csv = csvText ?? await readFile(resolve(__dirname, '../tests/fixtures/demo-bank.csv'));
+      const form = new FormData();
+      form.append('file', new Blob([csv]), 'demo-bank.csv');
+      return request('/bank-statements/import', { household, method: 'POST', body: form, status: 201 });
+    }
+    function requireStep(condition, message) {
+      if (!condition) throw Object.assign(new Error(message), { status: 409 });
+    }
+    const actions = {
+      async sale({ amount, fixture = false } = {}) {
+        const amount_vnd = amount ?? 150000;
+        if (!Number.isSafeInteger(amount_vnd) || amount_vnd < 1) {
+          throw Object.assign(new Error('Enter a positive integer VND amount.'), { status: 422 });
+        }
+        const posting = { ...input, sale_id: fixture ? input.sale_id : randomUUID(), amount_vnd,
+          payments: payment('QR_TRANSFER', amount_vnd) };
+        const result = await postSale(A, posting);
+        sales.set(posting.sale_id, { ...posting, cancelled: false });
+        return { ...result, sale_id: posting.sale_id, amount_vnd };
+      },
+      async duplicate({ id } = {}) {
+        const sale = sales.get(id ?? [...sales.keys()].at(-1));
+        requireStep(sale, 'Select a demo sale first.');
+        const { cancelled, ...posting } = sale;
+        const before = await summary.range(A, range);
+        const result = await postSale(A, posting);
+        const after = await summary.range(A, range);
+        assert.equal(result.duplicate, true);
+        assert.deepEqual(after, before);
+        return { ...result, before, after };
+      },
+      async rollback() {
+        await assert.rejects(postSale(A, { ...input, sale_id: 'rollback' }, true), /fixture caller rollback/);
+        const [row] = (await db.query("SELECT (SELECT count(*) FROM fake_sale WHERE id='rollback')::int AS sales,(SELECT count(*) FROM ledger_entry WHERE ref_id='rollback')::int AS ledger")).rows;
+        assert.deepEqual(row, { sales: 0, ledger: 0 });
+        return row;
+      },
+      async cancel({ id, fixture = false } = {}) {
+        if (fixture) {
+          const posting = { ...input, sale_id: 'cancel-sale', amount_vnd: 50000, payments: payment('CASH', 50000) };
+          await postSale(A, posting);
+          sales.set(posting.sale_id, { ...posting, cancelled: false });
+          id = posting.sale_id;
+        }
+        const sale = sales.get(id);
+        requireStep(sale, 'Select a demo sale to reverse.');
+        const reversed = await db.transaction(async client => {
+          await client.query("UPDATE fake_sale SET status='CANCELLED' WHERE household_id=$1 AND id=$2", [A,id]);
+          return ledger.reverseSale(A, id, 'Demo cancellation', client);
+        });
+        sale.cancelled = true;
+        const allEntries = (await request('/ledger?limit=200')).items;
+        const original = allEntries.filter(row => row.ref_id === id);
+        const entries = [...original, ...allEntries.filter(row => row.ref_type === 'SALE_REVERSAL' &&
+          original.some(source => source.id === row.ref_id))];
+        assert.ok(entries.some(row => row.type === 'REVENUE' && row.amount_vnd === sale.amount_vnd));
+        assert.ok(entries.some(row => row.type === 'REVENUE' && row.amount_vnd === -sale.amount_vnd));
+        return { ...reversed, entries };
+      },
+      async expense({ input, fixture = false } = {}) {
+        const body = input ? { date: input.date, amount_vnd: input.amount_vnd, category: input.category,
+          ...(input.vendor ? { vendor: input.vendor } : {}) } : manual;
+        expense = await request('/expenses', { method: 'POST', body, key: fixture ? expenseKey : randomUUID(), status: 201 });
+        const [stored] = (await db.query("SELECT amount_vnd::text FROM ledger_entry WHERE household_id=$1 AND ref_type='EXPENSE' AND ref_id=$2", [A,expense.id])).rows;
+        assert.equal(stored.amount_vnd, String(body.amount_vnd));
+        return expense;
+      },
+      async ocr() {
+        const before = await summary.range(A, range);
+        const draft = await request('/expenses', { method: 'POST',
+          body: { ...manual, amount_vnd: 30000, source: 'OCR' }, status: 201 });
+        assert.equal(draft.confirmed, false);
+        ocr = draft;
+        ocrEntries.set(draft.id, draft);
+        const after = await summary.range(A, range);
+        assert.deepEqual(after, before);
+        return { ...ocr, expense_before: before.expense_vnd, expense_after: after.expense_vnd };
+      },
+      async confirm({ id } = {}) {
+        if (id) ocr = ocrEntries.get(id);
+        requireStep(ocr, 'Hãy tạo dữ liệu OCR nháp trước.');
+        const path = '/expenses/' + ocr.id + '/confirm';
+        const before = await summary.range(A, range);
+        const alreadyConfirmed = ocr.confirmed;
+        ocr = await request(path, { method: 'POST' });
+        ocrEntries.set(ocr.id, ocr);
+        const after = await summary.range(A, range);
+        const replay = await request(path, { method: 'POST' });
+        assert.equal(replay.id, ocr.id);
+        assert.equal(ocr.confirmed, true);
+        assert.equal(after.expense_vnd - before.expense_vnd, alreadyConfirmed ? 0 : 30000);
+        assert.deepEqual(await summary.range(A, range), after);
+        return { ...ocr, replay_id: replay.id, expense_after: after.expense_vnd };
+      },
+      async import({ csv } = {}) {
+        if (csv !== undefined && (typeof csv !== 'string' || Buffer.byteLength(csv) > 1048576)) {
+          throw Object.assign(new Error('CSV exceeds 1 MiB or is invalid.'), { status: 422 });
+        }
+        const first = await upload(A, csv);
+        const replay = await upload(A, csv);
+        assert.equal(replay.imported, 0);
+        return { first, replay };
+      },
+      async match({ id, unmatch = false } = {}) {
+        const lines = (await request('/bank-statements/matches')).items;
+        const line = id ? lines.find(row => row.id === id) : lines[0];
+        requireStep(line && (unmatch ? line.matched_ledger_id : line.suggested_ledger_id || line.matched_ledger_id),
+          'Select a bank line with a suggested or existing match.');
+        const body = unmatch ? { action: 'UNMATCH' } :
+          { action: 'CONFIRM', ledger_id: line.matched_ledger_id || line.suggested_ledger_id };
+        matchedLine = await request('/bank-statements/' + line.id + '/match', { method: 'POST', body });
+        assert.equal(matchedLine.status, unmatch ? 'UNMATCHED' : 'MATCHED');
+        return matchedLine;
+      },
+      async snapshot() {
+        const saved = await tax.prepareSnapshot(A, period);
+        assert.equal((await tax.prepareSnapshot(A, period)).id, saved.id);
+        assert.equal(saved.official, false);
+        assert.equal(saved.tax_result, null);
+        snapshotId = saved.id;
+        return saved;
+      },
+      async reload() {
+        requireStep(snapshotId, 'Hãy tạo snapshot trước.');
+        if (snapshotPool) {
+          const previous = snapshotPool;
+          snapshotPool = undefined;
+          await previous.onModuleDestroy();
+        }
+        const snapshot = await snapshotReader().readSnapshot(A, snapshotId);
+        const [row] = (await snapshotPool.query('SELECT revenue_vnd::text,expense_vnd::text FROM tax_draft_snapshot WHERE id=$1 AND household_id=$2',
+          [snapshotId,A])).rows;
+        assert.equal(row.revenue_vnd, String(snapshot.totals.revenue_vnd));
+        assert.equal(row.expense_vnd, String(snapshot.totals.expense_vnd));
+        return { connection: 'new PostgreSQL pool', snapshot, persisted_totals: row };
+      },
+      async edit() {
+        requireStep(snapshotId && expense, 'Hãy tạo chi phí thủ công và snapshot trước.');
+        await prepareOther();
+        const before = await summary.range(A, range);
+        await db.transaction(async client => {
+          await lockHousehold(client, A);
+          await client.query("UPDATE ledger_entry SET note=$1 WHERE household_id=$2 AND ref_type='EXPENSE' AND ref_id=$3",
+            ['Demo note ' + randomUUID(), A, expense.id]);
+        });
+        const result = await tax.readSnapshot(A, snapshotId);
+        assert.equal(result.stale, true);
+        assert.deepEqual(await summary.range(A, range), before);
+        return result;
+      },
+      async check() {
+        requireStep(snapshotId, 'Hãy tạo snapshot trước.');
+        return tax.readSnapshot(A, snapshotId);
+      },
+      async isolation() {
+        await prepareOther();
+        const other = await summary.range(B, range);
+        assert.equal(other.revenue_vnd, 990000);
+        assert.equal((await request('/bank-statements/matches', { household: B })).items.length, 0);
+        const denied = await request('/expenses/' + snapshotB.ocrId + '/confirm', { household: A, method: 'POST', status: 404 });
+        await assert.rejects(tax.readSnapshot(A, snapshotB.id), { status: 404 });
+        if (ocr) await request('/expenses/' + ocr.id + '/confirm', { household: B, method: 'POST', status: 404 });
+        if (snapshotId) await assert.rejects(tax.readSnapshot(B, snapshotId), { status: 404 });
+        const fresh = await tax.readSnapshot(B, snapshotB.id);
+        assert.equal(fresh.stale, false);
+        return { household_a: await summary.range(A, range), household_b: other, cross_snapshot_status: 404,
+          cross_ocr_status: 404, cross_ocr_response: denied, household_a_stale: snapshotId ? (await tax.readSnapshot(A, snapshotId)).stale : null,
+          household_b_stale: fresh.stale };
+      },
+      async security() {
+        const denied = await request('/ledger', { household: null, status: 401 });
+        const allowed = await request('/ledger');
+        const staff = await request('/ledger', { role: 'STAFF', status: 403 });
+        return { missing_token_status: 401, missing_token: denied, valid_owner_status: 200, staff_status: 403, staff,
+          visible_entries: allowed.items.length, migration };
+      },
+      async migration() {
+        const test = resolve(__dirname, '../dist/rehearsal/migrations.test.js');
+        const { stdout } = await promisify(execFile)(process.execPath, ['--test', '--test-reporter=tap', test], { timeout: 30000 });
+        assert.match(stdout, /^# fail 0$/m);
+        assert.match(stdout, /^# skipped 0$/m);
+        const tests = Number(stdout.match(/^# pass (\d+)$/m)?.[1]);
+        assert.ok(tests >= 3);
+        return { passed: true, tests, cases: stdout.split(/\r?\n/).filter(line => line.startsWith('ok ')) };
+      },
+      async concurrent() {
+        const household = 'demo-concurrent';
+        const posting = { ...input, sale_id: randomUUID() };
+        const results = await Promise.all([postSale(household, posting), postSale(household, posting)]);
+        assert.equal(results.filter(result => !result.duplicate).length, 1);
+        assert.equal((await request('/ledger?limit=200', { household })).items.filter(row => row.ref_id === posting.sale_id).length, 2);
+        return results;
+      },
+      async locked() {
+        const household = 'demo-locked-' + randomUUID();
+        await postSale(household, input);
+        await upload(household);
+        const line = (await request('/bank-statements/matches', { household })).items[0];
+        const path = '/bank-statements/' + line.id + '/match';
+        const original = await request(path, { household, method: 'POST',
+          body: { action: 'CONFIRM', ledger_id: line.suggested_ledger_id } });
+        const paramId = randomUUID();
+        await db.transaction(async client => {
+          await lockHousehold(client, household);
+          // Satisfy the schema constraint with an empty parameter fixture, as in the integration suite.
+          await client.query("INSERT INTO tax_param_set(id,version,effective_from,status,approved_by,payload) VALUES ($1,$2,'2026-01-01','APPROVED','fixture','{}')",
+            [paramId, 'demo-' + paramId]);
+          await client.query("INSERT INTO tax_period(id,household_id,label,start_date,end_date,status,param_set_id,vat_vnd,pit_vnd) VALUES ($1,$2,'2026-10',$3,$4,'CONFIRMED',$5,0,0)",
+            [randomUUID(),household,range.from,range.to,paramId]);
+        });
+        const denied = await request(path, { household, method: 'POST', body: { action: 'UNMATCH' }, status: 409 });
+        assert.equal(denied.error.code, 'PERIOD_LOCKED');
+        assert.equal((await request('/bank-statements/matches', { household })).items[0].matched_ledger_id, original.matched_ledger_id);
+        return { status: 409, ...denied };
+      },
+    };
+
+    async function prepareOther() {
+      if (snapshotB) return;
+      await postSale(B, { ...input, amount_vnd: 990000, payments: payment('CASH', 990000) });
+      const draft = await request('/expenses', { household: B, method: 'POST', status: 201,
+        body: { ...manual, source: 'OCR' } });
+      const saved = await tax.prepareSnapshot(B, periodB);
+      snapshotB = { id: saved.id, ocrId: draft.id };
+    }
+
+    async function state(selected = range, { household = A, book, ledgerFrom, ledgerTo } = {}) {
+      if (![A,B].includes(household)) throw Object.assign(new Error('Invalid demo household.'), { status: 422 });
+      const query = new URLSearchParams({ limit: '200' });
+      for (const [key, value] of [['book',book],['from',ledgerFrom],['to',ledgerTo]]) {
+        if (value) query.set(key, value);
+      }
+      const id = household === A ? snapshotId : snapshotB?.id;
+      const [entries, totals, day, month, bank, snapshot] = await Promise.all([
+        request('/ledger?' + query, { household }), summary.range(household, selected),
+        summary.buckets(household, selected, { by: 'DAY' }), summary.buckets(household, selected, { by: 'MONTH' }),
+        request('/bank-statements/matches', { household }), id ? snapshotReader().readSnapshot(household, id) : null,
+      ]);
+      return { ledger: entries.items, totals, day, month, bank: bank.items, snapshot, household,
+        sales: household === A ? [...sales].map(([id, value]) => ({ id, amount_vnd: value.amount_vnd, cancelled: value.cancelled })) : [],
+        ocrEntries: household === A ? [...ocrEntries.values()] : [], expense: household === A ? expense : null, ocr: household === A ? ocr : null, matchedLine: household === A ? matchedLine : null, events: household === A ? events.slice(-100) : [] };
+    }
+    async function act(action, payload) {
+      if (!Object.hasOwn(actions, action)) throw Object.assign(new Error('Unknown demo action.'), { status: 404 });
+      const result = await actions[action](payload);
+      if (action === 'duplicate') assert.equal(result.duplicate, true);
+      events.push({ action, result });
+      if (events.length > 100) events.shift();
+      return result;
+    }
+    async function run() {
+      for (const action of ['sale','duplicate','rollback','expense','ocr','confirm','cancel','import','match',
+        'snapshot','reload','edit','check','isolation','security','concurrent','locked','migration']) {
+        if (action === 'snapshot') events.push({ action: 'summary', result: await summary.range(A, range) });
+        await act(action, { fixture: true });
+      }
+      const result = await state();
+      assert.deepEqual(result.totals, { revenue_vnd: 150000, expense_vnd: 50000, entry_count: 5 });
+      assert.equal(result.snapshot.source_revision, '8');
+      assert.equal(result.snapshot.current_source_revision, '9');
+      assert.equal(result.snapshot.stale, true);
+      return { verified: true, totals: result.totals, source_revision: result.snapshot.source_revision,
+        current_revision: result.snapshot.current_source_revision };
+    }
+    async function ledgerProof() {
+      const api = await state(range, { book: 'REVENUE', ledgerFrom: date, ledgerTo: date });
+      const [stored] = (await db.query("SELECT count(*)::int AS count FROM ledger_entry WHERE household_id=$1 AND book='REVENUE' AND entry_date=$2", [A,date])).rows;
+      assert.equal(api.ledger.length, stored.count);
+      assert.equal(stored.count, 1);
+      assert.equal(api.ledger[0].amount_vnd, 150000);
+      return { api: api.ledger[0], postgres_count: stored.count };
+    }
+    return { close, act, state, run, ledgerProof };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+module.exports = { openSession };
