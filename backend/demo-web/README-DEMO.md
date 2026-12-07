@@ -18,7 +18,7 @@ Mở [Web Demo](http://127.0.0.1:4317) nếu trình duyệt chưa tự mở. Ch�
 | --- | --- |
 | START-DEMO.ps1 | Chuẩn bị PostgreSQL riêng, cài dependencies, build NestJS, chạy Web Demo và mở trình duyệt. `-SkipInstall` dùng khi đã chạy npm ci, `-NoBrowser` dùng cho QA. |
 | RESET-DEMO.ps1 | Thay schema đang trình bày bằng schema mới đã migration. Làm mới trình duyệt để thấy dữ liệu rỗng. |
-| RUN-TESTS.ps1 | Build, lint, unit, PostgreSQL integration, migration rehearsal, demo CLI và production audit. |
+| RUN-TESTS.ps1 | Build, lint, unit, PostgreSQL integration, migration rehearsal, demo CLI và production audit. Mỗi lần chạy dùng database ngẫu nhiên riêng và dọn khi kết thúc. |
 | STOP-DEMO.ps1 | Yêu cầu server đóng phiên, dọn schema phiên rồi dừng instance PostgreSQL demo. |
 
 Các script dùng cluster riêng dưới `%LOCALAPPDATA%\TaxBookMentorDemo`, cổng PostgreSQL 55439 và cổng Web 4317 trên loopback. Cluster PostgreSQL gốc trên máy có thể tiếp tục chạy. Tài khoản test và mã điều khiển được tạo riêng cho demo, lưu mã hóa bằng Windows DPAPI. Mỗi lần reset hoặc chạy tự động tạo schema mới ngẫu nhiên và dọn schema phiên trước. Demo CLI có vòng đời riêng.
