@@ -56,7 +56,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Cài đặt')),
+      appBar: AppBar(
+        title: const Text('Cài đặt'),
+        leading: Navigator.canPop(context) || GoRouter.maybeOf(context) == null
+            ? null
+            : BackButton(onPressed: () => context.go(AppRoutes.sales)),
+      ),
       body: _hasError
           ? ErrorState(
               title: 'Đăng xuất chưa thành công',
