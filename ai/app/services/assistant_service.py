@@ -5,11 +5,18 @@ import time
 import urllib.request
 from datetime import datetime
 from typing import Any, Dict, Optional
-
+from app.services.rag_service import TaxRAGService
 
 class LedgerAssistantService:
     _ledger_cache: Dict[str, Any] = {}
     _cache_ttl: int = 60
+    _rag_service: Optional[TaxRAGService] = None
+
+    @classmethod
+    def _get_rag_service(cls) -> TaxRAGService:
+        if cls._rag_service is None:
+            cls._rag_service = TaxRAGService()
+        return cls._rag_service
 
     TAX_RATES_BY_SECTOR: Dict[str, Dict[str, Any]] = {
         "FNB": {"name": "Ăn uống / Dịch vụ ăn uống", "vat": 0.03, "pit": 0.015},
@@ -167,7 +174,11 @@ class LedgerAssistantService:
             return f"{amount:,.0f}".replace(",", ".") + " VNĐ"
 
         is_policy_question = any(
-            kw in q for kw in ["thuế suất", "bao nhiêu phần trăm", "ngưỡng", "miễn thuế", "dưới ", "trở xuống", "thông tư", "nghị định"]
+            kw in q for kw in [
+                "thuế suất", "bao nhiêu phần trăm", "ngưỡng", "miễn thuế",
+                "dưới ", "trở xuống", "thông tư", "nghị định",
+                "máy tính tiền", "sổ sách", "hạn nộp", "luật"
+            ]
         )
 
         sim_match = re.search(r"(?:nếu\s+doanh\s+thu|doanh\s+thu\s+giả\s+định|tính\s+thử|giả\s+sử).*?(\d+(?:[.,]\d+)?)\s*(triệu|tỷ)", q)
@@ -205,14 +216,24 @@ class LedgerAssistantService:
             }
 
         if is_policy_question:
+            rag_docs = cls._get_rag_service().truy_xuat(question, so_ket_qua=2)
             vat_pct = f"{tax_cfg['vat'] * 100:g}%"
             pit_pct = f"{tax_cfg['pit'] * 100:g}%"
             total_pct = f"{(tax_cfg['vat'] + tax_cfg['pit']) * 100:g}%"
-            answer = (
+
+            base_rate_text = (
                 f"Đối với hộ kinh doanh lĩnh vực {tax_cfg['name']}, tỷ lệ tính thuế trên doanh thu là "
-                f"{vat_pct} thuế GTGT và {pit_pct} thuế TNCN (tổng {total_pct}). "
-                "Lưu ý: Ngưỡng doanh thu miễn thuế năm 2026 đang được cập nhật đồng bộ theo quy định mới nhất ở bước kế tiếp."
+                f"{vat_pct} thuế GTGT và {pit_pct} thuế TNCN (tổng {total_pct})."
             )
+
+            if rag_docs:
+                top_doc = rag_docs[0]
+                answer = f"{base_rate_text} {top_doc['content']}"
+                citations = [f"{doc['title']} — {doc['source']}" for doc in rag_docs]
+            else:
+                answer = base_rate_text
+                citations = [f"Biểu thuế áp dụng cho ngành {tax_cfg['name']}"]
+
             return {
                 "status": "success",
                 "household_id": household_id,
@@ -222,12 +243,12 @@ class LedgerAssistantService:
                 "question": question,
                 "intent": "TAX_POLICY_INQUIRY",
                 "answer": answer,
-                "citations": [f"Biểu thuế áp dụng cho ngành {tax_cfg['name']}"],
-                "disclaimer": "Thông tin tham khảo quy định thuế hộ kinh doanh.",
+                "citations": citations,
+                "disclaimer": "Thông tin tham khảo quy định thuế hộ kinh doanh cập nhật năm 2026.",
                 "suggested_questions": [
+                    "Ngưỡng doanh thu miễn thuế năm 2026 là bao nhiêu?",
+                    "Quy định hóa đơn điện tử máy tính tiền thế nào?",
                     "Tháng này quán nộp bao nhiêu thuế?",
-                    "Nếu doanh thu 1,2 tỷ thì nộp bao nhiêu thuế?",
-                    "Lợi nhuận ròng tháng này là bao nhiêu?",
                 ],
             }
 
