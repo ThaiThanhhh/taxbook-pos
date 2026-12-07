@@ -1,0 +1,247 @@
+import 'package:dt13_pos/core/db/db_values.dart';
+import 'package:dt13_pos/core/ports/order_detail_dao.dart';
+import 'package:dt13_pos/core/router/app_routes.dart';
+import 'package:dt13_pos/core/theme/app_spacing.dart';
+import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/utils/vn_time.dart';
+import 'package:dt13_pos/core/widgets/app_card.dart';
+import 'package:dt13_pos/core/widgets/empty_state.dart';
+import 'package:dt13_pos/core/widgets/error_state.dart';
+import 'package:dt13_pos/core/widgets/money_text.dart';
+import 'package:dt13_pos/core/widgets/outline_button.dart';
+import 'package:dt13_pos/features/sales/presentation/order_detail_provider.dart';
+import 'package:dt13_pos/features/sales/presentation/widgets/sync_banner.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+class SalesOrderDetailScreen extends ConsumerStatefulWidget {
+  const SalesOrderDetailScreen({required this.orderId, super.key});
+
+  final String orderId;
+
+  @override
+  ConsumerState<SalesOrderDetailScreen> createState() =>
+      _SalesOrderDetailScreenState();
+}
+
+class _SalesOrderDetailScreenState
+    extends ConsumerState<SalesOrderDetailScreen> {
+  bool _queuing = false;
+
+  Future<void> _queueRetry() async {
+    if (_queuing) return;
+    setState(() => _queuing = true);
+    try {
+      await ref.read(queueOrderRetryProvider)(widget.orderId);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Chưa xếp được đơn để gửi lại. Thử lại nhé.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _queuing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = orderDetailProvider(widget.orderId);
+    final detail = ref.watch(provider);
+    void reload() => ref.invalidate(provider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Chi tiết đơn'),
+        leading: Navigator.canPop(context) || GoRouter.maybeOf(context) == null
+            ? null
+            : BackButton(onPressed: () => context.go(AppRoutes.history)),
+      ),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SyncBanner(),
+            Expanded(
+              child: detail.when(
+                skipLoadingOnRefresh: false,
+                loading: () => const Center(
+                  child: CircularProgressIndicator(
+                    semanticsLabel: 'Đang tải đơn',
+                  ),
+                ),
+                error: (_, _) => SingleChildScrollView(
+                  child: ErrorState(
+                    message: 'Không đọc được đơn đã lưu trên máy.',
+                    onRetry: reload,
+                  ),
+                ),
+                data: (value) => value == null
+                    ? SingleChildScrollView(
+                        child: ErrorState(
+                          title: 'Không thấy đơn',
+                          message: 'Đơn này không có trên máy.',
+                          onRetry: reload,
+                        ),
+                      )
+                    : _DetailBody(
+                        detail: value,
+                        queuing: _queuing,
+                        onRetry: _queueRetry,
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailBody extends StatelessWidget {
+  const _DetailBody({
+    required this.detail,
+    required this.queuing,
+    required this.onRetry,
+  });
+
+  final SavedOrderDetail detail;
+  final bool queuing;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final order = detail.order;
+    final state = order.outboxState;
+    final canRetry =
+        state == OutboxState.failedRetryable ||
+        state == OutboxState.failedPermanent;
+    final payment = switch (detail.paymentMethod) {
+      PaymentMethod.cash => 'Tiền mặt',
+      PaymentMethod.bankQr => 'Chuyển khoản',
+      null => null,
+    };
+    final note = detail.note;
+
+    return ListView(
+      padding: const EdgeInsets.all(AppSpacing.padding),
+      children: [
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(order.tempNumber, style: AppTypography.titleMedium),
+              Text(
+                vnCalendarDayLabel(order.createdAtUtc),
+                style: AppTypography.bodyLarge,
+              ),
+              if (payment != null)
+                Text(payment, style: AppTypography.bodyLarge),
+              if (note != null && note.trim().isNotEmpty)
+                Text('Ghi chú: $note', style: AppTypography.bodyLarge),
+              if (detail.discountVnd > 0)
+                _Amount(label: 'Giảm giá đơn', amount: detail.discountVnd),
+              _Amount(label: 'Tổng tiền', amount: order.totalVnd),
+              const Text(
+                'Đơn đã lưu, không sửa trên máy.',
+                style: AppTypography.bodyLarge,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.padding),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Dòng thời gian', style: AppTypography.titleSmall),
+              Text(
+                'Đã lưu lúc ${vnTimeLabel(order.createdAtUtc)}',
+                style: AppTypography.bodyLarge,
+              ),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _statusLabel(state, detail.lastErrorCode),
+                  style: AppTypography.bodyLarge,
+                ),
+              ),
+              if (canRetry) ...[
+                const SizedBox(height: AppSpacing.padding / 2),
+                OutlineButton(
+                  label: 'Gửi lại',
+                  onPressed: onRetry,
+                  isLoading: queuing,
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.padding),
+        const Text('Món đã bán', style: AppTypography.titleSmall),
+        if (detail.items.isEmpty)
+          const EmptyState(title: 'Đơn không có món', icon: Icons.receipt_long),
+        for (final item in detail.items)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.padding / 2),
+            child: _ItemCard(item: item),
+          ),
+      ],
+    );
+  }
+
+  static String _statusLabel(
+    OutboxState? state,
+    String? errorCode,
+  ) => switch (state) {
+    OutboxState.pending => 'Đang chờ gửi',
+    OutboxState.sending => 'Đang gửi',
+    OutboxState.done => 'Đã gửi',
+    OutboxState.failedRetryable =>
+      'Chưa gửi được. Máy sẽ tự gửi lại khi có mạng.',
+    OutboxState.failedPermanent =>
+      'Không gửi được. Bấm Gửi lại hoặc xem mã lỗi.'
+          '${errorCode == null || errorCode.isEmpty ? '' : ' ($errorCode)'}',
+    null => 'Chưa có thông tin gửi đơn.',
+  };
+}
+
+class _ItemCard extends StatelessWidget {
+  const _ItemCard({required this.item});
+
+  final SavedOrderItem item;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(item.nameSnapshot, style: AppTypography.titleSmall),
+        Text('Số lượng: ${item.quantity}', style: AppTypography.bodyLarge),
+        _Amount(label: 'Giá mỗi món', amount: item.unitPriceVnd),
+        if (item.lineDiscountVnd > 0)
+          _Amount(label: 'Giảm giá món', amount: item.lineDiscountVnd),
+        _Amount(label: 'Thành tiền', amount: item.lineTotalVnd),
+      ],
+    ),
+  );
+}
+
+class _Amount extends StatelessWidget {
+  const _Amount({required this.label, required this.amount});
+
+  final String label;
+  final int amount;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(child: Text(label, style: AppTypography.bodyLarge)),
+      const SizedBox(width: AppSpacing.padding / 2),
+      Flexible(child: MoneyText(amount)),
+    ],
+  );
+}

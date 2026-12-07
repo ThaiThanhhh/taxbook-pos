@@ -5,6 +5,7 @@ import 'package:dt13_pos/features/auth/presentation/login_screen.dart';
 import 'package:dt13_pos/features/auth/presentation/splash_screen.dart';
 import 'package:dt13_pos/features/payment/presentation/payment_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_history_screen.dart';
+import 'package:dt13_pos/features/sales/presentation/sales_order_detail_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_screen.dart';
 import 'package:dt13_pos/features/settings/presentation/settings_screen.dart';
 import 'package:flutter/foundation.dart';
@@ -38,6 +39,13 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.history,
         builder: (_, _) => const SalesHistoryScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.historyDetail,
+        builder: (_, state) {
+          final id = state.pathParameters['id']!;
+          return SalesOrderDetailScreen(key: ValueKey(id), orderId: id);
+        },
       ),
       GoRoute(
         path: AppRoutes.settings,

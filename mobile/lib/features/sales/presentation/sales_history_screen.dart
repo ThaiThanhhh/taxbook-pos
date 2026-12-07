@@ -215,6 +215,9 @@ class _HistoryCard extends StatelessWidget {
       OrderHistoryStatus.error => SyncStatus.failed,
     };
     return AppCard(
+      onTap: () async {
+        await context.push<void>(AppRoutes.historyDetailLocation(entry.id));
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
