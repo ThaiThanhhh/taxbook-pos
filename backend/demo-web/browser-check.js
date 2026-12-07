@@ -20,7 +20,7 @@ async page => {
   }
   async function act(name) {
     const [response] = await Promise.all([
-      page.waitForResponse(result => result.url() === origin + '/action/' + name && result.request().method() === 'POST'),
+      page.waitForResponse(result => new URL(result.url()).pathname === '/action/' + name && result.request().method() === 'POST'),
       page.locator('[data-action=' + name + ']').click(),
     ]);
     ensure(response.status() === 200, name + ' failed: ' + response.status());
@@ -38,7 +38,7 @@ async page => {
   await view('sales');
   await page.getByLabel('Số tiền VNĐ').fill('0');
   const [denied] = await Promise.all([
-    page.waitForResponse(response => response.url().endsWith('/action/sale')),
+    page.waitForResponse(response => new URL(response.url()).pathname === '/action/sale'),
     page.locator('[data-action=sale]').click(),
   ]);
   ensure(denied.status() === 422, 'Invalid sale was accepted');
@@ -81,7 +81,7 @@ async page => {
   ensure((await act('match')).result.status === 'MATCHED', 'Confirmed match missing');
   ensure((await act('locked')).result.error.code === 'PERIOD_LOCKED', 'Locked period not enforced');
   const [unmatch] = await Promise.all([
-    page.waitForResponse(result => result.url().endsWith('/action/match')),
+    page.waitForResponse(result => new URL(result.url()).pathname === '/action/match'),
     page.locator('[data-action=unmatch]').click(),
   ]);
   ensure((await unmatch.json()).result.status === 'UNMATCHED', 'Unmatch failed');
@@ -91,7 +91,7 @@ async page => {
     buffer: Buffer.from('txn_date,amount_vnd,description\n2026-10-30,12345,Demo upload'),
   });
   const [uploaded] = await Promise.all([
-    page.waitForResponse(result => result.url().endsWith('/action/import')),
+    page.waitForResponse(result => new URL(result.url()).pathname === '/action/import'),
     page.locator('[data-action=upload]').click(),
   ]);
   ensure((await uploaded.json()).result.first.imported === 1, 'File upload failed');
@@ -131,9 +131,20 @@ async page => {
     page.getByLabel('Hộ đang xem').selectOption('demo-b'),
   ]);
   ensure((await householdResponse.json()).totals.revenue_vnd === 990000, 'Household switch failed');
+  const securityB = await act('security');
+  ensure(securityB.state.household === 'demo-b' && securityB.state.totals.revenue_vnd === 990000,
+    'POST replaced household B with household A');
   await view('tax');
   await page.getByText('Còn mới · Fresh').waitFor();
-  await page.getByLabel('Hộ đang xem').selectOption('demo-a');
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const delayed = '**/state?household=demo-a';
+  await page.route(delayed, async route => { await held; await route.continue(); }, { times: 1 });
+  try {
+    await page.getByLabel('Hộ đang xem').selectOption('demo-a');
+    ensure(await page.getByLabel('Hộ đang xem').isDisabled(), 'Household switch not locked while loading');
+    ensure(await page.getByText('Còn mới · Fresh').count() === 0, 'Previous household visible during load');
+  } finally { release(); }
   await page.getByText('Đã lỗi thời · Stale').waitFor();
   await view('security');
   for (let id = 1; id <= 11; id++) {
@@ -157,7 +168,7 @@ async page => {
   await page.setViewportSize({ width: 390, height: 844 });
   ensure(await page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth), 'Mobile page overflows horizontally');
   await capture('05-mobile');
-  const expectedRejections = issues.filter(issue => issue === '422 ' + origin + '/action/sale');
+  const expectedRejections = issues.filter(issue => issue === '422 ' + origin + '/action/sale?household=demo-a');
   const unexpectedIssues = issues.filter(issue => !expectedRejections.includes(issue));
   const unexpectedErrors = errors.filter(message => !message.includes('422'));
   ensure(expectedRejections.length === 1 && unexpectedErrors.length === 0 && unexpectedIssues.length === 0,

@@ -235,7 +235,10 @@ function inputForm(title, ...controls) {
 function householdChooser() {
   const field = control('household', 'Hộ đang xem', 'select', household, [['demo-a','Hộ A'],['demo-b','Hộ B']]);
   field.querySelector('select').addEventListener('change', event => {
+    if (busy) return;
     household = event.target.value;
+    state = null;
+    rangeState = null;
     ledgerQuery = {};
     filteredLedger = null;
     void request('/state');
@@ -329,6 +332,7 @@ async function verifyCase(index) {
 }
 
 async function trigger(action) {
+  const selectedHousehold = household;
   const form = $('demo-input');
   const input = form ? Object.fromEntries(new FormData(form)) : {};
   let body = {};
@@ -339,9 +343,8 @@ async function trigger(action) {
   if (action === 'upload') {
     if (!input.csv?.size || input.csv.size > 1048576) return feedback('Chọn file CSV có kích thước từ 1 byte đến 1 MiB.', 'error');
     body = { csv: await input.csv.text() };
-    if (busy) return;
+    if (busy || selectedHousehold !== household) return;
   }
-  if (action === 'isolation' || action === 'run' || action === 'reset') household = 'demo-a';
   if (action === 'reset' || action === 'run') {
     ledgerQuery = {};
     filteredLedger = null;
@@ -414,10 +417,11 @@ function connection(online) {
 }
 
 async function request(path, method = 'GET', filterRequest = false, body = {}, test) {
-  if (method === 'GET') {
+  const selectedHousehold = household;
+  if (!test) {
     const [route, query] = path.split('?');
     const params = new URLSearchParams(query);
-    params.set('household', household);
+    params.set('household', selectedHousehold);
     path = route + '?' + params;
   }
   const focusedAction = document.activeElement?.dataset.action;
@@ -433,6 +437,11 @@ async function request(path, method = 'GET', filterRequest = false, body = {}, t
     const response = await fetch(path, options);
     $('response-status').textContent = `HTTP ${response.status}`;
     const payload = await response.json();
+    const responseState = payload.state ?? payload;
+    if (selectedHousehold !== household) return;
+    if (response.ok && !test && responseState.household !== selectedHousehold) {
+      throw new Error('Phản hồi không đúng hộ đang chọn.');
+    }
     $('response').textContent = JSON.stringify(payload ?? null, null, 2);
     if (!response.ok) {
       const reason = payload.message ?? payload.error;
@@ -454,7 +463,7 @@ async function request(path, method = 'GET', filterRequest = false, body = {}, t
     }
     connection(true);
     if (method === 'POST') {
-      const action = path.split('/').at(-1);
+      const action = path.split('?')[0].split('/').at(-1);
       const duplicate = action === 'duplicate' && payload.result?.duplicate;
       const label = body.unmatch ? labels.unmatch : body.csv ? labels.upload : labels[action];
       feedback(test ? 'PASS · ' + test.name : 'Đã xử lý · ' + (duplicate ?

@@ -263,10 +263,10 @@ async function openSession() {
           cross_ocr_status: 404, cross_ocr_response: denied, household_a_stale: snapshotId ? (await tax.readSnapshot(A, snapshotId)).stale : null,
           household_b_stale: fresh.stale };
       },
-      async security() {
+      async security({ viewHousehold = A } = {}) {
         const denied = await request('/ledger', { household: null, status: 401 });
-        const allowed = await request('/ledger');
-        const staff = await request('/ledger', { role: 'STAFF', status: 403 });
+        const allowed = await request('/ledger', { household: viewHousehold });
+        const staff = await request('/ledger', { household: viewHousehold, role: 'STAFF', status: 403 });
         return { missing_token_status: 401, missing_token: denied, valid_owner_status: 200, staff_status: 403, staff,
           visible_entries: allowed.items.length, migration };
       },

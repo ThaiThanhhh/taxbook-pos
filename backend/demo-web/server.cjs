@@ -86,14 +86,19 @@ async function main() {
         return;
       }
       const action = target.pathname.split('/').at(-1);
+      const household = target.searchParams.get('household') ?? 'demo-a';
+      if (!['demo-a', 'demo-b'].includes(household)) return json(response, 422, { error: 'Hộ demo không hợp lệ.' });
+      if (household === 'demo-b' && !['security','isolation','migration','locked','concurrent','rollback','run','reset'].includes(action)) {
+        return json(response, 403, { error: 'Thao tác này chỉ áp dụng cho hộ A.' });
+      }
       if (action === 'reset' || action === 'run') {
         const next = await openSession();
         const previous = session;
         session = next;
         await previous.close();
       }
-      const result = action === 'reset' ? { reset: true } : action === 'run' ? await session.run() : await session.act(action, body);
-      json(response, 200, { result, state: await session.state() });
+      const result = action === 'reset' ? { reset: true } : action === 'run' ? await session.run() : await session.act(action, { ...body, viewHousehold: household });
+      json(response, 200, { result, state: await session.state(undefined, { household }) });
     } else if (request.method === 'GET' && target.pathname === '/favicon.ico') {
       response.writeHead(204).end();
     } else {
