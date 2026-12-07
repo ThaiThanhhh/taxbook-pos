@@ -29,7 +29,7 @@ Các script dùng cluster riêng dưới `%LOCALAPPDATA%\TaxBookMentorDemo`, c�
 - [Câu hỏi mentor](docs/MENTOR-QA.md) · [Phạm vi và PR](docs/FUNCTIONAL-SCOPE.md)
 - [Checklist nghiệm thu](docs/ACCEPTANCE-CHECKLIST.md) · [Kết quả test](docs/TEST-REPORT.md) · [Kiểm tra bảo mật](docs/SECURITY-REVIEW.md)
 
-Từ thư mục repository, tái chạy kiểm thử Chrome sau khi server sẵn sàng:
+Từ thư mục repository, tái chạy kiểm thử Chrome sau khi server sẵn sàng và các lệnh build đã hoàn tất. Nest build tạo lại dist, nơi Web Demo tải bài kiểm tra migration:
 
 ```powershell
 npx --yes --package @playwright/cli playwright-cli -s=taxbook-qa open http://127.0.0.1:4317 --browser=chrome

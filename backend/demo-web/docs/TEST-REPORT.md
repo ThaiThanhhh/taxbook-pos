@@ -1,0 +1,72 @@
+# Kết quả kiểm thử thực tế
+
+## Nghiệm thu ngày 07/12/2026
+
+Chạy trên nhánh demo đã fast-forward tới main 761d826. PostgreSQL 17 local riêng, Node 26.7.0, npm 11.19.0.
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| npm ci | Exit 0, 623 packages. Audit toàn bộ dependency tree ghi 26 mục, gồm 1 critical. |
+| Build và lint | Exit 0. Lint báo một cảnh báo biến deviceId không dùng trong Sales integration test. |
+| npm test | Jest 101 pass, 25 skip của 5 suite PostgreSQL Sales/Invoice cần sandbox riêng. Ledger/Tax PostgreSQL 40/40 pass, 0 skip. |
+| Migration rehearsal | 3/3 pass, gồm upgrade và rollback PostgreSQL. |
+| Demo CLI | PASS, 150.000 ₫ doanh thu, 50.000 ₫ chi phí, 5 bút toán, revision 8 → 9. |
+| npm audit --omit=dev | Exit 0, 0 lỗ hổng. |
+| RUN-TESTS.ps1 | Hai lần liên tiếp exit 0, lần đầu có npm ci và lần sau SkipInstall. Có CREATE/DROP cho mỗi database riêng. PostgreSQL xác nhận còn 0 database tạm và Web Demo vẫn phản hồi. |
+| Chrome qua Playwright | 10 trang, nghiệm thu 11/11. Xác nhận giữ hộ B sau POST và không hiển thị hộ trước khi phản hồi chuyển hộ đến. HTTP 422 với giao dịch 0 ₫ theo kỳ vọng, không có lỗi trình duyệt ngoài trường hợp này. |
+
+Lỗi trước khi sửa tái hiện được bằng GET chọn demo-b rồi POST kiểm tra bảo mật trả demo-a. Database demo cũng đã có 8 bảng trong public, đủ để runner cũ bị test từ chối. Bản sửa dùng database tạm riêng và không dọn database phiên trình bày.
+
+Một lần chạy Chrome chồng với bước Nest build bị lỗi tại kiểm tra migration do build xóa và tạo lại dist. Chạy Chrome sau khi build hoàn tất đạt 11/11. Các suite Sales/Invoice dùng sandbox của nhóm được ghi nhận là skip.
+
+[Ảnh nghiệm thu 11/11](../screenshots/06-acceptance.png)
+
+## Kết quả trước đó
+
+**26/11/2026 · Lê Hoài Bảo · Windows, Node.js 26.7.0, npm 11.19.0, PostgreSQL 17.10.**
+
+Source backend từ `main` tại [7a2ef6d](https://github.com/ThaiThanhhh/taxbook-pos/commit/7a2ef6d361213f7a9209055490b65de9c7343166). Workflow Backend Ledger and Tax gần nhất đã đạt tại merge `8fabca0`. Các commit sau đó đến `7a2ef6d` chỉ thay đổi AI nên không kích hoạt workflow backend. Bộ Web Demo được kiểm thử cục bộ trên nhánh `codex/ledger-tax-mentor-demo`. [GitHub Actions Backend](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/42262811801)
+
+| Lệnh hoặc luồng | Kết quả đã quan sát |
+| --- | --- |
+| `npm ci --no-fund` | Exit 0, cài 623 packages. Audit toàn bộ cây dependency báo 24 mục, gồm 2 high. |
+| `npm run build`, `npm run lint` | Exit 0. |
+| `npm test` | 1/1 Jest + 40/40 Node test, không skip. Các bài Ledger được chạy với `TEST_DATABASE_URL` trên PostgreSQL thật. |
+| `npm run test:migrations` | 3/3. Kiểm tra URL/schema, prefix/checksum với 12 migration, fresh/replay, rollback khi DDL lỗi, rollback thử, concurrent runner và nâng từ schema cũ. |
+| `npm run demo:ledger` | PASS. Bốn migration đã áp dụng. Đóng app/pool rồi đọc lại từ kết nối mới. PostgreSQL xác nhận 150.000 ₫, 50.000 ₫, 5 bút toán thu chi và revision 8 → 9. |
+| `npm audit --omit=dev` | Exit 0, 0 vulnerabilities. |
+| Web Demo REST | `POST /action/run` trả `verified: true`. Kịch bản dùng schema sạch và chạy 18 bước nghiệp vụ/kiểm thử. |
+| Playwright với Chrome | Mở 10 trang, 22 lần nhấn nút nghiệp vụ và 1 lần lọc ngày. Không có console error, page error, request failed hoặc HTTP ≥400 ở lớp Web trong luồng kiểm tra thành công. API nội bộ trả 401, 403, 404 và 409 đúng nghiệp vụ trong các bài âm. |
+
+## Vấn đề phát hiện và sửa trong phạm vi demo
+
+- Bút toán reversal tham chiếu ID bút toán gốc. Adapter đã tra hai chiều để trả bằng chứng gồm cả gốc và đảo.
+- Fixture kỳ `CONFIRMED` ban đầu bị PostgreSQL từ chối mã `23514`. Adapter thêm bộ tham số fixture rỗng và giá trị giả lập theo constraint, trong household thử riêng. Playwright kiểm tra lại `PERIOD_LOCKED` và backend xác nhận liên kết đã khớp được giữ.
+- Bài kiểm tra trình duyệt ban đầu đếm 17 bước. Sau khi thêm nút migration, số bước nghiệm thu được cập nhật thành 18 và đã chạy lại.
+
+## Ảnh chụp từ lần chạy kiểm thử
+
+- [Tổng quan desktop](../screenshots/01-dashboard.png) · [Điện thoại 390 × 844](../screenshots/05-mobile.png)
+- [Đối soát ngân hàng](../screenshots/02-bank.png) · [Snapshot fresh](../screenshots/03-snapshot-fresh.png) · [Snapshot stale](../screenshots/04-snapshot-stale.png)
+
+[Bài kiểm tra trình duyệt có thể chạy lại](../browser-check.js) · [Checklist theo chức năng](ACCEPTANCE-CHECKLIST.md).
+
+
+## Phối hợp triển khai
+
+| Phụ trách | Đầu vào và đầu ra | Điều kiện đã kiểm tra |
+| --- | --- | --- |
+| Điều phối, backend và QA | Đọc PR/CI và lấy source main, dựng instance test, ghép adapter, chạy suite và Chrome. | Số liệu fixture, revision, security và rollback được đối chiếu bằng assertion. |
+| Agent frontend | Contract adapter và dữ liệu trạng thái → 10 trang tiếng Việt, responsive, request/response; kiểm tra bố cục độc lập. | Chromium desktop/mobile đọc HTTP 200 và số liệu PostgreSQL thật. |
+| Agent trình bày | PR, service, test, tên thao tác UI → kịch bản 3/5/10 phút, 28 câu hỏi và báo cáo phạm vi. | Lời thoại phân biệt tính năng đã merge, fixture demo và phần phụ thuộc nhóm. |
+
+Phiên này sử dụng sub-agent của Codex cho frontend và trình bày. Việc kiểm thử tích hợp và chốt nghiệm thu kỹ thuật do agent chính thực hiện.
+
+
+## Nghiệm thu 11 chức năng trên giao diện
+
+Chrome qua Playwright đã chạy từng thao tác trên 10 trang, nhập giao dịch và chi phí, lọc sổ qua GET /ledger, tải CSV từ file, xác nhận và bỏ đối soát, chuyển hộ A/B và bấm từng nút nghiệm thu. Bảng đạt **11/11** trên PostgreSQL test. Giao dịch 0 ₫ trả HTTP 422 như kỳ vọng. Kiểm tra chéo hộ trả 404, snapshot A stale và B fresh. Không ghi nhận lỗi trình duyệt hoặc request ngoài trường hợp từ chối đã dự kiến.
+
+Cả Web Demo và npm run demo:ledger trả 150.000 ₫ doanh thu, 50.000 ₫ chi phí, 5 bút toán thu chi và revision 8 → 9. Bảng nghiệm thu bắt đầu lại từ 0/11 khi mở trang mới hoặc reset, vì mỗi phiên trình duyệt tự ghi nhận lần kiểm tra đã chạy.
+
+[Ảnh bảng 11/11](../screenshots/06-acceptance.png)
