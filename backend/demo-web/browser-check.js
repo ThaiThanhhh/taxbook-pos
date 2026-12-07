@@ -1,0 +1,167 @@
+async page => {
+  const origin = 'http://127.0.0.1:4317';
+  const screenshots = 'backend/demo-web/screenshots';
+  const errors = [];
+  const issues = [];
+  const actions = [];
+  const ensure = (condition, message) => { if (!condition) throw new Error(message); };
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', entry => { if (entry.type() === 'error') errors.push(entry.text()); });
+  page.on('requestfailed', request => issues.push(request.url()));
+  page.on('response', response => { if (response.status() >= 400) issues.push(response.status() + ' ' + response.url()); });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(origin);
+  await page.locator('[data-status=online]').waitFor();
+
+  async function view(id) {
+    await page.locator('#navigation a[href="#' + id + '"]').click();
+    await page.locator('#navigation a[href="#' + id + '"][aria-current=page]').waitFor();
+    await page.locator('h1').waitFor();
+  }
+  async function act(name) {
+    const [response] = await Promise.all([
+      page.waitForResponse(result => result.url() === origin + '/action/' + name && result.request().method() === 'POST'),
+      page.locator('[data-action=' + name + ']').click(),
+    ]);
+    ensure(response.status() === 200, name + ' failed: ' + response.status());
+    await page.locator('#feedback[data-kind=success]').filter({ hasText: /Đã xử lý/ }).waitFor();
+    actions.push(name);
+    return response.json();
+  }
+  async function capture(name) {
+    await page.screenshot({ path: screenshots + '/' + name + '.png' });
+  }
+
+  await view('auto');
+  const reset = await act('reset');
+  ensure(reset.state.totals.entry_count === 0, 'Reset retained entries');
+  await view('sales');
+  await page.getByLabel('Số tiền VNĐ').fill('0');
+  const [denied] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/action/sale')),
+    page.locator('[data-action=sale]').click(),
+  ]);
+  ensure(denied.status() === 422, 'Invalid sale was accepted');
+  await page.locator('#feedback[data-kind=error]').waitFor();
+  await page.getByLabel('Số tiền VNĐ').fill('150000');
+  ensure(!(await act('sale')).result.duplicate, 'First sale considered duplicate');
+  ensure((await act('duplicate')).result.duplicate, 'Retry not recognized');
+  ensure((await act('rollback')).result.ledger === 0, 'Rollback left a posting');
+  await page.getByLabel('Số tiền VNĐ').fill('50000');
+  const second = await act('sale');
+  await page.getByLabel('Giao dịch đã tạo').selectOption(second.result.sale_id);
+  const cancelled = await act('cancel');
+  ensure(cancelled.result.entries.some(row => row.amount_vnd === -50000), 'Reversal absent');
+  await view('ledger');
+  ensure(await page.getByRole('table', { name: 'Bảng bút toán' }).count() === 1, 'Ledger table missing');
+  await page.getByLabel('Từ ngày').fill('2026-10-30');
+  await page.getByLabel('Đến ngày').fill('2026-10-30');
+  await page.getByLabel('Loại bút toán').selectOption('REVENUE');
+  const [ledgerResponse] = await Promise.all([
+    page.waitForResponse(response => response.url().includes('book=REVENUE')),
+    page.getByRole('button', { name: 'Lọc sổ' }).click(),
+  ]);
+  ensure((await ledgerResponse.json()).ledger.every(row => row.book === 'REVENUE'), 'Ledger filters not applied');
+  await view('expense');
+  await page.getByLabel('Số tiền VNĐ').fill('20000');
+  await page.getByLabel('Ngày chi').fill('2026-10-30');
+  await page.getByLabel('Danh mục').fill('van-phong');
+  await page.getByLabel('Nhà cung cấp').fill('Nha cung cap demo');
+  ensure((await act('expense')).state.totals.expense_vnd === 20000, 'Manual expense missing');
+  await view('ocr');
+  const draft = await act('ocr');
+  ensure(!draft.result.confirmed && draft.state.totals.expense_vnd === 20000, 'Unconfirmed OCR posted');
+  const confirmed = await act('confirm');
+  ensure(confirmed.result.confirmed && confirmed.state.totals.expense_vnd === 50000, 'OCR confirmation wrong');
+  ensure((await act('confirm')).state.totals.expense_vnd === 50000, 'OCR confirmation duplicated');
+  await view('bank');
+  const imported = await act('import');
+  ensure(imported.result.first.imported === 1 && imported.result.replay.imported === 0, 'CSV import/replay wrong');
+  ensure(imported.state.bank[0].suggested_ledger_id, 'Suggestion missing');
+  ensure((await act('match')).result.status === 'MATCHED', 'Confirmed match missing');
+  ensure((await act('locked')).result.error.code === 'PERIOD_LOCKED', 'Locked period not enforced');
+  const [unmatch] = await Promise.all([
+    page.waitForResponse(result => result.url().endsWith('/action/match')),
+    page.locator('[data-action=unmatch]').click(),
+  ]);
+  ensure((await unmatch.json()).result.status === 'UNMATCHED', 'Unmatch failed');
+  await page.locator('#feedback[data-kind=success]').filter({ hasText: 'Đã xử lý · Bỏ đối soát' }).waitFor();
+  await page.getByLabel('Chọn file CSV').setInputFiles({
+    name: 'demo-custom.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('txn_date,amount_vnd,description\n2026-10-30,12345,Demo upload'),
+  });
+  const [uploaded] = await Promise.all([
+    page.waitForResponse(result => result.url().endsWith('/action/import')),
+    page.locator('[data-action=upload]').click(),
+  ]);
+  ensure((await uploaded.json()).result.first.imported === 1, 'File upload failed');
+  await capture('02-bank');
+
+  await view('summary');
+  await page.getByLabel('Từ ngày').fill('2026-10-30');
+  await page.getByLabel('Đến ngày').fill('2026-10-30');
+  const [filtered] = await Promise.all([
+    page.waitForResponse(response => response.url().includes('/state?from=2026-10-30')),
+    page.getByRole('button', { name: 'Áp dụng' }).click(),
+  ]);
+  const aggregation = await filtered.json();
+  ensure(filtered.ok() && aggregation.totals.revenue_vnd === 150000 && aggregation.totals.entry_count === 5 &&
+    aggregation.day.items[0].bucket === '2026-10-30' && aggregation.month.items[0].bucket === '2026-10', 'Aggregation mismatch');
+
+  await view('tax');
+  const first = await act('snapshot');
+  ensure(first.result.status === 'DRAFT' && first.result.official === false && first.result.tax_result === null, 'Draft state mismatch');
+  ensure((await act('snapshot')).result.id === first.result.id, 'Duplicate created another snapshot');
+  const reload = await act('reload');
+  ensure(reload.result.snapshot.stale === false && reload.result.persisted_totals.revenue_vnd === '150000', 'Read from new pool failed');
+  await capture('03-snapshot-fresh');
+  await act('edit');
+  const checked = await act('check');
+  ensure(checked.result.stale === true && checked.result.source_revision === '8' && checked.result.current_source_revision === '9', 'Stale mismatch');
+  await capture('04-snapshot-stale');
+
+  await view('security');
+  const jwt = await act('security');
+  ensure(jwt.result.staff_status === 403 && jwt.result.missing_token_status === 401 && jwt.result.valid_owner_status === 200, 'JWT statuses wrong');
+  const other = await act('isolation');
+  ensure(other.result.household_b.revenue_vnd === 990000 && other.result.cross_snapshot_status === 404, 'Household check failed');
+  ensure(other.result.household_a_stale && other.result.household_b_stale === false, 'Freshness isolation failed');
+  const [householdResponse] = await Promise.all([
+    page.waitForResponse(response => response.url().includes('household=demo-b')),
+    page.getByLabel('Hộ đang xem').selectOption('demo-b'),
+  ]);
+  ensure((await householdResponse.json()).totals.revenue_vnd === 990000, 'Household switch failed');
+  await view('tax');
+  await page.getByText('Còn mới · Fresh').waitFor();
+  await page.getByLabel('Hộ đang xem').selectOption('demo-a');
+  await page.getByText('Đã lỗi thời · Stale').waitFor();
+  await view('security');
+  for (let id = 1; id <= 11; id++) {
+    const [verified] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith('/verify/' + id)),
+      page.locator('[data-verify="' + id + '"]').click(),
+    ]);
+    ensure(verified.ok(), 'Acceptance ' + id + ': ' + JSON.stringify(await verified.json()));
+    await page.getByRole('heading', { name: 'Nghiệm thu ' + id + '/11', exact: true }).waitFor();
+  }
+  await capture('06-acceptance');
+  const concurrent = await act('concurrent');
+  ensure(concurrent.result.filter(item => item.duplicate).length === 1, 'Concurrent duplicate check failed');
+  ensure((await act('migration')).result.tests === 3, 'Migration suite not green');
+  await view('auto');
+  const all = await act('run');
+  ensure(all.result.verified && all.state.events.length === 19, 'Automatic flow incomplete');
+  await view('overview');
+  await page.locator('.metric-value').getByText('150.000 ₫').waitFor();
+  await capture('01-dashboard');
+  await page.setViewportSize({ width: 390, height: 844 });
+  ensure(await page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth), 'Mobile page overflows horizontally');
+  await capture('05-mobile');
+  const expectedRejections = issues.filter(issue => issue === '422 ' + origin + '/action/sale');
+  const unexpectedIssues = issues.filter(issue => !expectedRejections.includes(issue));
+  const unexpectedErrors = errors.filter(message => !message.includes('422'));
+  ensure(expectedRejections.length === 1 && unexpectedErrors.length === 0 && unexpectedIssues.length === 0,
+    'Browser errors: ' + JSON.stringify({ errors, issues }));
+  return { outcome: 'PASS', actions, routes: 10, acceptance: '11/11', expectedRejections, errors: unexpectedErrors, issues: unexpectedIssues, totals: all.result.totals,
+    revisions: [all.result.source_revision, all.result.current_revision] };
+}
