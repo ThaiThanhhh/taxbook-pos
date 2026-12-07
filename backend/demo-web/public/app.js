@@ -356,7 +356,7 @@ async function trigger(action) {
 function render() {
   const { title, subtitle, actions } = views[active];
   $('title').textContent = title;
-  $('description').textContent = subtitle;
+  $('description').textContent = household === 'demo-b' ? subtitle.replace('Hộ A ·', 'Hộ B ·') : subtitle;
   for (const link of $('navigation').children) {
     if (link.hash === `#${active}`) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
