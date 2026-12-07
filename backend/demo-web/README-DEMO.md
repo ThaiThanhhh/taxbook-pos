@@ -1,0 +1,53 @@
+# Web Demo Ledger & Tax
+
+Lê Hoài Bảo · 052205001004 · Demo cá nhân cho mentor Chung Zen.
+
+## Khởi động trên Windows
+
+Cần Node.js 22 trở lên, npm và PostgreSQL cài local có `initdb.exe`, `pg_ctl.exe`, `psql.exe`. Script dò thư mục cài mặc định. Nếu cài ở vị trí khác, đặt `DEMO_PG_BIN` tới thư mục `bin` trước khi chạy.
+
+Nhấp đúp **START-DEMO.bat**, hoặc chạy từ thư mục này:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\START-DEMO.ps1
+```
+
+Mở [Web Demo](http://127.0.0.1:4317) nếu trình duyệt chưa tự mở. Chọn **Kịch bản tự động → Chạy toàn bộ demo** để tạo dữ liệu và chạy tất cả xác nhận. Để trình bày từng thao tác, chọn **Khôi phục dữ liệu demo** trước, rồi theo [kịch bản 5 phút](docs/DEMO-SCRIPT-5MIN.md).
+
+| Script | Tác dụng |
+| --- | --- |
+| START-DEMO.ps1 | Chuẩn bị PostgreSQL riêng, cài dependencies, build NestJS, chạy Web Demo và mở trình duyệt. `-SkipInstall` dùng khi đã chạy npm ci, `-NoBrowser` dùng cho QA. |
+| RESET-DEMO.ps1 | Thay schema đang trình bày bằng schema mới đã migration. Làm mới trình duyệt để thấy dữ liệu rỗng. |
+| RUN-TESTS.ps1 | Build, lint, unit, PostgreSQL integration, migration rehearsal, demo CLI và production audit. |
+| STOP-DEMO.ps1 | Yêu cầu server đóng phiên, dọn schema phiên rồi dừng instance PostgreSQL demo. |
+
+Các script dùng cluster riêng dưới `%LOCALAPPDATA%\TaxBookMentorDemo`, cổng PostgreSQL 55439 và cổng Web 4317 trên loopback. Cluster PostgreSQL gốc trên máy có thể tiếp tục chạy. Tài khoản test và mã điều khiển được tạo riêng cho demo, lưu mã hóa bằng Windows DPAPI. Mỗi lần reset hoặc chạy tự động tạo schema mới ngẫu nhiên và dọn schema phiên trước. Demo CLI có vòng đời riêng.
+
+## Bằng chứng và trình bày
+
+- [3 phút](docs/DEMO-SCRIPT-3MIN.md) · [5 phút](docs/DEMO-SCRIPT-5MIN.md) · [10 phút](docs/DEMO-SCRIPT-10MIN.md)
+- [Câu hỏi mentor](docs/MENTOR-QA.md) · [Phạm vi và PR](docs/FUNCTIONAL-SCOPE.md)
+- [Checklist nghiệm thu](docs/ACCEPTANCE-CHECKLIST.md) · [Kết quả test](docs/TEST-REPORT.md) · [Kiểm tra bảo mật](docs/SECURITY-REVIEW.md)
+
+Từ thư mục repository, tái chạy kiểm thử Chrome sau khi server sẵn sàng:
+
+```powershell
+npx --yes --package @playwright/cli playwright-cli -s=taxbook-qa open http://127.0.0.1:4317 --browser=chrome
+npx --yes --package @playwright/cli playwright-cli -s=taxbook-qa run-code --filename backend/demo-web/browser-check.js
+npx --yes --package @playwright/cli playwright-cli -s=taxbook-qa close
+```
+
+Kịch bản reset dữ liệu phiên, thử từng nút nghiệp vụ, rồi chạy tự động và giữ kết quả để trình bày. Snapshot chứa dữ liệu đầu vào **DRAFT**, với `official=false` và `tax_result=null`. Fake Sales và OCR nháp là fixture đầu vào. Phần xác nhận OCR thực thi nghiệp vụ Ledger; phần nhận dạng ảnh nằm ngoài demo này.
+
+## Khi có sự cố
+
+- **Không thấy PostgreSQL**. Kiểm tra cài đặt công cụ server và biến `DEMO_PG_BIN`.
+- **Cổng 4317 hoặc 55439 bận**. Xác định tiến trình đang giữ cổng. Nếu là phiên demo, chạy STOP-DEMO rồi START-DEMO. Nếu là dịch vụ khác, giải phóng cổng bằng quy trình của dịch vụ đó.
+- **Backend không sẵn sàng**. Xem `web.log`, `web-error.log` và `postgres.log` trong thư mục runtime. Nếu npm lỗi, chạy lại `npm ci` trong `backend`.
+- **Thao tác báo 409**. Làm đúng thứ tự trong kịch bản, hoặc dùng **Chạy toàn bộ demo**. Thử kỳ đã khóa có 409 mong đợi ở API nội bộ.
+- **Đang trình bày mà Web gặp lỗi**. Chạy `RUN-TESTS.ps1` để lấy bằng chứng CLI. Kết quả kiểm thử của lần chạy lỗi cần được ghi nhận riêng.
+
+
+## Kiểm tra từng chức năng
+
+Vào **Bảo mật và kiểm thử** rồi bấm từng nút **Chạy kiểm tra** để xem kết quả thực tế và tiến độ. Mỗi kiểm tra dùng schema tạm riêng, nên dữ liệu đang trình bày có thể tiếp tục sử dụng. Dùng **Kiểm tra cách ly dữ liệu** để chuẩn bị hộ B, sau đó chuyển hộ trên trang Sổ thu chi hoặc Snapshot. Nút **Chạy toàn bộ demo** chạy fixture chuẩn trên schema sạch; nút **Khôi phục dữ liệu demo** xóa dữ liệu phiên và đưa bảng nghiệm thu về 0/11.
