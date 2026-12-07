@@ -1,5 +1,15 @@
 # Đầu vào cần Quang Dũng cung cấp để tích hợp thật
 
+## Hiện trạng trên main
+
+Tại commit 761d826, Sales HTTP sync đã dùng SalesPostingService và SalesLedgerAdapter để gọi LedgerService.recordSale với PostgreSQL client của giao dịch Sales. Web Demo tiếp tục dùng Fake Sales trong schema riêng. Phần dưới mô tả hợp đồng kỹ thuật và mốc bàn giao ban đầu; các việc retarget/merge PR #6 đã hoàn tất ở 8fabca0.
+
+- Dũng xác nhận nguồn household/membership, Catalog và mã ngành kế toán để chạy với dữ liệu thật.
+- Dũng nối luồng hủy đơn thật với reverseSale và rà soát đường ghi legacy không truyền callback Ledger.
+- Dũng và BA xác nhận ngày ghi sổ offline. HTTP sync hiện dùng ngày nhận của backend, còn policy offline và hàng chờ review chưa nối vào route này.
+- Dũng và DBA chốt numbering/rollout migration production. Ngọc Thái và BA chốt tham số, chính sách chốt kỳ và tờ khai.
+
+
 Source đã kiểm tra sau fetch ngày 06/11/2026: PR #5, nhánh
 feature/QDung-backend-sales-invoice tại f09690dc4f749d7b3e0486f159cfae20b2a95c48.
 Dũng đã merge main và thêm pg/@types/pg cùng mẫu DB_*. PR #6 đồng bộ bằng merge

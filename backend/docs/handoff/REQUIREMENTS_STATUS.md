@@ -20,7 +20,7 @@ chưa có PR của nhánh BA khi kiểm tra. Dùng để truy vết khoảng tr�
 
 | Nguồn/yêu cầu | Phần đã có | Bằng chứng và giới hạn |
 | --- | --- | --- |
-| README, Ledger README: sổ tự động theo ngày bán | SalesLedgerPort/shared transaction, ngày bán gốc, chống trùng và reversal | Tests accepted-sale/caller rollback/cancellation/concurrent retry; Fake Sales đã PASS. Caller Sales thật còn C |
+| README, Ledger README: sổ tự động theo ngày bán | SalesLedgerPort/shared transaction, ngày bán gốc, chống trùng và reversal | Tests accepted-sale/caller rollback/cancellation/concurrent retry; Fake Sales đã PASS. Sales HTTP sync trên main đã gọi Ledger; production và luồng hủy còn C |
 | GET /ledger | Household scope, book/range/cursor/limit và tiền integer VND | Tests API, pagination, invalid input, isolation. Mapping book chuẩn S1A/S2A còn C |
 | POST /expenses; POST /expenses/{id}/confirm | Manual ghi ngay; OCR chờ confirm; idempotency và kỳ khóa | Manual/OCR/concurrent-confirm/rollback tests; OCR extraction của AI không nằm trong implementation này |
 | POST /bank-statements/import; GET /bank-statements/matches; POST /bank-statements/{id}/match | CSV fixture/validation/retry, suggestion, CONFIRM/UNMATCH, bảo vệ old-match kỳ khóa | CSV/HTTP limit/match race/locked replacement tests; không phải bank feed production |
@@ -77,7 +77,7 @@ cho Mai Trinh, còn contract backend/reminders và luật hạn vẫn là depend
 
 | Yêu cầu còn thiếu | Trạng thái thật | Đầu vào/owner cần có |
 | --- | --- | --- |
-| Sales thực, Auth/Household chung | Chỉ port + Fake Sales + JWT test; base Dũng chưa có nghiệp vụ tương ứng | Dũng: lifecycle/ID/date/sector/payment/cancel mapping, shared transaction hoặc outbox, trusted claims/membership/role contract |
+| Sales thực, Auth/Household chung | Sales HTTP sync gọi Ledger với cùng PostgreSQL client; Web Demo tiếp tục dùng Fake Sales/JWT test | Dũng: lifecycle/ID/date/sector/payment/cancel mapping, shared transaction hoặc outbox, trusted claims/membership/role contract |
 | Mẫu sổ chuẩn S1A/S2A và mapping ngành | Ledger book/filter tổng quát; không có mapping mẫu pháp lý đã duyệt | BA/Ngọc Thái: mẫu, cột, ngành và BR; Dũng/Hoài Bảo thống nhất data mapping |
 | POST /tax/periods/{id}/calculate | Chưa đăng ký route; engine chỉ là arithmetic core | BA: bases/ngưỡng/phân bổ/rounding/phương pháp thuế; dữ liệu Sales/expense và API policy |
 | POST /tax/periods/{id}/confirm | Chưa đăng ký route, chưa có workflow chốt/điều chỉnh kỳ thật | BA: trạng thái, immutable params/ledger và điều chỉnh kỳ; Dũng: auth/transaction chung |
@@ -91,7 +91,7 @@ cho Mai Trinh, còn contract backend/reminders và luật hạn vẫn là depend
 | Thuế chính thức/PROFIT_15 | Không được cung cấp như nghiệp vụ hoàn tất; config vẫn DRAFT_UNVERIFIED/TO_BE_CONFIRMED | BA/Ngọc Thái duyệt BR và param set; không biến ví dụ DEMO thành nghĩa vụ pháp lý |
 | Schema tham số v1 trên nhánh BA | Chưa tương thích loader v0, chưa tích hợp vào #6 | BA/Hoài Bảo thống nhất effective_from, pit_methods array/object, pit_ratio/pit_revenue, brackets và ngành; không đổi loader trong lượt đóng gói |
 | Migration production | SQL đề xuất/rehearsal đã có; chưa có numbering/runner/deployment đã duyệt | Dũng/DBA: số migration, baseline mapping, backup/restore, locks/index/permissions và rollout plan |
-| Main integration | #6 Ready, đã retarget main theo xác nhận tích hợp chung; chưa approved; #5 vẫn Draft | Dũng/Tấn Tài review toàn diff gồm nền #5, kiểm tra CI/approval/protection; sau merge kiểm tra #5 để tránh trùng |
+| Main integration | PR #6–#9 đã tích hợp qua merge 8fabca0; nền #5 nằm trong lịch sử main | Web Demo là phần bàn giao riêng; test end-to-end production còn chờ |
 
 Các route C được ghi trong OpenAPI nhưng chưa triển khai; đây là khoảng trống có chủ
 đích cần thống nhất phạm vi nghiệm thu với nhóm, không được đánh dấu A. Đặc biệt,

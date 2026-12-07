@@ -6,7 +6,7 @@ Phần trả lời dùng cho Lê Hoài Bảo (052205001004), thuyết trình v�
 | --- | --- | --- |
 | 1 | Phần em chịu trách nhiệm là gì? | Em tích hợp Ledger & Tax trên NestJS, hardening các giao dịch, tổng hợp theo kỳ, lưu Tax Draft Snapshot, migration rehearsal và demo. |
 | 2 | Mối liên hệ giữa PR #6–#9? | #6 là PR tích hợp, #7 bổ sung hardening, #8 aggregation, #9 persistence/rehearsal/demo. Merge commit giữ lịch sử từng PR. |
-| 3 | Fake Sales làm gì? | Nó lưu giao dịch fixture và gọi `LedgerService.recordSale` trong cùng transaction PostgreSQL. Adapter là caller minh họa để nghiệm thu contract, còn Sales thật do Dũng phụ trách. |
+| 3 | Fake Sales làm gì? | Nó lưu giao dịch fixture và gọi `LedgerService.recordSale` trong cùng transaction PostgreSQL. Adapter là caller minh họa để nghiệm thu contract, Sales HTTP sync trên main có adapter nối Ledger cùng transaction; Web Demo vẫn dùng fixture riêng để chạy lặp. |
 | 4 | Tại sao phải dùng chung transaction? | Lỗi phát sinh sau khi Ledger nhận giao dịch sẽ rollback cả bản ghi caller và Ledger. Điều đó tránh một bên ghi thành công trong khi bên kia thất bại. |
 | 5 | Hệ thống xử lý retry sale ra sao? | Định danh sale theo household, kết hợp ràng buộc/idempotency trong Ledger. Gửi lại cùng nội dung cho kết quả duplicate, chỉ có một lần ghi. |
 | 6 | Tại sao hủy bằng reversal? | Bút toán ban đầu vẫn truy vết được. Bút toán đảo có giá trị triệt tiêu bút toán đó; gọi lại hủy được xử lý idempotent. |
