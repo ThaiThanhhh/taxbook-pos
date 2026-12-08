@@ -1,6 +1,26 @@
 // ignore_for_file: constant_identifier_names
 
-enum TaxSector { GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT, OTHER }
+import 'package:dt13_pos/features/tax/domain/tax_params.dart';
+
+enum TaxSector {
+  GOODS_DISTRIBUTION,
+  SERVICE,
+  PRODUCTION_TRANSPORT,
+  RENTAL_AGENT,
+  DIGITAL_CONTENT;
+
+  static TaxSector? tryFromCode(String? code) {
+    if (code == null) return null;
+    for (final sector in TaxSector.values) {
+      if (sector.name == code) return sector;
+    }
+    // Tương thích dữ liệu cũ trước khi bỏ OTHER (ADR-012)
+    if (code == 'OTHER') {
+      return TaxSector.PRODUCTION_TRANSPORT;
+    }
+    return null;
+  }
+}
 
 class TaxCalculation {
   const TaxCalculation({
@@ -16,21 +36,27 @@ class TaxCalculation {
   final int gtgt;
   final int? tncnCach1;
   final int tncnLoiNhuan;
+
+  int? get totalTaxCach1 => tncnCach1 == null ? null : gtgt + tncnCach1!;
+  int get totalTaxLoiNhuan => gtgt + tncnLoiNhuan;
+  bool get isExempt => gtgt == 0 && (tncnCach1 ?? 0) == 0 && tncnLoiNhuan == 0;
 }
 
 class TaxEngine {
-  const TaxEngine();
+  const TaxEngine({this.params = TaxParams.defaults});
 
-  static const int NGUONG_1_TY = 1000000000;
-  static const int NGUONG_3_TY = 3000000000;
-  static const int NGUONG_50_TY = 50000000000;
+  final TaxParams params;
 
   TaxCalculation calculateTax({
     required TaxSector sector,
     required int annualRevenue,
     required int totalExpense,
+    TaxParams? overrideParams,
   }) {
-    if (annualRevenue <= NGUONG_1_TY) {
+    final effectiveParams = overrideParams ?? params;
+
+    // ADR-018: Cận trên thuộc khung dưới (<= ngưỡng miễn thuế thì được miễn 0đ)
+    if (annualRevenue <= effectiveParams.exemptThresholdVnd) {
       return TaxCalculation(
         annualRevenue: annualRevenue,
         totalExpense: totalExpense,
@@ -40,30 +66,31 @@ class TaxEngine {
       );
     }
 
-    final (gtgtRate, tncnRate) = switch (sector) {
-      TaxSector.GOODS_DISTRIBUTION => (1, 0.5),
-      TaxSector.SERVICE => (5, 2),
-      TaxSector.PRODUCTION_TRANSPORT => (3, 1.5),
-      TaxSector.OTHER => (2, 1),
-    };
+    final sectorRate = effectiveParams.rateFor(sector);
 
-    final tncnRateOnProfit = annualRevenue <= NGUONG_3_TY
-        ? 15
-        : annualRevenue <= NGUONG_50_TY
-        ? 17
-        : 20;
+    // ADR-018: Mốc biên cận trên thuộc khung dưới
+    final profitRatePercent =
+        annualRevenue <= effectiveParams.method1MaxThresholdVnd
+        ? effectiveParams.tier1ProfitRatePercent
+        : annualRevenue <= effectiveParams.tier3ThresholdVnd
+        ? effectiveParams.tier2ProfitRatePercent
+        : effectiveParams.tier3ProfitRatePercent;
+    final profitRateBps = (profitRatePercent * 100).round();
+
     final taxableProfit = annualRevenue > totalExpense
         ? annualRevenue - totalExpense
         : 0;
+    final overExemptRevenue =
+        annualRevenue - effectiveParams.exemptThresholdVnd;
 
     return TaxCalculation(
       annualRevenue: annualRevenue,
       totalExpense: totalExpense,
-      gtgt: annualRevenue * gtgtRate ~/ 100,
-      tncnCach1: annualRevenue <= NGUONG_3_TY
-          ? ((annualRevenue - NGUONG_1_TY) * tncnRate ~/ 100)
+      gtgt: annualRevenue * sectorRate.vatBps ~/ 10000,
+      tncnCach1: annualRevenue <= effectiveParams.method1MaxThresholdVnd
+          ? (overExemptRevenue * sectorRate.pitBps ~/ 10000)
           : null,
-      tncnLoiNhuan: taxableProfit * tncnRateOnProfit ~/ 100,
+      tncnLoiNhuan: taxableProfit * profitRateBps ~/ 10000,
     );
   }
 }

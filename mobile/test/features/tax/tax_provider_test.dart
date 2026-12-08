@@ -1,7 +1,9 @@
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
+import 'package:dt13_pos/features/tax/data/tax_params_repository.dart';
 import 'package:dt13_pos/features/tax/domain/tax_engine.dart';
+import 'package:dt13_pos/features/tax/domain/tax_params.dart';
 import 'package:dt13_pos/features/tax/presentation/providers/tax_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +15,7 @@ void main() {
     test('waives all taxes at the one-billion threshold', () {
       final result = engine.calculateTax(
         sector: TaxSector.SERVICE,
-        annualRevenue: TaxEngine.NGUONG_1_TY,
+        annualRevenue: TaxParams.defaults.exemptThresholdVnd,
         totalExpense: 0,
       );
 
@@ -34,12 +36,13 @@ void main() {
       expect(result.tncnLoiNhuan, 510000000);
     });
 
-    test('uses the correct revenue rate for each sector', () {
+    test('uses the correct revenue rate for all 5 sectors', () {
       const sectors = {
         TaxSector.GOODS_DISTRIBUTION: (20000000, 0.5),
         TaxSector.SERVICE: (100000000, 2.0),
         TaxSector.PRODUCTION_TRANSPORT: (60000000, 1.5),
-        TaxSector.OTHER: (40000000, 1.0),
+        TaxSector.RENTAL_AGENT: (100000000, 5.0),
+        TaxSector.DIGITAL_CONTENT: (100000000, 2.0),
       };
 
       for (final entry in sectors.entries) {
@@ -98,6 +101,7 @@ void main() {
       );
       final container = ProviderContainer(
         overrides: [
+          taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),
           ledgerPageProvider(
             from: from,
             to: to,
@@ -133,6 +137,7 @@ void main() {
       const page = LedgerPage(items: [], hasMore: true);
       final container = ProviderContainer(
         overrides: [
+          taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),
           ledgerPageProvider(
             from: from,
             to: to,

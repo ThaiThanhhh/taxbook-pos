@@ -46,8 +46,8 @@ void main() {
 
     expect(find.text('Sản phẩm bán chạy'), findsOneWidget);
     expect(find.text('Trà sữa'), findsOneWidget);
-    expect(find.text('Đã bán: 50'), findsOneWidget);
-    expect(find.text('1.500.000 ₫'), findsOneWidget);
+    expect(find.text('Đã bán: 50 • 100% doanh thu'), findsOneWidget);
+    expect(find.text('1.500.000 ₫'), findsNWidgets(2));
   });
 
   testWidgets('Hiển thị EmptyState khi danh sách rỗng', (tester) async {

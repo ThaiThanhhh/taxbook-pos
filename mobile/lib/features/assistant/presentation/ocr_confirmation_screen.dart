@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dt13_pos/core/router/app_routes.dart';
+import 'package:dt13_pos/core/theme/app_colors.dart';
+import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/features/assistant/domain/ocr_invoice_result.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
@@ -65,10 +67,29 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
     super.dispose();
   }
 
+  String _buildAiQuestion(OcrConfirmationFormState formState) {
+    final taxCode = formState.taxCode.trim().isEmpty
+        ? 'chưa rõ'
+        : formState.taxCode.trim();
+    final date = formState.invoiceDate.trim().isEmpty
+        ? 'chưa rõ'
+        : formState.invoiceDate.trim();
+    final amount = formState.totalAmount.trim().isEmpty
+        ? 'chưa rõ'
+        : '${formState.totalAmount.trim()} ₫';
+    return 'Kiểm tra giúp tôi hóa đơn chi phí (MST: $taxCode, ngày: $date, '
+        'tổng tiền: $amount, danh mục: ${formState.category}) có hợp lệ '
+        'để ghi sổ chi phí HKDN 2026 không?';
+  }
+
   @override
   Widget build(BuildContext context) {
     final formProvider = ocrConfirmationFormProvider(widget.initialData);
     final formState = ref.watch(formProvider);
+    final hasTaxCode = formState.taxCode.trim().isNotEmpty;
+    final hasValidDate = _parseInvoiceDate(formState.invoiceDate) != null;
+    final parsedAmount = _parseAmount(formState.totalAmount);
+    final hasValidAmount = parsedAmount != null && parsedAmount > 0;
 
     return Scaffold(
       appBar: AppBar(
@@ -77,7 +98,10 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
           IconButton(
             icon: const Icon(Icons.smart_toy_outlined),
             tooltip: 'Hỏi Trợ lý AI về hóa đơn này',
-            onPressed: () => context.push(AppRoutes.assistant),
+            onPressed: () => context.push(
+              AppRoutes.assistant,
+              extra: _buildAiQuestion(formState),
+            ),
           ),
         ],
       ),
@@ -90,90 +114,126 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
               flex: 6,
               child: Form(
                 key: _formKey,
-                child: ListView(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                  children: [
-                    Text(
-                      'Kiểm tra thông tin hóa đơn',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (widget.initialData.needUserConfirmation) ...[
-                      const SizedBox(height: 8),
-                      const _ConfirmationNotice(),
-                    ],
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: taxCodeController,
-                      readOnly: _pendingExpenseId != null,
-                      decoration: const InputDecoration(
-                        labelText: 'Mã số thuế',
-                        border: OutlineInputBorder(),
-                      ),
-                      textInputAction: TextInputAction.next,
-                      onChanged: ref.read(formProvider.notifier).updateTaxCode,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: invoiceDateController,
-                      readOnly: _pendingExpenseId != null,
-                      decoration: const InputDecoration(
-                        labelText: 'Ngày hóa đơn',
-                        hintText: 'DD/MM/YYYY',
-                        border: OutlineInputBorder(),
-                        suffixIcon: Icon(Icons.calendar_today_outlined),
-                      ),
-                      keyboardType: TextInputType.datetime,
-                      textInputAction: TextInputAction.next,
-                      validator: _validateInvoiceDate,
-                      onChanged: ref
-                          .read(formProvider.notifier)
-                          .updateInvoiceDate,
-                      onTap: _pickInvoiceDate,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: totalAmountController,
-                      readOnly: _pendingExpenseId != null,
-                      decoration: const InputDecoration(
-                        labelText: 'Tổng tiền (VND)',
-                        border: OutlineInputBorder(),
-                        suffixText: '₫',
-                      ),
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      textInputAction: TextInputAction.done,
-                      validator: _validateTotalAmount,
-                      onChanged: ref
-                          .read(formProvider.notifier)
-                          .updateTotalAmount,
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue: formState.category,
-                      decoration: const InputDecoration(
-                        labelText: 'Danh mục chi phí',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: _expenseCategories
-                          .map(
-                            (category) => DropdownMenuItem(
-                              value: category,
-                              child: Text(category),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Kiểm tra thông tin hóa đơn',
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
-                          )
-                          .toList(),
-                      onChanged: _pendingExpenseId != null
-                          ? null
-                          : (category) {
-                              if (category != null) {
-                                ref
-                                    .read(formProvider.notifier)
-                                    .updateCategory(category);
-                              }
-                            },
-                    ),
-                  ],
+                          ),
+                          TextButton.icon(
+                            onPressed: () => context.push(
+                              AppRoutes.assistant,
+                              extra: _buildAiQuestion(formState),
+                            ),
+                            icon: const Icon(
+                              Icons.smart_toy_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Hỏi AI'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      _VerificationStatusStrip(
+                        filename: widget.initialData.filename,
+                        hasTaxCode: hasTaxCode,
+                        hasValidDate: hasValidDate,
+                        hasValidAmount: hasValidAmount,
+                      ),
+                      if (widget.initialData.needUserConfirmation) ...[
+                        const SizedBox(height: 8),
+                        const _ConfirmationNotice(),
+                      ],
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: taxCodeController,
+                        readOnly: _pendingExpenseId != null,
+                        decoration: const InputDecoration(
+                          labelText: 'Mã số thuế',
+                          border: OutlineInputBorder(),
+                        ),
+                        textInputAction: TextInputAction.next,
+                        onChanged: ref
+                            .read(formProvider.notifier)
+                            .updateTaxCode,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: invoiceDateController,
+                        readOnly: _pendingExpenseId != null,
+                        decoration: const InputDecoration(
+                          labelText: 'Ngày hóa đơn',
+                          hintText: 'DD/MM/YYYY',
+                          border: OutlineInputBorder(),
+                          suffixIcon: Icon(Icons.calendar_today_outlined),
+                        ),
+                        keyboardType: TextInputType.datetime,
+                        textInputAction: TextInputAction.next,
+                        validator: _validateInvoiceDate,
+                        onChanged: ref
+                            .read(formProvider.notifier)
+                            .updateInvoiceDate,
+                        onTap: _pickInvoiceDate,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: totalAmountController,
+                        readOnly: _pendingExpenseId != null,
+                        decoration: const InputDecoration(
+                          labelText: 'Tổng tiền (VND)',
+                          border: OutlineInputBorder(),
+                          suffixText: '₫',
+                        ),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        textInputAction: TextInputAction.done,
+                        validator: _validateTotalAmount,
+                        onChanged: ref
+                            .read(formProvider.notifier)
+                            .updateTotalAmount,
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: formState.category,
+                        decoration: const InputDecoration(
+                          labelText: 'Danh mục chi phí',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: _expenseCategories
+                            .map(
+                              (category) => DropdownMenuItem(
+                                value: category,
+                                child: Text(category),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: _pendingExpenseId != null
+                            ? null
+                            : (category) {
+                                if (category != null) {
+                                  ref
+                                      .read(formProvider.notifier)
+                                      .updateCategory(category);
+                                }
+                              },
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Hóa đơn chỉ được ghi vào sổ chi phí sau khi bạn kiểm tra và bấm xác nhận bên dưới.',
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -364,6 +424,87 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _VerificationStatusStrip extends StatelessWidget {
+  const _VerificationStatusStrip({
+    required this.filename,
+    required this.hasTaxCode,
+    required this.hasValidDate,
+    required this.hasValidAmount,
+  });
+
+  final String filename;
+  final bool hasTaxCode;
+  final bool hasValidDate;
+  final bool hasValidAmount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        _FieldStatusBadge(label: 'Tệp: $filename', isOk: true, neutral: true),
+        _FieldStatusBadge(
+          label: hasTaxCode ? 'Có MST' : 'Chưa có MST',
+          isOk: hasTaxCode,
+        ),
+        _FieldStatusBadge(
+          label: hasValidDate ? 'Ngày hợp lệ' : 'Cần kiểm tra ngày',
+          isOk: hasValidDate,
+        ),
+        _FieldStatusBadge(
+          label: hasValidAmount ? 'Số tiền hợp lệ' : 'Cần nhập số tiền',
+          isOk: hasValidAmount,
+        ),
+      ],
+    );
+  }
+}
+
+class _FieldStatusBadge extends StatelessWidget {
+  const _FieldStatusBadge({
+    required this.label,
+    required this.isOk,
+    this.neutral = false,
+  });
+
+  final String label;
+  final bool isOk;
+  final bool neutral;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color bg;
+    final Color fg;
+    if (neutral) {
+      bg = AppColors.background;
+      fg = AppColors.textSecondary;
+    } else if (isOk) {
+      bg = AppColors.success.withValues(alpha: 0.12);
+      fg = AppColors.success;
+    } else {
+      bg = AppColors.warningContainer;
+      fg = AppColors.warning;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        label,
+        style: AppTypography.bodySmall.copyWith(
+          color: fg,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
   }
 }
 

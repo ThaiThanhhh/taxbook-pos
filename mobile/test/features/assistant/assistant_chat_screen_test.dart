@@ -35,7 +35,7 @@ void main() {
 
     expect(find.text('Doanh thu dưới 1 tỷ đóng thuế gì?'), findsNWidgets(2));
     expect(find.text('Câu trả lời kiểm thử.'), findsOneWidget);
-    expect(find.text('Nguồn: LAW • HKDN-2026-BR06'), findsOneWidget);
+    expect(find.text('Nguồn: LAW •HKDN-2026-BR06'), findsOneWidget);
   });
 
   testWidgets('text field submits a question using the send button', (
@@ -51,7 +51,31 @@ void main() {
 
     expect(find.text('Thuế suất từng ngành nghề 2026'), findsNWidgets(2));
     expect(find.text('Câu trả lời kiểm thử.'), findsOneWidget);
-    expect(find.text('Nguồn: LAW • HKDN-2026-RATES'), findsOneWidget);
+    expect(find.text('Nguồn: LAW •HKDN-2026-RATES'), findsOneWidget);
+  });
+
+  testWidgets('tự điền câu hỏi ngữ cảnh hóa đơn khi truyền initialQuestion', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const AssistantChatScreen(
+            initialQuestion: 'Kiểm tra hóa đơn MST 0123456789 giúp tôi',
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      find.text('Đã điền sẵn thông tin hóa đơn để hỏi Trợ lý AI.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Kiểm tra hóa đơn MST 0123456789 giúp tôi'),
+      findsOneWidget,
+    );
   });
 }
 

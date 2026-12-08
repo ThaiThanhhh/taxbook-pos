@@ -12,11 +12,13 @@ class BusinessProfile {
   });
 
   factory BusinessProfile.fromJson(Map<String, dynamic> json) {
+    final rawSector = json['primarySector'] as String?;
     return BusinessProfile(
       taxCode: json['taxCode'] as String,
       businessName: json['businessName'] as String,
       address: json['address'] as String?,
-      primarySector: TaxSector.values.byName(json['primarySector'] as String),
+      primarySector:
+          TaxSector.tryFromCode(rawSector) ?? TaxSector.GOODS_DISTRIBUTION,
       taxMethod: json['taxMethod'] as String,
     );
   }

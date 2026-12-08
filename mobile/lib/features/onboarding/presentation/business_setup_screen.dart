@@ -12,6 +12,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+enum _PrimarySectorTile {
+  retail('Tạp hóa / Bán lẻ', TaxSector.GOODS_DISTRIBUTION),
+  foodAndBeverage('Ăn uống', TaxSector.PRODUCTION_TRANSPORT),
+  service('Dịch vụ', TaxSector.SERVICE),
+  other('Khác (Sản xuất, Cho thuê, Nội dung số)', null);
+
+  const _PrimarySectorTile(this.title, this.directSector);
+
+  final String title;
+  final TaxSector? directSector;
+}
+
 class BusinessSetupScreen extends ConsumerStatefulWidget {
   const BusinessSetupScreen({super.key});
 
@@ -25,19 +37,88 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
   final TextEditingController _taxCodeController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
 
-  TaxSector _primarySector = TaxSector.GOODS_DISTRIBUTION;
+  _PrimarySectorTile _selectedTile = _PrimarySectorTile.retail;
+  TaxSector _otherSubSector = TaxSector.PRODUCTION_TRANSPORT;
   String _taxMethod = 'PERCENTAGE_OVER_THRESHOLD';
   String? _businessNameError;
   String? _taxCodeError;
   String? _saveError;
   bool _isSaving = false;
+  bool _didPrefill = false;
 
-  static const Map<TaxSector, String> _sectorLabels = {
-    TaxSector.GOODS_DISTRIBUTION: 'Phân phối hàng hóa',
-    TaxSector.SERVICE: 'Dịch vụ',
-    TaxSector.PRODUCTION_TRANSPORT: 'Sản xuất / Vận tải',
-    TaxSector.OTHER: 'Khác',
+  TaxSector get _effectivePrimarySector =>
+      _selectedTile.directSector ?? _otherSubSector;
+
+  static const Map<_PrimarySectorTile, ({String examples, String rate})>
+  _tileDetails = {
+    _PrimarySectorTile.retail: (
+      examples: 'Tạp hóa, siêu thị mini, cửa hàng bán lẻ, vật liệu xây dựng',
+      rate: 'GTGT 1% • TNCN 0.5%',
+    ),
+    _PrimarySectorTile.foodAndBeverage: (
+      examples: 'Quán ăn, quán cơm, cà phê, trà sữa, tiệm bánh (nhóm sản xuất)',
+      rate: 'GTGT 3% • TNCN 1.5%',
+    ),
+    _PrimarySectorTile.service: (
+      examples: 'Tiệm tóc, spa, sửa xe, giặt ủi, lưu trú, dịch vụ cá nhân',
+      rate: 'GTGT 5% • TNCN 2%',
+    ),
+    _PrimarySectorTile.other: (
+      examples:
+          'Xưởng sản xuất/vận tải, cho thuê mặt bằng/tài sản, đại lý, nội dung số',
+      rate: 'Chọn nhóm cụ thể bên dưới',
+    ),
   };
+
+  static const List<
+    ({TaxSector sector, String title, String examples, String rate})
+  >
+  _otherSubOptions = [
+    (
+      sector: TaxSector.PRODUCTION_TRANSPORT,
+      title: 'Sản xuất, vận tải, xây dựng có bao thầu NVL',
+      examples: 'Xưởng gia công, mộc, cơ khí, vận tải hàng hóa/hành khách',
+      rate: 'GTGT 3% • TNCN 1.5%',
+    ),
+    (
+      sector: TaxSector.RENTAL_AGENT,
+      title: 'Cho thuê tài sản, đại lý',
+      examples: 'Cho thuê nhà/mặt bằng/xe, đại lý bảo hiểm, xổ số, đa cấp',
+      rate: 'GTGT 5% • TNCN 5%',
+    ),
+    (
+      sector: TaxSector.DIGITAL_CONTENT,
+      title: 'Nội dung thông tin số',
+      examples: 'Sản phẩm phần mềm, trò chơi, video/nội dung số trên nền tảng',
+      rate: 'GTGT 5% • TNCN 2%',
+    ),
+  ];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didPrefill) return;
+    final existing = ref.read(businessProfileNotifierProvider).value;
+    if (existing != null) {
+      _didPrefill = true;
+      _businessNameController.text = existing.businessName;
+      _taxCodeController.text = existing.taxCode;
+      _addressController.text = existing.address ?? '';
+      _taxMethod = existing.taxMethod;
+      switch (existing.primarySector) {
+        case TaxSector.GOODS_DISTRIBUTION:
+          _selectedTile = _PrimarySectorTile.retail;
+        case TaxSector.SERVICE:
+          _selectedTile = _PrimarySectorTile.service;
+        case TaxSector.PRODUCTION_TRANSPORT:
+          _selectedTile = _PrimarySectorTile.foodAndBeverage;
+        case TaxSector.RENTAL_AGENT:
+        case TaxSector.DIGITAL_CONTENT:
+          _selectedTile = _PrimarySectorTile.other;
+          _otherSubSector = existing.primarySector;
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -111,30 +192,61 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
                 style: AppTypography.labelLarge,
               ),
               const SizedBox(height: 8),
-              DropdownButtonFormField<TaxSector>(
-                initialValue: _primarySector,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: AppSpacing.padding,
-                    vertical: 16,
+              for (final tile in _PrimarySectorTile.values) ...[
+                _SectorOptionCard(
+                  title: tile.title,
+                  examples: _tileDetails[tile]!.examples,
+                  rateText: _tileDetails[tile]!.rate,
+                  selected: _selectedTile == tile,
+                  onTap: () => setState(() => _selectedTile = tile),
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (_selectedTile == _PrimarySectorTile.other) ...[
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Chọn nhóm ngành cụ thể trong mục Khác',
+                        style: AppTypography.titleSmall,
+                      ),
+                      const SizedBox(height: 8),
+                      RadioGroup<TaxSector>(
+                        groupValue: _otherSubSector,
+                        onChanged: (value) {
+                          if (value != null) {
+                            setState(() => _otherSubSector = value);
+                          }
+                        },
+                        child: Column(
+                          children: [
+                            for (final sub in _otherSubOptions)
+                              RadioListTile<TaxSector>(
+                                value: sub.sector,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  sub.title,
+                                  style: AppTypography.bodyMedium.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  '${sub.examples}\n${sub.rate}',
+                                  style: AppTypography.bodySmall.copyWith(
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                items: TaxSector.values
-                    .map(
-                      (sector) => DropdownMenuItem(
-                        value: sector,
-                        child: Text(_sectorLabels[sector]!),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (sector) {
-                  if (sector != null) {
-                    setState(() => _primarySector = sector);
-                  }
-                },
-              ),
-              const SizedBox(height: 24),
+                const SizedBox(height: 12),
+              ],
+              const SizedBox(height: 12),
               const Text(
                 'Phương pháp tính thuế',
                 style: AppTypography.labelLarge,
@@ -154,10 +266,12 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
                       RadioListTile<String>(
                         value: 'PERCENTAGE_OVER_THRESHOLD',
                         title: Text('Tỷ lệ phần vượt'),
+                        subtitle: Text('Áp dụng cho khung doanh thu 1–3 tỷ'),
                       ),
                       RadioListTile<String>(
                         value: 'PROFIT_BASED',
                         title: Text('Theo lợi nhuận'),
+                        subtitle: Text('Doanh thu trừ chi phí hợp lệ'),
                       ),
                     ],
                   ),
@@ -209,7 +323,7 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
       address: _addressController.text.trim().isEmpty
           ? null
           : _addressController.text.trim(),
-      primarySector: _primarySector,
+      primarySector: _effectivePrimarySector,
       taxMethod: _taxMethod,
     );
 
@@ -229,5 +343,83 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
+  }
+}
+
+class _SectorOptionCard extends StatelessWidget {
+  const _SectorOptionCard({
+    required this.title,
+    required this.examples,
+    required this.rateText,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String examples;
+  final String rateText;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppSpacing.radius),
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.primaryContainer.withValues(alpha: 0.45)
+              : Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(AppSpacing.radius),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.border,
+            width: selected ? 1.8 : 1,
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              selected
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+              color: selected ? AppColors.primary : AppColors.textSecondary,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(title, style: AppTypography.titleSmall),
+                      ),
+                      Text(
+                        rateText,
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    examples,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

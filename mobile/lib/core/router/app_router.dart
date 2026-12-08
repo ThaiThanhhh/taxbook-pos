@@ -122,7 +122,9 @@ GoRouter appRouter(Ref ref) {
       ),
       GoRoute(
         path: AppRoutes.assistant,
-        builder: (_, _) => const AssistantChatScreen(),
+        builder: (_, state) => AssistantChatScreen(
+          initialQuestion: state.extra is String ? state.extra as String : null,
+        ),
       ),
       GoRoute(
         path: AppRoutes.ocrConfirmation,

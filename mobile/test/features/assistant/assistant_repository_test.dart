@@ -133,6 +133,32 @@ void main() {
     );
     expect(adapter.lastRequest, isNull);
   });
+
+  test(
+    'fallback trả lời đủ 5 nhóm ngành ADR-012 và nghiệp vụ đa ngành',
+    () async {
+      final adapter = _FakeHttpClientAdapter((request) {
+        throw DioException(
+          requestOptions: request,
+          type: DioExceptionType.connectionError,
+        );
+      });
+      final repository = _createRepository(adapter);
+
+      final rates = await repository.askQuestion(
+        'Thuế suất từng ngành nghề 2026',
+      );
+      expect(rates.answer, contains('RENTAL_AGENT'));
+      expect(rates.answer, contains('DIGITAL_CONTENT'));
+      expect(rates.answer, isNot(contains('OTHER')));
+
+      final multiSector = await repository.askQuestion(
+        'Hộ kinh doanh đa ngành tính thuế thế nào?',
+      );
+      expect(multiSector.isFallback, isTrue);
+      expect(multiSector.sources.single.id, 'HKDN-2026-MULTI-SECTOR');
+    },
+  );
 }
 
 AssistantRepository _createRepository(_FakeHttpClientAdapter adapter) {

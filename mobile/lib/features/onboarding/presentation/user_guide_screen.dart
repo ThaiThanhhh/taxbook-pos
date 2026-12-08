@@ -12,9 +12,9 @@ class UserGuideScreen extends StatelessWidget {
       icon: Icons.storefront_outlined,
       title: 'Thiết lập Hộ kinh doanh',
       description:
-          'Khai báo Mã số thuế gồm 10 hoặc 13 chữ số, chọn nhóm ngành nghề '
-          '(Phân phối hàng hóa, Dịch vụ, Sản xuất / Vận tải hoặc Khác) và '
-          'phương pháp tính thuế phù hợp.',
+          'Khai báo Mã số thuế (10 hoặc 13 số), chọn nhóm ngành nghề '
+          '(Hàng hóa, Dịch vụ, Sản xuất / Ăn uống, Cho thuê, Nội dung số) '
+          'và phương pháp tính thuế.',
     ),
     _GuideStep(
       icon: Icons.point_of_sale_outlined,
