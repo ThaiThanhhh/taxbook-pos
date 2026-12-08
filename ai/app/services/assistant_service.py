@@ -214,7 +214,7 @@ class LedgerAssistantService:
                     "Món nào đang bán chạy nhất?",
                 ],
             }
-
+        
         if is_policy_question:
             rag_docs = cls._get_rag_service().truy_xuat(question, so_ket_qua=2)
             vat_pct = f"{tax_cfg['vat'] * 100:g}%"
@@ -352,3 +352,15 @@ class LedgerAssistantService:
                 "Món nào đang bán chạy nhất?",
             ],
         }
+
+    @classmethod
+    def get_tax_regulations(cls, keyword: Optional[str] = None) -> Dict[str, Any]:
+        rag = cls._get_rag_service()
+        items = rag.lay_tat_ca_luat(tu_khoa=keyword)
+        return {
+            "status": "success",
+            "keyword": keyword or "",
+            "total": len(items),
+            "regulations": items,
+        }
+    
