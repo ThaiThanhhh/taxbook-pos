@@ -1,0 +1,37 @@
+[
+  {
+    "id": "NGUONG_MIEN_THUE_2026",
+    "title": "Ngưỡng doanh thu miễn thuế hộ kinh doanh từ năm 2026",
+    "source": "Luật Thuế GTGT 2024 & Nghị định hướng dẫn thi hành năm 2026",
+    "keywords": ["nguong doanh thu", "mien thue", "200 trieu", "500 trieu", "khong chiu thue", "muc doanh thu"],
+    "content": "Từ ngày 01/01/2026, ngưỡng doanh thu hàng năm không phải nộp thuế GTGT và thuế TNCN đối với hộ kinh doanh, cá nhân kinh doanh được điều chỉnh nâng lên mức 200 triệu đồng/năm (thay cho mức 100 triệu đồng/năm trước đây theo Thông tư 40/2021/TT-BTC). Hộ kinh doanh có tổng doanh thu cả năm từ 200 triệu đồng trở xuống được miễn thuế GTGT và thuế TNCN."
+  },
+  {
+    "id": "TY_LE_THUE_NGANH_NGHE",
+    "title": "Tỷ lệ tính thuế GTGT và TNCN theo từng nhóm ngành nghề",
+    "source": "Phụ lục I - Thông tư 40/2021/TT-BTC (tiếp tục áp dụng đối với hộ vượt ngưỡng)",
+    "keywords": ["ty le thue", "phan tram", "ban le", "an uong", "dich vu", "san xuat", "van tai", "cho thue tai san"],
+    "content": "Đối với hộ kinh doanh có doanh thu trên ngưỡng miễn thuế, số thuế tính theo tỷ lệ % trên doanh thu: (1) Phân phối, cung cấp hàng hóa (bán lẻ tạp hóa, cửa hàng): 1% GTGT + 0.5% TNCN (tổng 1.5%). (2) Dịch vụ, xây dựng không bao thầu nguyên vật liệu: 5% GTGT + 2% TNCN (tổng 7%). (3) Sản xuất, vận tải, dịch vụ có gắn với hàng hóa (quán ăn, cà phê, gia công): 3% GTGT + 1.5% TNCN (tổng 4.5%). (4) Hoạt động kinh doanh khác: 2% GTGT + 1% TNCN (tổng 3%)."
+  },
+  {
+    "id": "HOA_DON_DIEN_TU_MTT_2026",
+    "title": "Quy định hóa đơn điện tử khởi tạo từ máy tính tiền (POS)",
+    "source": "Nghị định 70/2025/NĐ-CP & Thông tư 152/2025/TT-BTC",
+    "keywords": ["hoa don dien tu", "may tinh tien", "pos", "xuat hoa don", "ban le", "an uong", "sieu thi"],
+    "content": "Hộ kinh doanh nộp thuế theo phương pháp kê khai hoặc hộ kinh doanh có doanh thu lớn hoạt động trong lĩnh vực bán lẻ, ăn uống, nhà hàng, khách sạn, siêu thị có sử dụng phần mềm tính tiền phải xuất hóa đơn điện tử khởi tạo từ máy tính tiền có kết nối chuyển dữ liệu điện tử với cơ quan thuế ngay khi giao dịch hoàn tất."
+  },
+  {
+    "id": "CHE_DO_KE_TOAN_SO_SACH_2026",
+    "title": "Chế độ sổ sách kế toán hộ kinh doanh cập nhật 2026",
+    "source": "Thông tư 152/2025/TT-BTC (thay thế Thông tư 88/2021/TT-BTC)",
+    "keywords": ["so sach", "ke toan", "so doanh thu", "so chi phi", "ton kho", "luu tru", "chung tu"],
+    "content": "Hộ kinh doanh thực hiện ghi chép sổ sách kế toán đơn giản hóa gồm: Sổ chi tiết doanh thu bán hàng hóa, dịch vụ; Sổ chi tiết vật liệu, dụng cụ, sản phẩm, hàng hóa; Sổ chi phí sản xuất, kinh doanh và Sổ theo dõi tình hình thực hiện nghĩa vụ thuế với ngân sách nhà nước. Dữ liệu sổ sách có thể lưu trữ điện tử trên phần mềm quản lý bán hàng."
+  },
+  {
+    "id": "HAN_NOP_TO_KHAI_THUE",
+    "title": "Thời hạn nộp hồ sơ khai thuế và nộp tiền thuế",
+    "source": "Luật Quản lý thuế & Nghị định 126/2020/NĐ-CP",
+    "keywords": ["han nop", "thoi han", "ke khai", "theo quy", "theo thang", "cham nop", "phat"],
+    "content": "Hộ kinh doanh kê khai theo tháng nộp hồ sơ chậm nhất là ngày thứ 20 của tháng tiếp theo. Hộ kinh doanh kê khai theo quý nộp hồ sơ chậm nhất là ngày cuối cùng của tháng đầu quý tiếp theo (30/4, 31/7, 31/10, 31/1). Thời hạn nộp tiền thuế trùng với thời hạn nộp hồ sơ khai thuế."
+  }
+]
