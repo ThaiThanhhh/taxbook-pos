@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: DT13 - API "Ban la co so" cho ho kinh doanh
-  version: 0.1.0
+  version: 0.2.2
   description: |
     Hop dong API cho ung dung ban hang offline-first, hoa don dien tu (sandbox),
     so sach, tinh thue theo tham so va tro ly AI co dan nguon.
@@ -190,7 +190,7 @@ paths:
                 - client_op_id: b3c1d2e4-5f60-4a7b-9c8d-0e1f2a3b4c5d
                   local_seq: 101
                   client_created_at: '2026-11-02T05:12:44Z'
-                  tmp_number: TMP-7F3A-000101
+                  tmp_number: A1-261113-0003
                   items:
                     - product_id: p-001
                       qty: 2
@@ -942,7 +942,7 @@ components:
           pattern: '^0[0-9]{9}$'
         pin:
           type: string
-          pattern: '^[0-9]{4,6}$'
+          pattern: '^[0-9]{6}$'
         device_id:
           type: string
     RefreshRequest:
@@ -972,7 +972,7 @@ components:
     SectorCode:
       type: string
       description: Nhom nganh tinh thue. Anh xa nganh that vao nhom can chot theo van ban goc.
-      enum: [GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT, OTHER]
+      enum: [GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT, RENTAL_AGENT, DIGITAL_CONTENT]
     ProductInput:
       type: object
       required: [name, unit, price_vnd, sector_code]
@@ -1368,13 +1368,45 @@ components:
           description: Bat buoc khi action la CONFIRM
     PitMethod:
       type: string
-      enum: [RATIO_REVENUE, PROFIT_15]
+      description: RATIO_OVER_THRESHOLD = (doanh thu - nguong) x ty le nganh; PROFIT_15/17/20 = (doanh thu - chi phi) x thue suat. RATIO_REVENUE giu lai de tuong thich v0.1.
+      enum: [RATIO_REVENUE, RATIO_OVER_THRESHOLD, PROFIT_15, PROFIT_17, PROFIT_20]
+    TaxBracket:
+      type: object
+      required: [revenue_from, vat, pit, filing, e_invoice]
+      properties:
+        revenue_from:
+          $ref: '#/components/schemas/Money'
+        revenue_to:
+          type: integer
+          format: int64
+          nullable: true
+          description: null = khong gioi han tren
+        vat:
+          type: string
+          enum: [NONE, RATIO_REVENUE]
+        pit:
+          type: string
+          description: NONE, CHOOSE_ONE(RATIO_OVER_THRESHOLD,PROFIT_15), PROFIT_17 hoac PROFIT_20
+        filing:
+          type: string
+          enum: [YEARLY_BY_31_JAN, QUARTERLY, MONTHLY_BY_20TH]
+        annual_settlement:
+          type: string
+          description: NO, YES hoac ONLY_IF_PROFIT_METHOD
+        e_invoice:
+          type: string
+          enum: [OPTIONAL, REQUIRED]
+        ledger:
+          type: string
+          example: S2b-S2e
     TaxRate:
       type: object
-      required: [vat, pit_revenue]
+      required: [pit_revenue]
       properties:
         vat:
           type: number
+          nullable: true
+          description: null voi nhom cho thue/dai ly/noi dung so (van ban chua neu ty le GTGT)
           example: 0.01
         pit_revenue:
           type: number
@@ -1399,10 +1431,19 @@ components:
           type: string
           enum: [FULL_REVENUE, EXCESS_OVER_THRESHOLD]
           description: Cach tinh GTGT can chot theo van ban goc
+        status:
+          type: string
+          enum: [DRAFT_UNVERIFIED, VERIFIED]
+          description: Chi VERIFIED moi duoc dung de chot ky thue that
         pit_methods:
           type: array
           items:
             $ref: '#/components/schemas/PitMethod'
+        brackets:
+          type: array
+          description: Khung theo doanh thu nam (xem docs/tax-rules/tax-params.v1-draft.json)
+          items:
+            $ref: '#/components/schemas/TaxBracket'
         rates:
           type: object
           description: Khoa la SectorCode
