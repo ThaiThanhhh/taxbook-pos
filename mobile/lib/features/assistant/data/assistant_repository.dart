@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/features/assistant/domain/chat_message.dart';
+import 'package:dt13_pos/features/assistant/domain/ocr_invoice_result.dart';
 
 class AssistantRepository {
   AssistantRepository(this._api);
@@ -30,6 +33,33 @@ class AssistantRepository {
     } on DioException catch (error) {
       if (!_shouldUseFallback(error)) rethrow;
       return _fallbackFor(trimmedQuestion);
+    }
+  }
+
+  /// Gửi ảnh hóa đơn lên `POST /ai/expense-ocr` (multipart/form-data, field `image`).
+  /// Trả về bản nháp để người dùng đối soát trước khi xác nhận ghi sổ (NT-09).
+  Future<OcrInvoiceResult> scanExpenseInvoice({
+    required Uint8List imageBytes,
+    required String filename,
+  }) async {
+    final formData = FormData.fromMap({
+      'image': MultipartFile.fromBytes(imageBytes, filename: filename),
+    });
+
+    try {
+      final response = await _api.post<Object?>(
+        '/ai/expense-ocr',
+        data: formData,
+        options: Options(contentType: 'multipart/form-data'),
+      );
+      final data = response.data;
+      if (data is! Map<String, dynamic>) {
+        throw const FormatException('Phản hồi nhận diện hóa đơn không hợp lệ.');
+      }
+      return OcrInvoiceResult.fromJson(data, fallbackFilename: filename);
+    } on DioException catch (error) {
+      if (!_shouldUseFallback(error)) rethrow;
+      return OcrInvoiceResult(filename: filename, needUserConfirmation: true);
     }
   }
 
