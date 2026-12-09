@@ -35,7 +35,7 @@ void main() {
     expect(response.sources, hasLength(1));
     expect(response.sources.single.type, 'LAW');
     expect(response.sources.single.id, 'HKDN-2026-BR06');
-    expect(response.sources.single.fields, {'rule': 'BR-06'});
+    expect(response.sources.single.fields, ['rule']);
     expect(response.isFallback, isFalse);
   });
 
@@ -157,6 +157,44 @@ void main() {
       );
       expect(multiSector.isFallback, isTrue);
       expect(multiSector.sources.single.id, 'HKDN-2026-MULTI-SECTOR');
+    },
+  );
+
+  test(
+    'POST /ai/expense-ocr uploads multipart image and parses openapi draft',
+    () async {
+      late String capturedPath;
+      late String capturedContentType;
+      final adapter = _FakeHttpClientAdapter((request) {
+        capturedPath = request.path;
+        capturedContentType = request.headers['content-type']?.toString() ?? '';
+        return _jsonResponse({
+          'status': 'DRAFT',
+          'draft': {
+            'date': '2026-12-08',
+            'amount_vnd': 245000,
+            'category': 'Hàng hóa',
+            'vendor': '0312345678',
+          },
+          'confidence': 0.94,
+        });
+      });
+      final repository = _createRepository(adapter);
+
+      final result = await repository.scanExpenseInvoice(
+        imageBytes: Uint8List.fromList([1, 2, 3, 4]),
+        filename: 'hoa_don_nhap_hang.jpg',
+      );
+
+      expect(capturedPath, '/ai/expense-ocr');
+      expect(capturedContentType, contains('multipart/form-data'));
+      expect(result.filename, 'hoa_don_nhap_hang.jpg');
+      expect(result.taxCode, '0312345678');
+      expect(result.invoiceDate, '08/12/2026');
+      expect(result.totalAmount, 245000);
+      expect(result.suggestedCategory, 'Hàng hóa');
+      expect(result.confidence, 0.94);
+      expect(result.needUserConfirmation, isTrue);
     },
   );
 }

@@ -2,20 +2,30 @@ class AnswerSource {
   const AnswerSource({required this.type, required this.id, this.fields});
 
   factory AnswerSource.fromJson(Map<String, dynamic> json) {
-    final fields = json['fields'];
-    if (fields != null && fields is! Map<String, dynamic>) {
+    final rawFields = json['fields'];
+    final List<String>? parsedFields;
+    if (rawFields == null) {
+      parsedFields = null;
+    } else if (rawFields is List) {
+      parsedFields = rawFields.map((e) => e.toString()).toList(growable: false);
+    } else if (rawFields is Map) {
+      parsedFields = rawFields.keys
+          .map((e) => e.toString())
+          .toList(growable: false);
+    } else {
       throw const FormatException('Các trường nguồn trích dẫn không hợp lệ.');
     }
+
     return AnswerSource(
       type: json['type'] as String,
       id: json['id'] as String,
-      fields: fields as Map<String, dynamic>?,
+      fields: parsedFields,
     );
   }
 
   final String type;
   final String id;
-  final Map<String, dynamic>? fields;
+  final List<String>? fields;
 }
 
 class AskResponse {
@@ -33,8 +43,15 @@ class AskResponse {
       throw const FormatException('Danh sách nguồn trích dẫn không hợp lệ.');
     }
 
+    final refused = json['refused'] as bool? ?? false;
+    final refusalReason = json['refusal_reason'] as String?;
+    final rawAnswer = json['answer'] as String?;
+    final resolvedAnswer = (rawAnswer != null && rawAnswer.trim().isNotEmpty)
+        ? rawAnswer
+        : (refusalReason ?? 'Trợ lý chưa đủ dữ liệu để trả lời câu hỏi này.');
+
     return AskResponse(
-      answer: json['answer'] as String,
+      answer: resolvedAnswer,
       sources: rawSources
           .map((source) {
             if (source is! Map<String, dynamic>) {
@@ -43,8 +60,8 @@ class AskResponse {
             return AnswerSource.fromJson(source);
           })
           .toList(growable: false),
-      refused: json['refused'] as bool? ?? false,
-      refusalReason: json['refusal_reason'] as String?,
+      refused: refused,
+      refusalReason: refusalReason,
     );
   }
 

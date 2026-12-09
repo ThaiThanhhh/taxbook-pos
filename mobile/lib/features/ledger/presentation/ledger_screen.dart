@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dt13_pos/core/router/app_router.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
@@ -8,11 +9,13 @@ import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_text.dart';
+import 'package:dt13_pos/features/assistant/data/assistant_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 enum LedgerBookFilter {
@@ -39,6 +42,8 @@ class LedgerScreen extends ConsumerStatefulWidget {
 class _LedgerScreenState extends ConsumerState<LedgerScreen> {
   late DateTime _selectedDate;
   LedgerBookFilter _selectedFilter = LedgerBookFilter.revenue;
+  final ImagePicker _imagePicker = ImagePicker();
+  bool _isScanningOcr = false;
 
   @override
   void initState() {
@@ -73,6 +78,75 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     });
   }
 
+  Future<void> _startOcrScan() async {
+    if (_isScanningOcr) return;
+
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.photo_camera_outlined,
+                color: AppColors.primary,
+              ),
+              title: const Text('Chụp ảnh hóa đơn'),
+              subtitle: const Text(
+                'Dùng camera chụp trực tiếp chứng từ chi phí',
+              ),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.photo_library_outlined,
+                color: AppColors.primary,
+              ),
+              title: const Text('Chọn ảnh từ thư viện'),
+              subtitle: const Text('Tải ảnh hóa đơn có sẵn trong máy'),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (source == null || !mounted) return;
+
+    final pickedFile = await _imagePicker.pickImage(
+      source: source,
+      imageQuality: 85,
+      maxWidth: 1800,
+    );
+    if (pickedFile == null || !mounted) return;
+
+    setState(() => _isScanningOcr = true);
+    try {
+      final bytes = await pickedFile.readAsBytes();
+      final filename = pickedFile.name.isNotEmpty
+          ? pickedFile.name
+          : 'hoa_don.jpg';
+      final result = await ref
+          .read(assistantRepositoryProvider)
+          .scanExpenseInvoice(imageBytes: bytes, filename: filename);
+      if (!mounted) return;
+      await context.push(
+        AppRoutes.ocrConfirmation,
+        extra: OcrConfirmationArgs(initialData: result, imageBytes: bytes),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể nhận diện hóa đơn: $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isScanningOcr = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final pageAsync = ref.watch(
@@ -90,22 +164,19 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           IconButton(
             icon: const Icon(Icons.document_scanner_outlined),
             tooltip: 'Quét hóa đơn chi phí',
-            onPressed: () => context.push(AppRoutes.assistant),
-          ),
-          PopupMenuButton<LedgerBookFilter>(
-            initialValue: _selectedFilter,
-            tooltip: 'Chọn loại sổ',
-            onSelected: (val) => setState(() => _selectedFilter = val),
-            itemBuilder: (context) => LedgerBookFilter.values
-                .map((f) => PopupMenuItem(value: f, child: Text(f.label)))
-                .toList(),
+            onPressed: _isScanningOcr ? null : () => unawaited(_startOcrScan()),
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push(AppRoutes.assistant),
-        icon: const Icon(Icons.document_scanner_outlined),
-        label: const Text('Quét hóa đơn'),
+        onPressed: _isScanningOcr ? null : () => unawaited(_startOcrScan()),
+        icon: _isScanningOcr
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.document_scanner_outlined),
+        label: Text(_isScanningOcr ? 'Đang bóc tách...' : 'Quét hóa đơn'),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

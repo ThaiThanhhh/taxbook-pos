@@ -7,28 +7,69 @@ class OcrInvoiceResult {
     this.taxCode,
     this.invoiceDate,
     this.totalAmount,
+    this.suggestedCategory,
+    this.confidence,
   });
 
-  factory OcrInvoiceResult.fromJson(Map<String, dynamic> json) {
+  factory OcrInvoiceResult.fromJson(
+    Map<String, dynamic> json, {
+    String fallbackFilename = 'hoa_don.jpg',
+  }) {
+    final filename = (json['filename'] as String?) ?? fallbackFilename;
+
+    // Hỗ trợ định dạng chuẩn api/openapi.yaml: { status, draft: { date, amount_vnd, category, vendor }, confidence }
+    final draft = json['draft'];
+    if (draft is Map<String, dynamic>) {
+      final status = json['status'] as String? ?? 'DRAFT';
+      final rawDate = draft['date'] as String?;
+      return OcrInvoiceResult(
+        filename: filename,
+        taxCode: draft['vendor'] as String?,
+        invoiceDate: _normalizeDateToDisplay(rawDate),
+        totalAmount: (draft['amount_vnd'] as num?)?.toDouble(),
+        suggestedCategory: draft['category'] as String?,
+        confidence: (json['confidence'] as num?)?.toDouble(),
+        needUserConfirmation: status == 'LOW_QUALITY' || true,
+      );
+    }
+
+    // Hỗ trợ định dạng AI service: { filename, extracted_data: { tax_code, invoice_date, total_amount, need_user_confirmation } }
     final extractedData =
         json['extracted_data'] as Map<String, dynamic>? ?? const {};
 
     return OcrInvoiceResult(
-      filename: json['filename'] as String,
+      filename: filename,
       taxCode:
           (extractedData['tax_code'] ?? extractedData['seller_vat_code'])
               as String?,
-      invoiceDate: extractedData['invoice_date'] as String?,
+      invoiceDate: _normalizeDateToDisplay(
+        extractedData['invoice_date'] as String?,
+      ),
       totalAmount: (extractedData['total_amount'] as num?)?.toDouble(),
+      suggestedCategory: extractedData['category'] as String?,
+      confidence: (json['confidence'] as num?)?.toDouble(),
       needUserConfirmation:
-          extractedData['need_user_confirmation'] as bool? ?? false,
+          extractedData['need_user_confirmation'] as bool? ?? true,
     );
+  }
+
+  static String? _normalizeDateToDisplay(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final trimmed = raw.trim();
+    // Chuyển YYYY-MM-DD (ISO từ openapi.yaml) sang DD/MM/YYYY cho form UI
+    final isoMatch = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(trimmed);
+    if (isoMatch != null) {
+      return '${isoMatch.group(3)}/${isoMatch.group(2)}/${isoMatch.group(1)}';
+    }
+    return trimmed;
   }
 
   final String filename;
   final String? taxCode;
   final String? invoiceDate;
   final double? totalAmount;
+  final String? suggestedCategory;
+  final double? confidence;
   final bool needUserConfirmation;
 
   LedgerEntry toLedgerEntry({required String category, String? customNote}) {
