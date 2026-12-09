@@ -1,6 +1,7 @@
 import os
 import json
 import urllib.request
+from typing import Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from app.services.assistant_service import LedgerAssistantService
@@ -34,11 +35,18 @@ def get_suggested_questions():
             "Tháng này có bao nhiêu hóa đơn và biên lợi nhuận thế nào?"
         ]
     }
-@router.post("/refresh-cache", summary="Xóa cache sổ sách để đồng bộ số liệu mới nhất")
-def refresh_ledger_cache(household_id: str | None = None):
-    cleared = LedgerAssistantService.clear_cache(household_id)
+
+@router.post("/refresh-cache")
+def refresh_ledger_cache(household_id: Optional[str] = None):
+    """Xóa bộ nhớ đệm số liệu sổ sách của hộ kinh doanh."""
+    cleared = LedgerAssistantService.clear_cache(household_id=household_id)
     return {
         "status": "success",
+        "household_id": household_id or "ALL",
         "cleared_entries": cleared,
-        "household_id": household_id or "ALL"
     }
+
+@router.get("/regulations")
+def get_tax_regulations(keyword: Optional[str] = None):
+    """Tra cứu danh mục quy định thuế hộ kinh doanh 2026 (có hỗ trợ lọc theo từ khóa)."""
+    return LedgerAssistantService.get_tax_regulations(keyword=keyword)

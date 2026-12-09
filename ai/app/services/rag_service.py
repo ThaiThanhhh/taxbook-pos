@@ -23,7 +23,7 @@ def tach_tu(van_ban: str) -> list[str]:
 
 
 class TaxRAGService:
-    """Dịch vụ tìm kiếm điều khoản luật thuế hộ kinh doanh 2026 liên quan nhất tới câu hỏi."""
+    """Dịch vụ tìm kiếm và tra cứu điều khoản luật thuế hộ kinh doanh 2026."""
 
     def __init__(self, duong_dan_du_lieu: str | Path | None = None) -> None:
         if duong_dan_du_lieu is None:
@@ -56,8 +56,14 @@ class TaxRAGService:
             for tu, so_lan in tan_suat_xuat_hien.items()
         }
 
+    def lay_tat_ca_luat(self, tu_khoa: str | None = None) -> list[dict[str, Any]]:
+        """Lấy toàn bộ danh mục quy định thuế 2026 hoặc lọc nhanh theo từ khóa."""
+        if not tu_khoa or not tu_khoa.strip():
+            return list(self.danh_sach_luat)
+        return self.truy_xuat(tu_khoa, so_ket_qua=len(self.danh_sach_luat))
+
     def truy_xuat(self, cau_hoi: str, so_ket_qua: int = 2) -> list[dict[str, Any]]:
-        """Tìm ra top điều khoản luật thuế sát với câu hỏi của chủ hộ nhất."""
+        """Tìm ra top điều khoản luật thuế sát với câu hỏi kèm điểm tin cậy (0.0 - 1.0)."""
         if not cau_hoi or not self.danh_sach_luat:
             return []
 
@@ -75,13 +81,11 @@ class TaxRAGService:
             tap_tu_tieu_de = set(tach_tu(tieu_de_khong_dau))
             tap_tu_noi_dung = set(tach_tu(noi_dung_khong_dau))
 
-            # 1. Cộng điểm cao nếu khớp nguyên cụm từ khóa chuyên ngành
             for tu_khoa in muc.get("keywords", []):
                 tk_sach = bo_dau_tieng_viet(tu_khoa)
                 if tk_sach and tk_sach in cau_hoi_khong_dau:
                     diem += 4.0
 
-            # 2. So khớp chính xác từng từ (không dùng substring 'in chuỗi' để tránh 'nay' dính 'này')
             for tu in tu_cau_hoi:
                 trong_so = self.idf_map.get(tu, 1.0)
                 if tu in tap_tu_tieu_de:
@@ -89,9 +93,11 @@ class TaxRAGService:
                 elif tu in tap_tu_noi_dung:
                     diem += 0.8 * trong_so
 
-            # Chỉ lấy kết quả thực sự liên quan (ngưỡng điểm >= 3.0)
             if diem >= 3.0:
-                ket_qua_cham_diem.append((diem, muc))
+                ban_sao = dict(muc)
+                do_tin_cay = min(0.99, round(0.5 + (diem / 20.0), 2))
+                ban_sao["relevance_score"] = do_tin_cay
+                ket_qua_cham_diem.append((diem, ban_sao))
 
         ket_qua_cham_diem.sort(key=lambda x: x[0], reverse=True)
         return [muc for _, muc in ket_qua_cham_diem[:so_ket_qua]]
