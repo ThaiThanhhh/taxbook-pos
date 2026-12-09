@@ -181,22 +181,38 @@ class LedgerAssistantService:
             ]
         )
 
-        sim_match = re.search(r"(?:nếu\s+doanh\s+thu|doanh\s+thu\s+giả\s+định|tính\s+thử|giả\s+sử).*?(\d+(?:[.,]\d+)?)\s*(triệu|tỷ)", q)
+        sim_match = re.search(
+            r"(?:nếu\s+doanh\s+thu|doanh\s+thu\s+giả\s+định|tính\s+thử|giả\s+sử).*?(\d+(?:[.,]\d+)?)\s*(triệu|tỷ)",
+            q,
+        )
         if sim_match and not is_policy_question and any(kw in q for kw in ["thuế", "nộp", "tính"]):
             val = float(sim_match.group(1).replace(",", "."))
             unit = sim_match.group(2)
             assumed_rev = val * (1_000_000_000 if unit == "tỷ" else 1_000_000)
-            vat = assumed_rev * tax_cfg["vat"]
-            pit = assumed_rev * tax_cfg["pit"]
-            total_tax = vat + pit
             vat_pct = f"{tax_cfg['vat'] * 100:g}%"
             pit_pct = f"{tax_cfg['pit'] * 100:g}%"
 
-            answer = (
-                f"Với mức doanh thu giả định {fmt_vnd(assumed_rev)} (ngành {tax_cfg['name']}), số thuế dự kiến gồm: "
-                f"thuế GTGT {vat_pct} là {fmt_vnd(vat)} và thuế TNCN {pit_pct} là {fmt_vnd(pit)}. "
-                f"Tổng cộng: {fmt_vnd(total_tax)}."
-            )
+            if assumed_rev <= 200_000_000:
+                answer = (
+                    f"Với mức doanh thu giả định {fmt_vnd(assumed_rev)} (từ 200 triệu đồng/năm trở xuống), "
+                    f"hộ kinh doanh thuộc diện miễn thuế GTGT và thuế TNCN theo quy định áp dụng từ năm 2026. "
+                    f"Tổng số thuế dự kiến phải nộp: 0 VNĐ."
+                )
+                citations = [
+                    "Ngưỡng doanh thu miễn thuế hộ kinh doanh từ năm 2026 (200 triệu đồng/năm)",
+                    f"Biểu thuế ngành {tax_cfg['name']}",
+                ]
+            else:
+                vat = assumed_rev * tax_cfg["vat"]
+                pit = assumed_rev * tax_cfg["pit"]
+                total_tax = vat + pit
+                answer = (
+                    f"Với mức doanh thu giả định {fmt_vnd(assumed_rev)} (ngành {tax_cfg['name']}), số thuế dự kiến gồm: "
+                    f"thuế GTGT {vat_pct} là {fmt_vnd(vat)} và thuế TNCN {pit_pct} là {fmt_vnd(pit)}. "
+                    f"Tổng cộng: {fmt_vnd(total_tax)}."
+                )
+                citations = [f"Biểu thuế ngành {tax_cfg['name']}"]
+
             return {
                 "status": "success",
                 "household_id": household_id,
@@ -206,8 +222,8 @@ class LedgerAssistantService:
                 "question": question,
                 "intent": "TAX_SIMULATION",
                 "answer": answer,
-                "citations": [f"Biểu thuế ngành {tax_cfg['name']}"],
-                "disclaimer": "Kết quả ước tính dựa trên doanh thu giả định.",
+                "citations": citations,
+                "disclaimer": "Kết quả ước tính dựa trên doanh thu giả định và quy định thuế 2026.",
                 "suggested_questions": [
                     "Tháng này quán nộp bao nhiêu thuế?",
                     "Lợi nhuận ròng tháng này là bao nhiêu?",
@@ -288,12 +304,27 @@ class LedgerAssistantService:
         elif any(kw in q for kw in ["thuế", "nộp bao nhiêu", "kê khai", "gtgt", "tncn"]):
             vat_pct = f"{tax_cfg['vat'] * 100:g}%"
             pit_pct = f"{tax_cfg['pit'] * 100:g}%"
-            answer = (
-                f"Trong {data['period']}, tổng số thuế dự kiến phải nộp của {data['household_name']} là "
-                f"{fmt_vnd(data['total_tax_payable'])} (gồm thuế GTGT {vat_pct}: {fmt_vnd(data['vat_payable'])} "
-                f"và thuế TNCN {pit_pct}: {fmt_vnd(data['pit_payable'])}). "
-                f"Hạn nộp chậm nhất là {data['tax_deadline']}."
-            )
+            if data["total_revenue"] <= 200_000_000:
+                answer = (
+                    f"Trong {data['period']}, doanh thu của {data['household_name']} là {fmt_vnd(data['total_revenue'])} "
+                    f"(chưa vượt ngưỡng 200 triệu đồng/năm áp dụng từ 2026), nên số thuế GTGT và TNCN tạm tính là 0 VNĐ. "
+                    f"Hạn nộp tờ khai (nếu thuộc diện kê khai) chậm nhất là {data['tax_deadline']}."
+                )
+                citations = [
+                    f"Sổ doanh thu {data['period']}: {fmt_vnd(data['total_revenue'])} ({data['invoice_count']} hóa đơn bán ra)",
+                    "Ngưỡng doanh thu miễn thuế hộ kinh doanh từ năm 2026 (200 triệu đồng/năm)",
+                ]
+            else:
+                answer = (
+                    f"Trong {data['period']}, tổng số thuế dự kiến phải nộp của {data['household_name']} là "
+                    f"{fmt_vnd(data['total_tax_payable'])} (gồm thuế GTGT {vat_pct}: {fmt_vnd(data['vat_payable'])} "
+                    f"và thuế TNCN {pit_pct}: {fmt_vnd(data['pit_payable'])}). "
+                    f"Hạn nộp chậm nhất là {data['tax_deadline']}."
+                )
+                citations = [
+                    f"Sổ doanh thu {data['period']}: {fmt_vnd(data['total_revenue'])} ({data['invoice_count']} hóa đơn bán ra)",
+                    f"Biểu thuế ngành {tax_cfg['name']}: GTGT {vat_pct} + TNCN {pit_pct}",
+                ]
             intent = "TAX_INQUIRY"
             citations = [
                 f"Sổ doanh thu {data['period']}: {fmt_vnd(data['total_revenue'])} ({data['invoice_count']} hóa đơn bán ra)",
