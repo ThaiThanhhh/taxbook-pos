@@ -1,9 +1,11 @@
+import 'package:dt13_pos/core/ports/checkout_port.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/widgets/design_gallery_screen.dart';
 import 'package:dt13_pos/features/auth/presentation/login_screen.dart';
 import 'package:dt13_pos/features/auth/presentation/splash_screen.dart';
 import 'package:dt13_pos/features/payment/presentation/payment_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_history_screen.dart';
+import 'package:dt13_pos/features/sales/presentation/sales_order_detail_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_screen.dart';
 import 'package:dt13_pos/features/settings/presentation/settings_screen.dart';
 import 'package:flutter/foundation.dart';
@@ -13,12 +15,13 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'app_router.g.dart';
 
-/// Router là provider để sau này `redirect` có thể `ref.watch` trạng thái
-/// đăng nhập (dùng `refreshListenable`). Hiện chưa có redirect.
+/// Router luôn khởi động ở `/splash` (kể cả khi nền tảng gửi route mặc định
+/// khác) để Splash đọc token xong mới chọn `/sales` hoặc `/login`.
 @Riverpod(keepAlive: true)
 GoRouter appRouter(Ref ref) {
   final router = GoRouter(
     initialLocation: AppRoutes.splash,
+    overridePlatformDefaultLocation: true,
     debugLogDiagnostics: false,
     routes: [
       GoRoute(path: '/', redirect: (_, _) => AppRoutes.splash),
@@ -27,11 +30,22 @@ GoRouter appRouter(Ref ref) {
       GoRoute(path: AppRoutes.sales, builder: (_, _) => const SalesScreen()),
       GoRoute(
         path: AppRoutes.payment,
-        builder: (_, _) => const PaymentScreen(),
+        builder: (_, state) => PaymentScreen(
+          request: state.extra is CheckoutRequest
+              ? state.extra as CheckoutRequest
+              : null,
+        ),
       ),
       GoRoute(
         path: AppRoutes.history,
         builder: (_, _) => const SalesHistoryScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.historyDetail,
+        builder: (_, state) {
+          final id = state.pathParameters['id']!;
+          return SalesOrderDetailScreen(key: ValueKey(id), orderId: id);
+        },
       ),
       GoRoute(
         path: AppRoutes.settings,

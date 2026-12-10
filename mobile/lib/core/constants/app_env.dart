@@ -14,15 +14,15 @@ class AppEnv {
     required this.flavor,
     required this.apiBaseUrl,
     required this.enableHttpLog,
+    this.ordersPath = '',
+    this.enableFakeSync = false,
   });
 
   factory AppEnv.fromDartDefine() {
     const flavorName = String.fromEnvironment('FLAVOR', defaultValue: 'dev');
-    const apiBaseUrl = String.fromEnvironment(
-      'API_BASE_URL',
-      // 10.0.2.2 = localhost của máy host khi chạy Android emulator.
-      defaultValue: 'http://10.0.2.2:3000/api/v1',
-    );
+    const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+    const ordersPath = String.fromEnvironment('ORDERS_PATH');
+    const enableFakeSync = bool.fromEnvironment('ENABLE_FAKE_SYNC');
     const enableHttpLog = bool.fromEnvironment(
       'ENABLE_HTTP_LOG',
       defaultValue: true,
@@ -37,17 +37,52 @@ class AppEnv {
 
     return AppEnv(
       flavor: flavor,
-      apiBaseUrl: apiBaseUrl,
-      // Prod không bao giờ log HTTP, kể cả khi cấu hình nhầm.
+      apiBaseUrl: apiBaseUrl.trim(),
+      ordersPath: ordersPath.trim(),
+      enableFakeSync: enableFakeSync,
       enableHttpLog: enableHttpLog && flavor != Flavor.prod,
-    );
+    )..validateForStartup();
   }
 
   final Flavor flavor;
   final String apiBaseUrl;
+  final String ordersPath;
+  final bool enableFakeSync;
   final bool enableHttpLog;
 
   bool get isProd => flavor == Flavor.prod;
+  bool get useFakeSync => flavor == Flavor.dev && enableFakeSync;
+
+  /// Gọi trước khi dựng app. Không đưa URL thô vào lỗi/log.
+  void validateForStartup() {
+    if (isProd) _resolveOrdersUrl();
+  }
+
+  Uri get ordersUrl => _resolveOrdersUrl();
+
+  Uri _resolveOrdersUrl() {
+    if (isProd && apiBaseUrl.toLowerCase().contains('example.com')) {
+      throw StateError('Prod cần địa chỉ máy chủ thật (API_BASE_URL).');
+    }
+    final base = Uri.tryParse(apiBaseUrl.trim());
+    if (base == null ||
+        (base.scheme != 'https' && base.scheme != 'http') ||
+        base.host.isEmpty ||
+        base.userInfo.isNotEmpty) {
+      throw StateError('API_BASE_URL phải là địa chỉ máy chủ HTTP(S).');
+    }
+    final path = Uri.tryParse(ordersPath.trim());
+    if (path == null ||
+        path.hasScheme ||
+        path.hasAuthority ||
+        !path.path.startsWith('/') ||
+        path.hasQuery ||
+        path.hasFragment) {
+      throw StateError('ORDERS_PATH phải là đường dẫn từ gốc máy chủ.');
+    }
+    // ORDERS_PATH tính từ gốc máy chủ, không nối sau /api/v1 của API cũ.
+    return base.resolveUri(path);
+  }
 }
 
 /// Override trong test bằng `appEnvProvider.overrideWithValue(...)`.

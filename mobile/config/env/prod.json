@@ -1,5 +1,7 @@
 {
   "FLAVOR": "prod",
   "API_BASE_URL": "https://api.example.com/api/v1",
+  "ORDERS_PATH": "/v1/orders",
+  "ENABLE_FAKE_SYNC": "false",
   "ENABLE_HTTP_LOG": "false"
 }

@@ -5,6 +5,10 @@ abstract final class AppRoutes {
   static const String sales = '/sales';
   static const String payment = '/payment';
   static const String history = '/history';
+  static const String historyDetail = '$history/:id';
+
+  static String historyDetailLocation(String id) =>
+      '$history/${Uri.encodeComponent(id)}';
   static const String settings = '/settings';
 
   /// Chỉ đăng ký trong bản debug. Không nằm trong [all] để test route
