@@ -174,3 +174,28 @@ def test_ask_tax_simulation_over_200m_taxable():
     data = res.json()
     assert data["intent"] == "TAX_SIMULATION"
     assert "4.500.000 VNĐ" in data["answer"]
+
+def test_ask_tax_deadline_inquiry():
+    res = client.post("/assistant/ask", json={"question": "Bao giờ hết hạn nộp thuế quý 4/2026?"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["intent"] == "TAX_DEADLINE_INQUIRY"
+    assert "Ngày cuối cùng của tháng đầu quý sau" in data["answer"]
+
+
+def test_tax_threshold_warning_near_and_over_limit():
+    from app.services.assistant_service import LedgerAssistantService
+
+    assert LedgerAssistantService._evaluate_tax_threshold_warning(100_000_000) is None
+    near_warning = LedgerAssistantService._evaluate_tax_threshold_warning(180_000_000)
+    assert near_warning is not None and "90.0%" in near_warning
+    over_warning = LedgerAssistantService._evaluate_tax_threshold_warning(250_000_000)
+    assert over_warning is not None and "vượt ngưỡng" in over_warning
+
+
+def test_ask_includes_tax_warning_field():
+    res = client.post("/assistant/ask", json={"question": "Doanh thu tháng 11/2026 là bao nhiêu?"})
+    assert res.status_code == 200
+    data = res.json()
+    assert "tax_warning" in data
+    assert data["tax_warning"] is not None
