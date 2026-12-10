@@ -1,4 +1,5 @@
 import 'package:dt13_pos/core/db/db_values.dart';
+import 'package:dt13_pos/core/network/network_status_provider.dart';
 import 'package:dt13_pos/core/ports/order_detail_dao.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
@@ -14,6 +15,7 @@ import 'package:dt13_pos/features/sales/presentation/widgets/sync_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 class SalesOrderDetailScreen extends ConsumerStatefulWidget {
   const SalesOrderDetailScreen({required this.orderId, super.key});
@@ -90,6 +92,7 @@ class _SalesOrderDetailScreenState
                     : _DetailBody(
                         detail: value,
                         queuing: _queuing,
+                        online: ref.watch(networkOnlineProvider).value ?? false,
                         onRetry: _queueRetry,
                       ),
               ),
@@ -105,11 +108,13 @@ class _DetailBody extends StatelessWidget {
   const _DetailBody({
     required this.detail,
     required this.queuing,
+    required this.online,
     required this.onRetry,
   });
 
   final SavedOrderDetail detail;
   final bool queuing;
+  final bool online;
   final VoidCallback onRetry;
 
   @override
@@ -152,6 +157,8 @@ class _DetailBody extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: AppSpacing.padding),
+        _InvoiceBlock(detail: detail, online: online),
         const SizedBox(height: AppSpacing.padding),
         AppCard(
           child: Column(
@@ -207,6 +214,70 @@ class _DetailBody extends StatelessWidget {
           '${errorCode == null || errorCode.isEmpty ? '' : ' ($errorCode)'}',
     null => 'Chưa có thông tin gửi đơn.',
   };
+}
+
+/// Khối hóa đơn trên chi tiết đơn. Chỉ hiện dữ liệu đã lưu.
+///
+/// PR: chờ P2 thêm contract. `openapi.yaml` có `/invoices` và
+/// `/invoices/{invoice_id}`, nhưng không có path hỏi hóa đơn của đơn đang
+/// nằm trên máy. Không gọi path tự đặt, không bịa mã cơ quan thuế.
+class _InvoiceBlock extends StatelessWidget {
+  const _InvoiceBlock({required this.detail, required this.online});
+
+  static const String missingLabel =
+      'Chưa có hóa đơn. Máy sẽ hỏi lại khi có mạng.';
+  static const String offlineLabel = 'Chưa có mạng, chưa hỏi được';
+
+  final SavedOrderDetail detail;
+  final bool online;
+
+  @override
+  Widget build(BuildContext context) {
+    final code = detail.invoiceCode;
+    final url = detail.lookupUrl;
+    final visibleCode = code != null && code.isNotEmpty ? code : null;
+    final qrUrl = url != null && url.startsWith('https://') ? url : null;
+    final nothingStored =
+        detail.invoiceStatus == null && code == null && url == null;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Hóa đơn', style: AppTypography.titleSmall),
+          if (nothingStored)
+            const Text(missingLabel, style: AppTypography.bodyLarge),
+          if (visibleCode != null)
+            Text(visibleCode, style: AppTypography.bodyLarge),
+          if (qrUrl != null) ...[
+            const SizedBox(height: AppSpacing.padding / 2),
+            Center(child: InvoiceLookupQr(url: qrUrl)),
+          ],
+          if (!online) ...[
+            const SizedBox(height: AppSpacing.padding / 2),
+            const OutlineButton(label: offlineLabel, onPressed: null),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// QR của đúng URL https đã lưu. Không đổi chuỗi trước khi vẽ.
+class InvoiceLookupQr extends StatelessWidget {
+  const InvoiceLookupQr({required this.url, super.key});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    return QrImageView(
+      data: url,
+      version: QrVersions.auto,
+      size: 180,
+      semanticsLabel: 'Mã QR tra hóa đơn',
+    );
+  }
 }
 
 class _ItemCard extends StatelessWidget {

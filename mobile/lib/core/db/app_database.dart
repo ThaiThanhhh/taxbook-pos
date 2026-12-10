@@ -6,7 +6,7 @@ import 'package:dt13_pos/core/ports/outbox_summary.dart';
 
 part 'app_database.g.dart';
 
-/// Implementation drift (SQLite) của [LocalDatabase], schema v2.
+/// Implementation drift (SQLite) của [LocalDatabase], schema v3.
 ///
 /// Executor truyền từ ngoài vào: test dùng `NativeDatabase.memory()`,
 /// app sẽ dùng `NativeDatabase(File(...))` khi nối provider (ngoài F01).
@@ -20,9 +20,10 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
   AppDatabase(super.executor);
 
   /// v1: F01. v2: F08, khóa chính device_counters = (device_prefix, day_key).
-  /// Từ F08, schema orders đóng băng cho Dev 2.
+  /// v3: F17 thêm ba cột nullable trên orders. Không giữ schemaVersion 2 cho
+  /// bước này: máy đã mở ở v2 sẽ không chạy onUpgrade nếu số phiên bản không tăng.
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -31,6 +32,12 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
         // Dựng lại bảng theo khóa mới rồi chép hàng cũ sang. Hàng v1 đã duy
         // nhất theo device_prefix nên chắc chắn duy nhất theo cặp khóa mới.
         await m.alterTable(TableMigration(deviceCounters));
+      }
+      if (from < 3) {
+        // Chỉ ADD COLUMN. Không dựng lại orders, không điền mã hóa đơn.
+        await m.addColumn(orders, orders.invoiceStatus);
+        await m.addColumn(orders, orders.invoiceCode);
+        await m.addColumn(orders, orders.lookupUrl);
       }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),

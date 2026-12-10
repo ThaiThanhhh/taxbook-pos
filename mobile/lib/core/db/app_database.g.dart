@@ -518,6 +518,39 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, OrderRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _invoiceStatusMeta = const VerificationMeta(
+    'invoiceStatus',
+  );
+  @override
+  late final GeneratedColumn<String> invoiceStatus = GeneratedColumn<String>(
+    'invoice_status',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _invoiceCodeMeta = const VerificationMeta(
+    'invoiceCode',
+  );
+  @override
+  late final GeneratedColumn<String> invoiceCode = GeneratedColumn<String>(
+    'invoice_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lookupUrlMeta = const VerificationMeta(
+    'lookupUrl',
+  );
+  @override
+  late final GeneratedColumn<String> lookupUrl = GeneratedColumn<String>(
+    'lookup_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -529,6 +562,9 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, OrderRow> {
     note,
     createdAt,
     devicePrefix,
+    invoiceStatus,
+    invoiceCode,
+    lookupUrl,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -617,6 +653,30 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, OrderRow> {
     } else if (isInserting) {
       context.missing(_devicePrefixMeta);
     }
+    if (data.containsKey('invoice_status')) {
+      context.handle(
+        _invoiceStatusMeta,
+        invoiceStatus.isAcceptableOrUnknown(
+          data['invoice_status']!,
+          _invoiceStatusMeta,
+        ),
+      );
+    }
+    if (data.containsKey('invoice_code')) {
+      context.handle(
+        _invoiceCodeMeta,
+        invoiceCode.isAcceptableOrUnknown(
+          data['invoice_code']!,
+          _invoiceCodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('lookup_url')) {
+      context.handle(
+        _lookupUrlMeta,
+        lookupUrl.isAcceptableOrUnknown(data['lookup_url']!, _lookupUrlMeta),
+      );
+    }
     return context;
   }
 
@@ -662,6 +722,18 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, OrderRow> {
         DriftSqlType.string,
         data['${effectivePrefix}device_prefix'],
       )!,
+      invoiceStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}invoice_status'],
+      ),
+      invoiceCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}invoice_code'],
+      ),
+      lookupUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}lookup_url'],
+      ),
     );
   }
 
@@ -681,6 +753,11 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
   final String? note;
   final String createdAt;
   final String devicePrefix;
+
+  /// F17. Null cho đến khi có phản hồi thật. Không bịa mã cơ quan thuế.
+  final String? invoiceStatus;
+  final String? invoiceCode;
+  final String? lookupUrl;
   const OrderRow({
     required this.id,
     required this.idempotencyKey,
@@ -691,6 +768,9 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
     this.note,
     required this.createdAt,
     required this.devicePrefix,
+    this.invoiceStatus,
+    this.invoiceCode,
+    this.lookupUrl,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -708,6 +788,15 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
     }
     map['created_at'] = Variable<String>(createdAt);
     map['device_prefix'] = Variable<String>(devicePrefix);
+    if (!nullToAbsent || invoiceStatus != null) {
+      map['invoice_status'] = Variable<String>(invoiceStatus);
+    }
+    if (!nullToAbsent || invoiceCode != null) {
+      map['invoice_code'] = Variable<String>(invoiceCode);
+    }
+    if (!nullToAbsent || lookupUrl != null) {
+      map['lookup_url'] = Variable<String>(lookupUrl);
+    }
     return map;
   }
 
@@ -724,6 +813,15 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
       createdAt: Value(createdAt),
       devicePrefix: Value(devicePrefix),
+      invoiceStatus: invoiceStatus == null && nullToAbsent
+          ? const Value.absent()
+          : Value(invoiceStatus),
+      invoiceCode: invoiceCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(invoiceCode),
+      lookupUrl: lookupUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lookupUrl),
     );
   }
 
@@ -742,6 +840,9 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
       note: serializer.fromJson<String?>(json['note']),
       createdAt: serializer.fromJson<String>(json['createdAt']),
       devicePrefix: serializer.fromJson<String>(json['devicePrefix']),
+      invoiceStatus: serializer.fromJson<String?>(json['invoiceStatus']),
+      invoiceCode: serializer.fromJson<String?>(json['invoiceCode']),
+      lookupUrl: serializer.fromJson<String?>(json['lookupUrl']),
     );
   }
   @override
@@ -757,6 +858,9 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
       'note': serializer.toJson<String?>(note),
       'createdAt': serializer.toJson<String>(createdAt),
       'devicePrefix': serializer.toJson<String>(devicePrefix),
+      'invoiceStatus': serializer.toJson<String?>(invoiceStatus),
+      'invoiceCode': serializer.toJson<String?>(invoiceCode),
+      'lookupUrl': serializer.toJson<String?>(lookupUrl),
     };
   }
 
@@ -770,6 +874,9 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
     Value<String?> note = const Value.absent(),
     String? createdAt,
     String? devicePrefix,
+    Value<String?> invoiceStatus = const Value.absent(),
+    Value<String?> invoiceCode = const Value.absent(),
+    Value<String?> lookupUrl = const Value.absent(),
   }) => OrderRow(
     id: id ?? this.id,
     idempotencyKey: idempotencyKey ?? this.idempotencyKey,
@@ -782,6 +889,11 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
     note: note.present ? note.value : this.note,
     createdAt: createdAt ?? this.createdAt,
     devicePrefix: devicePrefix ?? this.devicePrefix,
+    invoiceStatus: invoiceStatus.present
+        ? invoiceStatus.value
+        : this.invoiceStatus,
+    invoiceCode: invoiceCode.present ? invoiceCode.value : this.invoiceCode,
+    lookupUrl: lookupUrl.present ? lookupUrl.value : this.lookupUrl,
   );
   OrderRow copyWithCompanion(OrdersCompanion data) {
     return OrderRow(
@@ -804,6 +916,13 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
       devicePrefix: data.devicePrefix.present
           ? data.devicePrefix.value
           : this.devicePrefix,
+      invoiceStatus: data.invoiceStatus.present
+          ? data.invoiceStatus.value
+          : this.invoiceStatus,
+      invoiceCode: data.invoiceCode.present
+          ? data.invoiceCode.value
+          : this.invoiceCode,
+      lookupUrl: data.lookupUrl.present ? data.lookupUrl.value : this.lookupUrl,
     );
   }
 
@@ -818,7 +937,10 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
           ..write('totalVnd: $totalVnd, ')
           ..write('note: $note, ')
           ..write('createdAt: $createdAt, ')
-          ..write('devicePrefix: $devicePrefix')
+          ..write('devicePrefix: $devicePrefix, ')
+          ..write('invoiceStatus: $invoiceStatus, ')
+          ..write('invoiceCode: $invoiceCode, ')
+          ..write('lookupUrl: $lookupUrl')
           ..write(')'))
         .toString();
   }
@@ -834,6 +956,9 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
     note,
     createdAt,
     devicePrefix,
+    invoiceStatus,
+    invoiceCode,
+    lookupUrl,
   );
   @override
   bool operator ==(Object other) =>
@@ -847,7 +972,10 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
           other.totalVnd == this.totalVnd &&
           other.note == this.note &&
           other.createdAt == this.createdAt &&
-          other.devicePrefix == this.devicePrefix);
+          other.devicePrefix == this.devicePrefix &&
+          other.invoiceStatus == this.invoiceStatus &&
+          other.invoiceCode == this.invoiceCode &&
+          other.lookupUrl == this.lookupUrl);
 }
 
 class OrdersCompanion extends UpdateCompanion<OrderRow> {
@@ -860,6 +988,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
   final Value<String?> note;
   final Value<String> createdAt;
   final Value<String> devicePrefix;
+  final Value<String?> invoiceStatus;
+  final Value<String?> invoiceCode;
+  final Value<String?> lookupUrl;
   final Value<int> rowid;
   const OrdersCompanion({
     this.id = const Value.absent(),
@@ -871,6 +1002,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
     this.note = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.devicePrefix = const Value.absent(),
+    this.invoiceStatus = const Value.absent(),
+    this.invoiceCode = const Value.absent(),
+    this.lookupUrl = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   OrdersCompanion.insert({
@@ -883,6 +1017,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
     this.note = const Value.absent(),
     required String createdAt,
     required String devicePrefix,
+    this.invoiceStatus = const Value.absent(),
+    this.invoiceCode = const Value.absent(),
+    this.lookupUrl = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        idempotencyKey = Value(idempotencyKey),
@@ -900,6 +1037,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
     Expression<String>? note,
     Expression<String>? createdAt,
     Expression<String>? devicePrefix,
+    Expression<String>? invoiceStatus,
+    Expression<String>? invoiceCode,
+    Expression<String>? lookupUrl,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -912,6 +1052,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
       if (note != null) 'note': note,
       if (createdAt != null) 'created_at': createdAt,
       if (devicePrefix != null) 'device_prefix': devicePrefix,
+      if (invoiceStatus != null) 'invoice_status': invoiceStatus,
+      if (invoiceCode != null) 'invoice_code': invoiceCode,
+      if (lookupUrl != null) 'lookup_url': lookupUrl,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -926,6 +1069,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
     Value<String?>? note,
     Value<String>? createdAt,
     Value<String>? devicePrefix,
+    Value<String?>? invoiceStatus,
+    Value<String?>? invoiceCode,
+    Value<String?>? lookupUrl,
     Value<int>? rowid,
   }) {
     return OrdersCompanion(
@@ -938,6 +1084,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
       note: note ?? this.note,
       createdAt: createdAt ?? this.createdAt,
       devicePrefix: devicePrefix ?? this.devicePrefix,
+      invoiceStatus: invoiceStatus ?? this.invoiceStatus,
+      invoiceCode: invoiceCode ?? this.invoiceCode,
+      lookupUrl: lookupUrl ?? this.lookupUrl,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -972,6 +1121,15 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
     if (devicePrefix.present) {
       map['device_prefix'] = Variable<String>(devicePrefix.value);
     }
+    if (invoiceStatus.present) {
+      map['invoice_status'] = Variable<String>(invoiceStatus.value);
+    }
+    if (invoiceCode.present) {
+      map['invoice_code'] = Variable<String>(invoiceCode.value);
+    }
+    if (lookupUrl.present) {
+      map['lookup_url'] = Variable<String>(lookupUrl.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -990,6 +1148,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
           ..write('note: $note, ')
           ..write('createdAt: $createdAt, ')
           ..write('devicePrefix: $devicePrefix, ')
+          ..write('invoiceStatus: $invoiceStatus, ')
+          ..write('invoiceCode: $invoiceCode, ')
+          ..write('lookupUrl: $lookupUrl, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2653,6 +2814,9 @@ typedef $$OrdersTableCreateCompanionBuilder =
       Value<String?> note,
       required String createdAt,
       required String devicePrefix,
+      Value<String?> invoiceStatus,
+      Value<String?> invoiceCode,
+      Value<String?> lookupUrl,
       Value<int> rowid,
     });
 typedef $$OrdersTableUpdateCompanionBuilder =
@@ -2666,6 +2830,9 @@ typedef $$OrdersTableUpdateCompanionBuilder =
       Value<String?> note,
       Value<String> createdAt,
       Value<String> devicePrefix,
+      Value<String?> invoiceStatus,
+      Value<String?> invoiceCode,
+      Value<String?> lookupUrl,
       Value<int> rowid,
     });
 
@@ -2743,6 +2910,21 @@ class $$OrdersTableFilterComposer
 
   ColumnFilters<String> get devicePrefix => $composableBuilder(
     column: $table.devicePrefix,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get invoiceStatus => $composableBuilder(
+    column: $table.invoiceStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get invoiceCode => $composableBuilder(
+    column: $table.invoiceCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lookupUrl => $composableBuilder(
+    column: $table.lookupUrl,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2825,6 +3007,21 @@ class $$OrdersTableOrderingComposer
     column: $table.devicePrefix,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get invoiceStatus => $composableBuilder(
+    column: $table.invoiceStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get invoiceCode => $composableBuilder(
+    column: $table.invoiceCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lookupUrl => $composableBuilder(
+    column: $table.lookupUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$OrdersTableAnnotationComposer
@@ -2872,6 +3069,19 @@ class $$OrdersTableAnnotationComposer
     column: $table.devicePrefix,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get invoiceStatus => $composableBuilder(
+    column: $table.invoiceStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get invoiceCode => $composableBuilder(
+    column: $table.invoiceCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lookupUrl =>
+      $composableBuilder(column: $table.lookupUrl, builder: (column) => column);
 
   Expression<T> orderItemsRefs<T extends Object>(
     Expression<T> Function($$OrderItemsTableAnnotationComposer a) f,
@@ -2936,6 +3146,9 @@ class $$OrdersTableTableManager
                 Value<String?> note = const Value.absent(),
                 Value<String> createdAt = const Value.absent(),
                 Value<String> devicePrefix = const Value.absent(),
+                Value<String?> invoiceStatus = const Value.absent(),
+                Value<String?> invoiceCode = const Value.absent(),
+                Value<String?> lookupUrl = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => OrdersCompanion(
                 id: id,
@@ -2947,6 +3160,9 @@ class $$OrdersTableTableManager
                 note: note,
                 createdAt: createdAt,
                 devicePrefix: devicePrefix,
+                invoiceStatus: invoiceStatus,
+                invoiceCode: invoiceCode,
+                lookupUrl: lookupUrl,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -2960,6 +3176,9 @@ class $$OrdersTableTableManager
                 Value<String?> note = const Value.absent(),
                 required String createdAt,
                 required String devicePrefix,
+                Value<String?> invoiceStatus = const Value.absent(),
+                Value<String?> invoiceCode = const Value.absent(),
+                Value<String?> lookupUrl = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => OrdersCompanion.insert(
                 id: id,
@@ -2971,6 +3190,9 @@ class $$OrdersTableTableManager
                 note: note,
                 createdAt: createdAt,
                 devicePrefix: devicePrefix,
+                invoiceStatus: invoiceStatus,
+                invoiceCode: invoiceCode,
+                lookupUrl: lookupUrl,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

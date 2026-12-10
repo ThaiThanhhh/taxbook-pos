@@ -57,6 +57,9 @@ final class DriftOrderDetailDao implements OrderDetailDao {
         discountVnd: order.discountVnd,
         note: order.note,
         lastErrorCode: entry?.lastErrorCode,
+        invoiceStatus: order.invoiceStatus,
+        invoiceCode: order.invoiceCode,
+        lookupUrl: order.lookupUrl,
       );
     });
   }

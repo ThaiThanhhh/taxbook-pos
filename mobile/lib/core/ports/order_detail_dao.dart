@@ -9,6 +9,9 @@ final class SavedOrderDetail {
     required this.discountVnd,
     required this.note,
     required this.lastErrorCode,
+    required this.invoiceStatus,
+    required this.invoiceCode,
+    required this.lookupUrl,
   });
 
   final OrderHistoryEntry order;
@@ -17,6 +20,11 @@ final class SavedOrderDetail {
   final int discountVnd;
   final String? note;
   final String? lastErrorCode;
+
+  /// Null khi chưa có phản hồi. Không suy ra mã hóa đơn từ các trường này.
+  final String? invoiceStatus;
+  final String? invoiceCode;
+  final String? lookupUrl;
 }
 
 final class SavedOrderItem {
