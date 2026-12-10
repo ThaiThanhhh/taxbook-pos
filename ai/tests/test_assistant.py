@@ -86,14 +86,6 @@ def test_ledger_summary_caching():
     second = LedgerAssistantService.fetch_ledger_summary("HKD_COMTAM_01", "2026-11")
     assert first == second
 
-def test_ask_tax_simulation():
-    res = client.post("/assistant/ask", json={"question": "Nếu doanh thu 200 triệu thì nộp bao nhiêu thuế?"})
-    assert res.status_code == 200
-    data = res.json()
-    assert data["intent"] == "TAX_SIMULATION"
-    assert "9.000.000 VNĐ" in data["answer"]
-
-
 def test_refresh_cache_endpoint():
     client.post("/assistant/ask", json={"question": "Tháng này lãi bao nhiêu?", "household_id": "HKD_COMTAM_01"})
     res = client.post("/assistant/refresh-cache?household_id=HKD_COMTAM_01")
@@ -101,6 +93,15 @@ def test_refresh_cache_endpoint():
     data = res.json()
     assert data["status"] == "success"
     assert data["cleared_entries"] >= 1
+
+def test_ask_tax_simulation():
+    res = client.post("/assistant/ask", json={"question": "Nếu doanh thu 200 triệu thì nộp bao nhiêu thuế?"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["intent"] == "TAX_SIMULATION"
+    assert "0 VNĐ" in data["answer"]
+    assert "miễn thuế" in data["answer"].lower()
+
 
 def test_ask_tax_simulation_retail_sector():
     res = client.post(
@@ -111,8 +112,7 @@ def test_ask_tax_simulation_retail_sector():
     data = res.json()
     assert data["intent"] == "TAX_SIMULATION"
     assert data["sector"] == "RETAIL"
-    assert "3.000.000 VNĐ" in data["answer"]
-
+    assert "0 VNĐ" in data["answer"]
 
 def test_ask_tax_policy_service_sector():
     res = client.post(
@@ -153,3 +153,24 @@ def test_mock_fallback_sets_is_mock_flag():
     data = res.json()
     assert data["is_mock"] is True
     assert "mô phỏng" in data["disclaimer"].lower()
+
+def test_ask_tax_simulation_under_200m_exempt_2026():
+    res = client.post(
+        "/assistant/ask",
+        json={"question": "Tính thử nếu doanh thu 180 triệu thì nộp bao nhiêu thuế?", "sector": "FNB"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["intent"] == "TAX_SIMULATION"
+    assert "0 VNĐ" in data["answer"]
+    assert "miễn thuế" in data["answer"].lower()
+
+def test_ask_tax_simulation_over_200m_taxable():
+    res = client.post(
+        "/assistant/ask",
+        json={"question": "Nếu doanh thu 300 triệu thì nộp bao nhiêu thuế?", "sector": "RETAIL"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["intent"] == "TAX_SIMULATION"
+    assert "4.500.000 VNĐ" in data["answer"]
