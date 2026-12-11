@@ -50,3 +50,16 @@ def refresh_ledger_cache(household_id: Optional[str] = None):
 def get_tax_regulations(keyword: Optional[str] = None):
     """Tra cứu danh mục quy định thuế hộ kinh doanh 2026 (có hỗ trợ lọc theo từ khóa)."""
     return LedgerAssistantService.get_tax_regulations(keyword=keyword)
+
+@router.get("/tax-summary")
+def get_tax_summary(
+    household_id: str = "HKD_COMTAM_01",
+    period: Optional[str] = None,
+    sector: Optional[str] = None,
+):
+    """Xuất báo cáo tóm tắt nghĩa vụ thuế định kỳ của hộ kinh doanh (áp dụng quy định 2026)."""
+    return LedgerAssistantService.get_periodic_tax_summary(
+        household_id=household_id,
+        period=period,
+        sector=sector,
+    )
