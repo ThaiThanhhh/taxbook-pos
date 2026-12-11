@@ -1,15 +1,15 @@
 # Báo cáo kiểm thử DT13 "Bán là có sổ"
 
-Người lập: Tấn Tài (QA/DevOps) · Cập nhật: 05/12/2026 · Theo TEST_PLAN v0.1 · Bảng test case chi tiết: Test_case_DT13_QA.xlsx
+Người lập: Tấn Tài (QA/DevOps) · Cập nhật: 07/12/2026 · Theo TEST_PLAN v0.1 · Bảng test case chi tiết: Test_case_DT13_QA.xlsx
 
 ## 1. Tóm tắt
 - Có **46 test case**, đã chạy và **đạt 26**, **6 chờ backend** (test đồng bộ POST /sync/sales, tự bỏ qua khi chưa có backend), **14 chưa chạy** (cần phần của nhóm khác). Chưa có test nào thất bại.
 - Đã chạy **8 test nghiệm thu trên backend Ledger/Tax thật** (chạy cục bộ với Postgres, cả 8 đạt). Các test còn lại chạy trên hàm tính độc lập, máy chủ giả và mock.
 - Test của backend (do nhóm viết): 40 test, 39 đạt, 1 bỏ qua vì cần Postgres. npm audit: 26 lỗ hổng, **tất cả nằm ở gói dev**, phần chạy thật (runtime) là 0.
 - Dữ liệu giả lập đạt yêu cầu đề: 50 hộ, 5 nhóm ngành, 20.000 giao dịch.
-- Hạ tầng: có Docker Compose (Postgres và mock API), có CI chạy test, lint OpenAPI và quét bí mật rò rỉ.
+- Hạ tầng: có Docker Compose (Postgres và mock API), có CI chạy test, lint OpenAPI và quét bí mật rò rỉ (đã nằm trên main).
 - Bảo mật: có threat model v0.1 (14 mối đe dọa) và công cụ quét bí mật, kết quả trên main là 0 cảnh báo.
-- **Chưa merge được PR nào vào main.** Tất cả đang chờ duyệt, main vẫn là bản ngày 07/11/2026.
+- **Tất cả PR của phần QA/DevOps (#13 đến #38) đã được merge vào main ngày 05/12.** Sau khi merge phát hiện test nghiệm thu làm CI đỏ (pytest tính lỗi thiếu token là FAIL, không phải SKIP); bản sửa đã được merge ngày 06/12 (PR #41).
 
 ## 2. Kết quả chạy
 | Nhóm test | Mã TC | Số test | Kết quả | Chạy trên | Lệnh chạy lại |
@@ -40,18 +40,19 @@ Sinh bằng tools/seed/sinh_du_lieu.py, SEED=2026 (cố định). Không dùng d
 ## 4. Vấn đề phát hiện (không phải lỗi của test)
 | # | Vấn đề | Tác động | Cần ai xử lý |
 |---|---|---|---|
-| 1 | config/tax/tax-params.v0.json trên main vẫn còn nhóm OTHER và chỉ có 3 nhóm ngành (hàng hóa, dịch vụ, sản xuất/vận tải). Chưa có tỷ lệ cho RENTAL_AGENT và DIGITAL_CONTENT | Hàm tính thuế báo lỗi nếu gặp 2 nhóm này; dữ liệu giả đang dùng cả 5 nhóm | Thái |
-| 2 | tax-rules.md ghi ánh xạ ngành cho 3 hộ khảo sát là "phỏng đoán, cần xác nhận" | Nhóm ngành của quán cơm và sửa xe chưa chắc | Thái |
-| 3 | Chưa chốt quy tắc làm tròn tiền thuế | Test thuế đang dùng chia lấy phần nguyên, có thể lệch 1 đồng | Thái |
-| 4 | Chưa chốt mốc biên đúng 1 tỷ và 3 tỷ | TC-TAX-004, 005 dựa theo bảng vector hiện có | Thái |
+| 1 | Họp 06/12 đã chốt 5 nhóm ngành và bỏ OTHER, nhưng config/tax/tax-params.v0.json trên main vẫn còn OTHER và chỉ có tỷ lệ cho 3 nhóm. Tỷ lệ RENTAL_AGENT và DIGITAL_CONTENT nằm trong tax-params.v1-draft.json, chưa vào config/tax | Hàm tính thuế báo lỗi nếu gặp 2 nhóm này; dữ liệu giả đang dùng cả 5 nhóm | Hoài Bảo (hạn 09/12) |
+| 2 | tax-rules.md ghi ánh xạ ngành cho 3 hộ khảo sát là "phỏng đoán, cần xác nhận". Họp 06/12: "Ăn uống" tạm là PRODUCTION_TRANSPORT | Nhóm ngành của sửa xe chưa xác nhận hẳn | Thái |
+| 3 | Quy tắc làm tròn đã chốt (ADR-017): cắt phần lẻ xuống đồng, một lần cho mỗi sắc thuế, nhóm ngành và kỳ; không làm tròn từng dòng | Hàm đối chiếu đã khớp quy tắc; test làm tròn đã viết (nhánh chờ merge), chạy trên API thật khi có calculate | Đã chốt |
+| 4 | Mốc biên đã chốt (ADR-018): cận trên thuộc khung dưới (≤ 1 tỷ miễn; > 1–3 tỷ; > 3–50 tỷ; > 50 tỷ) | Test biên 1/3/50 tỷ đã viết (chờ merge); chạy trên API thật khi có calculate | Đã chốt |
 | 5 | Tham số thuế đang DRAFT_UNVERIFIED | Chưa dùng làm bảng đối chiếu chính thức | Thái |
 | 6 | File tax-test-vectors.csv không phải UTF-8 (chữ có dấu bị lỗi) | Test đã đọc dự phòng bằng cp1252, chỉ đọc các cột số | Thái |
-| 7 | POST /sync/sales đã viết trên nhánh feature/QDung-backend-sales-invoice nhưng **chưa merge vào main**; backend kiểm tra client_op_id phải là UUID | Chưa chạy được test đồng bộ và test tải trên backend thật | Dũng |
+| 7 | POST /sync/sales đã vào main (PR #27) nhưng chỉ chạy trên database tên taxbook_sales_test ở máy local, cần thêm bảng Sales và bảng cấu hình ngành theo từng hộ (sales_accounting_config); backend kiểm tra client_op_id phải là UUID | Test đồng bộ và test tải trên backend thật cần dựng database này trước | Tài (đang dựng) |
 | 8 | Docker Compose ban đầu mở cổng 5432 và 4010 ra cả mạng LAN | Đã sửa, cổng chỉ mở cho 127.0.0.1 (PR #35) | Đã xong |
-| 9 | Có 7 file .pyc (do Python tự sinh) đã bị commit vào thư mục ai/ | Làm repo bẩn, dễ gây xung đột khi merge | Người phụ trách ai/ (xóa và thêm .gitignore) |
+| 9 | Có 7 file .pyc (do Python tự sinh) đã bị commit vào thư mục ai/ | Làm repo bẩn, dễ gây xung đột khi merge | Thành (hạn 07/12) |
 
 ## 5. Rủi ro và việc chưa làm
-- Test đồng bộ và test tải vẫn chưa chạy trên backend thật (POST /sync/sales chưa có trên main). Phần Ledger/Tax đã chạy thật.
+- Test đồng bộ (TC-SYNC-007..012) và test tải 100 đơn **chưa chạy trên backend thật**, nên chưa có số giây đo được. POST /sync/sales đã có trên main nhưng cần database sandbox taxbook_sales_test. Phần Ledger/Tax đã chạy thật.
+- Test biên 1/3/50 tỷ và làm tròn đã viết nhưng mới chạy trên hàm đối chiếu độc lập; chưa chạy trên API thật vì POST /tax/periods/{id}/calculate chưa có.
 - Main chưa bật bảo vệ nhánh (cần quyền chủ repo).
 - Chưa chạy npm audit cho mobile, và chưa chạy pip-audit cho ai/.
 - Phân quyền giữa các hộ đã được test trên Ledger (hộ B không thấy và không xác nhận được dữ liệu hộ A). Chưa test cho các API khác khi có.
@@ -59,25 +60,29 @@ Sinh bằng tools/seed/sinh_du_lieu.py, SEED=2026 (cố định). Không dùng d
 - Chưa làm: bảng đối chiếu của giảng viên (test đã sẵn sàng, chỉ cần file CSV), test tờ khai, đối soát sao kê (TC-LED-004), test E2E với app.
 
 ## 6. Kế hoạch tuần tới
-1. Nhắn nhóm duyệt và merge các PR, bắt đầu từ #28 (CI) và #35 (Docker).
-2. Khi nhánh sales-invoice được merge: chạy lại TC-SYNC và TC-LOAD-001 bằng BASE_URL trỏ vào backend thật.
-3. Chạy npm audit cho mobile và pip-audit cho ai/.
-4. Viết test khóa kỳ thuế (UAT-12) khi có dữ liệu kỳ đã khóa.
-5. Thêm test cho nhóm RENTAL_AGENT và DIGITAL_CONTENT khi Thái có tỷ lệ.
-6. Chạy bảng đối chiếu của giảng viên khi có file.
+1. Chạy TC-SYNC-007..012 và TC-LOAD-001 trên backend thật, ghi số giây đo được (hạn 07/12).
+2. Chạy npm audit cho mobile và pip-audit cho ai/.
+3. Viết test khóa kỳ thuế (UAT-12) khi có dữ liệu kỳ đã khóa.
+4. Thêm test cho nhóm RENTAL_AGENT và DIGITAL_CONTENT khi tax-params.v1-draft.json vào config/tax.
+5. Chạy bảng đối chiếu của giảng viên khi có file.
+6. Chạy test biên và làm tròn trên API thật khi POST /tax/periods/{id}/calculate có (hạn 10/12). Hiện main mới có hàm lõi tính thuế, chưa có đường API.
+7. Kịch bản demo Gate 2: đã soạn (tests/demo/DEMO_GATE2.md, chờ merge); phần bán trên app thật cần nhánh integration/mobile của Gia Bảo; số hóa đơn chính thức liên tục chưa kiểm tra được vì backend chưa trả invoice_no.
 
 ## 7. Trạng thái PR
 | PR | Nội dung | Trạng thái |
 |---|---|---|
-| #13 | Kế hoạch kiểm thử | Chờ duyệt |
-| #16 | .env.example | Chờ duyệt |
-| #17 | Test thuế (6 vector và đọc CSV) | Chờ duyệt |
-| #20 | Bộ sinh dữ liệu giả | Chờ duyệt |
-| #28 | CI (GitHub Actions, có quét bí mật) | Chờ duyệt, CI xanh |
-| #29 | Test đồng bộ offline (UUID) | Chờ duyệt |
-| #31 | BASE_URL và test hợp đồng API | Chờ duyệt |
-| #32 | Báo cáo kiểm thử | Chờ duyệt |
-| #35 | Docker Compose và hướng dẫn chạy | Chờ duyệt |
-| #36 | Threat model và công cụ quét bí mật | Chờ duyệt |
-| tan-tai/load-test | Khung test tải 100 đơn | Chờ duyệt |
-| tan-tai/acceptance-test | 8 test nghiệm thu Ledger/Tax trên backend thật | Chờ tạo/duyệt |
+| #13 | Kế hoạch kiểm thử | Đã merge 05/12 |
+| #16 | .env.example | Đã merge 05/12 |
+| #17 | Test thuế (6 vector và đọc CSV) | Đã merge 05/12 |
+| #20 | Bộ sinh dữ liệu giả | Đã merge 05/12 |
+| #28 | CI (GitHub Actions, có quét bí mật) | Đã merge 05/12 |
+| #29 | Test đồng bộ offline (UUID) | Đã merge 05/12 |
+| #31 | BASE_URL và test hợp đồng API | Đã merge 05/12 |
+| #32 | Báo cáo kiểm thử | Đã merge 05/12 |
+| #35 | Docker Compose và hướng dẫn chạy | Đã merge 05/12 |
+| #36 | Threat model và công cụ quét bí mật | Đã merge 05/12 |
+| #37 | Khung test tải 100 đơn | Đã merge 05/12 |
+| #38 | 8 test nghiệm thu Ledger/Tax trên backend thật | Đã merge 05/12 (có lỗi SKIP/FAIL trên CI, xem bản sửa) |
+| #41 | Sửa test nghiệm thu để pytest tính SKIP khi thiếu token | Đã merge 06/12 |
+| #42 | Test biên 1/3/50 tỷ, làm tròn; cập nhật báo cáo | Chờ duyệt |
+| tan-tai/demo-gate2 | Test tải 100 đơn trên backend thật, script và kịch bản demo 80 đơn | Chờ tạo PR |
