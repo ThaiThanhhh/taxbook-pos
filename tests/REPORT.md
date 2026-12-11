@@ -86,3 +86,17 @@ Sinh bằng tools/seed/sinh_du_lieu.py, SEED=2026 (cố định). Không dùng d
 | #41 | Sửa test nghiệm thu để pytest tính SKIP khi thiếu token | Đã merge 06/12 |
 | #42 | Test biên 1/3/50 tỷ, làm tròn; cập nhật báo cáo | Chờ duyệt |
 | tan-tai/demo-gate2 | Test tải 100 đơn trên backend thật, script và kịch bản demo 80 đơn | Chờ tạo PR |
+
+## Kết quả chạy trên backend thật (11/12/2026)
+
+- TC-SYNC-007..012 (tests/sync/test_dong_bo_http.py): 6/6 đạt (sau khi sửa kỳ vọng 400 thành 422 theo openapi, PR #44).
+- TC-LOAD-002 (100 đơn, 1 lô): 13 đến 16 giây (đo 13,228 và 16,408 giây), giới hạn 30 giây, đạt.
+- Kịch bản demo Gate 2 (tests/demo/demo_80_don.py): 80 đơn, tổng 6.374.000 đồng, sổ cái khớp, gửi lại không trùng.
+- Chưa kiểm tra được: số hóa đơn chính thức liên tục, vì backend chưa trả invoice_no và hóa đơn mock là mã băm.
+
+### Phát hiện cho nhóm
+
+- Ngày sổ cái (entry_date) lấy theo ngày server nhận, không theo ngày bán; đơn offline qua nửa đêm bị ghi sang ngày sau. Cần Dũng và Thái chốt cách xử lý.
+- 7 file .pyc đang nằm trong ai/ (issue #9, người xử lý: Thành).
+- Test biên 1/3/50 tỷ chưa chạy được trên API thật vì chưa có POST /tax/periods/{id}/calculate trên main (đang có nhánh feat/tax-remote-calculate).
+- Nhóm AI áp ngưỡng miễn thuế 200 triệu (PR #51), trong khi quyết định nhóm là miễn thuế khi doanh thu không quá 1 tỷ; cần chốt.
