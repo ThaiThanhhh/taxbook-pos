@@ -11,6 +11,13 @@ abstract final class AppRoutes {
       '$history/${Uri.encodeComponent(id)}';
   static const String settings = '/settings';
 
+  /// Form thêm sản phẩm (M-21). Tách khỏi `:id` để "new" không bị nuốt.
+  static const String productNew = '/products/new';
+  static const String productEdit = '/products/:id/edit';
+
+  static String productEditLocation(String id) =>
+      '/products/${Uri.encodeComponent(id)}/edit';
+
   /// Chỉ đăng ký trong bản debug. Không nằm trong [all] để test route
   /// và bản phát hành không bắt buộc phải có màn này.
   static const String designGallery = '/design-gallery';
@@ -22,5 +29,7 @@ abstract final class AppRoutes {
     payment,
     history,
     settings,
+    productNew,
+    productEdit,
   ];
 }
