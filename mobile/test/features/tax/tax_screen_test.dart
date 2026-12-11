@@ -2,7 +2,10 @@ import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
 import 'package:dt13_pos/features/tax/data/tax_params_repository.dart';
+import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
 import 'package:dt13_pos/features/tax/domain/tax_params.dart';
+import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
+import 'package:dt13_pos/features/tax/presentation/providers/tax_provider.dart';
 import 'package:dt13_pos/features/tax/presentation/tax_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,6 +48,7 @@ void main() {
         ProviderScope(
           overrides: [
             taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),
+            remoteTaxPeriodsProvider.overrideWith((ref) async => const []),
             ledgerPageProvider(
               from: from,
               to: to,
@@ -101,6 +105,7 @@ void main() {
           taxParamsProvider.overrideWith(
             (ref) async => TaxParams.offlineFallback,
           ),
+          remoteTaxPeriodsProvider.overrideWith((ref) async => const []),
           ledgerPageProvider(
             from: from,
             to: to,
@@ -132,6 +137,7 @@ void main() {
       ProviderScope(
         overrides: [
           taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),
+          remoteTaxPeriodsProvider.overrideWith((ref) async => const []),
           ledgerPageProvider(
             from: from,
             to: to,
@@ -150,4 +156,54 @@ void main() {
 
     expect(find.text('Chưa có dữ liệu thuế'), findsOneWidget);
   });
+
+  testWidgets(
+    'shows server calculated tax period card when remote period is available',
+    (tester) async {
+      final from = DateTime(2026, 1, 1);
+      final to = DateTime(2026, 12, 31);
+      const emptyPage = LedgerPage(items: [], hasMore: false);
+      const period = TaxPeriodResult(
+        id: 'period-2026',
+        label: 'Năm 2026',
+        startDate: '2026-01-01',
+        endDate: '2026-12-31',
+        revenueVnd: 2000000000,
+        vatVnd: 100000000,
+        pitVnd: 20000000,
+        method: PitMethodApi.RATIO_REVENUE,
+        status: 'DRAFT',
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),
+            remoteTaxPeriodCalculationProvider((
+              from: from,
+              to: to,
+              pitMethod: null,
+            )).overrideWith((ref) async => period),
+            ledgerPageProvider(
+              from: from,
+              to: to,
+              book: 'REVENUE',
+            ).overrideWith((ref) async => emptyPage),
+            ledgerPageProvider(
+              from: from,
+              to: to,
+              book: 'EXPENSE',
+            ).overrideWith((ref) async => emptyPage),
+          ],
+          child: const MaterialApp(home: TaxScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Đồng bộ từ máy chủ'), findsOneWidget);
+      expect(find.text('Kỳ thuế trên máy chủ (Năm 2026)'), findsOneWidget);
+      expect(find.text('120.000.000 ₫'), findsOneWidget);
+      expect(find.text('Tính lại từ server'), findsOneWidget);
+    },
+  );
 }
