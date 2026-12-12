@@ -592,11 +592,11 @@ class _PricePad extends StatelessWidget {
         for (final row in _rows)
           Row(
             children: [
-              for (final token in row)
+              for (final digit in row)
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.all(4),
-                    child: _PadKey(token: token, onTap: () => onKey(token)),
+                    child: _PadKey(digit: digit, onTap: () => onKey(digit)),
                   ),
                 ),
             ],
@@ -607,19 +607,19 @@ class _PricePad extends StatelessWidget {
 }
 
 class _PadKey extends StatelessWidget {
-  const _PadKey({required this.token, required this.onTap});
+  const _PadKey({required this.digit, required this.onTap});
 
-  final String token;
+  final String digit;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final isBack = token == 'back';
+    final isBack = digit == 'back';
     return Semantics(
       button: true,
-      label: isBack ? 'Xóa số' : token,
+      label: isBack ? 'Xóa số' : digit,
       child: OutlinedButton(
-        key: ValueKey('price-key-$token'),
+        key: ValueKey('price-key-$digit'),
         onPressed: onTap,
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(48, AppSpacing.buttonHeightLarge),
@@ -628,7 +628,7 @@ class _PadKey extends StatelessWidget {
           side: const BorderSide(color: AppColors.inputBorder),
           textStyle: AppTypography.titleSmall,
         ),
-        child: Text(isBack ? '⌫' : token),
+        child: Text(isBack ? '⌫' : digit),
       ),
     );
   }
