@@ -3,7 +3,7 @@
 Người lập: Tấn Tài (QA/DevOps) · Cập nhật: 07/12/2026 · Theo TEST_PLAN v0.1 · Bảng test case chi tiết: Test_case_DT13_QA.xlsx
 
 ## 1. Tóm tắt
-- Có **46 test case**, đã chạy và **đạt 26**, **6 chờ backend** (test đồng bộ POST /sync/sales, tự bỏ qua khi chưa có backend), **14 chưa chạy** (cần phần của nhóm khác). Chưa có test nào thất bại.
+- Có **37 test case**, đã chạy và **đạt 17**, **5 chờ backend** (test đồng bộ POST /sync/sales, tự bỏ qua khi chưa có backend), **15 chưa chạy** (cần phần của nhóm khác). Chưa có test nào thất bại.
 - Đã chạy **8 test nghiệm thu trên backend Ledger/Tax thật** (chạy cục bộ với Postgres, cả 8 đạt). Các test còn lại chạy trên hàm tính độc lập, máy chủ giả và mock.
 - Test của backend (do nhóm viết): 40 test, 39 đạt, 1 bỏ qua vì cần Postgres. npm audit: 26 lỗ hổng, **tất cả nằm ở gói dev**, phần chạy thật (runtime) là 0.
 - Dữ liệu giả lập đạt yêu cầu đề: 50 hộ, 5 nhóm ngành, 20.000 giao dịch.
