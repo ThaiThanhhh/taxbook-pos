@@ -1,4 +1,4 @@
-
+import { SalesOfflineRoutingService } from './sales-offline-routing.service';
 import 'reflect-metadata';
 
 import {
@@ -23,7 +23,20 @@ describe('SalesSyncController - HTTP', () => {
 
   const previousSecret = process.env.JWT_SECRET;
   const secret = 'sales-sync-test-secret-at-least-32-characters';
-  const createSale = jest.fn();
+const createSale = jest.fn();
+
+const decide = jest.fn<
+  (...args: unknown[]) => Promise<unknown>
+>();
+
+const recordAcceptedSale = jest.fn();
+
+const resolveAccounting = jest.fn(async () => {
+  throw new ServiceUnavailableException(
+    'Chưa cấu hình nguồn dữ liệu kế toán cho Sales',
+  );
+});
+
 
   const validBody = {
     device_id: 'dev-001',
@@ -82,14 +95,16 @@ describe('SalesSyncController - HTTP', () => {
       controllers: [SalesSyncController],
       providers: [
         LedgerAuthGuard,
-        {
+       {
+  provide: SalesOfflineRoutingService,
+  useValue: {
+    decide,
+  },
+},
+       {
   provide: SalesAccountingContextService,
   useValue: {
-    resolve: jest.fn(async () => {
-      throw new ServiceUnavailableException(
-        'Chưa cấu hình nguồn dữ liệu kế toán cho Sales',
-      );
-    }),
+    resolve: resolveAccounting,
   },
 },
         SalesPostingService,
@@ -102,9 +117,11 @@ describe('SalesSyncController - HTTP', () => {
   },
 },
         {
-          provide: SalesLedgerAdapter,
-          useValue: { recordAcceptedSale: jest.fn() },
-        },
+  provide: SalesLedgerAdapter,
+  useValue: {
+    recordAcceptedSale,
+  },
+},
       ],
     }).compile();
 
@@ -113,11 +130,20 @@ describe('SalesSyncController - HTTP', () => {
     await app.listen(0, '127.0.0.1');
     baseUrl = await app.getUrl();
   });
+beforeEach(() => {
+  createSale.mockClear();
+  recordAcceptedSale.mockClear();
+  resolveAccounting.mockClear();
 
-  beforeEach(() => {
-    createSale.mockClear();
+  decide.mockReset();
+
+  decide.mockResolvedValue({
+    kind: 'ACCEPT',
+    assessment: {
+      status: 'SAME_DAY',
+    },
   });
-
+});
   afterAll(async () => {
     if (app) await app.close();
 
@@ -158,4 +184,88 @@ describe('SalesSyncController - HTTP', () => {
     expect(response.status).toBe(503);
     expect(createSale).not.toHaveBeenCalled();
   });
+
+it.each(['CROSS_DAY', 'FUTURE_TIME'])(
+  'Đơn %s trả PENDING_REVIEW và không ghi Ledger',
+  async (reason) => {
+    decide.mockResolvedValueOnce({
+      kind: 'HANDLED',
+      result: {
+        review_id: 'review-001',
+        status: 'PENDING_REVIEW',
+        reason,
+        duplicate: false,
+      },
+    });
+
+    const response = await post(validBody, 'OWNER');
+
+    expect(response.status).toBe(200);
+
+    const body = await response.json();
+
+    expect(body.results).toHaveLength(1);
+
+    expect(body.results[0]).toMatchObject({
+      client_op_id: validBody.sales[0].client_op_id,
+      review_id: 'review-001',
+      status: 'PENDING_REVIEW',
+      reason,
+      duplicate: false,
+    });
+
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(createSale).not.toHaveBeenCalled();
+    expect(recordAcceptedSale).not.toHaveBeenCalled();
+    expect(resolveAccounting).not.toHaveBeenCalled();
+  },
+);
+
+it('Gửi lại đơn PENDING_REVIEW không ghi thêm Ledger', async () => {
+  const review = {
+    review_id: 'review-001',
+    status: 'PENDING_REVIEW',
+    reason: 'CROSS_DAY',
+  };
+
+  decide
+    .mockResolvedValueOnce({
+      kind: 'HANDLED',
+      result: {
+        ...review,
+        duplicate: false,
+      },
+    })
+    .mockResolvedValueOnce({
+      kind: 'HANDLED',
+      result: {
+        ...review,
+        duplicate: true,
+      },
+    });
+
+  const firstResponse = await post(validBody, 'OWNER');
+  const secondResponse = await post(validBody, 'OWNER');
+
+  expect(firstResponse.status).toBe(200);
+  expect(secondResponse.status).toBe(200);
+
+  const firstBody = await firstResponse.json();
+  const secondBody = await secondResponse.json();
+
+  expect(firstBody.results[0]).toMatchObject({
+    ...review,
+    duplicate: false,
+  });
+
+  expect(secondBody.results[0]).toMatchObject({
+    ...review,
+    duplicate: true,
+  });
+
+  expect(decide).toHaveBeenCalledTimes(2);
+  expect(createSale).not.toHaveBeenCalled();
+  expect(recordAcceptedSale).not.toHaveBeenCalled();
+  expect(resolveAccounting).not.toHaveBeenCalled();
+});
 });
