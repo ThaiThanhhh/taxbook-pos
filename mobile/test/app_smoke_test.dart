@@ -7,6 +7,7 @@ import 'package:dt13_pos/core/network/token_storage.dart';
 import 'package:dt13_pos/core/router/app_router.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/features/auth/presentation/login_screen.dart';
+import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:dt13_pos/features/sales/data/product_catalog_provider.dart';
 import 'package:dt13_pos/features/sales/domain/product.dart';
 import 'package:flutter/foundation.dart';
@@ -48,8 +49,19 @@ final class _InstantCatalog implements ProductCatalog {
   Future<List<Product>> listForSale() async => const [];
 }
 
+/// Onboarding luôn "xong" trong smoke test — test kiểm auth/router, không
+/// kiểm onboarding flow.
+final class _DonePrefs implements OnboardingPrefs {
+  const _DonePrefs();
+  @override
+  Future<bool> isDone() async => true;
+  @override
+  Future<void> markDone() async {}
+}
+
 List<Override> _salesOverrides() => [
   productCatalogProvider.overrideWithValue(const _InstantCatalog()),
+  onboardingPrefsProvider.overrideWithValue(const _DonePrefs()),
 ];
 
 void main() {

@@ -3,6 +3,7 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/widgets/design_gallery_screen.dart';
 import 'package:dt13_pos/features/auth/presentation/login_screen.dart';
 import 'package:dt13_pos/features/auth/presentation/splash_screen.dart';
+import 'package:dt13_pos/features/onboarding/presentation/welcome_screen.dart';
 import 'package:dt13_pos/features/payment/presentation/payment_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/product_form_page.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_history_screen.dart';
@@ -28,6 +29,10 @@ GoRouter appRouter(Ref ref) {
       GoRoute(path: '/', redirect: (_, _) => AppRoutes.splash),
       GoRoute(path: AppRoutes.splash, builder: (_, _) => const SplashScreen()),
       GoRoute(path: AppRoutes.login, builder: (_, _) => const LoginScreen()),
+      GoRoute(
+        path: AppRoutes.onboarding,
+        builder: (_, _) => const WelcomeScreen(),
+      ),
       GoRoute(path: AppRoutes.sales, builder: (_, _) => const SalesScreen()),
       GoRoute(
         path: AppRoutes.payment,

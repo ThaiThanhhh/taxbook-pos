@@ -18,6 +18,9 @@ abstract final class AppRoutes {
   static String productEditLocation(String id) =>
       '/products/${Uri.encodeComponent(id)}/edit';
 
+  /// Màn chào mừng (M-14 / f19). Hiện khi người dùng chưa qua onboarding.
+  static const String onboarding = '/onboarding';
+
   /// Chỉ đăng ký trong bản debug. Không nằm trong [all] để test route
   /// và bản phát hành không bắt buộc phải có màn này.
   static const String designGallery = '/design-gallery';
@@ -25,6 +28,7 @@ abstract final class AppRoutes {
   static const List<String> all = [
     splash,
     login,
+    onboarding,
     sales,
     payment,
     history,

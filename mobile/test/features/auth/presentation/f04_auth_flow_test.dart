@@ -7,10 +7,20 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
 import 'package:dt13_pos/features/auth/presentation/login_screen.dart';
 import 'package:dt13_pos/features/auth/presentation/splash_screen.dart';
+import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+
+/// Onboarding luôn "xong" trong test f04 — test chỉ kiểm auth flow,
+/// không kiểm onboarding flow.
+final class _DonePrefs implements OnboardingPrefs {
+  @override
+  Future<bool> isDone() async => true;
+  @override
+  Future<void> markDone() async {}
+}
 
 final class _FakeTokenStorage implements TokenStorage {
   _FakeTokenStorage({this._read, this._save});
@@ -85,6 +95,7 @@ Future<(GoRouter, List<String>)> _pump(
       overrides: [
         appEnvProvider.overrideWithValue(_env(flavor)),
         tokenStorageProvider.overrideWithValue(storage),
+        onboardingPrefsProvider.overrideWithValue(_DonePrefs()),
       ],
       child: MaterialApp.router(theme: AppTheme.light(), routerConfig: router),
     ),
