@@ -1,8 +1,24 @@
 
 import 'reflect-metadata';
 
-import { jest } from '@jest/globals';
-import { BadRequestException } from '@nestjs/common';
+import {
+  jest,
+  beforeEach,
+  afterEach,
+} from '@jest/globals';
+import {
+  BadRequestException,
+  ConflictException,
+} from '@nestjs/common';
+import { SalesOfflineRoutingService } from './sales-offline-routing.service';
+
+import type {
+  SalesSyncReviewRepository,
+} from './sales-sync-review.repository';
+
+import type {
+  SalesAccountingContextService,
+} from './sales-accounting-context.service';
 
 import { SalesPostingService } from './sales-posting.service';
 import { SalesService } from './sales.service';
@@ -17,6 +33,17 @@ import type { SyncSaleDto } from './dto/sync-sales.dto';
 import type { SqlClient } from '../../common/database';
 
 describe('SalesPostingService - syncAcceptedSalesBatch', () => {
+  beforeEach(() => {
+  jest.useFakeTimers();
+
+  jest.setSystemTime(
+    new Date('2026-11-02T06:00:00Z'),
+  );
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
   // Dữ liệu đơn hàng dùng trong kiểm thử
   function makeSale(localSeq: number): SyncSaleDto {
     return {
@@ -116,20 +143,57 @@ describe('SalesPostingService - syncAcceptedSalesBatch', () => {
     const adapter = {
       recordAcceptedSale,
     } as unknown as SalesLedgerAdapter;
+const salesService = new SalesService(repository);
 
-    const salesService = new SalesService(repository);
+// Giả lập truy vấn đơn đang chờ đối soát.
+const findExistingReview =
+  jest.fn<SalesSyncReviewRepository['findExistingReview']>()
+    .mockResolvedValue(null);
 
-    const postingService = new SalesPostingService(
-      salesService,
-      repository,
-      adapter,
+// Giả lập lưu đơn chờ đối soát.
+const savePending =
+  jest.fn<SalesSyncReviewRepository['savePending']>()
+    .mockImplementation(
+      async (_householdId, _deviceId, sale, reason) => ({
+        review_id: `review-${sale.local_seq}`,
+        status: 'PENDING_REVIEW',
+        reason,
+        duplicate: false,
+      }),
     );
+
+const reviewRepository = {
+  findExistingReview,
+  savePending,
+} as unknown as SalesSyncReviewRepository;
+
+// Giả lập múi giờ của hộ kinh doanh.
+const accountingContext = {
+  getTimeZone: jest.fn(async () => 'Asia/Ho_Chi_Minh'),
+} as unknown as SalesAccountingContextService;
+
+// Sử dụng Offline Routing Service thật trong Unit Test.
+const offlineRouting = new SalesOfflineRoutingService(
+  repository,
+  reviewRepository,
+  accountingContext,
+);
+
+const postingService = new SalesPostingService(
+  salesService,
+  repository,
+  adapter,
+  offlineRouting,
+);
+
 
     return {
   postingService,
   createSale,
   findExistingForSync,
   recordAcceptedSale,
+  findExistingReview,
+  savePending,
 };
 
   }
@@ -298,4 +362,124 @@ it('Gửi lại đơn đã SYNCED không cần lấy lại ngày kế toán', as
   expect(createSale).not.toHaveBeenCalled();
 });
 
+it('Đơn khác ngày phải chờ đối soát và không ghi Ledger', async () => {
+  const {
+    postingService,
+    createSale,
+    recordAcceptedSale,
+    savePending,
+  } = setup();
+
+  const offlineSale = {
+    ...makeSale(1),
+    client_created_at: '2026-11-01T05:12:44Z',
+  };
+
+  const resolveAccounting = jest.fn(
+    resolveAccountingContext,
+  );
+
+  const result =
+    await postingService.syncAcceptedSalesBatch(
+      'household-001',
+      'dev-001',
+      [offlineSale],
+      resolveAccounting,
+    );
+
+  expect(result.results[0]).toMatchObject({
+    client_op_id: offlineSale.client_op_id,
+    review_id: 'review-1',
+    status: 'PENDING_REVIEW',
+    reason: 'CROSS_DAY',
+    duplicate: false,
+  });
+
+  expect(savePending).toHaveBeenCalledTimes(1);
+
+  expect(createSale).not.toHaveBeenCalled();
+
+  expect(recordAcceptedSale).not.toHaveBeenCalled();
+
+  expect(resolveAccounting).not.toHaveBeenCalled();
+});
+
+it('Kỳ kế toán đã khóa phải chuyển đơn sang CLOSED_PERIOD', async () => {
+  const {
+    postingService,
+    recordAcceptedSale,
+    savePending,
+  } = setup();
+
+  const sale = makeSale(1);
+
+  recordAcceptedSale.mockRejectedValueOnce(
+    new ConflictException({
+      code: 'PERIOD_LOCKED',
+      message: 'Tax period is locked',
+    }),
+  );
+
+  const result =
+    await postingService.syncAcceptedSalesBatch(
+      'household-001',
+      'dev-001',
+      [sale],
+      resolveAccountingContext,
+    );
+
+  expect(result.results[0]).toMatchObject({
+    client_op_id: sale.client_op_id,
+    review_id: 'review-1',
+    status: 'PENDING_REVIEW',
+    reason: 'CLOSED_PERIOD',
+    duplicate: false,
+  });
+
+  expect(savePending).toHaveBeenCalledTimes(1);
+
+  expect(savePending).toHaveBeenCalledWith(
+    'household-001',
+    'dev-001',
+    sale,
+    'CLOSED_PERIOD',
+  );
+});
+
+it('Lỗi Conflict thông thường không được chuyển sang CLOSED_PERIOD', async () => {
+  const {
+    postingService,
+    recordAcceptedSale,
+    savePending,
+  } = setup();
+
+  const sale = makeSale(1);
+
+  recordAcceptedSale.mockRejectedValueOnce(
+    new ConflictException(
+      'Sale already posted with different data',
+    ),
+  );
+
+  const result =
+    await postingService.syncAcceptedSalesBatch(
+      'household-001',
+      'dev-001',
+      [sale],
+      resolveAccountingContext,
+    );
+
+  expect(result.results[0]).toMatchObject({
+    client_op_id: sale.client_op_id,
+    status: 'REJECTED',
+    duplicate: false,
+    error: {
+      error: {
+        code: 'CONFLICT',
+      },
+    },
+  });
+
+  expect(savePending).not.toHaveBeenCalled();
+});
 });
