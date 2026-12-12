@@ -12,17 +12,23 @@ router = APIRouter(prefix="/assistant", tags=["AI Ledger Assistant"])
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=2, json_schema_extra={"example": "Tháng này tôi nộp bao nhiêu thuế?"})
     household_id: str = Field(default="HKD_COMTAM_01", json_schema_extra={"example": "HKD_COMTAM_01"})
-    sector: str = "FNB"
+    sector: str = Field(default="FNB", json_schema_extra={"example": "FNB"})
+    period: Optional[str] = Field(default=None, json_schema_extra={"example": "2026-11"})
 
 @router.post("/ask", summary="Hỏi đáp sổ sách & thuế dẫn nguồn số liệu")
 async def ask_ledger_assistant(payload: AskRequest):
-    if not payload.question.strip():
+    if not payload.question or not payload.question.strip():
         raise HTTPException(status_code=400, detail="Vui lòng nhập nội dung câu hỏi.")
-    return LedgerAssistantService.answer_question(
-        question=payload.question,
-        household_id=payload.household_id,
-        sector=payload.sector,
-    )
+    try:
+        return LedgerAssistantService.answer_question(
+            question=payload.question,
+            household_id=payload.household_id,
+            sector=payload.sector,
+            period=payload.period,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    
 @router.get("/suggestions", summary="Lấy danh sách câu hỏi gợi ý nhanh cho màn hình chat")
 def get_suggested_questions():
     return {
@@ -58,8 +64,11 @@ def get_tax_summary(
     sector: Optional[str] = None,
 ):
     """Xuất báo cáo tóm tắt nghĩa vụ thuế định kỳ của hộ kinh doanh (áp dụng quy định 2026)."""
-    return LedgerAssistantService.get_periodic_tax_summary(
-        household_id=household_id,
-        period=period,
-        sector=sector,
-    )
+    try:
+        return LedgerAssistantService.get_periodic_tax_summary(
+            household_id=household_id,
+            period=period,
+            sector=sector,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))

@@ -224,3 +224,55 @@ def test_get_tax_summary_unknown_household():
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "not_found"
+
+def test_ask_invalid_period_format_returns_400():
+    res = client.post(
+        "/assistant/ask",
+        json={"question": "Doanh thu tháng này bao nhiêu?", "period": "thang-11-2026"},
+    )
+    assert res.status_code == 400
+    assert "không hợp lệ" in res.json()["detail"]
+
+def test_get_tax_summary_invalid_period_returns_400():
+    res = client.get("/assistant/tax-summary", params={"period": "2026-13"})
+    assert res.status_code == 400
+    assert "không hợp lệ" in res.json()["detail"]
+
+def test_ask_unknown_sector_falls_back_safely_to_fnb():
+    res = client.post(
+        "/assistant/ask",
+        json={"question": "Doanh thu tháng 11/2026 bao nhiêu?", "sector": "NGANH_LA_XYZ"},
+    )
+    assert res.status_code == 200
+    assert res.json()["sector"] == "FNB"
+
+def test_ask_zero_revenue_period_returns_clean_response(monkeypatch):
+    from app.services.assistant_service import LedgerAssistantService
+
+    monkeypatch.setattr(
+        LedgerAssistantService,
+        "_fetch_ledger_from_backend",
+        classmethod(
+            lambda cls, household_id, period, sector: {
+                "status": "success",
+                "household_id": household_id,
+                "household_name": "Quán Mới Mở",
+                "period": "tháng 12/2026",
+                "total_revenue": 0,
+                "total_expense": 5_000_000,
+                "net_profit": -5_000_000,
+                "invoice_count": 0,
+                "vat_payable": 0,
+                "pit_payable": 0,
+                "total_tax_payable": 0,
+                "tax_deadline": "Ngày 20/01/2027",
+                "top_items": [],
+            }
+        ),
+    )
+    res = client.post("/assistant/ask", json={"question": "Tháng này quán nộp bao nhiêu thuế?"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["intent"] == "ZERO_REVENUE_PERIOD"
+    assert data["tax_warning"] is None
+    assert "0 VNĐ" in data["answer"]

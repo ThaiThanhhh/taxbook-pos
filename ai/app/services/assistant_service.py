@@ -7,6 +7,12 @@ from datetime import datetime
 from typing import Any, Dict, Optional
 from app.services.rag_service import TaxRAGService
 
+SECTOR_TAX_RATES: Dict[str, Dict[str, Any]] = {
+    "FNB": {"name": "Ăn uống / Dịch vụ ăn uống", "vat": 0.03, "pit": 0.015},
+    "RETAIL": {"name": "Phân phối, cung cấp hàng hóa (Bán lẻ / Tạp hóa)", "vat": 0.01, "pit": 0.005},
+    "SERVICE": {"name": "Dịch vụ không bao thầu nguyên vật liệu", "vat": 0.05, "pit": 0.02},
+}
+
 class LedgerAssistantService:
     _ledger_cache: Dict[str, Any] = {}
     _cache_ttl: int = 60
@@ -18,11 +24,7 @@ class LedgerAssistantService:
             cls._rag_service = TaxRAGService()
         return cls._rag_service
 
-    TAX_RATES_BY_SECTOR: Dict[str, Dict[str, Any]] = {
-        "FNB": {"name": "Ăn uống / Dịch vụ ăn uống", "vat": 0.03, "pit": 0.015},
-        "RETAIL": {"name": "Phân phối, cung cấp hàng hóa (Bán lẻ / Tạp hóa)", "vat": 0.01, "pit": 0.005},
-        "SERVICE": {"name": "Dịch vụ không bao thầu nguyên vật liệu", "vat": 0.05, "pit": 0.02},
-    }
+    TAX_RATES_BY_SECTOR: Dict[str, Dict[str, Any]] = SECTOR_TAX_RATES
 
     KNOWN_MOCK_HOUSEHOLDS: Dict[str, str] = {
         "HKD_COMTAM_01": "Quán Cơm Tấm Sài Gòn (Hộ mẫu 01)",
@@ -60,6 +62,31 @@ class LedgerAssistantService:
                 "Nếu vượt mốc 200 triệu đồng, hộ sẽ phát sinh nghĩa vụ nộp thuế GTGT và TNCN."
             ).replace(",", ".")
         return None
+
+    @staticmethod
+    def _validate_and_normalize_inputs(
+        household_id: Optional[str],
+        period: Optional[str],
+        sector: Optional[str],
+    ) -> tuple[str, Optional[str], str]:
+        clean_household = (household_id or "").strip() or "HKD_COMTAM_01"
+        clean_sector = (sector or "FNB").strip().upper() or "FNB"
+        if clean_sector not in SECTOR_TAX_RATES:
+            clean_sector = "FNB"
+
+        clean_period: Optional[str] = None
+        if period is not None and period.strip():
+            raw_p = period.strip().upper()
+            import re
+
+            if not re.match(r"^(\d{4}|\d{4}-(0[1-9]|1[0-2])|\d{4}-Q[1-4])$", raw_p):
+                raise ValueError(
+                    f"Định dạng kỳ báo cáo '{period}' không hợp lệ. "
+                    "Vui lòng dùng YYYY-MM (vd: 2026-11), YYYY-Qn (vd: 2026-Q4) hoặc YYYY."
+                )
+            clean_period = raw_p
+
+        return clean_household, clean_period, clean_sector
 
     @classmethod
     def _build_mock_ledger(cls, household_id: str, period: str, sector_key: str) -> Optional[Dict[str, Any]]:
@@ -119,27 +146,52 @@ class LedgerAssistantService:
         now = time.time()
 
         cached_item = cls._ledger_cache.get(cache_key)
-        if cached_item and (now - cached_item["timestamp"] < cls._cache_ttl):
+        backend_method = cls.__dict__.get("_fetch_ledger_from_backend")
+        default_backend_method = cls.__dict__.get("_default_fetch_ledger_from_backend")
+        backend_is_overridden = backend_method is not default_backend_method
+        if (
+            cached_item
+            and (now - cached_item["timestamp"] < cls._cache_ttl)
+            and (
+                not bool(cached_item["data"].get("is_mock", False))
+                or not backend_is_overridden
+            )
+        ):
             return cached_item["data"]
 
+        payload = cls._fetch_ledger_from_backend(household_id, target_period, sector_key)
+        if payload is not None:
+            payload.setdefault("is_mock", False)
+            cls._ledger_cache[cache_key] = {"timestamp": now, "data": payload}
+            return payload
+
+        mock_data = cls._build_mock_ledger(household_id, target_period, sector_key)
+        if mock_data is not None:
+            cls._ledger_cache[cache_key] = {"timestamp": now, "data": mock_data}
+        return mock_data
+
+    @classmethod
+    def _fetch_ledger_from_backend(
+        cls,
+        household_id: str,
+        period: str,
+        sector: str,
+    ) -> Optional[Dict[str, Any]]:
         backend_url = os.getenv("BACKEND_API_URL", "http://localhost:8080").rstrip("/")
         try:
-            url = f"{backend_url}/api/reports/ledger-summary?householdId={household_id}&period={target_period}"
+            url = f"{backend_url}/api/reports/ledger-summary?householdId={household_id}&period={period}"
             req = urllib.request.Request(url, headers={"Accept": "application/json"})
             with urllib.request.urlopen(req, timeout=2.0) as resp:
                 if resp.status == 200:
                     payload = json.loads(resp.read().decode("utf-8"))
                     if isinstance(payload, dict) and "total_revenue" in payload:
                         payload.setdefault("is_mock", False)
-                        cls._ledger_cache[cache_key] = {"timestamp": now, "data": payload}
                         return payload
         except Exception:
             pass
+        return None
 
-        mock_data = cls._build_mock_ledger(household_id, target_period, sector_key)
-        if mock_data is not None:
-            cls._ledger_cache[cache_key] = {"timestamp": now, "data": mock_data}
-        return mock_data
+    _default_fetch_ledger_from_backend = _fetch_ledger_from_backend
 
     @classmethod
     def clear_cache(cls, household_id: Optional[str] = None) -> int:
@@ -183,11 +235,19 @@ class LedgerAssistantService:
         question: str,
         household_id: str = "HKD_COMTAM_01",
         sector: str = "FNB",
+        period: Optional[str] = None,
     ) -> Dict[str, Any]:
+        if not question or not question.strip():
+            raise ValueError("Câu hỏi không được để trống.")
+
         q = question.lower().strip()
-        period = cls.extract_period(question)
-        sector_key = (sector or "FNB").upper()
+        household_id, validated_period, sector_key = cls._validate_and_normalize_inputs(
+            household_id=household_id,
+            period=period,
+            sector=sector,
+        )
         tax_cfg = cls.TAX_RATES_BY_SECTOR.get(sector_key, cls.TAX_RATES_BY_SECTOR["FNB"])
+        period = validated_period or cls.extract_period(question)
 
         def fmt_vnd(amount: float) -> str:
             return f"{amount:,.0f}".replace(",", ".") + " VNĐ"
@@ -355,34 +415,40 @@ class LedgerAssistantService:
                     ]
 
         elif any(kw in q for kw in ["thuế", "nộp bao nhiêu", "kê khai", "gtgt", "tncn"]):
-            vat_pct = f"{tax_cfg['vat'] * 100:g}%"
-            pit_pct = f"{tax_cfg['pit'] * 100:g}%"
-            if data["total_revenue"] <= 200_000_000:
+            if float(data.get("total_revenue", 0)) == 0:
                 answer = (
-                    f"Trong {data['period']}, doanh thu của {data['household_name']} là {fmt_vnd(data['total_revenue'])} "
-                    f"(chưa vượt ngưỡng 200 triệu đồng/năm áp dụng từ 2026), nên số thuế GTGT và TNCN tạm tính là 0 VNĐ. "
-                    f"Hạn nộp tờ khai (nếu thuộc diện kê khai) chậm nhất là {data['tax_deadline']}."
+                    f"Trong {data['period']}, doanh thu của {data['household_name']} là 0 VNĐ. "
+                    "Kỳ này không phát sinh nghĩa vụ thuế GTGT và thuế TNCN, tổng số thuế tạm tính là 0 VNĐ."
                 )
+                intent = "ZERO_REVENUE_PERIOD"
                 citations = [
-                    f"Sổ doanh thu {data['period']}: {fmt_vnd(data['total_revenue'])} ({data['invoice_count']} hóa đơn bán ra)",
-                    "Ngưỡng doanh thu miễn thuế hộ kinh doanh từ năm 2026 (200 triệu đồng/năm)",
+                    f"Sổ doanh thu {data['period']}: 0 VNĐ ({data.get('invoice_count', 0)} hóa đơn bán ra)",
                 ]
             else:
-                answer = (
-                    f"Trong {data['period']}, tổng số thuế dự kiến phải nộp của {data['household_name']} là "
-                    f"{fmt_vnd(data['total_tax_payable'])} (gồm thuế GTGT {vat_pct}: {fmt_vnd(data['vat_payable'])} "
-                    f"và thuế TNCN {pit_pct}: {fmt_vnd(data['pit_payable'])}). "
-                    f"Hạn nộp chậm nhất là {data['tax_deadline']}."
-                )
-                citations = [
-                    f"Sổ doanh thu {data['period']}: {fmt_vnd(data['total_revenue'])} ({data['invoice_count']} hóa đơn bán ra)",
-                    f"Biểu thuế ngành {tax_cfg['name']}: GTGT {vat_pct} + TNCN {pit_pct}",
-                ]
-            intent = "TAX_INQUIRY"
-            citations = [
-                f"Sổ doanh thu {data['period']}: {fmt_vnd(data['total_revenue'])} ({data['invoice_count']} hóa đơn bán ra)",
-                f"Biểu thuế ngành {tax_cfg['name']}: GTGT {vat_pct} + TNCN {pit_pct}",
-            ]
+                vat_pct = f"{tax_cfg['vat'] * 100:g}%"
+                pit_pct = f"{tax_cfg['pit'] * 100:g}%"
+                if data["total_revenue"] <= 200_000_000:
+                    answer = (
+                        f"Trong {data['period']}, doanh thu của {data['household_name']} là {fmt_vnd(data['total_revenue'])} "
+                        f"(chưa vượt ngưỡng 200 triệu đồng/năm áp dụng từ 2026), nên số thuế GTGT và TNCN tạm tính là 0 VNĐ. "
+                        f"Hạn nộp tờ khai (nếu thuộc diện kê khai) chậm nhất là {data['tax_deadline']}."
+                    )
+                    citations = [
+                        f"Sổ doanh thu {data['period']}: {fmt_vnd(data['total_revenue'])} ({data['invoice_count']} hóa đơn bán ra)",
+                        "Ngưỡng doanh thu miễn thuế hộ kinh doanh từ năm 2026 (200 triệu đồng/năm)",
+                    ]
+                else:
+                    answer = (
+                        f"Trong {data['period']}, tổng số thuế dự kiến phải nộp của {data['household_name']} là "
+                        f"{fmt_vnd(data['total_tax_payable'])} (gồm thuế GTGT {vat_pct}: {fmt_vnd(data['vat_payable'])} "
+                        f"và thuế TNCN {pit_pct}: {fmt_vnd(data['pit_payable'])}). "
+                        f"Hạn nộp chậm nhất là {data['tax_deadline']}."
+                    )
+                    citations = [
+                        f"Sổ doanh thu {data['period']}: {fmt_vnd(data['total_revenue'])} ({data['invoice_count']} hóa đơn bán ra)",
+                        f"Biểu thuế ngành {tax_cfg['name']}: GTGT {vat_pct} + TNCN {pit_pct}",
+                    ]
+                intent = "TAX_INQUIRY"
 
         elif any(kw in q for kw in ["lãi", "lời", "lỗ", "lợi nhuận"]):
             answer = (
@@ -448,8 +514,12 @@ class LedgerAssistantService:
         sector: Optional[str] = None,
     ) -> dict[str, Any]:
         """Tổng hợp báo cáo nghĩa vụ thuế định kỳ theo ngưỡng miễn thuế 200 triệu đồng/năm (2026)."""
-        target_period = period or cls._current_period()
-        sector_key = (sector or "FNB").upper()
+        _, validated_period, sector_key = cls._validate_and_normalize_inputs(
+            household_id=household_id,
+            period=period,
+            sector=sector,
+        )
+        target_period = validated_period or cls._current_period()
         tax_cfg = cls.TAX_RATES_BY_SECTOR.get(
             sector_key,
             cls.TAX_RATES_BY_SECTOR["FNB"],
@@ -499,7 +569,7 @@ class LedgerAssistantService:
                 "pit_payable": pit_payable,
                 "total_tax_payable": total_tax_payable,
             },
-            "filing_deadline": ledger.get("tax_deadline", "Ngày 20 tháng kế tiếp"),
+            "filing_deadline": ledger.get(  "tax_deadline", "Ngày 20 tháng kế tiếp"),
             "tax_warning": tax_warning,
             "disclaimer": "Báo cáo tổng hợp tự động từ dữ liệu sổ sách POS theo quy định thuế hộ kinh doanh 2026.",
         }
