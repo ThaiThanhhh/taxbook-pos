@@ -1,0 +1,124 @@
+import 'package:dt13_pos/features/auth/domain/entities/auth_user.dart';
+import 'package:json_annotation/json_annotation.dart';
+
+part 'auth_dtos.g.dart';
+
+// Tên trường khớp hợp đồng (camelCase). DTO không có toString tùy chỉnh và
+// không bao giờ được log: chứa token và số điện thoại.
+
+@JsonSerializable()
+final class OtpRequestDto {
+  const OtpRequestDto({required this.phone});
+
+  final String phone;
+
+  Map<String, dynamic> toJson() => _$OtpRequestDtoToJson(this);
+}
+
+@JsonSerializable(createToJson: false)
+final class OtpRequestResponseDto {
+  const OtpRequestResponseDto({
+    required this.resendAfterSec,
+    required this.expiresInSec,
+  });
+
+  factory OtpRequestResponseDto.fromJson(Map<String, dynamic> json) =>
+      _$OtpRequestResponseDtoFromJson(json);
+
+  final int resendAfterSec;
+  final int expiresInSec;
+}
+
+@JsonSerializable()
+final class VerifyOtpRequestDto {
+  const VerifyOtpRequestDto({required this.phone, required this.otp});
+
+  final String phone;
+  final String otp;
+
+  Map<String, dynamic> toJson() => _$VerifyOtpRequestDtoToJson(this);
+}
+
+@JsonSerializable()
+final class UserDto {
+  const UserDto({
+    required this.id,
+    required this.phone,
+    this.fullName = '',
+    this.householdSetupDone = false,
+  });
+
+  factory UserDto.fromJson(Map<String, dynamic> json) =>
+      _$UserDtoFromJson(json);
+
+  factory UserDto.fromDomain(AuthUser user) => UserDto(
+    id: user.id,
+    phone: user.phone,
+    fullName: user.fullName,
+    householdSetupDone: user.householdSetupDone,
+  );
+
+  final String id;
+  final String phone;
+  @JsonKey(defaultValue: '')
+  final String fullName;
+  @JsonKey(defaultValue: false)
+  final bool householdSetupDone;
+
+  Map<String, dynamic> toJson() => _$UserDtoToJson(this);
+
+  AuthUser toDomain() => AuthUser(
+    id: id,
+    phone: phone,
+    fullName: fullName,
+    householdSetupDone: householdSetupDone,
+  );
+}
+
+@JsonSerializable(createToJson: false, explicitToJson: true)
+final class VerifyOtpResponseDto {
+  const VerifyOtpResponseDto({
+    required this.accessToken,
+    required this.refreshToken,
+    required this.expiresIn,
+    required this.user,
+    this.isNewUser = false,
+  });
+
+  factory VerifyOtpResponseDto.fromJson(Map<String, dynamic> json) =>
+      _$VerifyOtpResponseDtoFromJson(json);
+
+  final String accessToken;
+  final String refreshToken;
+
+  /// Số giây access token còn sống.
+  final int expiresIn;
+  @JsonKey(defaultValue: false)
+  final bool isNewUser;
+  final UserDto user;
+}
+
+@JsonSerializable()
+final class RefreshRequestDto {
+  const RefreshRequestDto({required this.refreshToken});
+
+  final String refreshToken;
+
+  Map<String, dynamic> toJson() => _$RefreshRequestDtoToJson(this);
+}
+
+@JsonSerializable(createToJson: false)
+final class RefreshResponseDto {
+  const RefreshResponseDto({
+    required this.accessToken,
+    required this.refreshToken,
+    required this.expiresIn,
+  });
+
+  factory RefreshResponseDto.fromJson(Map<String, dynamic> json) =>
+      _$RefreshResponseDtoFromJson(json);
+
+  final String accessToken;
+  final String refreshToken;
+  final int expiresIn;
+}
