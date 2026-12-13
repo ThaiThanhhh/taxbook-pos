@@ -23,6 +23,8 @@ Mở [Web Demo](http://127.0.0.1:4317) nếu trình duyệt chưa tự mở. Ch�
 
 Các script dùng cluster riêng dưới `%LOCALAPPDATA%\TaxBookMentorDemo`, cổng PostgreSQL 55439 và cổng Web 4317 trên loopback. Cluster PostgreSQL gốc trên máy có thể tiếp tục chạy. Tài khoản test và mã điều khiển được tạo riêng cho demo, lưu mã hóa bằng Windows DPAPI. Mỗi lần reset hoặc chạy tự động tạo schema mới ngẫu nhiên và dọn schema phiên trước. Demo CLI có vòng đời riêng.
 
+Nếu cổng PostgreSQL mặc định không thể bind trên máy, có thể đặt `DEMO_PG_PORT` trước khi chạy script, ví dụ `$env:DEMO_PG_PORT='56439'`; mọi script demo đọc cùng giá trị này. Cổng phải từ 1024 đến 65535. Chỉ đổi cổng kết nối của cluster demo riêng, không sửa PostgreSQL service khác.
+
 ## Bằng chứng và trình bày
 
 - [3 phút](docs/DEMO-SCRIPT-3MIN.md) · [5 phút](docs/DEMO-SCRIPT-5MIN.md) · [10 phút](docs/DEMO-SCRIPT-10MIN.md)

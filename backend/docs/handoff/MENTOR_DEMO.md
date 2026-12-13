@@ -1,5 +1,16 @@
 # Demo Ledger & Tax trước mentor Chung Zen — 3 phút
 
+## Mốc bàn giao mới nhất — 13/12/2026
+
+- Main: `722436eaf2507d9799cfe1ba61623de9854c1d40`; GitHub Actions CI
+  [49003575250](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/49003575250) SUCCESS.
+- PR #6 và PR #7–#9 đã merged. PR #4 cũ vẫn OPEN/CONFLICTING, không có review;
+  không dùng PR #4 để merge lại code nền đã được thay thế.
+- PR #55 Mobile đang OPEN/APPROVED, chưa merge; PR #58 Sales của Dũng còn Draft.
+- Kết quả demo 11/11 và kiểm thử cục bộ nằm trên nhánh demo cá nhân, xem
+  [TEST-REPORT](../../demo-web/docs/TEST-REPORT.md). Chưa tái chạy thành công toàn bộ
+  suite trên main SHA mới trong lần rà soát này.
+
 Bằng chứng cập nhật 06/11/2026: implementation `4499d54`, [PR CI SUCCESS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/42215866913)
 và [push CI SUCCESS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/42215862263).
 Xem [báo cáo cá nhân](PERSONAL_REPORT_VI.md) và [phân loại yêu cầu](REQUIREMENTS_STATUS.md).

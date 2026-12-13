@@ -2,7 +2,8 @@
 $Backend = Split-Path $PSScriptRoot
 $Runtime = Join-Path $env:LOCALAPPDATA 'TaxBookMentorDemo'
 $Cluster = Join-Path $Runtime 'postgres'
-$PgPort = 55439
+$PgPort = if ($env:DEMO_PG_PORT) { [int]$env:DEMO_PG_PORT } else { 55439 }
+if ($PgPort -lt 1024 -or $PgPort -gt 65535) { throw 'DEMO_PG_PORT phải nằm trong khoảng 1024–65535.' }
 $WebPort = 4317
 $DemoOrigin = "http://127.0.0.1:$WebPort"
 $PasswordFile = Join-Path $Runtime 'postgres-password.dpapi'

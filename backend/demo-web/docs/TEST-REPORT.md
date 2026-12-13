@@ -1,5 +1,31 @@
 # Kết quả kiểm thử thực tế
 
+## Tái kiểm tra ngày 13/12/2026 — nhánh demo cá nhân
+
+Nhánh `codex/ledger-tax-mentor-demo`, HEAD `c6a5cd6`. Chạy
+`RUN-TESTS.ps1 -SkipInstall` trên PostgreSQL demo riêng tại cổng 56439. Lượt đầu
+phát hiện cấu hình script mặc định 55439 không khớp với cổng cluster đang chạy.
+Đã bổ sung override `DEMO_PG_PORT` có kiểm tra 1024–65535, sau đó chạy lại toàn bộ
+runner thành công. Cập nhật script/hướng dẫn nằm trong `DEMO-ENV.ps1` và
+`README-DEMO.md`; không thay đổi service Ledger/Tax.
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| Build | PASS |
+| Lint | PASS, còn 1 warning `deviceId` chưa dùng trong test Sales |
+| Jest | 101 passed; 25 skipped ở 5 suite PostgreSQL Sales/Invoice do thiếu sandbox nhóm |
+| Ledger & Tax trên PostgreSQL | 40/40 PASS, không skip |
+| Migration rehearsal PostgreSQL | 3/3 PASS; bao gồm 12 migration, replay/order/checksum, rollback và legacy upgrade |
+| Ledger demo | PASS; revenue 150.000 VND, expense 50.000 VND, 5 entries, revision 8→9 |
+| Production audit | 0 vulnerabilities |
+| Dọn DB kiểm thử | PASS; 0 database `taxbook_test_*` còn lại |
+| Web Demo đang mở | Vẫn phản hồi tại `http://127.0.0.1:4317`; dữ liệu phiên hiện tại được giữ nguyên |
+
+`npm ci` không chạy ở lượt này vì dùng `-SkipInstall` và dependencies đã có sẵn. Một
+lần thử cài sạch trong worktree tạm tại main `722436e` không hoàn tất; do đó kết quả
+này xác nhận source ở nhánh demo, không khẳng định test toàn backend trên main mới.
+GitHub Actions main `722436e` có CI SUCCESS: [run 49003575250](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/49003575250).
+
 ## Nghiệm thu ngày 07/12/2026
 
 Chạy trên nhánh demo đã fast-forward tới main 761d826. PostgreSQL 17 local riêng, Node 26.7.0, npm 11.19.0.

@@ -1,5 +1,22 @@
 # Nghiệm thu và bằng chứng Ledger & Tax
 
+## Trạng thái hiện tại — 13/12/2026
+
+- PR #6 đã merge vào main; PR #7–#9 đã merge lần lượt vào chuỗi tích hợp.
+- Main mới nhất được fetch: `722436eaf2507d9799cfe1ba61623de9854c1d40`; CI
+  [49003575250](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/49003575250) SUCCESS.
+- PR #4 của Bảo vẫn OPEN, base main, HEAD `eae1efa571c999139691483067481c343fb6263f`,
+  GitHub báo `CONFLICTING`, không có review. Check xanh gần nhất là 31/10 và không
+  chứng minh trạng thái hiện tại. Đây là PR nền cũ đã được thay thế bởi #6–#9; không
+  merge bản cũ lên main. Chủ PR/nhóm trưởng cần đóng PR #4 hoặc nêu cụ thể phần nào
+  cần giữ. Đây là nút thắt GitHub còn lại phía tài khoản Bảo.
+- PR #55 Mobile: OPEN, APPROVED, base `integration/mobile`, chưa merge. PR #58 Sales
+  của Dũng: OPEN/Draft. Đây là dependency nhóm, không phải lỗi Ledger core.
+- Build/lint, 41 PostgreSQL tests, 3 rehearsal tests, audit và demo 11/11 được ghi
+  trong [TEST-REPORT](../../demo-web/docs/TEST-REPORT.md) trên nhánh demo. Lần tái
+  chạy `npm ci` trên worktree main mới trong ngày này không hoàn tất, nên không khẳng
+  định test local PASS trên SHA main mới.
+
 Chủ phần việc: Lê Hoài Bảo (`052205001004`). Ngày kiểm tra GitHub: 06/11/2026.
 Implementation đã đồng bộ/kiểm thử: [4499d5418a0037ab3869448f8b35557a7be9a779](https://github.com/ThaiThanhhh/taxbook-pos/commit/4499d5418a0037ab3869448f8b35557a7be9a779),
 hai parent 9ea0d80 và f09690d. Các commit đóng gói tài liệu sau SHA này cần CI riêng.
