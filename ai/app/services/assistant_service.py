@@ -42,6 +42,25 @@ class LedgerAssistantService:
             return f"Tháng {int(month):02d}/{year}"
         return period
 
+    @staticmethod
+    def _evaluate_tax_threshold_warning(revenue: float) -> Optional[str]:
+        threshold = 200_000_000
+        if revenue <= 0:
+            return None
+        ratio = revenue / threshold
+        if ratio > 1.0:
+            return (
+                f"Doanh thu kỳ này ({revenue:,.0f} VNĐ) đã vượt ngưỡng miễn thuế 200.000.000 VNĐ/năm. "
+                "Hộ kinh doanh thuộc diện phải kê khai và nộp thuế GTGT, TNCN theo quy định."
+            ).replace(",", ".")
+        if ratio >= 0.85:
+            pct = round(ratio * 100, 1)
+            return (
+                f"Cảnh báo: Doanh thu đã đạt {pct}% ngưỡng miễn thuế 200.000.000 VNĐ/năm. "
+                "Nếu vượt mốc 200 triệu đồng, hộ sẽ phát sinh nghĩa vụ nộp thuế GTGT và TNCN."
+            ).replace(",", ".")
+        return None
+
     @classmethod
     def _build_mock_ledger(cls, household_id: str, period: str, sector_key: str) -> Optional[Dict[str, Any]]:
         if household_id not in cls.KNOWN_MOCK_HOUSEHOLDS:
@@ -177,7 +196,7 @@ class LedgerAssistantService:
             kw in q for kw in [
                 "thuế suất", "bao nhiêu phần trăm", "ngưỡng", "miễn thuế",
                 "dưới ", "trở xuống", "thông tư", "nghị định",
-                "máy tính tiền", "sổ sách", "hạn nộp", "luật"
+                "máy tính tiền", "sổ sách", "luật"
             ]
         )
 
@@ -301,6 +320,40 @@ class LedgerAssistantService:
             intent = "INVOICE_STATS_INQUIRY"
             citations = [f"Thống kê chứng từ {data['period']} (Cập nhật lúc {data['last_synced_at']})"]
 
+        elif any(kw in q for kw in ["tóm tắt", "tổng hợp", "báo cáo thuế", "nghĩa vụ thuế"]):
+            is_exempt = data["total_revenue"] <= 200_000_000
+            vat_pct = f"{tax_cfg['vat'] * 100:g}%"
+            pit_pct = f"{tax_cfg['pit'] * 100:g}%"
+            if is_exempt:
+                answer = (
+                    f"Tóm tắt nghĩa vụ thuế {data['period']} của {data['household_name']} (ngành {tax_cfg['name']}): "
+                    f"Doanh thu đạt {fmt_vnd(data['total_revenue'])} (dưới ngưỡng miễn thuế 200 triệu đồng/năm), "
+                    f"thuế GTGT và TNCN phải nộp là 0 VNĐ. Hạn nộp tờ khai chậm nhất: {data['tax_deadline']}."
+                )
+            else:
+                answer = (
+                    f"Tóm tắt nghĩa vụ thuế {data['period']} của {data['household_name']} (ngành {tax_cfg['name']}): "
+                    f"Doanh thu {fmt_vnd(data['total_revenue'])}, tổng thuế phải nộp {fmt_vnd(data['total_tax_payable'])} "
+                    f"(GTGT {vat_pct}: {fmt_vnd(data['vat_payable'])}, TNCN {pit_pct}: {fmt_vnd(data['pit_payable'])}). "
+                    f"Hạn nộp chậm nhất: {data['tax_deadline']}."
+                )
+            intent = "TAX_PERIOD_SUMMARY"
+            citations = [
+                f"Sổ doanh thu {data['period']}: {fmt_vnd(data['total_revenue'])} ({data['invoice_count']} hóa đơn)",
+                f"Ngưỡng miễn thuế 2026 (200 triệu đồng/năm) & Biểu thuế ngành {tax_cfg['name']}",
+            ]
+
+        elif any(kw in q for kw in ["hạn", "bao giờ", "khi nào", "lịch nộp", "thời hạn"]):
+                    answer = (
+                        f"Đối với kỳ {data['period']}, thời hạn nộp hồ sơ khai thuế và nộp thuế chậm nhất của "
+                        f"{data['household_name']} là ngày {data['tax_deadline']}."
+                    )
+                    intent = "TAX_DEADLINE_INQUIRY"
+                    citations = [
+                        f"Lịch kê khai thuế kỳ {data['period']}: Hạn chót {data['tax_deadline']}",
+                        "Luật Quản lý thuế & quy định kê khai hộ kinh doanh 2026",
+                    ]
+
         elif any(kw in q for kw in ["thuế", "nộp bao nhiêu", "kê khai", "gtgt", "tncn"]):
             vat_pct = f"{tax_cfg['vat'] * 100:g}%"
             pit_pct = f"{tax_cfg['pit'] * 100:g}%"
@@ -358,13 +411,16 @@ class LedgerAssistantService:
             intent = "TOP_ITEMS_INQUIRY"
             citations = [f"Thống kê {data['invoice_count']} giao dịch POS trong {data['period']}"]
 
+
         else:
             answer = (
                 "Tôi có thể giúp bạn tra cứu nhanh: số thuế phải nộp trong kỳ, lãi/lỗ, "
-                "doanh thu – chi phí hoặc các món bán chạy nhất. Bạn muốn xem thông tin nào?"
+                "doanh thu – chi phí, hạn nộp thuế hoặc các món bán chạy nhất. Bạn muốn xem thông tin nào?"
             )
             intent = "GENERAL_HELP"
             citations = []
+
+        tax_warning = cls._evaluate_tax_threshold_warning(float(data.get("total_revenue", 0)))
 
         return {
             "status": "success",
@@ -375,6 +431,7 @@ class LedgerAssistantService:
             "question": question,
             "intent": intent,
             "answer": answer,
+            "tax_warning": tax_warning,
             "citations": citations,
             "disclaimer": disclaimer,
             "suggested_questions": [
@@ -382,6 +439,69 @@ class LedgerAssistantService:
                 "Lợi nhuận ròng tháng này là bao nhiêu?",
                 "Món nào đang bán chạy nhất?",
             ],
+        }
+    @classmethod
+    def get_periodic_tax_summary(
+        cls,
+        household_id: str = "HKD_COMTAM_01",
+        period: Optional[str] = None,
+        sector: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Tổng hợp báo cáo nghĩa vụ thuế định kỳ theo ngưỡng miễn thuế 200 triệu đồng/năm (2026)."""
+        target_period = period or cls._current_period()
+        sector_key = (sector or "FNB").upper()
+        tax_cfg = cls.TAX_RATES_BY_SECTOR.get(
+            sector_key,
+            cls.TAX_RATES_BY_SECTOR["FNB"],
+        )
+
+        ledger = cls.fetch_ledger_summary(
+            household_id,
+            period=target_period,
+            sector=sector_key,
+        )
+
+        if ledger is None or ledger.get("status") == "not_found":
+            return {
+                "status": "not_found",
+                "household_id": household_id,
+                "period": target_period,
+                "message": f"Không tìm thấy dữ liệu sổ sách của hộ kinh doanh '{household_id}'.",
+            }
+
+        is_mock = bool(ledger.get("is_mock", False))
+        revenue = float(ledger.get("total_revenue", 0))
+        threshold = 200_000_000
+        is_exempt = revenue <= threshold
+        vat_payable = 0.0 if is_exempt else float(ledger.get("vat_payable", round(revenue * tax_cfg["vat"])))
+        pit_payable = 0.0 if is_exempt else float(ledger.get("pit_payable", round(revenue * tax_cfg["pit"])))
+        total_tax_payable = vat_payable + pit_payable
+        tax_warning = cls._evaluate_tax_threshold_warning(revenue)
+
+        return {
+            "status": "success",
+            "household_id": household_id,
+            "household_name": ledger.get("household_name", household_id),
+            "sector": sector_key,
+            "sector_name": tax_cfg["name"],
+            "period": ledger.get("period", cls._format_period_label(target_period)),
+            "is_mock": is_mock,
+            "revenue_summary": {
+                "total_revenue": revenue,
+                "tax_free_threshold_2026": threshold,
+                "is_tax_exempt": is_exempt,
+                "threshold_usage_percent": round((revenue / threshold) * 100, 1) if threshold > 0 else 0.0,
+            },
+            "tax_breakdown": {
+                "vat_rate": tax_cfg["vat"],
+                "pit_rate": tax_cfg["pit"],
+                "vat_payable": vat_payable,
+                "pit_payable": pit_payable,
+                "total_tax_payable": total_tax_payable,
+            },
+            "filing_deadline": ledger.get("tax_deadline", "Ngày 20 tháng kế tiếp"),
+            "tax_warning": tax_warning,
+            "disclaimer": "Báo cáo tổng hợp tự động từ dữ liệu sổ sách POS theo quy định thuế hộ kinh doanh 2026.",
         }
 
     @classmethod

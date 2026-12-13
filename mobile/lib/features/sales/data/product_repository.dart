@@ -19,6 +19,130 @@ final class ProductRepository implements ProductCatalog {
   final AppDatabase _database;
   final Clock _clock;
   final AssetBundle _assetBundle;
+  Future<void>? _barcodesReady;
+
+  /// Bảng mã vạch local, không thuộc schema drift (F01 không có cột barcode).
+  /// Không đụng API sync/outbox. UNIQUE cho phép nhiều NULL, không cho trùng mã.
+  Future<void> _ensureBarcodes() {
+    return _barcodesReady ??= _database.customStatement(
+      'CREATE TABLE IF NOT EXISTS product_barcodes ('
+      'product_id TEXT NOT NULL PRIMARY KEY, '
+      'barcode TEXT NOT NULL UNIQUE)',
+    );
+  }
+
+  /// Đọc cả món đã ẩn, để màn sửa nạp lại được.
+  Future<StoredProductForm?> readProductForm(String id) async {
+    await _ensureBarcodes();
+    final row = await (_database.select(_database.products)
+          ..where((p) => p.id.equals(id)))
+        .getSingleOrNull();
+    if (row == null) return null;
+    final code = await _database
+        .customSelect(
+          'SELECT barcode FROM product_barcodes WHERE product_id = ?',
+          variables: [Variable<String>(id)],
+        )
+        .getSingleOrNull();
+    return StoredProductForm(
+      id: row.id,
+      name: row.name,
+      unitPriceVnd: row.unitPriceVnd,
+      unitLabel: row.unitLabel,
+      isActive: row.isActive == 1,
+      barcode: code?.read<String>('barcode'),
+    );
+  }
+
+  /// Chủ mã vạch, kể cả món đã ẩn. Null nếu chưa ai dùng.
+  Future<({String id, String name})?> barcodeOwner(String barcode) async {
+    await _ensureBarcodes();
+    final code = barcode.trim();
+    if (code.isEmpty) return null;
+    final row = await _database
+        .customSelect(
+          'SELECT p.id AS id, p.name AS name '
+          'FROM product_barcodes b '
+          'INNER JOIN products p ON p.id = b.product_id '
+          'WHERE b.barcode = ?',
+          variables: [Variable<String>(code)],
+        )
+        .getSingleOrNull();
+    if (row == null) return null;
+    return (id: row.read<String>('id'), name: row.read<String>('name'));
+  }
+
+  /// Ghi món + mã vạch trong một transaction. Không gọi mạng.
+  ///
+  /// Trùng mã của sản phẩm khác thì ném [ProductBarcodeTaken], không ghi dở.
+  Future<void> writeProduct({
+    required String id,
+    required String name,
+    required int unitPriceVnd,
+    required String unitLabel,
+    required bool isActive,
+    String? barcode,
+  }) async {
+    await _ensureBarcodes();
+    final trimmedName = name.trim();
+    final code = barcode?.trim();
+    final stored = (code == null || code.isEmpty) ? null : code;
+    final updatedAt = _clock.nowUtc().toUtc().toIso8601String();
+    await _database.transaction(() async {
+      if (stored != null) {
+        final owner = await _database
+            .customSelect(
+              'SELECT p.id AS id, p.name AS name '
+              'FROM product_barcodes b '
+              'INNER JOIN products p ON p.id = b.product_id '
+              'WHERE b.barcode = ?',
+              variables: [Variable<String>(stored)],
+            )
+            .getSingleOrNull();
+        if (owner != null && owner.read<String>('id') != id) {
+          throw ProductBarcodeTaken(owner.read<String>('name'));
+        }
+      }
+      await _database
+          .into(_database.products)
+          .insertOnConflictUpdate(
+            ProductsCompanion.insert(
+              id: id,
+              name: trimmedName,
+              unitPriceVnd: unitPriceVnd,
+              unitLabel: unitLabel,
+              isActive: Value(isActive ? 1 : 0),
+              updatedAt: updatedAt,
+            ),
+          );
+      await _database.customStatement(
+        'DELETE FROM product_barcodes WHERE product_id = ?',
+        [id],
+      );
+      if (stored != null) {
+        await _database.customStatement(
+          'INSERT INTO product_barcodes (product_id, barcode) VALUES (?, ?)',
+          [id, stored],
+        );
+      }
+    });
+  }
+
+  /// Ẩn món (`is_active = 0`). Không xóa, không sửa đơn đã bán.
+  Future<void> hideProduct(String id) async {
+    final updatedAt = _clock.nowUtc().toUtc().toIso8601String();
+    final changed = await (_database.update(_database.products)
+          ..where((p) => p.id.equals(id)))
+        .write(
+          ProductsCompanion(
+            isActive: const Value(0),
+            updatedAt: Value(updatedAt),
+          ),
+        );
+    if (changed == 0) {
+      throw StateError('Không thấy sản phẩm để ẩn.');
+    }
+  }
 
   /// Đọc, kiểm tra toàn bộ asset trước khi bắt đầu transaction.
   ///
@@ -119,4 +243,33 @@ String _requiredString(Map<String, Object?> item, String field, int index) {
     );
   }
   return value;
+}
+
+/// Món đọc cho form sửa, gồm cả món đã ẩn và mã vạch (nếu có).
+final class StoredProductForm {
+  const StoredProductForm({
+    required this.id,
+    required this.name,
+    required this.unitPriceVnd,
+    required this.unitLabel,
+    required this.isActive,
+    this.barcode,
+  });
+
+  final String id;
+  final String name;
+  final int unitPriceVnd;
+  final String unitLabel;
+  final bool isActive;
+  final String? barcode;
+}
+
+/// Mã vạch đã thuộc sản phẩm khác. Transaction được rollback.
+final class ProductBarcodeTaken implements Exception {
+  const ProductBarcodeTaken(this.ownerName);
+
+  final String ownerName;
+
+  @override
+  String toString() => 'ProductBarcodeTaken($ownerName)';
 }

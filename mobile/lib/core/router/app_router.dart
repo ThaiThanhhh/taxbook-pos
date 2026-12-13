@@ -4,6 +4,7 @@ import 'package:dt13_pos/core/widgets/design_gallery_screen.dart';
 import 'package:dt13_pos/features/auth/presentation/login_screen.dart';
 import 'package:dt13_pos/features/auth/presentation/splash_screen.dart';
 import 'package:dt13_pos/features/payment/presentation/payment_screen.dart';
+import 'package:dt13_pos/features/sales/presentation/product_form_page.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_history_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_order_detail_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_screen.dart';
@@ -50,6 +51,17 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.settings,
         builder: (_, _) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.productNew,
+        builder: (_, _) => const ProductFormPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.productEdit,
+        builder: (_, state) {
+          final id = state.pathParameters['id']!;
+          return ProductFormPage(key: ValueKey(id), productId: id);
+        },
       ),
       if (kDebugMode)
         GoRoute(

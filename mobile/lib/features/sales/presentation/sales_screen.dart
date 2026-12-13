@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/widgets/empty_state.dart';
@@ -56,6 +58,13 @@ class SalesScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text(title),
         actions: [
+          IconButton(
+            tooltip: 'Thêm sản phẩm',
+            icon: const Icon(Icons.add),
+            onPressed: () async {
+              await context.push<void>(AppRoutes.productNew);
+            },
+          ),
           IconButton(
             tooltip: 'Đơn đã bán',
             icon: const Icon(Icons.receipt_long),
@@ -133,19 +142,26 @@ class _ProductGridState extends ConsumerState<_ProductGrid> {
         itemCount: widget.products.length,
         itemBuilder: (context, index) {
           final product = widget.products[index];
-          return ProductTile(
-            key: ValueKey(product.id),
-            product: product,
-            onTap: () => ref
-                .read(cartProvider.notifier)
-                .add(
-                  CartLine(
-                    productId: product.id,
-                    name: product.name,
-                    unitPriceVnd: product.unitPriceVnd,
-                    quantity: 1,
+          return GestureDetector(
+            onLongPress: () {
+              unawaited(
+                context.push<void>(AppRoutes.productEditLocation(product.id)),
+              );
+            },
+            child: ProductTile(
+              key: ValueKey(product.id),
+              product: product,
+              onTap: () => ref
+                  .read(cartProvider.notifier)
+                  .add(
+                    CartLine(
+                      productId: product.id,
+                      name: product.name,
+                      unitPriceVnd: product.unitPriceVnd,
+                      quantity: 1,
+                    ),
                   ),
-                ),
+            ),
           );
         },
       ),
