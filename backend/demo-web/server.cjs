@@ -57,6 +57,13 @@ async function main() {
       const [file, type] = assets[target.pathname];
       response.writeHead(200, { 'Content-Type': type });
       response.end(await readFile(join(__dirname, 'public', file)));
+    } else if (request.method === 'POST' && target.pathname === '/households') {
+      if (request.headers.origin !== origin || request.headers['content-type'] !== 'application/json') {
+        return json(response, 403, { error: 'Yêu cầu phải đến từ trang demo cùng origin.' });
+      }
+      const body = await payload(request);
+      const household = await session.createHousehold(body.name);
+      json(response, 201, { household, households: await session.households() });
     } else if (request.method === 'GET' && target.pathname === '/state') {
       const from = target.searchParams.get('from'), to = target.searchParams.get('to');
       json(response, 200, await session.state(from === null && to === null ? undefined : { from, to }, {
@@ -87,7 +94,8 @@ async function main() {
       }
       const action = target.pathname.split('/').at(-1);
       const household = target.searchParams.get('household') ?? 'demo-a';
-      if (!['demo-a', 'demo-b'].includes(household)) return json(response, 422, { error: 'Hộ demo không hợp lệ.' });
+      if (!(await session.hasHousehold(household))) return json(response, 404, { error: 'Hộ demo không tồn tại.' });
+      if (!['demo-a', 'demo-b'].includes(household)) return json(response, 403, { error: 'Hộ mới trong phiên demo chỉ hỗ trợ xem sổ; các thao tác mẫu chỉ chạy trên Hộ A/B.' });
       if (household === 'demo-b' && !['security','isolation','migration','locked','concurrent','rollback','run','reset'].includes(action)) {
         return json(response, 403, { error: 'Thao tác này chỉ áp dụng cho hộ A.' });
       }

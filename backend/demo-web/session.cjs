@@ -61,9 +61,14 @@ async function openSession() {
     let snapshotB, expense, ocr, snapshotId, matchedLine;
     const events = [];
     await db.query('CREATE TABLE fake_sale(household_id text,id text,status text,PRIMARY KEY(household_id,id))');
-    await db.query("INSERT INTO tax_period(id,household_id,label,start_date,end_date) VALUES ($1,$2,'2026-10',$3,$4)", [period,A,range.from,range.to]);
-
-    await db.query("INSERT INTO tax_period(id,household_id,label,start_date,end_date) VALUES ($1,$2,'2026-10',$3,$4)", [periodB,B,range.from,range.to]);
+    await db.query(`CREATE TABLE demo_household (
+      id text PRIMARY KEY,
+      name text NOT NULL,
+      normalized_name text NOT NULL UNIQUE,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`);
+    await db.query("INSERT INTO demo_household(id,name,normalized_name) VALUES ($1,'Hộ A','hộ a'),($2,'Hộ B','hộ b')", [A,B]);
+    await db.query("INSERT INTO tax_period(id,household_id,label,start_date,end_date) VALUES ($1,$2,'2026-10',$3,$4),($5,$6,'2026-10',$3,$4)", [period,A,range.from,range.to,periodB,B]);
 
     function authorization(household, role) {
       return 'Bearer ' + sign({ household_id: household, role }, secret,
@@ -320,19 +325,49 @@ async function openSession() {
       snapshotB = { id: saved.id, ocrId: draft.id };
     }
 
+    async function households() {
+      return (await db.query('SELECT id,name FROM demo_household ORDER BY created_at,id')).rows;
+    }
+    async function hasHousehold(household) {
+      return (await db.query('SELECT 1 FROM demo_household WHERE id=$1', [household])).rowCount === 1;
+    }
+    async function createHousehold(name) {
+      if (typeof name !== 'string') throw Object.assign(new Error('Tên hộ kinh doanh không hợp lệ.'), { status: 422 });
+      const normalized = name.trim().normalize('NFC');
+      if (normalized.length < 2 || normalized.length > 80 || /[\u0000-\u001f\u007f]/.test(normalized)) {
+        throw Object.assign(new Error('Tên hộ phải có từ 2 đến 80 ký tự.'), { status: 422 });
+      }
+      const id = 'demo-user-' + randomUUID();
+      try {
+        await db.transaction(async client => {
+          await client.query('INSERT INTO demo_household(id,name,normalized_name) VALUES ($1,$2,$3)',
+            [id, normalized, normalized.toLocaleLowerCase('vi-VN')]);
+          await client.query("INSERT INTO tax_period(id,household_id,label,start_date,end_date) VALUES ($1,$2,'2026-10',$3,$4)",
+            [randomUUID(),id,range.from,range.to]);
+        });
+      } catch (error) {
+        if (error.code === '23505') throw Object.assign(new Error('Tên hộ này đã tồn tại trong phiên demo.'), { status: 409 });
+        throw error;
+      }
+      return { id, name: normalized };
+    }
+
     async function state(selected = range, { household = A, book, ledgerFrom, ledgerTo } = {}) {
-      if (![A,B].includes(household)) throw Object.assign(new Error('Invalid demo household.'), { status: 422 });
+      const householdList = await households();
+      const householdInfo = householdList.find(row => row.id === household);
+      if (!householdInfo) throw Object.assign(new Error('Hộ demo không tồn tại.'), { status: 404 });
       const query = new URLSearchParams({ limit: '200' });
       for (const [key, value] of [['book',book],['from',ledgerFrom],['to',ledgerTo]]) {
         if (value) query.set(key, value);
       }
-      const id = household === A ? snapshotId : snapshotB?.id;
+      const id = household === A ? snapshotId : household === B ? snapshotB?.id : undefined;
       const [entries, totals, day, month, bank, snapshot] = await Promise.all([
         request('/ledger?' + query, { household }), summary.range(household, selected),
         summary.buckets(household, selected, { by: 'DAY' }), summary.buckets(household, selected, { by: 'MONTH' }),
         request('/bank-statements/matches', { household }), id ? snapshotReader().readSnapshot(household, id) : null,
       ]);
       return { ledger: entries.items, totals, day, month, bank: bank.items, snapshot, household,
+        household_name: householdInfo.name, households: householdList,
         sales: household === A ? [...sales].map(([id, value]) => ({ id, amount_vnd: value.amount_vnd, cancelled: value.cancelled })) : [],
         ocrEntries: household === A ? [...ocrEntries.values()] : [], expense: household === A ? expense : null, ocr: household === A ? ocr : null, matchedLine: household === A ? matchedLine : null, events: household === A ? events.slice(-100) : [] };
     }
@@ -366,7 +401,7 @@ async function openSession() {
       assert.equal(api.ledger[0].amount_vnd, 150000);
       return { api: api.ledger[0], postgres_count: stored.count };
     }
-    return { close, act, state, run, ledgerProof };
+    return { close, act, state, run, ledgerProof, households, hasHousehold, createHousehold };
   } catch (error) {
     await close();
     throw error;

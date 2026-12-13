@@ -4,10 +4,11 @@ $Runtime = Join-Path $env:LOCALAPPDATA 'TaxBookMentorDemo'
 $Cluster = Join-Path $Runtime 'postgres'
 $PgPort = if ($env:DEMO_PG_PORT) { [int]$env:DEMO_PG_PORT } else { 55439 }
 if ($PgPort -lt 1024 -or $PgPort -gt 65535) { throw 'DEMO_PG_PORT phải nằm trong khoảng 1024–65535.' }
-$WebPort = 4317
+$WebPort = if ($env:DEMO_WEB_PORT) { [int]$env:DEMO_WEB_PORT } else { 4317 }
+if ($WebPort -lt 1024 -or $WebPort -gt 65535) { throw 'DEMO_WEB_PORT phải nằm trong khoảng 1024–65535.' }
 $DemoOrigin = "http://127.0.0.1:$WebPort"
 $PasswordFile = Join-Path $Runtime 'postgres-password.dpapi'
-$ControlFile = Join-Path $Runtime 'control.dpapi'
+$ControlFile = if ($WebPort -eq 4317) { Join-Path $Runtime 'control.dpapi' } else { Join-Path $Runtime "control-$WebPort.dpapi" }
 
 function Find-PgBin {
     if ($env:DEMO_PG_BIN -and (Test-Path (Join-Path $env:DEMO_PG_BIN 'initdb.exe'))) { return $env:DEMO_PG_BIN }

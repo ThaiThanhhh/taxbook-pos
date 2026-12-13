@@ -26,6 +26,14 @@ lần thử cài sạch trong worktree tạm tại main `722436e` không hoàn t
 này xác nhận source ở nhánh demo, không khẳng định test toàn backend trên main mới.
 GitHub Actions main `722436e` có CI SUCCESS: [run 49003575250](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/49003575250).
 
+### Thêm hộ kinh doanh trong Web Demo
+
+Ngày 13/12/2026, smoke flow local đã tạo hộ `Hộ kiểm tra thao tác` qua endpoint
+same-origin, xác nhận hộ xuất hiện trong danh sách và có 0 bút toán/doanh thu ban đầu;
+sau đó reset riêng phiên mới về Hộ A/B và xác nhận tổng bằng 0. Phiên cũ tại cổng
+4317 không bị thay đổi. Đây là metadata demo trong schema test, không phải đăng ký
+household production; hộ tùy chỉnh chỉ xem sổ, thao tác fixture vẫn giới hạn Hộ A/B.
+
 ## Nghiệm thu ngày 07/12/2026
 
 Chạy trên nhánh demo đã fast-forward tới main 761d826. PostgreSQL 17 local riêng, Node 26.7.0, npm 11.19.0.

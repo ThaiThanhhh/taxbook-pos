@@ -233,7 +233,9 @@ function inputForm(title, ...controls) {
   return card(title, form);
 }
 function householdChooser() {
-  const field = control('household', 'Hộ đang xem', 'select', household, [['demo-a','Hộ A'],['demo-b','Hộ B']]);
+  const manager = element('div', null, 'household-manager');
+  const field = control('household', 'Hộ đang xem', 'select', household,
+    (state?.households ?? [{ id: 'demo-a', name: 'Hộ A' }, { id: 'demo-b', name: 'Hộ B' }]).map(item => [item.id, item.name]));
   field.querySelector('select').addEventListener('change', event => {
     if (busy) return;
     household = event.target.value;
@@ -243,7 +245,49 @@ function householdChooser() {
     filteredLedger = null;
     void request('/state');
   });
-  return field;
+  const form = element('form', null, 'household-create');
+  const nameLabel = element('label', 'Tên hộ mới');
+  const nameInput = element('input');
+  Object.assign(nameInput, { name: 'name', type: 'text', minLength: 2, maxLength: 80, required: true,
+    placeholder: 'Ví dụ: Tạp hóa Hoa Mai', disabled: busy });
+  nameLabel.append(nameInput);
+  const submit = element('button', 'Thêm hộ');
+  submit.type = 'submit';
+  submit.className = 'primary';
+  submit.disabled = busy;
+  form.append(nameLabel, submit);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    void addHousehold(nameInput.value);
+  });
+  const note = element('p', 'Hộ mới được lưu trong phiên demo hiện tại. Thao tác dữ liệu mẫu chỉ áp dụng cho Hộ A/B.', 'muted household-note');
+  manager.append(field, form, note);
+  return manager;
+}
+
+async function addHousehold(name) {
+  if (busy) return;
+  busy = true;
+  render();
+  feedback('Đang tạo hộ kinh doanh…');
+  try {
+    const response = await fetch('/households', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || `Tạo hộ thất bại (HTTP ${response.status})`);
+    household = payload.household.id;
+    state = null;
+    rangeState = null;
+    ledgerQuery = {};
+    filteredLedger = null;
+    busy = false;
+    await request('/state');
+    feedback(`Đã thêm ${payload.household.name}. Hộ đang được chọn và dữ liệu được cô lập riêng.`);
+  } catch (error) {
+    busy = false;
+    render();
+    feedback(error.message, 'error');
+  }
 }
 function ledgerFilters() {
   const form = element('form', null, 'filters');
@@ -355,8 +399,11 @@ async function trigger(action) {
 
 function render() {
   const { title, subtitle, actions } = views[active];
+  const selectedHousehold = state?.households?.find(item => item.id === household);
   $('title').textContent = title;
-  $('description').textContent = household === 'demo-b' ? subtitle.replace('Hộ A ·', 'Hộ B ·') : subtitle;
+  $('description').textContent = selectedHousehold
+    ? subtitle.replace(/Hộ A|hộ A/g, selectedHousehold.name)
+    : subtitle;
   for (const link of $('navigation').children) {
     if (link.hash === `#${active}`) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -365,7 +412,8 @@ function render() {
     const button = element('button', labels[action], index === 0 ? 'primary' : '');
     button.type = 'button';
     button.dataset.action = action;
-    button.disabled = busy || !state || (household === 'demo-b' && !['isolation','run','reset','security','migration','locked','concurrent','rollback'].includes(action));
+    button.disabled = busy || !state || (!['demo-a','demo-b'].includes(household)) ||
+      (household === 'demo-b' && !['isolation','run','reset','security','migration','locked','concurrent','rollback'].includes(action));
     button.addEventListener('click', () => void trigger(action));
     return button;
   }));

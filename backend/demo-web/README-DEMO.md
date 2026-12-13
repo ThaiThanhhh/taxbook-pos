@@ -25,6 +25,16 @@ Các script dùng cluster riêng dưới `%LOCALAPPDATA%\TaxBookMentorDemo`, c�
 
 Nếu cổng PostgreSQL mặc định không thể bind trên máy, có thể đặt `DEMO_PG_PORT` trước khi chạy script, ví dụ `$env:DEMO_PG_PORT='56439'`; mọi script demo đọc cùng giá trị này. Cổng phải từ 1024 đến 65535. Chỉ đổi cổng kết nối của cluster demo riêng, không sửa PostgreSQL service khác.
 
+Có thể chạy thêm một bản Web Demo song song mà không dừng phiên đang mở bằng cách đặt `$env:DEMO_WEB_PORT='4318'` rồi chạy `START-DEMO.ps1 -SkipInstall`. Bản song song dùng schema demo riêng và file điều khiển riêng. Mục **Hộ kinh doanh** cho phép tạo hộ demo mới; hộ được lưu trong phiên hiện tại và xem sổ riêng. Khi reset hoặc dừng phiên đó, schema demo cùng hộ mới sẽ được dọn. Các thao tác fixture nghiệp vụ vẫn dành cho Hộ A/B.
+
+Ví dụ với PostgreSQL demo đang dùng cổng 56439:
+
+```powershell
+$env:DEMO_PG_PORT='56439'
+$env:DEMO_WEB_PORT='4318'
+powershell -NoProfile -ExecutionPolicy Bypass -File .\START-DEMO.ps1 -SkipInstall
+```
+
 ## Bằng chứng và trình bày
 
 - [3 phút](docs/DEMO-SCRIPT-3MIN.md) · [5 phút](docs/DEMO-SCRIPT-5MIN.md) · [10 phút](docs/DEMO-SCRIPT-10MIN.md)
