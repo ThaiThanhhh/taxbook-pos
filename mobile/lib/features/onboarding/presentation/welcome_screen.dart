@@ -5,6 +5,7 @@ import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/utils/app_logger.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,8 +13,8 @@ import 'package:go_router/go_router.dart';
 
 /// Màn chào mừng (M-14 / f19). Hiển thị khi người dùng chưa hoàn tất onboarding.
 ///
-/// Nút CTA → markDone() rồi chuyển sang /sales (thay bằng /setup khi M-13 xong).
-/// Link "Bỏ qua" → markDone() rồi chuyển sang /sales ngay lập tức.
+/// Nút CTA → đẩy sang M-11 để bắt đầu luồng thiết lập 4 bước.
+/// Link "Bỏ qua" → markDone() rồi vào /sales ngay (người dùng tự điền sau).
 class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key});
 
@@ -27,16 +28,25 @@ class WelcomeScreen extends ConsumerStatefulWidget {
 class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   bool _busy = false;
 
-  Future<void> _proceed() async {
+  Future<void> _proceed({required bool skip}) async {
     if (_busy) return;
     setState(() => _busy = true);
-    try {
-      await ref.read(onboardingPrefsProvider).markDone();
-    } catch (e, st) {
-      AppLogger.e('markDone failed', error: e, stackTrace: st);
+    if (skip) {
+      try {
+        await ref.read(onboardingPrefsProvider).markDone();
+        await ref
+            .read(authControllerProvider.notifier)
+            .completeHouseholdSetup();
+      } catch (e, st) {
+        AppLogger.e('markDone failed', error: e, stackTrace: st);
+      }
+      if (!mounted) return;
+      context.go(AppRoutes.sales);
+      return;
     }
-    if (!mounted) return;
-    context.go(AppRoutes.sales);
+    // CTA → bắt đầu luồng onboarding M-11 → M-13. Chưa markDone ở đây:
+    // splash sẽ đưa người dùng quay lại M-11 nếu chưa hoàn tất.
+    context.go(AppRoutes.onboardingInfo);
   }
 
   @override
@@ -48,10 +58,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // ── Hero ──────────────────────────────────────────────────────────
-            Expanded(
-              flex: 4,
-              child: _HeroSection(),
-            ),
+            Expanded(flex: 4, child: _HeroSection()),
             // ── Body ──────────────────────────────────────────────────────────
             Expanded(
               flex: 6,
@@ -80,17 +87,11 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    const _BenefitRow(
-                      text: 'Bán được ngay khi mất mạng',
-                    ),
+                    const _BenefitRow(text: 'Bán được ngay khi mất mạng'),
                     const SizedBox(height: 14),
-                    const _BenefitRow(
-                      text: 'Hóa đơn tự cấp số',
-                    ),
+                    const _BenefitRow(text: 'Hóa đơn tự cấp số'),
                     const SizedBox(height: 14),
-                    const _BenefitRow(
-                      text: 'Thuế tính sẵn, không lo sai',
-                    ),
+                    const _BenefitRow(text: 'Thuế tính sẵn, không lo sai'),
                     const SizedBox(height: 32),
                     // CTA cam ─────────────────────────────────────────────────
                     SizedBox(
@@ -98,7 +99,9 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                       height: 54,
                       child: FilledButton(
                         key: WelcomeScreen.ctaKey,
-                        onPressed: _busy ? null : () => unawaited(_proceed()),
+                        onPressed: _busy
+                            ? null
+                            : () => unawaited(_proceed(skip: false)),
                         style: FilledButton.styleFrom(
                           backgroundColor: AppColors.actionOrange,
                           foregroundColor: AppColors.onActionOrange,
@@ -110,7 +113,9 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                               Radius.circular(AppSpacing.radius + 4),
                             ),
                           ),
-                          textStyle: AppTypography.button.copyWith(fontSize: 15),
+                          textStyle: AppTypography.button.copyWith(
+                            fontSize: 15,
+                          ),
                         ),
                         child: _busy
                             ? const SizedBox(
@@ -129,7 +134,9 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                     Center(
                       child: TextButton(
                         key: WelcomeScreen.skipKey,
-                        onPressed: _busy ? null : () => unawaited(_proceed()),
+                        onPressed: _busy
+                            ? null
+                            : () => unawaited(_proceed(skip: true)),
                         style: TextButton.styleFrom(
                           foregroundColor: AppColors.textSecondary,
                           textStyle: AppTypography.labelSmall.copyWith(
@@ -252,11 +259,7 @@ class _BenefitRow extends StatelessWidget {
             color: AppColors.successContainer,
             shape: BoxShape.circle,
           ),
-          child: const Icon(
-            Icons.check,
-            size: 16,
-            color: AppColors.success,
-          ),
+          child: const Icon(Icons.check, size: 16, color: AppColors.success),
         ),
         const SizedBox(width: 12),
         Expanded(

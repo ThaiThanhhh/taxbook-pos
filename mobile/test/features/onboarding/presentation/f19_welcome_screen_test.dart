@@ -2,13 +2,16 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
+import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:dt13_pos/features/onboarding/presentation/welcome_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
-// ── Fakes ────────────────────────────────────────────────────────────────────
+import '../../../support/auth_fakes.dart';
+
+// ── Fakes ─────────────────────────────────────────────────────────────────────
 
 final class _FakePrefs implements OnboardingPrefs {
   bool done = false;
@@ -16,41 +19,48 @@ final class _FakePrefs implements OnboardingPrefs {
 
   @override
   Future<bool> isDone() async => done;
-
   @override
   Future<void> markDone() async => markCalls++;
+  @override
+  Future<void> saveSetup(BusinessSetup setup) async {}
+  @override
+  Future<BusinessSetup?> readSetup() async => null;
 }
 
 final class _ErrorPrefs implements OnboardingPrefs {
   @override
   Future<bool> isDone() async => false;
-
   @override
   Future<void> markDone() async => throw StateError('storage error');
+  @override
+  Future<void> saveSetup(BusinessSetup setup) async {}
+  @override
+  Future<BusinessSetup?> readSetup() async => null;
 }
 
-final class _SlowPrefs implements OnboardingPrefs {
+/// Skip ấn → markDone chậm để kiểm guard _busy.
+final class _SlowSkipPrefs implements OnboardingPrefs {
   int markCalls = 0;
 
   @override
   Future<bool> isDone() async => false;
-
   @override
   Future<void> markDone() async {
     markCalls++;
     await Future<void>.delayed(const Duration(milliseconds: 50));
   }
+
+  @override
+  Future<void> saveSetup(BusinessSetup setup) async {}
+  @override
+  Future<BusinessSetup?> readSetup() async => null;
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
+// ── Helper ────────────────────────────────────────────────────────────────────
 
 /// Pump WelcomeScreen với GoRouter giả.
-/// Caller giữ reference đến [prefs] để kiểm tra sau — _pump không trả lại prefs
-/// để tránh ép kiểu về interface.
-Future<void> _pump(
-  WidgetTester tester,
-  OnboardingPrefs prefs,
-) async {
+/// Router bao gồm cả route /onboarding/info để CTA → M-11 không lỗi.
+Future<void> _pump(WidgetTester tester, OnboardingPrefs prefs) async {
   await tester.binding.setSurfaceSize(const Size(420, 900));
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -60,6 +70,10 @@ Future<void> _pump(
       GoRoute(
         path: AppRoutes.onboarding,
         builder: (_, _) => const WelcomeScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.onboardingInfo,
+        builder: (_, _) => const Scaffold(body: Text('biz-info')),
       ),
       GoRoute(
         path: AppRoutes.sales,
@@ -72,12 +86,10 @@ Future<void> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        ...authTestOverrides(),
         onboardingPrefsProvider.overrideWithValue(prefs),
       ],
-      child: MaterialApp.router(
-        theme: AppTheme.light(),
-        routerConfig: router,
-      ),
+      child: MaterialApp.router(theme: AppTheme.light(), routerConfig: router),
     ),
   );
   await tester.pumpAndSettle();
@@ -138,18 +150,22 @@ void main() {
       );
     });
 
-    testWidgets('cta_tap_calls_markDone_then_navigates_to_sales', (tester) async {
+    // CTA bắt đầu luồng thiết lập, không gọi markDone sớm.
+    testWidgets('cta_tap_navigates_to_M11_without_markDone', (tester) async {
       final prefs = _FakePrefs();
       await _pump(tester, prefs);
 
       await tester.tap(find.byKey(WelcomeScreen.ctaKey));
       await tester.pumpAndSettle();
 
-      expect(prefs.markCalls, 1);
-      expect(find.text('sales'), findsOneWidget);
+      expect(prefs.markCalls, 0);
+      expect(find.text('biz-info'), findsOneWidget);
     });
 
-    testWidgets('skip_tap_calls_markDone_then_navigates_to_sales', (tester) async {
+    // "Bỏ qua" vẫn gọi markDone rồi thẳng vào /sales.
+    testWidgets('skip_tap_calls_markDone_then_navigates_to_sales', (
+      tester,
+    ) async {
       final prefs = _FakePrefs();
       await _pump(tester, prefs);
 
@@ -160,22 +176,25 @@ void main() {
       expect(find.text('sales'), findsOneWidget);
     });
 
-    testWidgets('double_tap_does_not_call_markDone_twice', (tester) async {
-      final prefs = _SlowPrefs();
+    // Double-tap skip: guard _busy chặn lần 2.
+    testWidgets('double_tap_skip_does_not_call_markDone_twice', (tester) async {
+      final prefs = _SlowSkipPrefs();
       await _pump(tester, prefs);
 
-      await tester.tap(find.byKey(WelcomeScreen.ctaKey));
-      await tester.pump(); // frame 1 — _busy = true, spinner visible
-      await tester.tap(find.byKey(WelcomeScreen.ctaKey)); // second tap ignored
+      await tester.tap(find.byKey(WelcomeScreen.skipKey));
+      await tester.pump(); // frame 1 — _busy = true
+      await tester.tap(find.byKey(WelcomeScreen.skipKey)); // ignored
       await tester.pumpAndSettle();
 
       expect(prefs.markCalls, 1);
     });
 
-    testWidgets('markDone_error_still_navigates_to_sales', (tester) async {
+    testWidgets('markDone_error_on_skip_still_navigates_to_sales', (
+      tester,
+    ) async {
       await _pump(tester, _ErrorPrefs());
 
-      await tester.tap(find.byKey(WelcomeScreen.ctaKey));
+      await tester.tap(find.byKey(WelcomeScreen.skipKey));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -184,7 +203,7 @@ void main() {
 
     testWidgets('benefit_rows_have_success_check_icon', (tester) async {
       await _pump(tester, _FakePrefs());
-      // 3 benefit rows + hero area = ≥ 3 check icons
+      // 3 benefit rows + hero check badge = ≥ 3 check icons
       expect(
         find.byWidgetPredicate((w) => w is Icon && w.icon == Icons.check),
         findsAtLeast(3),
