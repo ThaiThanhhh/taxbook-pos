@@ -80,7 +80,7 @@ def test_http_client_op_id_khong_phai_uuid():
     don = tao_don(1)
     don[0]["client_op_id"] = "dev-01-0001"
     ma, _ = goi("/sync/sales", BACKEND_TOKEN, {"device_id": "dev-http", "sales": don})
-    assert ma == 400, "client_op_id khong phai UUID ma tra %s" % ma
+    assert ma == 422, "client_op_id khong phai UUID ma tra %s" % ma
 
 
 def test_http_gui_lo_moi_roi_gui_lai_khong_trung():
@@ -117,7 +117,7 @@ def test_http_gui_lon_xon_van_du_don():
 def test_http_qua_200_don_bi_tu_choi():
     can_token()
     ma, _ = goi("/sync/sales", BACKEND_TOKEN, {"device_id": "dev-http", "sales": tao_don(201)})
-    assert ma == 400, "201 don ma tra %s" % ma
+    assert ma == 422, "201 don ma tra %s" % ma
 
 
 TAT_CA = [
