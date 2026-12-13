@@ -7,7 +7,7 @@ import 'package:dt13_pos/core/network/auth_interceptor.dart';
 import 'package:dt13_pos/core/network/token_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Máy chủ giả: chỉ chấp nhận `Bearer new-token`, còn lại 401.
+/// Máy chủ giả: chỉ chấp nhận `Bearer demo-new-token`, còn lại 401.
 final class _FakeServer implements HttpClientAdapter {
   int calls = 0;
 
@@ -19,7 +19,7 @@ final class _FakeServer implements HttpClientAdapter {
   ) async {
     calls++;
     await Future<void>.delayed(const Duration(milliseconds: 5));
-    final ok = options.headers['Authorization'] == 'Bearer new-token';
+    final ok = options.headers['Authorization'] == 'Bearer demo-new-token';
     return ResponseBody.fromString(
       jsonEncode({'ok': ok}),
       ok ? 200 : 401,
@@ -74,7 +74,7 @@ void main() {
     final h = _build(
       refresh: (tokens) async {
         await Future<void>.delayed(const Duration(milliseconds: 20));
-        tokens.token = 'new-token';
+        tokens.token = 'demo-new-token';
         return true;
       },
     );
@@ -122,7 +122,7 @@ void main() {
   test('chỉ gửi lại 1 lần: token mới vẫn 401 thì không lặp vô hạn', () async {
     final h = _build(
       refresh: (tokens) async {
-        tokens.token = 'still-bad';
+        tokens.token = 'demo-still-bad';
         return true;
       },
     );
@@ -155,7 +155,7 @@ void main() {
       // Request đi với token cũ, trong lúc đó kho đã được làm mới.
       final first = h.dio.get<dynamic>('/slow');
       await Future<void>.delayed(Duration.zero);
-      h.tokens.token = 'new-token';
+      h.tokens.token = 'demo-new-token';
 
       final res = await first;
 
