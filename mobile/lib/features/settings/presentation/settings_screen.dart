@@ -1,4 +1,3 @@
-import 'package:dt13_pos/core/network/network_providers.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
@@ -7,6 +6,7 @@ import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/app_text_field.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/settings/data/bank_settings_provider.dart';
 import 'package:dt13_pos/features/settings/data/bank_settings_store.dart';
 import 'package:flutter/material.dart';
@@ -15,7 +15,7 @@ import 'package:go_router/go_router.dart';
 
 /// F04 + F10 – Cài đặt: đăng xuất và thông tin chuyển khoản.
 ///
-/// Đăng xuất CHỈ xoá token qua [tokenStorageProvider] rồi về màn đăng nhập.
+/// Đăng xuất CHỈ xoá phiên đăng nhập (qua AuthController) rồi guard đưa về đăng nhập.
 /// Không đụng DB cục bộ: đơn hàng chưa đồng bộ vẫn phải còn trên máy.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -39,7 +39,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
 
     try {
-      await ref.read(tokenStorageProvider).clear();
+      // Xóa phiên → router guard tự đưa về /login/phone.
+      await ref.read(authControllerProvider.notifier).logout();
     } on Exception {
       if (!mounted) return;
       setState(() {
@@ -111,8 +112,9 @@ class _BankSettingsCard extends ConsumerStatefulWidget {
   const _BankSettingsCard();
 
   static const Key binFieldKey = ValueKey('settings-bank-bin');
-  static const Key accountNumberFieldKey =
-      ValueKey('settings-bank-account-number');
+  static const Key accountNumberFieldKey = ValueKey(
+    'settings-bank-account-number',
+  );
   static const Key accountNameFieldKey = ValueKey('settings-bank-account-name');
   static const Key saveButtonKey = ValueKey('settings-bank-save');
 

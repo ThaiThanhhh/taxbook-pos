@@ -1,17 +1,18 @@
 import 'package:dt13_pos/core/constants/app_env.dart';
-import 'package:dt13_pos/core/network/network_providers.dart';
-import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/app_text_field.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
+import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-const String devAccessToken = 'dev-token';
+/// Tạm: màn nhập SĐT (M-01) chưa làm nên đăng nhập bằng số này. Xóa khi
+/// có M-01. Không phải dữ liệu thật của ai.
+const String devPhone = '0900000000';
 const String serverNotConnectedLabel = 'Chưa nối máy chủ';
 
 final RegExp _sixDigits = RegExp(r'^[0-9]{6}$');
@@ -52,16 +53,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _saveError = null;
     });
     try {
-      await ref.read(tokenStorageProvider).saveAccessToken(devAccessToken);
-      if (!mounted) return;
-      context.go(AppRoutes.sales);
+      // Thành công: AuthController đổi state, router guard tự chuyển màn.
+      await ref
+          .read(authControllerProvider.notifier)
+          .verifyOtp(phone: devPhone, otp: otp);
+    } on OtpInvalid {
+      _fail(otpError: 'Mã chưa đúng. Bạn nhập lại nhé.');
+    } on AuthFailure {
+      _fail(saveError: 'Chưa đăng nhập được. Bạn bấm Thử lại nhé.');
     } on Exception {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _saveError = 'Chưa lưu được đăng nhập. Bạn bấm Thử lại nhé.';
-      });
+      _fail(saveError: 'Chưa lưu được đăng nhập. Bạn bấm Thử lại nhé.');
     }
+  }
+
+  void _fail({String? otpError, String? saveError}) {
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _otpError = otpError;
+      _saveError = saveError;
+    });
   }
 
   @override

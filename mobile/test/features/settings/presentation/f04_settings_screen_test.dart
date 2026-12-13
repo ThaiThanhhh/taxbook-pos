@@ -1,11 +1,10 @@
 import 'dart:async';
 
 import 'package:dt13_pos/core/db/local_database.dart';
-import 'package:dt13_pos/core/network/network_providers.dart';
-import 'package:dt13_pos/core/network/token_storage.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
+import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/settings/data/bank_settings_provider.dart';
 import 'package:dt13_pos/features/settings/data/bank_settings_store.dart';
 import 'package:dt13_pos/features/settings/presentation/settings_screen.dart';
@@ -14,22 +13,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../support/auth_fakes.dart';
+
 const _loginStubText = 'LOGIN_STUB';
 const _secretError = 'SecureStorage keystore failure: token=abc123';
 
-/// TokenStorage giả: ghi lại thứ tự sự kiện; [onClear] quyết định kết quả.
-class _FakeTokenStorage implements TokenStorage {
-  _FakeTokenStorage(this.events, {required this.onClear});
+/// Kho phiên giả: ghi lại thứ tự sự kiện; [onClear] quyết định kết quả.
+class _FakeTokenStorage extends MemorySessionStore {
+  _FakeTokenStorage(this.events, {required this.onClear}) : super(session());
 
   final List<String> events;
   Future<void> Function(int call) onClear;
   int clearCalls = 0;
 
   @override
-  Future<String?> readAccessToken() async => 'token';
-
-  @override
-  Future<void> saveAccessToken(String token) async {}
+  Future<AuthSession?> read() async => current;
 
   @override
   Future<void> clear() async {
@@ -88,12 +86,10 @@ Future<_Harness> _pumpSettings(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        tokenStorageProvider.overrideWithValue(storage),
+        ...authTestOverrides(store: storage),
         // BankSettingsCard gọi bankSettingsStoreProvider: override bằng store
         // rỗng để không kéo FlutterSecureStorage trong test.
-        bankSettingsStoreProvider.overrideWithValue(
-          _NoopBankStore(),
-        ),
+        bankSettingsStoreProvider.overrideWithValue(_NoopBankStore()),
         // Chứng minh đăng xuất không chạm DB: mọi lần đọc đều bị đếm và ném lỗi.
         localDatabaseProvider.overrideWith((ref) {
           harness.dbReads++;
