@@ -16,6 +16,7 @@ class AppEnv {
     required this.enableHttpLog,
     this.ordersPath = '',
     this.enableFakeSync = false,
+    this.enableFakeAuth = false,
   });
 
   factory AppEnv.fromDartDefine() {
@@ -23,6 +24,7 @@ class AppEnv {
     const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
     const ordersPath = String.fromEnvironment('ORDERS_PATH');
     const enableFakeSync = bool.fromEnvironment('ENABLE_FAKE_SYNC');
+    const enableFakeAuth = bool.fromEnvironment('ENABLE_FAKE_AUTH');
     const enableHttpLog = bool.fromEnvironment(
       'ENABLE_HTTP_LOG',
       defaultValue: true,
@@ -40,6 +42,7 @@ class AppEnv {
       apiBaseUrl: apiBaseUrl.trim(),
       ordersPath: ordersPath.trim(),
       enableFakeSync: enableFakeSync,
+      enableFakeAuth: enableFakeAuth,
       enableHttpLog: enableHttpLog && flavor != Flavor.prod,
     )..validateForStartup();
   }
@@ -48,10 +51,14 @@ class AppEnv {
   final String apiBaseUrl;
   final String ordersPath;
   final bool enableFakeSync;
+  final bool enableFakeAuth;
   final bool enableHttpLog;
 
   bool get isProd => flavor == Flavor.prod;
   bool get useFakeSync => flavor == Flavor.dev && enableFakeSync;
+
+  /// Đăng nhập giả (OTP luôn 123456). Chỉ flavor dev; staging/prod bỏ qua cờ.
+  bool get useFakeAuth => flavor == Flavor.dev && enableFakeAuth;
 
   /// Gọi trước khi dựng app. Không đưa URL thô vào lỗi/log.
   void validateForStartup() {
