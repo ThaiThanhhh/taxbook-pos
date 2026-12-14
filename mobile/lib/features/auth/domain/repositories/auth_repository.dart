@@ -1,11 +1,24 @@
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 
+/// Kênh nhận mã: tin nhắn SMS hoặc cuộc gọi đọc mã.
+enum OtpChannel { sms, voice }
+
+/// Mã xin để làm gì. `register` làm máy chủ từ chối số đã có tài khoản.
+enum OtpPurpose { login, register }
+
 /// Kết quả xin mã xác nhận.
 final class OtpChallenge {
-  const OtpChallenge({required this.resendAfter, required this.expiresIn});
+  const OtpChallenge({
+    required this.resendAfter,
+    required this.expiresIn,
+    this.attemptsLeft,
+  });
 
   final Duration resendAfter;
   final Duration expiresIn;
+
+  /// Số lần nhập còn lại cho mã mới, theo máy chủ. `null` = máy chủ không nói.
+  final int? attemptsLeft;
 }
 
 final class VerifyOtpResult {
@@ -18,22 +31,57 @@ final class VerifyOtpResult {
 /// Mọi hàm ném [AuthFailure] khi lỗi. Không lưu gì xuống máy: việc đó của
 /// `SessionStore` (use case gọi cả hai).
 abstract interface class AuthRepository {
-  Future<OtpChallenge> requestOtp(String phone);
+  Future<OtpChallenge> requestOtp(
+    String phone, {
+    OtpChannel channel = OtpChannel.sms,
+    OtpPurpose purpose = OtpPurpose.login,
+  });
 
   Future<VerifyOtpResult> verifyOtp({
     required String phone,
     required String otp,
   });
 
-  /// Chưa có trong hợp đồng API; xem ghi chú ở `AuthRepositoryImpl`.
+  /// Đăng ký chủ hộ mới SAU KHI [phone] đã xác nhận mã. [verificationToken]
+  /// là token của lần xác nhận đó (máy chủ dùng để biết số đã được xác minh).
+  /// Ném `PhoneExists` nếu số đã có tài khoản.
   Future<AuthSession> register({
     required String phone,
-    required String otp,
     required String fullName,
+    required DateTime acceptedTermsAt,
+    required String verificationToken,
+    String? taxCode,
   });
 
   /// Đổi token mới, giữ nguyên user của [current].
   Future<AuthSession> refresh(AuthSession current);
 
   Future<void> logout(String refreshToken);
+
+  /// Quên PIN, bước 1: gửi mã tới [phone]. Không cần đăng nhập.
+  Future<OtpChallenge> requestPinReset(String phone);
+
+  /// Quên PIN, bước cuối: mã và PIN mới đi cùng một lần gọi (máy chủ kiểm mã
+  /// ở đây). Ném `OtpInvalid` / `OtpExpired` / `OtpLocked` / `PinWeak`.
+  Future<void> confirmPinReset({
+    required String phone,
+    required String otp,
+    required String newPin,
+  });
+
+  /// Đổi SĐT, bước 1: kiểm PIN hiện tại rồi gửi mã tới [newPhone]. Cần phiên
+  /// đang đăng nhập. Ném `PinInvalid` / `PinLocked` / `PhoneExists`.
+  Future<OtpChallenge> requestPhoneChange(
+    AuthSession current, {
+    required String newPhone,
+    required String currentPin,
+  });
+
+  /// Đổi SĐT, bước cuối. Máy chủ đăng xuất mọi thiết bị khác và trả phiên MỚI
+  /// cho thiết bị này (user mang số mới).
+  Future<AuthSession> confirmPhoneChange(
+    AuthSession current, {
+    required String newPhone,
+    required String otp,
+  });
 }
