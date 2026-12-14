@@ -9,7 +9,7 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
   final env = AppEnv.fromDartDefine();
-  AppLogger.d('Start flavor=${env.flavor.name} api=${env.apiBaseUrl}');
+  AppLogger.d('Start flavor=${env.flavor.name}');
 
   runApp(
     ProviderScope(

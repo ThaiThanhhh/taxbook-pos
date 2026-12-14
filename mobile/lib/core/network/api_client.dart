@@ -8,30 +8,43 @@ import 'package:flutter/foundation.dart';
 /// Lớp mỏng bọc [Dio]. Repository của từng feature chỉ phụ thuộc vào
 /// [ApiClient], không tự tạo Dio — để baseUrl, timeout, auth, log thống nhất.
 class ApiClient {
-  ApiClient({required AppEnv env, required TokenStorage tokenStorage, Dio? dio})
-    : dio =
-          dio ??
-          Dio(
-            BaseOptions(
-              baseUrl: env.apiBaseUrl,
-              connectTimeout: AppConstants.connectTimeout,
-              receiveTimeout: AppConstants.receiveTimeout,
-              sendTimeout: AppConstants.sendTimeout,
-              contentType: Headers.jsonContentType,
-              responseType: ResponseType.json,
-            ),
-          ) {
+  ApiClient({
+    required AppEnv env,
+    required TokenStorage tokenStorage,
+    Dio? dio,
+    void Function(String)? httpLog,
+  }) : dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               baseUrl: env.apiBaseUrl,
+               connectTimeout: AppConstants.connectTimeout,
+               receiveTimeout: AppConstants.receiveTimeout,
+               sendTimeout: AppConstants.sendTimeout,
+               contentType: Headers.jsonContentType,
+               responseType: ResponseType.json,
+             ),
+           ) {
     this.dio.interceptors.add(AuthInterceptor(tokenStorage));
 
-    // Log chỉ bật ở debug build VÀ khi env cho phép. Không log header
-    // để tránh in Bearer token ra console.
-    if (kDebugMode && env.enableHttpLog) {
+    // Chỉ log metadata cố định. Không in URL, header, body hay DioException
+    // thô: server có thể trả lại thông tin nhạy cảm trong body hoặc lỗi.
+    if (kDebugMode && !env.isProd && env.enableHttpLog) {
+      final log = httpLog ?? debugPrint;
       this.dio.interceptors.add(
-        LogInterceptor(
-          requestHeader: false,
-          requestBody: true,
-          responseBody: true,
-          logPrint: (obj) => debugPrint(obj.toString()),
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            log('HTTP ${options.method}');
+            handler.next(options);
+          },
+          onResponse: (response, handler) {
+            log('HTTP status=${response.statusCode}');
+            handler.next(response);
+          },
+          onError: (error, handler) {
+            log('HTTP error=${error.type.name}');
+            handler.next(error);
+          },
         ),
       );
     }
