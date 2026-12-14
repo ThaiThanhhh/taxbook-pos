@@ -6,5 +6,9 @@ final class RequestOtp {
 
   final AuthRepository _repository;
 
-  Future<OtpChallenge> call(String phone) => _repository.requestOtp(phone);
+  Future<OtpChallenge> call(
+    String phone, {
+    OtpChannel channel = OtpChannel.sms,
+    OtpPurpose purpose = OtpPurpose.login,
+  }) => _repository.requestOtp(phone, channel: channel, purpose: purpose);
 }
