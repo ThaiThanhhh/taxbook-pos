@@ -156,7 +156,9 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
                         controller: taxCodeController,
                         readOnly: _pendingExpenseId != null,
                         decoration: const InputDecoration(
-                          labelText: 'Mã số thuế',
+                          labelText: 'Mã số thuế bên bán (nếu có)',
+                          hintText:
+                              'Nhập MST nhà cung cấp nếu trên hóa đơn có in',
                           border: OutlineInputBorder(),
                         ),
                         textInputAction: TextInputAction.next,

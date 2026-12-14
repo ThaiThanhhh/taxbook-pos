@@ -1,7 +1,10 @@
+import 'package:dio/dio.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
 import 'package:dt13_pos/features/tax/data/tax_params_repository.dart';
+import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
 import 'package:dt13_pos/features/tax/domain/tax_engine.dart';
+import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final taxProvider =
@@ -60,6 +63,39 @@ final taxProvider =
         annualRevenue: annualRevenue,
         totalExpense: totalExpense,
       );
+    });
+
+final remoteTaxPeriodCalculationProvider =
+    FutureProvider.family<
+      TaxPeriodResult?,
+      ({DateTime from, DateTime to, PitMethodApi? pitMethod})
+    >((ref, query) async {
+      final periods = await ref.watch(remoteTaxPeriodsProvider.future);
+      final startDate = query.from.toIso8601String().split('T').first;
+      final endDate = query.to.toIso8601String().split('T').first;
+      TaxPeriodResult? matchedPeriod;
+      for (final period in periods) {
+        if (period.startDate == startDate && period.endDate == endDate) {
+          matchedPeriod = period;
+          break;
+        }
+      }
+      if (matchedPeriod == null || matchedPeriod.isLocked) return matchedPeriod;
+
+      try {
+        return await ref
+            .read(taxPeriodRepositoryProvider)
+            .calculateTaxPeriod(
+              periodId: matchedPeriod.id,
+              pitMethod: query.pitMethod,
+            );
+      } on DioException {
+        final hasCalculatedData =
+            matchedPeriod.revenueVnd != null ||
+            matchedPeriod.vatVnd != null ||
+            matchedPeriod.pitVnd != null;
+        return hasCalculatedData ? matchedPeriod : null;
+      }
     });
 
 TaxSector _sectorForCategory(String? category, TaxSector fallbackSector) {

@@ -1,0 +1,237 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:dt13_pos/core/constants/app_env.dart';
+import 'package:dt13_pos/core/network/api_client.dart';
+import 'package:dt13_pos/core/network/network_providers.dart';
+import 'package:dt13_pos/core/network/token_storage.dart';
+import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
+import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
+import 'package:dt13_pos/features/tax/presentation/providers/tax_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  late _FakeHttpClientAdapter adapter;
+  late Dio dio;
+  late ApiClient apiClient;
+  late RemoteTaxPeriodRepository repository;
+
+  setUp(() {
+    adapter = _FakeHttpClientAdapter((request) {
+      if (request.uri.path.endsWith('/tax/periods')) {
+        return _jsonResponse({
+          'items': [_periodJson()],
+        });
+      }
+      return _jsonResponse(_periodJson());
+    });
+    dio = Dio(BaseOptions(baseUrl: 'https://example.test/api/v1'))
+      ..httpClientAdapter = adapter;
+    apiClient = ApiClient(
+      env: const AppEnv(
+        flavor: Flavor.dev,
+        apiBaseUrl: 'https://example.test/api/v1',
+        enableHttpLog: false,
+      ),
+      tokenStorage: InMemoryTokenStorage(),
+      dio: dio,
+    );
+    repository = RemoteTaxPeriodRepository(apiClient);
+  });
+
+  tearDown(() {
+    dio.close(force: true);
+  });
+
+  test('GET /tax/periods parses items', () async {
+    final periods = await repository.listTaxPeriods();
+
+    expect(adapter.lastRequest?.method, 'GET');
+    expect(adapter.lastRequest?.uri.path, endsWith('/tax/periods'));
+    expect(periods, hasLength(1));
+    expect(periods.single.label, '2026-Q4');
+    expect(periods.single.revenueVnd, 1000000000);
+    expect(periods.single.method, PitMethodApi.RATIO_REVENUE);
+    expect(periods.single.totalTaxVnd, 15000000);
+  });
+
+  test(
+    'GET /tax/periods throws FormatException for invalid response',
+    () async {
+      adapter.respond = (request) => _jsonResponse({'periods': <Object?>[]});
+
+      await expectLater(repository.listTaxPeriods(), throwsFormatException);
+    },
+  );
+
+  test('POST calculate sends method and idempotency key', () async {
+    final period = await repository.calculateTaxPeriod(
+      periodId: 'period-q4',
+      pitMethod: PitMethodApi.PROFIT_15,
+      idempotencyKey: '  request-key  ',
+    );
+
+    final request = adapter.lastRequest!;
+    expect(request.method, 'POST');
+    expect(request.uri.path, endsWith('/tax/periods/period-q4/calculate'));
+    expect(_decodePayload(request.data), {'pit_method': 'PROFIT_15'});
+    expect(request.headers['Idempotency-Key'], 'request-key');
+    expect(period.status, 'DRAFT');
+    expect(period.pitVnd, 5000000);
+  });
+
+  test('remoteTaxPeriodsProvider returns empty on connection error', () async {
+    final failingAdapter = _FakeHttpClientAdapter((request) {
+      throw DioException(
+        requestOptions: request,
+        type: DioExceptionType.connectionError,
+      );
+    });
+    final failingDio = Dio(BaseOptions(baseUrl: 'https://example.test/api/v1'))
+      ..httpClientAdapter = failingAdapter;
+    final failingClient = ApiClient(
+      env: const AppEnv(
+        flavor: Flavor.dev,
+        apiBaseUrl: 'https://example.test/api/v1',
+        enableHttpLog: false,
+      ),
+      tokenStorage: InMemoryTokenStorage(),
+      dio: failingDio,
+    );
+    addTearDown(() => failingDio.close(force: true));
+
+    final container = ProviderContainer(
+      overrides: [apiClientProvider.overrideWithValue(failingClient)],
+    );
+    addTearDown(container.dispose);
+
+    expect(await container.read(remoteTaxPeriodsProvider.future), isEmpty);
+  });
+
+  test('calculation matches period dates and calls calculate', () async {
+    final container = ProviderContainer(
+      overrides: [apiClientProvider.overrideWithValue(apiClient)],
+    );
+    addTearDown(container.dispose);
+
+    final result = await container.read(
+      remoteTaxPeriodCalculationProvider((
+        from: DateTime(2026, 10, 1),
+        to: DateTime(2026, 12, 31),
+        pitMethod: PitMethodApi.PROFIT_15,
+      )).future,
+    );
+
+    expect(result?.label, '2026-Q4');
+    expect(
+      adapter.lastRequest?.uri.path,
+      endsWith('/tax/periods/period-q4/calculate'),
+    );
+  });
+
+  test('does not recalculate a confirmed period', () async {
+    adapter.respond = (request) {
+      if (request.uri.path.endsWith('/tax/periods')) {
+        return _jsonResponse({
+          'items': [_periodJson(status: 'CONFIRMED')],
+        });
+      }
+      fail('A confirmed tax period must not be recalculated');
+    };
+    final container = ProviderContainer(
+      overrides: [apiClientProvider.overrideWithValue(apiClient)],
+    );
+    addTearDown(container.dispose);
+
+    final result = await container.read(
+      remoteTaxPeriodCalculationProvider((
+        from: DateTime(2026, 10, 1),
+        to: DateTime(2026, 12, 31),
+        pitMethod: null,
+      )).future,
+    );
+
+    expect(result?.isLocked, isTrue);
+    expect(adapter.lastRequest?.method, 'GET');
+  });
+
+  test('uses matched period values when calculate fails offline', () async {
+    adapter.respond = (request) {
+      if (request.uri.path.endsWith('/tax/periods')) {
+        return _jsonResponse({
+          'items': [_periodJson()],
+        });
+      }
+      throw DioException(
+        requestOptions: request,
+        type: DioExceptionType.connectionError,
+      );
+    };
+    final container = ProviderContainer(
+      overrides: [apiClientProvider.overrideWithValue(apiClient)],
+    );
+    addTearDown(container.dispose);
+
+    final result = await container.read(
+      remoteTaxPeriodCalculationProvider((
+        from: DateTime(2026, 10, 1),
+        to: DateTime(2026, 12, 31),
+        pitMethod: null,
+      )).future,
+    );
+
+    expect(result?.id, 'period-q4');
+    expect(result?.totalTaxVnd, 15000000);
+  });
+}
+
+Map<String, dynamic> _periodJson({String status = 'DRAFT'}) => {
+  'id': 'period-q4',
+  'label': '2026-Q4',
+  'start_date': '2026-10-01',
+  'end_date': '2026-12-31',
+  'revenue_vnd': 1000000000,
+  'vat_vnd': 10000000,
+  'pit_vnd': 5000000,
+  'method': 'RATIO_REVENUE',
+  'param_set_id': 'params-2026',
+  'status': status,
+};
+
+Object _decodePayload(Object? data) {
+  if (data is String) return jsonDecode(data) as Object;
+  return data ?? fail('Expected JSON request payload, got null');
+}
+
+ResponseBody _jsonResponse(Object body) {
+  return ResponseBody.fromString(
+    jsonEncode(body),
+    HttpStatus.ok,
+    headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    },
+  );
+}
+
+class _FakeHttpClientAdapter implements HttpClientAdapter {
+  _FakeHttpClientAdapter(this.respond);
+
+  ResponseBody Function(RequestOptions request) respond;
+  RequestOptions? lastRequest;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    lastRequest = options;
+    return respond(options);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
