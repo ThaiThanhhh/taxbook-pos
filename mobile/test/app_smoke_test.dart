@@ -7,7 +7,8 @@ import 'package:dt13_pos/core/router/app_router.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
-import 'package:dt13_pos/features/auth/presentation/login_screen.dart';
+import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
+import 'package:dt13_pos/features/auth/presentation/phone/phone_page.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
@@ -70,6 +71,7 @@ final class _DonePrefs implements OnboardingPrefs {
 List<Override> _salesOverrides() => [
   productCatalogProvider.overrideWithValue(const _InstantCatalog()),
   onboardingPrefsProvider.overrideWithValue(const _DonePrefs()),
+  loginOnlineProvider.overrideWithValue(true),
 ];
 
 void main() {
@@ -101,13 +103,13 @@ void main() {
 
       final router = container.read(appRouterProvider);
       expect(router.state.uri.path, AppRoutes.splash);
-      expect(find.byType(LoginScreen), findsNothing);
+      expect(find.byType(PhonePage), findsNothing);
       expect(storage.readCalls, 1);
 
       storage.read_.complete(session());
       await tester.pumpAndSettle();
       expect(router.state.uri.path, AppRoutes.sales);
-      expect(find.byType(LoginScreen), findsNothing);
+      expect(find.byType(PhonePage), findsNothing);
     });
   }
 
@@ -129,7 +131,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Đăng nhập'), findsWidgets);
+    expect(find.text('Nhập số điện thoại'), findsOneWidget);
     expect(container.read(appRouterProvider).state.uri.path, AppRoutes.login);
 
     // Guard chặn route bảo mật khi chưa đăng nhập.
