@@ -8,11 +8,41 @@ part 'auth_dtos.g.dart';
 
 @JsonSerializable()
 final class OtpRequestDto {
-  const OtpRequestDto({required this.phone});
+  const OtpRequestDto({
+    required this.phone,
+    this.channel = 'sms',
+    this.purpose,
+  });
 
   final String phone;
+  final String channel;
+
+  /// Chỉ gửi khi đăng ký (`"register"`); đăng nhập giữ nguyên hợp đồng cũ.
+  @JsonKey(includeIfNull: false)
+  final String? purpose;
 
   Map<String, dynamic> toJson() => _$OtpRequestDtoToJson(this);
+}
+
+@JsonSerializable(includeIfNull: false)
+final class RegisterRequestDto {
+  const RegisterRequestDto({
+    required this.phone,
+    required this.fullName,
+    required this.acceptedTermsAt,
+    this.taxCode,
+  });
+
+  final String phone;
+  final String fullName;
+
+  /// Rỗng thì không gửi trường này.
+  final String? taxCode;
+
+  /// UTC, ISO-8601.
+  final String acceptedTermsAt;
+
+  Map<String, dynamic> toJson() => _$RegisterRequestDtoToJson(this);
 }
 
 @JsonSerializable(createToJson: false)
@@ -20,6 +50,7 @@ final class OtpRequestResponseDto {
   const OtpRequestResponseDto({
     required this.resendAfterSec,
     required this.expiresInSec,
+    this.attemptsLeft,
   });
 
   factory OtpRequestResponseDto.fromJson(Map<String, dynamic> json) =>
@@ -27,6 +58,7 @@ final class OtpRequestResponseDto {
 
   final int resendAfterSec;
   final int expiresInSec;
+  final int? attemptsLeft;
 }
 
 @JsonSerializable()
@@ -121,4 +153,57 @@ final class RefreshResponseDto {
   final String accessToken;
   final String refreshToken;
   final int expiresIn;
+}
+
+// ── Quên PIN / đổi SĐT ─────────────────────────────────────────────────
+// Các DTO dưới đây chứa PIN và mã: viết tay, KHÔNG có toString, không log.
+
+final class PinResetRequestDto {
+  const PinResetRequestDto({required this.phone});
+
+  final String phone;
+
+  Map<String, dynamic> toJson() => {'phone': phone};
+}
+
+final class PinResetConfirmDto {
+  const PinResetConfirmDto({
+    required this.phone,
+    required this.otp,
+    required this.newPin,
+  });
+
+  final String phone;
+  final String otp;
+  final String newPin;
+
+  Map<String, dynamic> toJson() => {
+    'phone': phone,
+    'otp': otp,
+    'newPin': newPin,
+  };
+}
+
+final class PhoneChangeRequestDto {
+  const PhoneChangeRequestDto({
+    required this.newPhone,
+    required this.currentPin,
+  });
+
+  final String newPhone;
+  final String currentPin;
+
+  Map<String, dynamic> toJson() => {
+    'newPhone': newPhone,
+    'currentPin': currentPin,
+  };
+}
+
+final class PhoneChangeConfirmDto {
+  const PhoneChangeConfirmDto({required this.newPhone, required this.otp});
+
+  final String newPhone;
+  final String otp;
+
+  Map<String, dynamic> toJson() => {'newPhone': newPhone, 'otp': otp};
 }

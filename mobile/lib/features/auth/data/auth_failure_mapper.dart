@@ -26,6 +26,21 @@ AuthFailure mapDioError(DioException error, DateTime nowUtc) {
     return Duration(seconds: v is int && v > 0 ? v : 0);
   }
 
+  // Mã PIN_* nhận ra theo `code`, không phụ thuộc mã HTTP máy chủ chọn.
+  switch (code) {
+    case 'PIN_INVALID':
+      return PinInvalid(
+        attemptsLeft: switch (body['attemptsLeft']) {
+          final int n when n >= 0 => n,
+          _ => 0,
+        },
+      );
+    case 'PIN_LOCKED':
+      return PinLocked(retryAt: nowUtc.add(seconds('retryAfterSec')));
+    case 'PIN_WEAK':
+      return const PinWeak();
+  }
+
   return switch (error.response?.statusCode) {
     400 when code == 'OTP_INVALID' => OtpInvalid(
       remaining: switch (body['attemptsLeft']) {
