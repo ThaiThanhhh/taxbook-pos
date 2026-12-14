@@ -53,3 +53,22 @@ final class SessionExpired extends AuthFailure {
 final class Unknown extends AuthFailure {
   const Unknown();
 }
+
+/// Sai mã PIN hiện tại khi đổi số (`PIN_INVALID`); còn [attemptsLeft] lần.
+final class PinInvalid extends AuthFailure {
+  const PinInvalid({required this.attemptsLeft});
+
+  final int attemptsLeft;
+}
+
+/// Sai PIN quá nhiều lần: khóa chức năng đổi số tới [retryAt] (UTC).
+final class PinLocked extends AuthFailure {
+  const PinLocked({required this.retryAt});
+
+  final DateTime retryAt;
+}
+
+/// Máy chủ từ chối PIN mới vì quá dễ đoán (`PIN_WEAK`).
+final class PinWeak extends AuthFailure {
+  const PinWeak();
+}
