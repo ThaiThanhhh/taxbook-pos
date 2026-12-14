@@ -7,14 +7,19 @@ import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/auth/data/auth_api.dart';
 import 'package:dt13_pos/features/auth/data/auth_repository_impl.dart';
 import 'package:dt13_pos/features/auth/data/fake_auth_repository.dart';
+import 'package:dt13_pos/features/auth/data/secure_otp_guard_store.dart';
 import 'package:dt13_pos/features/auth/data/token_storage.dart';
+import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/auth_repository.dart';
+import 'package:dt13_pos/features/auth/domain/repositories/otp_guard_store.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/session_store.dart';
+import 'package:dt13_pos/features/auth/domain/usecases/change_phone.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/logout.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/refresh_session.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/register.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/request_otp.dart';
+import 'package:dt13_pos/features/auth/domain/usecases/reset_pin.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/restore_session.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/verify_otp.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_state.dart';
@@ -24,6 +29,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 final sessionStoreProvider = Provider<SessionStore>(
   (_) => const AuthTokenStorage(),
   name: 'sessionStore',
+);
+
+/// Số lần nhập sai và giờ hết khóa, lưu trong kho khóa hệ điều hành để kill
+/// app cũng không xóa được. Test override bằng bản RAM.
+final otpGuardStoreProvider = Provider<OtpGuardStore>(
+  (_) => const SecureOtpGuardStore(),
+  name: 'otpGuardStore',
 );
 
 /// Dio trần cho `/auth/*`: KHÔNG gắn AuthInterceptor, để refresh không tự
@@ -99,6 +111,17 @@ final logoutProvider = Provider<Logout>(
   ),
 );
 
+final resetPinProvider = Provider<ResetPin>(
+  (ref) => ResetPin(ref.watch(authRepositoryProvider)),
+);
+
+final changePhoneProvider = Provider<ChangePhone>(
+  (ref) => ChangePhone(
+    ref.watch(authRepositoryProvider),
+    ref.watch(sessionStoreProvider),
+  ),
+);
+
 /// Nguồn sự thật về đăng nhập. `build()` chính là bước mở lại phiên của
 /// Splash: loading → [AuthState] (đã/chưa đăng nhập) hoặc lỗi (đọc kho
 /// khóa hỏng; Splash hiện nút thử lại).
@@ -132,6 +155,13 @@ class AuthController extends AsyncNotifier<AuthState> {
     final result = await ref.read(verifyOtpProvider)(phone: phone, otp: otp);
     state = AsyncData(AuthState.fromSession(result.session));
     return result.isNewUser;
+  }
+
+  /// Đưa phiên vừa lưu (sau khi xác nhận mã) vào state; router guard tự
+  /// chuyển sang /onboarding hoặc /pos. Tách khỏi [verifyOtp] để tài khoản
+  /// mới còn đi qua /register mà không bị guard đẩy đi.
+  void activate(AuthSession session) {
+    state = AsyncData(AuthState.fromSession(session));
   }
 
   /// Interceptor gọi khi gặp 401. `true` = đã có token mới; `false` = phiên
