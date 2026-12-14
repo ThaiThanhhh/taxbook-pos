@@ -3,8 +3,13 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/router/auth_redirect.dart';
 import 'package:dt13_pos/core/router/placeholder_scaffold.dart';
 import 'package:dt13_pos/core/widgets/design_gallery_screen.dart';
-import 'package:dt13_pos/features/auth/presentation/login_screen.dart';
+import 'package:dt13_pos/features/auth/presentation/forgot_pin/forgot_pin_page.dart';
+import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
+import 'package:dt13_pos/features/auth/presentation/otp/otp_page.dart';
+import 'package:dt13_pos/features/auth/presentation/phone/phone_page.dart';
+import 'package:dt13_pos/features/auth/presentation/phone_change/phone_change_page.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:dt13_pos/features/auth/presentation/register/register_page.dart';
 import 'package:dt13_pos/features/auth/presentation/splash/splash_page.dart';
 import 'package:dt13_pos/features/onboarding/presentation/business_info_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/industry_screen.dart';
@@ -47,19 +52,35 @@ GoRouter appRouter(Ref ref) {
     routes: [
       GoRoute(path: '/', redirect: (_, _) => AppRoutes.splash),
       GoRoute(path: AppRoutes.splash, builder: (_, _) => const SplashPage()),
-      GoRoute(path: AppRoutes.login, builder: (_, _) => const LoginScreen()),
-      // Màn thật làm ở PR sau; tạm dùng placeholder để guard có đích đến.
+      GoRoute(path: AppRoutes.login, builder: (_, _) => const PhonePage()),
       GoRoute(
         path: AppRoutes.loginOtp,
-        builder: (_, _) => const PlaceholderScaffold(title: 'Nhập mã xác nhận'),
+        // Chưa xin mã (mở thẳng đường dẫn) → về nhập số, không dựng OtpPage.
+        redirect: (_, _) =>
+            ref.read(loginChallengeProvider) == null ? AppRoutes.login : null,
+        builder: (_, _) => const OtpPage(),
       ),
       GoRoute(
         path: AppRoutes.register,
-        builder: (_, _) => const PlaceholderScaffold(title: 'Đăng ký'),
+        // `extra` = số đã gõ ở M-10a (điền sẵn); không có thì để trống.
+        builder: (_, state) => RegisterPage(
+          prefillPhone: state.extra is String ? state.extra as String : null,
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.support,
+        builder: (_, _) => const PlaceholderScaffold(title: 'Hỗ trợ'),
       ),
       GoRoute(
         path: AppRoutes.pinForgot,
-        builder: (_, _) => const PlaceholderScaffold(title: 'Quên mã PIN'),
+        // `extra` = số đăng nhập (đã gõ ở M-10a). Không có số thì không có
+        // gì để đặt lại → về nhập số.
+        redirect: (_, state) => state.extra is String ? null : AppRoutes.login,
+        builder: (_, state) => ForgotPinPage(phone: state.extra! as String),
+      ),
+      GoRoute(
+        path: AppRoutes.phoneChange,
+        builder: (_, _) => const PhoneChangePage(),
       ),
       GoRoute(
         path: AppRoutes.onboarding,

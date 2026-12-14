@@ -4,5 +4,6 @@
   "ORDERS_PATH": "/v1/orders",
   "ENABLE_FAKE_SYNC": "true",
   "ENABLE_FAKE_AUTH": "true",
+  "OTP_VOICE_ENABLED": "true",
   "ENABLE_HTTP_LOG": "true"
 }

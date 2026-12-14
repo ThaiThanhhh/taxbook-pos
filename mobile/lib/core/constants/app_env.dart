@@ -17,6 +17,7 @@ class AppEnv {
     this.ordersPath = '',
     this.enableFakeSync = false,
     this.enableFakeAuth = false,
+    this.otpVoiceEnabled = false,
   });
 
   factory AppEnv.fromDartDefine() {
@@ -25,6 +26,7 @@ class AppEnv {
     const ordersPath = String.fromEnvironment('ORDERS_PATH');
     const enableFakeSync = bool.fromEnvironment('ENABLE_FAKE_SYNC');
     const enableFakeAuth = bool.fromEnvironment('ENABLE_FAKE_AUTH');
+    const otpVoiceEnabled = bool.fromEnvironment('OTP_VOICE_ENABLED');
     const enableHttpLog = bool.fromEnvironment(
       'ENABLE_HTTP_LOG',
       defaultValue: true,
@@ -43,6 +45,7 @@ class AppEnv {
       ordersPath: ordersPath.trim(),
       enableFakeSync: enableFakeSync,
       enableFakeAuth: enableFakeAuth,
+      otpVoiceEnabled: otpVoiceEnabled,
       enableHttpLog: enableHttpLog && flavor != Flavor.prod,
     )..validateForStartup();
   }
@@ -52,6 +55,9 @@ class AppEnv {
   final String ordersPath;
   final bool enableFakeSync;
   final bool enableFakeAuth;
+
+  /// Hiện lựa chọn "Gọi điện đọc mã" khi máy chủ hỗ trợ (OTP_VOICE_ENABLED).
+  final bool otpVoiceEnabled;
   final bool enableHttpLog;
 
   bool get isProd => flavor == Flavor.prod;

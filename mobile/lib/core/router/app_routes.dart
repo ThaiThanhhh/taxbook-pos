@@ -10,6 +10,12 @@ abstract final class AppRoutes {
   static const String register = '/register';
   static const String pinForgot = '/pin/forgot';
 
+  /// M-10f · Đổi số điện thoại. Cần đăng nhập (mở từ Cài đặt).
+  static const String phoneChange = '/settings/phone';
+
+  /// M-94 · Giới thiệu / Hỗ trợ. Công khai để người chưa đăng nhập xin giúp đỡ.
+  static const String support = '/support';
+
   /// M-30 · Bán hàng. Tên sales giữ nguyên cho code cũ; đường dẫn là /pos.
   static const String sales = '/pos';
   static const String payment = '/payment';
@@ -50,6 +56,7 @@ abstract final class AppRoutes {
     loginOtp,
     register,
     pinForgot,
+    support,
   };
 
   static bool isPublic(String path) => public.contains(path);
@@ -63,6 +70,7 @@ abstract final class AppRoutes {
     loginOtp,
     register,
     pinForgot,
+    support,
     onboarding,
     onboardingInfo,
     onboardingIndustry,
@@ -71,6 +79,7 @@ abstract final class AppRoutes {
     payment,
     history,
     settings,
+    phoneChange,
     productNew,
     productEdit,
   ];

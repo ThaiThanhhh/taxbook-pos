@@ -5,6 +5,7 @@ import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/app_text_field.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
+import 'package:dt13_pos/core/widgets/outline_button.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/settings/data/bank_settings_provider.dart';
@@ -95,6 +96,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         label: 'Đăng xuất',
                         isLoading: _isLoggingOut,
                         onPressed: _isLoggingOut ? null : _logout,
+                      ),
+                      const SizedBox(height: AppSpacing.padding / 2),
+                      OutlineButton(
+                        key: const ValueKey('change-phone-btn'),
+                        label: 'Đổi số điện thoại',
+                        onPressed: _isLoggingOut
+                            ? null
+                            : () => context.push(AppRoutes.phoneChange),
                       ),
                     ],
                   ),
