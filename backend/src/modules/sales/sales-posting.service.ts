@@ -1,3 +1,4 @@
+import { InvoiceOutboxRepository } from '../invoice/invoice-outbox.repository';
 import {
   BadRequestException,
   ConflictException,
@@ -22,6 +23,7 @@ export class SalesPostingService {
   private readonly salesRepository: SalesRepository,
   private readonly ledgerAdapter: SalesLedgerAdapter,
   private readonly offlineRouting: SalesOfflineRoutingService,
+  private readonly invoiceOutboxRepository: InvoiceOutboxRepository,
 ) {}
 // Chỉ nhận diện đúng lỗi khóa kỳ do Ledger trả về.
 private isPeriodLocked(error: unknown): boolean {
@@ -71,14 +73,23 @@ private isPeriodLocked(error: unknown): boolean {
         discountVnd: amounts.discountVnd,
       },
       async (client, saleId) => {
-        await this.ledgerAdapter.recordAcceptedSale(
-          client,
-          saleId,
-          sale,
-          amounts.totalVnd,
-          context,
-        );
-      },
+  await this.ledgerAdapter.recordAcceptedSale(
+    client,
+    saleId,
+    sale,
+    amounts.totalVnd,
+    context,
+  );
+
+  // Tạo yêu cầu hóa đơn trong cùng transaction.
+  if (amounts.totalVnd > 0) {
+    await this.invoiceOutboxRepository.enqueue(
+      context.householdId,
+      saleId,
+      client,
+    );
+  }
+},
     );
   }
   // Đồng bộ nhiều đơn và ghi Ledger cho từng đơn hợp lệ

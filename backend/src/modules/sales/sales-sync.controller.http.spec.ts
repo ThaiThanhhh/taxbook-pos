@@ -1,6 +1,6 @@
 import { SalesOfflineRoutingService } from './sales-offline-routing.service';
 import 'reflect-metadata';
-
+import { InvoiceOutboxRepository } from '../invoice/invoice-outbox.repository';
 import {
   ServiceUnavailableException,
   type INestApplication,
@@ -30,7 +30,7 @@ const decide = jest.fn<
 >();
 
 const recordAcceptedSale = jest.fn();
-
+const enqueue = jest.fn();
 const resolveAccounting = jest.fn(async () => {
   throw new ServiceUnavailableException(
     'Chưa cấu hình nguồn dữ liệu kế toán cho Sales',
@@ -108,6 +108,12 @@ const resolveAccounting = jest.fn(async () => {
   },
 },
         SalesPostingService,
+        {
+  provide: InvoiceOutboxRepository,
+  useValue: {
+    enqueue,
+  },
+},
         SalesService,
           {
   provide: SalesRepository,
@@ -133,6 +139,7 @@ const resolveAccounting = jest.fn(async () => {
 beforeEach(() => {
   createSale.mockClear();
   recordAcceptedSale.mockClear();
+  enqueue.mockClear();
   resolveAccounting.mockClear();
 
   decide.mockReset();

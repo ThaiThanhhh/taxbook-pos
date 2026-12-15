@@ -1,4 +1,5 @@
-
+import type { InvoiceOutboxRepository } from '../invoice/invoice-outbox.repository';
+import type { SalesOfflineRoutingService } from './sales-offline-routing.service';
 import 'reflect-metadata';
 
 import { jest } from '@jest/globals';
@@ -95,18 +96,35 @@ describe('SalesPostingService', () => {
 
     const salesService = new SalesService(repository);
 
-    const postingService = new SalesPostingService(
-      salesService,
-      repository,
-      adapter,
-    );
+const offlineRouting = {} as SalesOfflineRoutingService;
+
+const enqueue = jest.fn(
+  async (
+    _householdId: string,
+    _saleId: string,
+    _client?: SqlClient,
+  ) => undefined,
+);
+
+const invoiceOutboxRepository = {
+  enqueue,
+} as unknown as InvoiceOutboxRepository;
+
+const postingService = new SalesPostingService(
+  salesService,
+  repository,
+  adapter,
+  offlineRouting,
+  invoiceOutboxRepository,
+);
 
     return {
-      postingService,
-      createSale,
-      recordAcceptedSale,
-      client,
-    };
+  postingService,
+  createSale,
+  recordAcceptedSale,
+  client,
+  enqueue,
+};
   }
 
   it('Lưu Sales và gọi Ledger đúng transaction', async () => {
@@ -193,4 +211,59 @@ describe('SalesPostingService', () => {
       ),
     ).rejects.toThrow('Ledger unavailable');
   });
+  it('Tự động tạo Invoice Outbox trong cùng transaction', async () => {
+  const { postingService, enqueue, client } = setup();
+
+  await postingService.saveAcceptedSale(
+    'dev-001',
+    sale,
+    context,
+  );
+
+  expect(enqueue).toHaveBeenCalledTimes(1);
+
+  expect(enqueue).toHaveBeenCalledWith(
+    'household-001',
+    'sale-001',
+    client,
+  );
+});
+
+it('Không tạo Invoice Outbox nếu Ledger thất bại', async () => {
+  const {
+    postingService,
+    recordAcceptedSale,
+    enqueue,
+  } = setup();
+
+  recordAcceptedSale.mockRejectedValueOnce(
+    new Error('Ledger unavailable'),
+  );
+
+  await expect(
+    postingService.saveAcceptedSale(
+      'dev-001',
+      sale,
+      context,
+    ),
+  ).rejects.toThrow('Ledger unavailable');
+
+  expect(enqueue).not.toHaveBeenCalled();
+});
+
+it('Chuyển tiếp lỗi nếu tạo Invoice Outbox thất bại', async () => {
+  const { postingService, enqueue } = setup();
+
+  enqueue.mockRejectedValueOnce(
+    new Error('Outbox unavailable'),
+  );
+
+  await expect(
+    postingService.saveAcceptedSale(
+      'dev-001',
+      sale,
+      context,
+    ),
+  ).rejects.toThrow('Outbox unavailable');
+});
 });

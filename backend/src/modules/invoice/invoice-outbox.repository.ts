@@ -6,8 +6,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { Database } from '../../common/database';
-
+import {
+  Database,
+  type SqlClient,
+} from '../../common/database';
 export type InvoiceOutboxStatus =
   | 'PENDING'
   | 'PROCESSING'
@@ -38,16 +40,19 @@ export class InvoiceOutboxRepository {
 
   // Đưa đơn bán đã đồng bộ vào hàng đợi hóa đơn.
   async enqueue(
-    householdId: string,
-    saleId: string,
-  ): Promise<InvoiceOutboxRecord> {
+  householdId: string,
+  saleId: string,
+  transactionClient?: SqlClient,
+): Promise<InvoiceOutboxRecord> {
     if (!householdId?.trim() || !saleId?.trim()) {
       throw new BadRequestException(
         'Thiếu mã hộ kinh doanh hoặc đơn bán',
       );
     }
 
-    return this.database.transaction(async (client) => {
+    const execute = async (
+  client: SqlClient,
+): Promise<InvoiceOutboxRecord> => {
       // Khóa đơn bán để xử lý an toàn khi có
       // nhiều yêu cầu đồng thời.
       const saleResult = await client.query<{
@@ -138,9 +143,15 @@ export class InvoiceOutboxRepository {
         [householdId, saleId, amount.toString()],
       );
 
-      return result.rows[0];
-    });
+         return result.rows[0];
+  };
+
+  if (transactionClient) {
+    return execute(transactionClient);
   }
+
+  return this.database.transaction(execute);
+}
 
   // Lấy một yêu cầu phát hành đến hạn xử lý.
   async claimNext(): Promise<InvoiceOutboxRecord | null> {
@@ -368,14 +379,29 @@ export class InvoiceOutboxRepository {
       );
 
       if (!result.rows.length) {
-        // Transaction rollback, không để hóa đơn được
-        // lưu mà outbox vẫn chưa hoàn tất.
-        throw new ConflictException(
-          'Phiên xử lý đã hết hạn',
-        );
-      }
+  throw new ConflictException(
+    'Phiên xử lý đã hết hạn',
+  );
+}
 
-      return result.rows[0];
+// Cập nhật trạng thái đơn bán khi hóa đơn đã phát hành.
+const updatedSale = await client.query(
+  `UPDATE public.sales
+   SET status = 'INVOICED'
+   WHERE id = $1
+     AND household_id = $2
+     AND status IN ('SYNCED', 'INVOICED')
+   RETURNING id`,
+  [job.sale_id, job.household_id],
+);
+
+if (!updatedSale.rows.length) {
+  throw new ConflictException(
+    'Trạng thái đơn bán không cho phép hoàn tất hóa đơn',
+  );
+}
+
+return result.rows[0];
     });
   }
 }

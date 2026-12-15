@@ -1,4 +1,4 @@
-
+import type { InvoiceOutboxRepository } from '../invoice/invoice-outbox.repository';
 import 'reflect-metadata';
 
 import {
@@ -179,13 +179,25 @@ const offlineRouting = new SalesOfflineRoutingService(
   accountingContext,
 );
 
+const enqueue = jest.fn(
+  async (
+    _householdId: string,
+    _saleId: string,
+    _client?: SqlClient,
+  ) => undefined,
+);
+
+const invoiceOutboxRepository = {
+  enqueue,
+} as unknown as InvoiceOutboxRepository;
+
 const postingService = new SalesPostingService(
   salesService,
   repository,
   adapter,
   offlineRouting,
+  invoiceOutboxRepository,
 );
-
 
     return {
   postingService,
@@ -194,6 +206,7 @@ const postingService = new SalesPostingService(
   recordAcceptedSale,
   findExistingReview,
   savePending,
+  enqueue,
 };
 
   }
