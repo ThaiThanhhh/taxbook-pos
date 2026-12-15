@@ -1,6 +1,6 @@
 import { InvoiceModule } from '../invoice/invoice.module';
 import { Module } from '@nestjs/common';
-
+import { CatalogModule } from '../catalog/catalog.module';
 import { LedgerAuthGuard } from '../../common/http';
 import { LedgerModule } from '../ledger/ledger.module';
 
@@ -17,7 +17,11 @@ import { SalesAccountingContextService } from './sales-accounting-context.servic
 import { SalesOfflineRoutingService } from './sales-offline-routing.service';
 
 @Module({
-  imports: [LedgerModule, InvoiceModule],
+  imports: [
+  LedgerModule,
+  InvoiceModule,
+  CatalogModule,
+],
 
   controllers: [
     SalesController,

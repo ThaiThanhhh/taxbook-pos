@@ -1,6 +1,6 @@
 import { InvoiceOutboxRepository } from '../invoice/invoice-outbox.repository';
 import 'reflect-metadata';
-
+import { InventoryRepository } from '../catalog/inventory.repository';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -45,6 +45,8 @@ describeWithDatabase(
 
     const householdId = randomUUID();
     const acceptedHouseholdId = randomUUID();
+    const reviewProductId = randomUUID();
+const acceptedProductId = randomUUID();
     const deviceId = `integration-${randomUUID()}`;
     const periodId = randomUUID();
     const paramId = randomUUID();
@@ -55,9 +57,10 @@ describeWithDatabase(
       'sales-integration-test-secret-at-least-32-characters';
 
     function makeSale(
-      localSeq: number,
-      createdAt: string,
-    ) {
+  localSeq: number,
+  createdAt: string,
+  productId = reviewProductId,
+) {
       return {
         client_op_id: randomUUID(),
         local_seq: localSeq,
@@ -65,7 +68,7 @@ describeWithDatabase(
 
         items: [
           {
-            product_id: 'test-product',
+            product_id: productId,
             qty: 2,
             unit_price_vnd: 45000,
           },
@@ -177,6 +180,44 @@ describeWithDatabase(
       );
 
       fixtureCreated = true;
+      // Tạo sản phẩm riêng cho hai household kiểm thử.
+await database.transaction(async (client) => {
+  await client.query(
+    `INSERT INTO public.products (
+       id, household_id, name, unit,
+       price_vnd, sector_code
+     )
+     VALUES
+       ($1, $2, 'Review Product', 'Cai',
+        45000, 'GOODS_DISTRIBUTION'),
+       ($3, $4, 'Accepted Product', 'Cai',
+        45000, 'GOODS_DISTRIBUTION')`,
+    [
+      reviewProductId,
+      householdId,
+      acceptedProductId,
+      acceptedHouseholdId,
+    ],
+  );
+
+  const inventory = new InventoryRepository(database!);
+
+  await inventory.stockIn(
+    householdId,
+    reviewProductId,
+    100,
+    randomUUID(),
+    client,
+  );
+
+  await inventory.stockIn(
+    acceptedHouseholdId,
+    acceptedProductId,
+    100,
+    randomUUID(),
+    client,
+  );
+});
 
       process.env.JWT_SECRET = secret;
 
@@ -197,7 +238,8 @@ describeWithDatabase(
             SalesRepository,
             SalesPostingService,
             InvoiceOutboxRepository,
-            SalesLedgerAdapter,
+InventoryRepository,
+SalesLedgerAdapter,
             SalesAccountingContextService,
             SalesOfflineRoutingService,
             SalesSyncReviewRepository,
@@ -325,7 +367,7 @@ expect(outbox.rows[0]?.total).toBe(0);
           ...sale,
           items: [
             {
-              product_id: 'test-product',
+              product_id: sale.items[0].product_id,
               qty: 2,
               unit_price_vnd: 50000,
             },
@@ -585,9 +627,10 @@ ON CONFLICT (household_id) DO NOTHING`,
 
     // Tạo đơn hàng hợp lệ.
     const sale = makeSale(
-      4,
-      new Date().toISOString(),
-    );
+  4,
+  new Date().toISOString(),
+  acceptedProductId,
+);
 
     const response = await post(
       [sale],
@@ -699,10 +742,18 @@ it(
     );
 
     const sale = makeSale(
-      5,
-      new Date().toISOString(),
-    );
+  5,
+  new Date().toISOString(),
+  acceptedProductId,
+);
+const inventory = app.get(InventoryRepository);
 
+const balanceBefore = await inventory.getBalance(
+  acceptedHouseholdId,
+  acceptedProductId,
+);
+
+expect(balanceBefore).not.toBeNull();
     const repository = app.get(InvoiceOutboxRepository);
 
     const originalEnqueue =
@@ -788,6 +839,28 @@ it(
       outbox: 0,
       reviews: 0,
     });
+    // Tồn kho phải được khôi phục sau rollback.
+const balanceAfter = await inventory.getBalance(
+  acceptedHouseholdId,
+  acceptedProductId,
+);
+
+expect(balanceAfter).toBe(balanceBefore);
+
+// Không được lưu lịch sử xuất kho của đơn thất bại.
+const movements = await database.query(
+  `SELECT id
+   FROM public.inventory_movements
+   WHERE household_id = $1
+     AND reference_id = $2
+     AND movement_type = 'SALE_OUT'`,
+  [
+    acceptedHouseholdId,
+    insertedSaleId,
+  ],
+);
+
+expect(movements.rows).toHaveLength(0);
   },
   20000,
 );
@@ -815,7 +888,11 @@ it(
 
     // Đơn hàng được giảm giá 100%.
     const sale = {
-      ...makeSale(6, new Date().toISOString()),
+      ...makeSale(
+  6,
+  new Date().toISOString(),
+  acceptedProductId,
+),
       discount_vnd: 90000,
       payments: [
         {
@@ -883,6 +960,349 @@ it(
         amount_vnd: '0',
       },
     ]);
+  },
+  20000,
+);
+// Tạo hai sản phẩm độc lập để kiểm thử tồn kho.
+async function createInventoryFixtures(
+  firstQuantity: number,
+  secondQuantity: number,
+) {
+  if (!database || !app) {
+    throw new Error('Backend chưa khởi tạo');
+  }
+
+  const [firstId, secondId] = [
+    randomUUID(),
+    randomUUID(),
+  ].sort();
+
+  const inventory = app.get(InventoryRepository);
+
+  await database.transaction(async (client) => {
+    await client.query(
+      `INSERT INTO public.sales_accounting_config (
+         household_id,
+         sector_code,
+         time_zone
+       )
+       VALUES ($1, $2, $3)
+       ON CONFLICT (household_id) DO NOTHING`,
+      [
+        acceptedHouseholdId,
+        'GOODS_DISTRIBUTION',
+        'Asia/Ho_Chi_Minh',
+      ],
+    );
+
+    await client.query(
+      `INSERT INTO public.products (
+         id, household_id, name, unit,
+         price_vnd, sector_code
+       )
+       VALUES
+         ($1, $3, 'Inventory A', 'Cai',
+          45000, 'GOODS_DISTRIBUTION'),
+         ($2, $3, 'Inventory B', 'Cai',
+          45000, 'GOODS_DISTRIBUTION')`,
+      [
+        firstId,
+        secondId,
+        acceptedHouseholdId,
+      ],
+    );
+
+    await inventory.stockIn(
+      acceptedHouseholdId,
+      firstId,
+      firstQuantity,
+      randomUUID(),
+      client,
+    );
+
+    await inventory.stockIn(
+      acceptedHouseholdId,
+      secondId,
+      secondQuantity,
+      randomUUID(),
+      client,
+    );
+  });
+
+  return {
+    firstId,
+    secondId,
+    inventory,
+  };
+}
+
+// TEST 7: Gộp sản phẩm và không trừ kho hai lần.
+it(
+  'Đồng bộ đơn nhiều sản phẩm và không trừ kho trùng',
+  async () => {
+    if (!database) {
+      throw new Error('Database chưa khởi tạo');
+    }
+
+    const {
+      firstId,
+      secondId,
+      inventory,
+    } = await createInventoryFixtures(10, 10);
+
+    const sale = {
+      ...makeSale(
+        7,
+        new Date().toISOString(),
+        firstId,
+      ),
+
+      items: [
+        {
+          product_id: firstId,
+          qty: 2,
+          unit_price_vnd: 45000,
+        },
+        {
+          product_id: secondId,
+          qty: 1,
+          unit_price_vnd: 45000,
+        },
+        {
+          product_id: firstId,
+          qty: 3,
+          unit_price_vnd: 45000,
+        },
+      ],
+
+      payments: [
+        {
+          method: 'CASH',
+          amount_vnd: 270000,
+        },
+      ],
+    };
+
+    const response = await post(
+      [sale],
+      acceptedHouseholdId,
+    );
+
+    expect(response.status).toBe(200);
+
+    const body = await response.json();
+
+    expect(body.results[0]).toMatchObject({
+      status: 'SYNCED',
+      duplicate: false,
+    });
+
+    const saleId = body.results[0].sale_id;
+
+    expect(saleId).toBeTruthy();
+
+    // Sản phẩm A: 10 - 5 = 5.
+    expect(
+      await inventory.getBalance(
+        acceptedHouseholdId,
+        firstId,
+      ),
+    ).toBe(5);
+
+    // Sản phẩm B: 10 - 1 = 9.
+    expect(
+      await inventory.getBalance(
+        acceptedHouseholdId,
+        secondId,
+      ),
+    ).toBe(9);
+
+    // Gửi lại đúng đơn hàng.
+    const retry = await post(
+      [sale],
+      acceptedHouseholdId,
+    );
+
+    expect(retry.status).toBe(200);
+
+    const retryBody = await retry.json();
+
+    expect(retryBody.results[0]).toMatchObject({
+      sale_id: saleId,
+      duplicate: true,
+    });
+
+    // Không được giảm tồn kho lần hai.
+    expect(
+      await inventory.getBalance(
+        acceptedHouseholdId,
+        firstId,
+      ),
+    ).toBe(5);
+
+    expect(
+      await inventory.getBalance(
+        acceptedHouseholdId,
+        secondId,
+      ),
+    ).toBe(9);
+
+    const movements = await database.query(
+      `SELECT
+         product_id,
+         quantity_delta::text,
+         balance_after::text
+       FROM public.inventory_movements
+       WHERE household_id = $1
+         AND reference_id = $2
+         AND movement_type = 'SALE_OUT'`,
+      [acceptedHouseholdId, saleId],
+    );
+
+    expect(movements.rows).toHaveLength(2);
+
+    expect(movements.rows).toEqual(
+      expect.arrayContaining([
+        {
+          product_id: firstId,
+          quantity_delta: '-5',
+          balance_after: '5',
+        },
+        {
+          product_id: secondId,
+          quantity_delta: '-1',
+          balance_after: '9',
+        },
+      ]),
+    );
+
+    const outbox = await database.query(
+      `SELECT id
+       FROM public.invoice_outbox
+       WHERE household_id = $1
+         AND sale_id = $2`,
+      [acceptedHouseholdId, saleId],
+    );
+
+    expect(outbox.rows).toHaveLength(1);
+  },
+  20000,
+);
+// TEST 8: Thiếu tồn kho phải rollback toàn bộ đơn.
+it(
+  'Rollback toàn bộ đơn khi một sản phẩm không đủ tồn kho',
+  async () => {
+    if (!database) {
+      throw new Error('Database chưa khởi tạo');
+    }
+
+    const {
+      firstId,
+      secondId,
+      inventory,
+    } = await createInventoryFixtures(10, 1);
+
+    const sale = {
+      ...makeSale(
+        8,
+        new Date().toISOString(),
+        firstId,
+      ),
+
+      items: [
+        {
+          product_id: firstId,
+          qty: 2,
+          unit_price_vnd: 45000,
+        },
+        {
+          product_id: secondId,
+          qty: 2,
+          unit_price_vnd: 45000,
+        },
+      ],
+
+      payments: [
+        {
+          method: 'CASH',
+          amount_vnd: 180000,
+        },
+      ],
+    };
+
+    const countData = async () => {
+      const result = await database!.query(
+        `SELECT
+           (
+             SELECT COUNT(*)::int
+             FROM public.sales
+             WHERE household_id = $1
+           ) AS sales,
+
+           (
+             SELECT COUNT(*)::int
+             FROM public.ledger_entry
+             WHERE household_id = $1
+           ) AS ledger,
+
+           (
+             SELECT COUNT(*)::int
+             FROM public.invoice_outbox
+             WHERE household_id = $1
+           ) AS outbox,
+
+           (
+             SELECT COUNT(*)::int
+             FROM public.inventory_movements
+             WHERE household_id = $1
+           ) AS movements`,
+        [acceptedHouseholdId],
+      );
+
+      return result.rows[0];
+    };
+
+    const before = await countData();
+
+    const response = await post(
+      [sale],
+      acceptedHouseholdId,
+    );
+
+    expect(response.status).toBe(200);
+
+    const body = await response.json();
+
+    expect(body.results[0]).toMatchObject({
+      status: 'REJECTED',
+      duplicate: false,
+      error: {
+        error: {
+          code: 'CONFLICT',
+        },
+      },
+    });
+
+    // Sản phẩm A phải được hoàn lại tồn kho.
+    expect(
+      await inventory.getBalance(
+        acceptedHouseholdId,
+        firstId,
+      ),
+    ).toBe(10);
+
+    // Sản phẩm B không đủ hàng.
+    expect(
+      await inventory.getBalance(
+        acceptedHouseholdId,
+        secondId,
+      ),
+    ).toBe(1);
+
+    // Không được phát sinh dữ liệu mới.
+    const after = await countData();
+
+    expect(after).toEqual(before);
   },
   20000,
 );
@@ -973,6 +1393,26 @@ await client.query(
   `DELETE FROM public.sales_accounting_config
    WHERE household_id = $1`,
   [acceptedHouseholdId],
+);
+// Dọn lịch sử tồn kho của household kiểm thử.
+await client.query(
+  `DELETE FROM public.inventory_movements
+   WHERE household_id IN ($1, $2)`,
+  [householdId, acceptedHouseholdId],
+);
+
+// Dọn số lượng tồn kho.
+await client.query(
+  `DELETE FROM public.inventory_balances
+   WHERE household_id IN ($1, $2)`,
+  [householdId, acceptedHouseholdId],
+);
+
+// Dọn sản phẩm kiểm thử.
+await client.query(
+  `DELETE FROM public.products
+   WHERE household_id IN ($1, $2)`,
+  [householdId, acceptedHouseholdId],
 );
               // Chỉ dọn dữ liệu của household
               // ngẫu nhiên do file test này tạo.

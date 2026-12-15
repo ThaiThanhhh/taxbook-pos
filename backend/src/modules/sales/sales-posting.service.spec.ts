@@ -1,7 +1,7 @@
 import type { InvoiceOutboxRepository } from '../invoice/invoice-outbox.repository';
 import type { SalesOfflineRoutingService } from './sales-offline-routing.service';
 import 'reflect-metadata';
-
+import type { InventoryRepository } from '../catalog/inventory.repository';
 import { jest } from '@jest/globals';
 import { BadRequestException } from '@nestjs/common';
 
@@ -109,13 +109,20 @@ const enqueue = jest.fn(
 const invoiceOutboxRepository = {
   enqueue,
 } as unknown as InvoiceOutboxRepository;
+const recordInventory = jest.fn<
+  InventoryRepository['recordAcceptedSale']
+>().mockResolvedValue([]);
 
+const inventoryRepository = {
+  recordAcceptedSale: recordInventory,
+} as unknown as InventoryRepository;
 const postingService = new SalesPostingService(
   salesService,
   repository,
   adapter,
   offlineRouting,
   invoiceOutboxRepository,
+  inventoryRepository,
 );
 
     return {

@@ -1,3 +1,4 @@
+import { InventoryRepository } from '../catalog/inventory.repository';
 import { InvoiceOutboxRepository } from '../invoice/invoice-outbox.repository';
 import {
   BadRequestException,
@@ -24,6 +25,7 @@ export class SalesPostingService {
   private readonly ledgerAdapter: SalesLedgerAdapter,
   private readonly offlineRouting: SalesOfflineRoutingService,
   private readonly invoiceOutboxRepository: InvoiceOutboxRepository,
+  private readonly inventoryRepository: InventoryRepository,
 ) {}
 // Chỉ nhận diện đúng lỗi khóa kỳ do Ledger trả về.
 private isPeriodLocked(error: unknown): boolean {
@@ -80,7 +82,13 @@ private isPeriodLocked(error: unknown): boolean {
     amounts.totalVnd,
     context,
   );
-
+// Giảm tồn kho trong cùng transaction với Sales và Ledger.
+await this.inventoryRepository.recordAcceptedSale(
+  context.householdId,
+  saleId,
+  sale.items,
+  client,
+);
   // Tạo yêu cầu hóa đơn trong cùng transaction.
   if (amounts.totalVnd > 0) {
     await this.invoiceOutboxRepository.enqueue(

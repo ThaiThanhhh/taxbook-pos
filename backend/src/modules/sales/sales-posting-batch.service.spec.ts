@@ -1,6 +1,6 @@
 import type { InvoiceOutboxRepository } from '../invoice/invoice-outbox.repository';
 import 'reflect-metadata';
-
+import type { InventoryRepository } from '../catalog/inventory.repository';
 import {
   jest,
   beforeEach,
@@ -190,13 +190,20 @@ const enqueue = jest.fn(
 const invoiceOutboxRepository = {
   enqueue,
 } as unknown as InvoiceOutboxRepository;
+const recordInventory = jest.fn<
+  InventoryRepository['recordAcceptedSale']
+>().mockResolvedValue([]);
 
+const inventoryRepository = {
+  recordAcceptedSale: recordInventory,
+} as unknown as InventoryRepository;
 const postingService = new SalesPostingService(
   salesService,
   repository,
   adapter,
   offlineRouting,
   invoiceOutboxRepository,
+  inventoryRepository,
 );
 
     return {

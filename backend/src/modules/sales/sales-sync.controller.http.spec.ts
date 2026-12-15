@@ -8,7 +8,7 @@ import {
 import { Test } from '@nestjs/testing';
 import { jest } from '@jest/globals';
 import { sign } from 'jsonwebtoken';
-
+import { InventoryRepository } from '../catalog/inventory.repository';
 import { LedgerAuthGuard } from '../../common/http';
 import { SalesSyncController } from './sales-sync.controller';
 import { SalesAccountingContextService } from './sales-accounting-context.service';
@@ -108,6 +108,14 @@ const resolveAccounting = jest.fn(async () => {
   },
 },
         SalesPostingService,
+        {
+  provide: InventoryRepository,
+  useValue: {
+    recordAcceptedSale: jest.fn<
+      InventoryRepository['recordAcceptedSale']
+    >().mockResolvedValue([]),
+  },
+},
         {
   provide: InvoiceOutboxRepository,
   useValue: {
