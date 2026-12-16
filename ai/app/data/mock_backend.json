@@ -1,0 +1,476 @@
+{
+  "_note": "Dữ liệu MÔ PHỎNG cho dev/test/demo (AI_DATA_SOURCE=mock). Không dùng cho người dùng thật.",
+  "household": {
+    "id": "HKD_DEMO_01",
+    "name": "Quán Cơm Tấm (hộ mẫu)"
+  },
+  "daily": [
+    {
+      "date": "2026-11-01",
+      "revenue_vnd": 3860000,
+      "expense_vnd": 1390000,
+      "sale_count": 83,
+      "cash_in_vnd": 2316000,
+      "bank_in_vnd": 1544000,
+      "cash_out_vnd": 1390000,
+      "bank_out_vnd": 0,
+      "items": [
+        {
+          "product_name": "Cơm sườn bì chả",
+          "quantity": 53,
+          "revenue_vnd": 1855000
+        },
+        {
+          "product_name": "Cơm sườn nướng",
+          "quantity": 32,
+          "revenue_vnd": 1280000
+        },
+        {
+          "product_name": "Canh chua cá lóc",
+          "quantity": 16,
+          "revenue_vnd": 400000
+        },
+        {
+          "product_name": "Trà đá",
+          "quantity": 65,
+          "revenue_vnd": 325000
+        }
+      ]
+    },
+    {
+      "date": "2026-11-03",
+      "revenue_vnd": 4255000,
+      "expense_vnd": 1570000,
+      "sale_count": 92,
+      "cash_in_vnd": 2553000,
+      "bank_in_vnd": 1702000,
+      "cash_out_vnd": 1570000,
+      "bank_out_vnd": 0,
+      "items": [
+        {
+          "product_name": "Cơm sườn bì chả",
+          "quantity": 59,
+          "revenue_vnd": 2065000
+        },
+        {
+          "product_name": "Cơm sườn nướng",
+          "quantity": 36,
+          "revenue_vnd": 1440000
+        },
+        {
+          "product_name": "Canh chua cá lóc",
+          "quantity": 15,
+          "revenue_vnd": 375000
+        },
+        {
+          "product_name": "Trà đá",
+          "quantity": 75,
+          "revenue_vnd": 375000
+        }
+      ]
+    },
+    {
+      "date": "2026-11-04",
+      "revenue_vnd": 4390000,
+      "expense_vnd": 1660000,
+      "sale_count": 88,
+      "cash_in_vnd": 2634000,
+      "bank_in_vnd": 1756000,
+      "cash_out_vnd": 1660000,
+      "bank_out_vnd": 0,
+      "items": [
+        {
+          "product_name": "Cơm sườn bì chả",
+          "quantity": 62,
+          "revenue_vnd": 2170000
+        },
+        {
+          "product_name": "Cơm sườn nướng",
+          "quantity": 38,
+          "revenue_vnd": 1520000
+        },
+        {
+          "product_name": "Canh chua cá lóc",
+          "quantity": 16,
+          "revenue_vnd": 400000
+        },
+        {
+          "product_name": "Trà đá",
+          "quantity": 60,
+          "revenue_vnd": 300000
+        }
+      ]
+    },
+    {
+      "date": "2026-11-05",
+      "revenue_vnd": 4225000,
+      "expense_vnd": 1750000,
+      "sale_count": 88,
+      "cash_in_vnd": 2535000,
+      "bank_in_vnd": 1690000,
+      "cash_out_vnd": 1750000,
+      "bank_out_vnd": 0,
+      "items": [
+        {
+          "product_name": "Cơm sườn bì chả",
+          "quantity": 65,
+          "revenue_vnd": 2275000
+        },
+        {
+          "product_name": "Cơm sườn nướng",
+          "quantity": 30,
+          "revenue_vnd": 1200000
+        },
+        {
+          "product_name": "Canh chua cá lóc",
+          "quantity": 17,
+          "revenue_vnd": 425000
+        },
+        {
+          "product_name": "Trà đá",
+          "quantity": 65,
+          "revenue_vnd": 325000
+        }
+      ]
+    },
+    {
+      "date": "2026-11-06",
+      "revenue_vnd": 4385000,
+      "expense_vnd": 1300000,
+      "sale_count": 92,
+      "cash_in_vnd": 2631000,
+      "bank_in_vnd": 1754000,
+      "cash_out_vnd": 1300000,
+      "bank_out_vnd": 0,
+      "items": [
+        {
+          "product_name": "Cơm sườn bì chả",
+          "quantity": 68,
+          "revenue_vnd": 2380000
+        },
+        {
+          "product_name": "Cơm sườn nướng",
+          "quantity": 32,
+          "revenue_vnd": 1280000
+        },
+        {
+          "product_name": "Canh chua cá lóc",
+          "quantity": 15,
+          "revenue_vnd": 375000
+        },
+        {
+          "product_name": "Trà đá",
+          "quantity": 70,
+          "revenue_vnd": 350000
+        }
+      ]
+    },
+    {
+      "date": "2026-11-07",
+      "revenue_vnd": 3885000,
+      "expense_vnd": 1390000,
+      "sale_count": 87,
+      "cash_in_vnd": 2331000,
+      "bank_in_vnd": 1554000,
+      "cash_out_vnd": 1390000,
+      "bank_out_vnd": 0,
+      "items": [
+        {
+          "product_name": "Cơm sườn bì chả",
+          "quantity": 50,
+          "revenue_vnd": 1750000
+        },
+        {
+          "product_name": "Cơm sườn nướng",
+          "quantity": 34,
+          "revenue_vnd": 1360000
+        },
+        {
+          "product_name": "Canh chua cá lóc",
+          "quantity": 16,
+          "revenue_vnd": 400000
+        },
+        {
+          "product_name": "Trà đá",
+          "quantity": 75,
+          "revenue_vnd": 375000
+        }
+      ]
+    },
+    {
+      "date": "2026-11-08",
+      "revenue_vnd": 4020000,
+      "expense_vnd": 1480000,
+      "sale_count": 83,
+      "cash_in_vnd": 2412000,
+      "bank_in_vnd": 1608000,
+      "cash_out_vnd": 1480000,
+      "bank_out_vnd": 0,
+      "items": [
+        {
+          "product_name": "Cơm sườn bì chả",
+          "quantity": 53,
+          "revenue_vnd": 1855000
+        },
+        {
+          "product_name": "Cơm sườn nướng",
+          "quantity": 36,
+          "revenue_vnd": 1440000
+        },
+        {
+          "product_name": "Canh chua cá lóc",
+          "quantity": 17,
+          "revenue_vnd": 425000
+        },
+        {
+          "product_name": "Trà đá",
+          "quantity": 60,
+          "revenue_vnd": 300000
+        }
+      ]
+    },
+    {
+      "date": "2026-11-10",
+      "revenue_vnd": 4015000,
+      "expense_vnd": 1660000,
+      "sale_count": 87,
+      "cash_in_vnd": 2409000,
+      "bank_in_vnd": 1606000,
+      "cash_out_vnd": 1660000,
+      "bank_out_vnd": 0,
+      "items": [
+        {
+          "product_name": "Cơm sườn bì chả",
+          "quantity": 59,
+          "revenue_vnd": 2065000
+        },
+        {
+          "product_name": "Cơm sườn nướng",
+          "quantity": 30,
+          "revenue_vnd": 1200000
+        },
+        {
+          "product_name": "Canh chua cá lóc",
+          "quantity": 16,
+          "revenue_vnd": 400000
+        },
+        {
+          "product_name": "Trà đá",
+          "quantity": 70,
+          "revenue_vnd": 350000
+        }
+      ]
+    },
+    {
+      "date": "2026-11-11",
+      "revenue_vnd": 4250000,
+      "expense_vnd": 1750000,
+      "sale_count": 93,
+      "cash_in_vnd": 2550000,
+      "bank_in_vnd": 1700000,
+      "cash_out_vnd": 1750000,
+      "bank_out_vnd": 0,
+      "items": [
+        {
+          "product_name": "Cơm sườn bì chả",
+          "quantity": 62,
+          "revenue_vnd": 2170000
+        },
+        {
+          "product_name": "Cơm sườn nướng",
+          "quantity": 32,
+          "revenue_vnd": 1280000
+        },
+        {
+          "product_name": "Canh chua cá lóc",
+          "quantity": 17,
+          "revenue_vnd": 425000
+        },
+        {
+          "product_name": "Trà đá",
+          "quantity": 75,
+          "revenue_vnd": 375000
+        }
+      ]
+    },
+    {
+      "date": "2026-11-12",
+      "revenue_vnd": 4310000,
+      "expense_vnd": 1300000,
+      "sale_count": 87,
+      "cash_in_vnd": 2586000,
+      "bank_in_vnd": 1724000,
+      "cash_out_vnd": 1300000,
+      "bank_out_vnd": 0,
+      "items": [
+        {
+          "product_name": "Cơm sườn bì chả",
+          "quantity": 65,
+          "revenue_vnd": 2275000
+        },
+        {
+          "product_name": "Cơm sườn nướng",
+          "quantity": 34,
+          "revenue_vnd": 1360000
+        },
+        {
+          "product_name": "Canh chua cá lóc",
+          "quantity": 15,
+          "revenue_vnd": 375000
+        },
+        {
+          "product_name": "Trà đá",
+          "quantity": 60,
+          "revenue_vnd": 300000
+        }
+      ]
+    },
+    {
+      "date": "2026-11-13",
+      "revenue_vnd": 3000000,
+      "expense_vnd": 1500000,
+      "sale_count": 56,
+      "cash_in_vnd": 1800000,
+      "bank_in_vnd": 1200000,
+      "cash_out_vnd": 1500000,
+      "bank_out_vnd": 0,
+      "items": [
+        {
+          "product_name": "Cơm sườn bì chả",
+          "quantity": 40,
+          "revenue_vnd": 1400000
+        },
+        {
+          "product_name": "Cơm sườn nướng",
+          "quantity": 20,
+          "revenue_vnd": 800000
+        },
+        {
+          "product_name": "Canh chua cá lóc",
+          "quantity": 12,
+          "revenue_vnd": 300000
+        },
+        {
+          "product_name": "Trà đá",
+          "quantity": 100,
+          "revenue_vnd": 500000
+        }
+      ]
+    }
+  ],
+  "pending_expense_count": 2,
+  "unsynced_sale_count": 0,
+  "tax_params": {
+    "version": "v1-draft",
+    "status": "DRAFT_UNVERIFIED",
+    "effective_from": "2026-01-01",
+    "source": "config/tax/tax-params.v1-draft.json",
+    "annual_threshold_vnd": 1000000000,
+    "warn_ratio": 0.8,
+    "einvoice_register_days": 30,
+    "pit_methods": [
+      "RATIO_REVENUE",
+      "PROFIT_15"
+    ],
+    "sectors": [
+      {
+        "code": "GOODS_DISTRIBUTION",
+        "name": "Phân phối, cung cấp hàng hóa",
+        "vat_rate": 0.01,
+        "pit_rate": 0.005
+      },
+      {
+        "code": "SERVICE",
+        "name": "Dịch vụ",
+        "vat_rate": 0.05,
+        "pit_rate": 0.02
+      },
+      {
+        "code": "PRODUCTION_TRANSPORT",
+        "name": "Sản xuất, vận tải, dịch vụ gắn với hàng hóa",
+        "vat_rate": 0.03,
+        "pit_rate": 0.015
+      },
+      {
+        "code": "OTHER",
+        "name": "Hoạt động kinh doanh khác",
+        "vat_rate": 0.02,
+        "pit_rate": 0.01
+      }
+    ]
+  },
+  "tax_periods": [
+    {
+      "id": "TP-2026-10",
+      "label": "Tháng 10/2026",
+      "start_date": "2026-10-01",
+      "end_date": "2026-10-31",
+      "status": "CONFIRMED",
+      "revenue_vnd": 76500000,
+      "ytd_revenue_vnd": 790000000,
+      "vat_vnd": 0,
+      "pit_vnd": 0,
+      "pit_method": "RATIO_REVENUE",
+      "param_set_version": "v1-draft",
+      "param_status": "DRAFT_UNVERIFIED"
+    },
+    {
+      "id": "TP-2026-11",
+      "label": "Tháng 11/2026",
+      "start_date": "2026-11-01",
+      "end_date": "2026-11-30",
+      "status": "DRAFT",
+      "revenue_vnd": 30000000,
+      "ytd_revenue_vnd": 820000000,
+      "vat_vnd": 0,
+      "pit_vnd": 0,
+      "pit_method": "RATIO_REVENUE",
+      "param_set_version": "v1-draft",
+      "param_status": "DRAFT_UNVERIFIED",
+      "detail": {
+        "by_sector": [
+          {
+            "sector_code": "GOODS_DISTRIBUTION",
+            "revenue_vnd": 18500000,
+            "vat_vnd": 185000,
+            "pit_vnd": 92500
+          },
+          {
+            "sector_code": "SERVICE",
+            "revenue_vnd": 7000000,
+            "vat_vnd": 350000,
+            "pit_vnd": 140000
+          },
+          {
+            "sector_code": "OTHER",
+            "revenue_vnd": 4500000,
+            "vat_vnd": 90000,
+            "pit_vnd": 45000
+          }
+        ],
+        "vat_if_over_threshold_vnd": 625000,
+        "pit_if_over_threshold_vnd": 277500
+      }
+    }
+  ],
+  "reminders": [
+    {
+      "type": "TAX_FILING",
+      "title": "Hạn kê khai thuế kỳ Tháng 11/2026",
+      "due_date": "2026-12-20",
+      "status": "OPEN"
+    },
+    {
+      "type": "TAX_PAYMENT",
+      "title": "Hạn nộp thuế kỳ Tháng 11/2026",
+      "due_date": "2026-12-20",
+      "status": "OPEN"
+    },
+    {
+      "type": "OTHER",
+      "title": "2 chi phí OCR chờ bạn xác nhận",
+      "due_date": null,
+      "status": "OPEN"
+    }
+  ]
+}
