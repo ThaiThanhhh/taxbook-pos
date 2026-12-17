@@ -4,56 +4,144 @@ import numpy as np
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from app.main import app
-from app.services.ocr_service import OCRService
+from app.services.ocr_service import OCRService, OcrEngineError
 
 client = TestClient(app)
 
 def test_read_root():
-    """Test endpoint trang chủ"""
     response = client.get("/")
     assert response.status_code == 200
-    assert response.json() == {"service": "TaxBook AI Service", "status": "active"}
+    assert response.json()["status"] == "active"
+
 
 def test_health_check():
-    """Test endpoint healthcheck"""
     response = client.get("/healthcheck")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
-def test_upload_invalid_file_type():
-    """Test upload file sai định dạng (file txt) phải trả về lỗi 400"""
+
+def test_upload_invalid_file_type_returns_422():
     files = {"file": ("test.txt", b"dummy content", "text/plain")}
-    response = client.post("/api/v1/ocr/upload", files=files)
-    assert response.status_code == 400
-    assert "Định dạng file không hợp lệ" in response.json()["detail"]
+    response = client.post("/ai/expense-ocr", files=files)
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "VALIDATION_FAILED"
+    assert body["details"][0]["field"] == "file"
 
-def test_upload_empty_file():
-    """Test upload file rỗng (0 bytes) trả về 400"""
+
+def test_upload_empty_file_returns_422():
     files = {"file": ("empty.jpg", b"", "image/jpeg")}
-    response = client.post("/api/v1/ocr/upload", files=files)
-    assert response.status_code == 400
-    assert "File tải lên rỗng" in response.json()["detail"]
+    response = client.post("/ai/expense-ocr", files=files)
+    assert response.status_code == 422
+    assert response.json()["code"] == "VALIDATION_FAILED"
 
-@patch.object(OCRService, "process_invoice")
-def test_upload_valid_image_endpoint(mock_process):
-    """Test upload file ảnh hợp lệ kết nối thành công tới OCR Engine"""
-    mock_process.return_value = {
-        "tax_code": "0312345678",
-        "invoice_date": "11/11/2026",
-        "total_amount": 2500000.0,
-        "raw_text": "HÓA ĐƠN...",
-        "need_user_confirmation": False
-    }
-    
-    files = {"file": ("invoice.jpg", b"fake_image_bytes", "image/jpeg")}
-    response = client.post("/api/v1/ocr/upload", files=files)
-    
+
+def test_upload_too_large_returns_422(monkeypatch):
+    monkeypatch.setenv("OCR_MAX_BYTES", "10")
+    files = {"file": ("big.jpg", b"x" * 11, "image/jpeg")}
+    response = client.post("/ai/expense-ocr", files=files)
+    assert response.status_code == 422
+
+
+def test_upload_corrupted_image_returns_422():
+    files = {"file": ("bad.png", b"not_an_image", "image/png")}
+    response = client.post("/ai/expense-ocr", files=files)
+    assert response.status_code == 422
+
+
+def test_ocr_engine_failure_returns_provider_unavailable():
+    with patch.object(OCRService, "process_invoice", side_effect=OcrEngineError("tesseract missing")):
+        files = {"file": ("invoice.jpg", b"fake", "image/jpeg")}
+        response = client.post("/ai/expense-ocr", files=files)
+    assert response.status_code == 503
+    assert response.json()["code"] == "PROVIDER_UNAVAILABLE"
+
+
+def _sharp_quality():
+    return {"is_sharp": True, "blur_score": 500.0, "warning": None}
+
+
+def _sharp_image_bytes():
+    img = np.full((300, 600, 3), 255, dtype=np.uint8)
+    cv2.putText(img, "HOA DON", (20, 150), cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 0), 3)
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+def test_upload_valid_image_returns_draft_needing_confirmation():
+    text = """CÔNG TY CỔ PHẦN ZENTECH
+    Mã số thuế: 0312345678
+    Số hóa đơn: 0004589
+    Ngày xuất: 11/11/2026
+    Tổng cộng tiền thanh toán: 2.500.000 VNĐ"""
+    with patch.object(OCRService, "extract_raw_text", return_value=text):
+        files = {"file": ("invoice.png", _sharp_image_bytes(), "image/png")}
+        response = client.post("/ai/expense-ocr", files=files)
     assert response.status_code == 200
     data = response.json()
-    assert data["filename"] == "invoice.jpg"
-    assert data["status"] == "success"
-    assert data["extracted_data"]["tax_code"] == "0312345678"
-    assert data["extracted_data"]["total_amount"] == 2500000.0
+    assert data["status"] == "READ_OK"
+    assert data["need_user_confirmation"] is True
+    assert data["draft"]["amount_vnd"] == 2500000
+    assert data["draft"]["expense_date"] == "2026-11-11"
+    assert data["draft"]["supplier_name"] == "CÔNG TY CỔ PHẦN ZENTECH"
+    assert data["draft"]["supplier_tax_code"] == "0312345678"
+
+
+def test_draft_always_needs_confirmation_even_when_fully_read():
+    parsed = OCRService.parse_invoice_data(
+        "CÔNG TY A\nMST: 0312345678\nSố hóa đơn: 0001234\nNgày 01/11/2026\nTổng cộng: 100.000")
+    result = OCRService.build_expense_draft(parsed, _sharp_quality())
+    assert result["need_user_confirmation"] is True
+
+
+def test_blurry_image_leaves_fields_empty():
+    """UC-10: ảnh mờ → để trống các ô, nhắc chụp lại hoặc nhập tay, không điền số đoán."""
+    blurry = cv2.imencode(".jpg", np.full((200, 200, 3), 128, dtype=np.uint8))[1].tobytes()
+    with patch.object(OCRService, "extract_raw_text", return_value="CÔNG TY ABC\nMST: 0312345678\nTổng cộng: 500.000"):
+        result = OCRService.process_invoice(blurry)
+    assert result["status"] == "UNREADABLE"
+    assert all(v is None for v in result["draft"].values())
+    assert result["warnings"][0]["code"] == "IMAGE_UNREADABLE"
+
+
+def test_missing_fields_are_null_with_warnings():
+    parsed = OCRService.parse_invoice_data("CÔNG TY A\nMST: 0312345678")
+    result = OCRService.build_expense_draft(parsed, _sharp_quality())
+    assert result["status"] == "PARTIAL"
+    assert result["draft"]["amount_vnd"] is None
+    assert {w["field"] for w in result["warnings"] if w["code"] == "FIELD_NOT_READ"} == {"amount_vnd", "expense_date"}
+
+
+def test_future_date_not_filled():
+    parsed = OCRService.parse_invoice_data("CÔNG TY A\nNgày 20/12/2026\nTổng cộng: 100.000")
+    result = OCRService.build_expense_draft(parsed, _sharp_quality())
+    assert result["draft"]["expense_date"] is None
+    assert any(w["code"] == "DATE_IN_FUTURE" for w in result["warnings"])
+
+
+def test_cash_expense_over_5m_warns():
+    parsed = OCRService.parse_invoice_data(
+        "CÔNG TY A\nNgày 10/11/2026\nHình thức thanh toán: Tiền mặt\nTổng cộng: 6.000.000")
+    result = OCRService.build_expense_draft(parsed, _sharp_quality())
+    assert result["draft"]["payment_method_hint"] == "CASH"
+    assert any(w["code"] == "CASH_OVER_LIMIT" for w in result["warnings"])
+
+
+def test_vat_mismatch_flags_amount_check():
+    parsed = OCRService.parse_invoice_data(
+        "CÔNG TY A\nNgày 10/11/2026\nThuế suất GTGT: 10%\nTiền thuế GTGT: 500.000\nTổng cộng tiền thanh toán: 2.500.000")
+    result = OCRService.build_expense_draft(parsed, _sharp_quality())
+    assert result["status"] == "PARTIAL"
+    assert any(w["code"] == "AMOUNT_CHECK" for w in result["warnings"])
+
+
+def test_parse_without_diacritics():
+    """OCR hay mất dấu: vẫn đọc được các trường chính."""
+    text = "CONG TY TNHH AN PHU\nSo hoa don: 0004589\nNgay 11/11/2026\nTong cong tien thanh toan: 6.500.000 VND"
+    result = OCRService.parse_invoice_data(text)
+    assert result["vendor_name"] == "CONG TY TNHH AN PHU"
+    assert result["invoice_number"] == "0004589"
+    assert result["total_amount"] == 6500000.0
+
 
 def test_parse_invoice_data_success():
     """Unit test kiểm tra bóc tách Regex thành công đủ thông tin"""
@@ -128,8 +216,8 @@ def test_parse_invoice_vat_mismatch():
     assert result["is_vat_valid"] is False
     assert result["need_user_confirmation"] is True
 
-def test_parse_invoice_auto_calculate_totals():
-    """Unit test kiểm tra tự động tính tiền thuế VAT và tổng thanh toán từ tiền trước thuế"""
+def test_parse_invoice_does_not_guess_totals():
+    """AI chỉ điền số đọc được: không tự tính tổng tiền/tiền thuế từ tiền trước thuế."""
     mock_text = """
     CÔNG TY CỔ PHẦN ZENTECH
     Mã số thuế: 0312345678
@@ -139,10 +227,9 @@ def test_parse_invoice_auto_calculate_totals():
     """
     result = OCRService.parse_invoice_data(mock_text)
     assert result["subtotal_amount"] == 2000000.0
-    assert result["vat_amount"] == 160000.0
-    assert result["total_amount"] == 2160000.0
-    assert result["is_vat_valid"] is True
-    assert result["need_user_confirmation"] is False
+    assert result["vat_amount"] is None
+    assert result["total_amount"] is None
+    assert result["need_user_confirmation"] is True
 
 def test_parse_invoice_date_iso_normalization():
     """Unit test kiểm tra chuẩn hóa ngày hóa đơn sang định dạng ISO YYYY-MM-DD"""
@@ -310,14 +397,3 @@ def test_parse_invoice_confidence_score():
     """
     result = OCRService.parse_invoice_data(mock_text)
     assert result["confidence_score"] == 1.0
-
-def test_process_invoice_blurry_triggers_confirmation():
-    """Unit test kiểm tra pipeline tự bật cờ xác nhận người dùng khi ảnh bị mờ"""
-    blurry_img = np.full((200, 200, 3), 128, dtype=np.uint8)
-    _, encoded_img = cv2.imencode('.jpg', blurry_img)
-
-    with patch.object(OCRService, "extract_raw_text", return_value="CÔNG TY ABC\nMST: 0312345678\nNgày: 29/11/2026\nTổng cộng: 500.000"):
-        result = OCRService.process_invoice(encoded_img.tobytes())
-        assert result["image_quality"]["is_sharp"] is False
-        assert result["need_user_confirmation"] is True
-
