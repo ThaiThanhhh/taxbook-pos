@@ -61,8 +61,8 @@ Các bảng mới:
 
 Migration đề xuất:
 
-- migrations/proposals/catalog-products-sandbox.sql
-- migrations/proposals/inventory-sandbox.sql
+- migrations/008_catalog_products.sql
+- migrations/009_inventory.sql
 
 Áp dụng migration Catalog trước Inventory.
 

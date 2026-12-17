@@ -69,15 +69,15 @@ jobs:
 
           files=(
             migrations/001_sales_invoice.sql
-            migrations/proposals/sales-household-sandbox.sql
-            migrations/proposals/invoice-outbox-sandbox.sql
+            migrations/002_sales_household.sql
+            migrations/003_invoice_outbox.sql
             migrations/proposals/ledger-tax-sandbox-guard.sql
             src/modules/ledger/schema.sql
             src/modules/tax/schema.sql
-            migrations/proposals/sales-accounting-config-sandbox.sql
-            migrations/proposals/sales-sync-review-sandbox.sql
-            migrations/proposals/catalog-products-sandbox.sql
-            migrations/proposals/inventory-sandbox.sql
+            migrations/006_sales_accounting_config.sql
+            migrations/007_sales_sync_review.sql
+            migrations/008_catalog_products.sql
+            migrations/009_inventory.sql
           )
 
           for file in "${files[@]}"; do
