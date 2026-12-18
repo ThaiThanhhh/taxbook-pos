@@ -1,6 +1,8 @@
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/widgets/app_back_button.dart';
+import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:flutter/material.dart';
 
@@ -69,45 +71,63 @@ class UserGuideScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Hướng dẫn sử dụng')),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.padding),
-        children: [
-          const Text('Các bước bắt đầu', style: AppTypography.headlineSmall),
-          const SizedBox(height: AppSpacing.padding),
-          for (var index = 0; index < _steps.length; index++) ...[
-            _GuideStepCard(number: index + 1, step: _steps[index]),
-            if (index < _steps.length - 1)
-              const SizedBox(height: AppSpacing.padding),
-          ],
-          const SizedBox(height: 24),
-          const Text('Câu hỏi thường gặp', style: AppTypography.headlineSmall),
-          const SizedBox(height: 8),
-          for (final question in _questions)
-            AppCard(
-              padding: EdgeInsets.zero,
-              child: ExpansionTile(
-                title: Text(question.question, style: AppTypography.labelLarge),
-                childrenPadding: const EdgeInsets.fromLTRB(
-                  AppSpacing.padding,
-                  0,
-                  AppSpacing.padding,
-                  AppSpacing.padding,
-                ),
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      question.answer,
-                      style: AppTypography.bodyMedium.copyWith(
-                        color: AppColors.textSecondary,
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: const Text('Hướng dẫn sử dụng'),
+      ),
+      bottomNavigationBar: const AppBottomNavBar(selectedIndex: 3),
+      body: SafeArea(
+        bottom: true,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.padding,
+            AppSpacing.padding,
+            AppSpacing.padding,
+            MediaQuery.paddingOf(context).bottom + 24,
+          ),
+          children: [
+            const Text('Các bước bắt đầu', style: AppTypography.headlineSmall),
+            const SizedBox(height: AppSpacing.padding),
+            for (var index = 0; index < _steps.length; index++) ...[
+              _GuideStepCard(number: index + 1, step: _steps[index]),
+              if (index < _steps.length - 1)
+                const SizedBox(height: AppSpacing.padding),
+            ],
+            const SizedBox(height: 24),
+            const Text(
+              'Câu hỏi thường gặp',
+              style: AppTypography.headlineSmall,
+            ),
+            const SizedBox(height: 8),
+            for (final question in _questions)
+              AppCard(
+                padding: EdgeInsets.zero,
+                child: ExpansionTile(
+                  title: Text(
+                    question.question,
+                    style: AppTypography.labelLarge,
+                  ),
+                  childrenPadding: const EdgeInsets.fromLTRB(
+                    AppSpacing.padding,
+                    0,
+                    AppSpacing.padding,
+                    AppSpacing.padding,
+                  ),
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        question.answer,
+                        style: AppTypography.bodyMedium.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -54,7 +54,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       await ref.read(tokenStorageProvider).saveAccessToken(devAccessToken);
       if (!mounted) return;
-      context.go(AppRoutes.sales);
+      context.go(AppRoutes.home);
     } on Exception {
       if (!mounted) return;
       setState(() {

@@ -5,6 +5,8 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/widgets/app_back_button.dart';
+import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
@@ -147,6 +149,21 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     }
   }
 
+  void _refreshLedger() {
+    ref.invalidate(
+      ledgerPageProvider(
+        from: _selectedDate,
+        to: _selectedDate,
+        book: _selectedFilter.code,
+      ),
+    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Đã làm mới dữ liệu sổ thu chi')),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pageAsync = ref.watch(
@@ -159,15 +176,17 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: const Text('Sổ thu chi'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.document_scanner_outlined),
-            tooltip: 'Quét hóa đơn chi phí',
-            onPressed: _isScanningOcr ? null : () => unawaited(_startOcrScan()),
+            icon: const Icon(Icons.history_rounded),
+            tooltip: 'Làm mới dữ liệu sổ thu chi',
+            onPressed: _refreshLedger,
           ),
         ],
       ),
+      bottomNavigationBar: const AppBottomNavBar(selectedIndex: 2),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _isScanningOcr ? null : () => unawaited(_startOcrScan()),
         icon: _isScanningOcr
@@ -203,38 +222,48 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                       onTap: () => unawaited(_pickDate()),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            const Icon(
-                              Icons.calendar_today_outlined,
-                              size: 16,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Ngày: ${DateFormat('dd/MM/yyyy').format(_selectedDate)}',
-                              style: AppTypography.titleSmall,
+                            if (_isToday)
+                              const Padding(
+                                padding: EdgeInsets.only(bottom: 2),
+                                child: Text(
+                                  'Hôm nay',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.calendar_today_outlined,
+                                  size: 16,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    DateFormat(
+                                      'dd/MM/yyyy',
+                                    ).format(_selectedDate),
+                                    style: AppTypography.titleSmall,
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
                       ),
                     ),
                   ),
-                  if (!_isToday)
-                    TextButton(
-                      onPressed: () {
-                        final now = DateTime.now();
-                        setState(() {
-                          _selectedDate = DateTime(
-                            now.year,
-                            now.month,
-                            now.day,
-                          );
-                        });
-                      },
-                      child: const Text('Hôm nay'),
-                    ),
                   IconButton(
                     icon: const Icon(Icons.chevron_right),
                     tooltip: 'Ngày sau',

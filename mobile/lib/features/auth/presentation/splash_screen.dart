@@ -31,7 +31,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       if (!mounted) return;
       // Không điều hướng mặc định: chỉ chọn đích khi đã đọc xong kho khóa.
       context.go(
-        token != null && token.isNotEmpty ? AppRoutes.sales : AppRoutes.login,
+        token != null && token.isNotEmpty ? AppRoutes.home : AppRoutes.login,
       );
     } on Exception {
       if (mounted) setState(() => _failed = true);

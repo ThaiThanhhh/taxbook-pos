@@ -1,6 +1,8 @@
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/widgets/app_back_button.dart';
+import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
@@ -72,7 +74,11 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
     };
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Thuế tạm tính')),
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: const Text('Thuế tạm tính'),
+      ),
+      bottomNavigationBar: const AppBottomNavBar(selectedIndex: 1),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

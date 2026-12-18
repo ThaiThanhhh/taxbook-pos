@@ -77,6 +77,13 @@ Future<(GoRouter, List<String>)> _pump(
           return const Scaffold(body: Text('SALES_STUB'));
         },
       ),
+      GoRoute(
+        path: AppRoutes.home,
+        builder: (_, _) {
+          visits.add(AppRoutes.home);
+          return const Scaffold(body: Text('HOME_STUB'));
+        },
+      ),
     ],
   );
   addTearDown(router.dispose);
@@ -101,9 +108,7 @@ Future<void> _submitOtp(WidgetTester tester, String otp) async {
 }
 
 void main() {
-  testWidgets('f04_splash_token_waits_then_sales_without_login', (
-    tester,
-  ) async {
+  testWidgets('f04_splash_token_waits_then_home_without_login', (tester) async {
     final read = Completer<String?>();
     final storage = _FakeTokenStorage(read: () => read.future);
     final (router, visits) = await _pump(tester, storage: storage);
@@ -114,7 +119,8 @@ void main() {
     read.complete(devAccessToken);
     await tester.pumpAndSettle();
 
-    expect(router.state.uri.path, AppRoutes.sales);
+    expect(router.state.uri.path, AppRoutes.home);
+    expect(visits, contains(AppRoutes.home));
     expect(visits, isNot(contains(AppRoutes.login)));
     expect(storage.readCalls, 1);
   });
@@ -161,7 +167,7 @@ void main() {
       await _submitOtp(tester, '123456');
 
       expect(storage.saved, ['dev-token']);
-      expect(router.state.uri.path, AppRoutes.sales);
+      expect(router.state.uri.path, AppRoutes.home);
     });
   }
 
@@ -231,7 +237,7 @@ void main() {
     pending.complete();
     await tester.pumpAndSettle();
     expect(storage.saved, ['dev-token']);
-    expect(router.state.uri.path, AppRoutes.sales);
+    expect(router.state.uri.path, AppRoutes.home);
   });
 
   testWidgets('f04_login_storage_error_can_retry', (tester) async {
@@ -256,7 +262,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(storage.saveCalls, 2);
     expect(storage.saved, ['dev-token']);
-    expect(router.state.uri.path, AppRoutes.sales);
+    expect(router.state.uri.path, AppRoutes.home);
   });
 
   testWidgets('f04_login_tap_target_and_text_size', (tester) async {
