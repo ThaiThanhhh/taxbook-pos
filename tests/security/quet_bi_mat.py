@@ -15,7 +15,7 @@ QUY_TAC = [
         r"(?i)(password|passwd|secret|api[_-]?key|token)\s*[:=]\s*['\"]?([^\s'\"#]{6,})")),
 ]
 # Gia tri mau/demo duoc phep (chi dung local)
-CHO_PHEP = ("change_me", "replace-with", "your_", "example", "xxxx", "<", "${", "$(", "test", "demo", "process.env", "ci-only", "dev-token", "do-not-display", "abc123")
+CHO_PHEP = ("change_me", "replace-with", "your_", "example", "xxxx", "<", "${", "$(", "test", "demo", "process.env", "ci-only", "fake-", "dev-token", "do-not-display", "abc123")
 BO_QUA_DUOI = (".png", ".jpg", ".jpeg", ".gif", ".pdf", ".xlsx", ".lock", ".svg", ".ico", "package-lock.json")
 
 
@@ -41,10 +41,12 @@ def main():
                 m = mau.search(dong)
                 if not m:
                     continue
+                if ten.endswith(".dart") and m.lastindex and not re.search(r"['\"]", dong[m.end(1):m.start(m.lastindex)]):
+                    continue  # Dart: tham so co ten, gia tri la bien chu khong phai chuoi cung
                 gia_tri = (m.group(m.lastindex) if m.lastindex else m.group(0)).rstrip(";")
                 if m.lastindex and len(gia_tri) < 6:
                     continue
-                if any(k in gia_tri for k in "(/?[=") and m.lastindex:
+                if any(k in gia_tri for k in "(/?[=$") and m.lastindex:
                     continue  # la cau lenh trong code, khong phai gia tri bi mat
                 if any(c in dong.lower() for c in CHO_PHEP) or any(c in gia_tri.lower() for c in CHO_PHEP):
                     continue

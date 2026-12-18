@@ -21,6 +21,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../support/auth_fakes.dart';
+
 const _orderId = 'order-1';
 const _orderKey = '019a0000-0000-7000-8000-000000000001';
 const _tempNumber = 'A1-261114-1';
@@ -119,6 +121,10 @@ Future<ProviderContainer> _pumpRoute(
   final container = ProviderContainer(
     overrides: [
       appDatabaseProvider.overrideWithValue(db),
+      ...authTestOverrides(
+        store: MemorySessionStore(session()),
+        withClock: false,
+      ),
       clockProvider.overrideWithValue(const _FixedClock()),
       networkOnlineProvider.overrideWith((ref) => Stream.value(false)),
       if (dao != null) orderDetailDaoProvider.overrideWithValue(dao),

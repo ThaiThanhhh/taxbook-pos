@@ -1,0 +1,156 @@
+import 'package:dio/dio.dart';
+import 'package:dt13_pos/features/auth/data/auth_api.dart';
+import 'package:dt13_pos/features/auth/data/auth_failure_mapper.dart';
+import 'package:dt13_pos/features/auth/data/dto/auth_dtos.dart';
+import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
+import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
+import 'package:dt13_pos/features/auth/domain/repositories/auth_repository.dart';
+
+/// Bản thật, nói chuyện với máy chủ. Mọi lỗi ra ngoài là [AuthFailure].
+final class AuthRepositoryImpl implements AuthRepository {
+  const AuthRepositoryImpl(this._api, this._nowUtc);
+
+  final AuthApi _api;
+  final DateTime Function() _nowUtc;
+
+  @override
+  Future<OtpChallenge> requestOtp(
+    String phone, {
+    OtpChannel channel = OtpChannel.sms,
+    OtpPurpose purpose = OtpPurpose.login,
+  }) => _guard(() async {
+    final r = await _api.requestOtp(
+      phone,
+      channel: channel.name,
+      purpose: purpose == OtpPurpose.register ? 'register' : null,
+    );
+    return OtpChallenge(
+      resendAfter: Duration(seconds: r.resendAfterSec),
+      expiresIn: Duration(seconds: r.expiresInSec),
+      attemptsLeft: r.attemptsLeft,
+    );
+  });
+
+  @override
+  Future<VerifyOtpResult> verifyOtp({
+    required String phone,
+    required String otp,
+  }) => _guard(() async {
+    final r = await _api.verifyOtp(phone: phone, otp: otp);
+    return VerifyOtpResult(
+      isNewUser: r.isNewUser,
+      session: AuthSession(
+        accessToken: r.accessToken,
+        refreshToken: r.refreshToken,
+        expiresAt: _nowUtc().add(Duration(seconds: r.expiresIn)),
+        user: r.user.toDomain(),
+      ),
+    );
+  });
+
+  /// POST /auth/register. Gửi số, họ tên, MST (nếu có) và thời điểm đồng ý
+  /// điều khoản (UTC). Phản hồi cùng khung với xác nhận mã.
+  @override
+  Future<AuthSession> register({
+    required String phone,
+    required String fullName,
+    required DateTime acceptedTermsAt,
+    required String verificationToken,
+    String? taxCode,
+  }) => _guard(() async {
+    final r = await _api.register(
+      RegisterRequestDto(
+        phone: phone,
+        fullName: fullName,
+        taxCode: taxCode,
+        acceptedTermsAt: acceptedTermsAt.toUtc().toIso8601String(),
+      ),
+      verificationToken: verificationToken,
+    );
+    return AuthSession(
+      accessToken: r.accessToken,
+      refreshToken: r.refreshToken,
+      expiresAt: _nowUtc().add(Duration(seconds: r.expiresIn)),
+      user: r.user.toDomain(),
+    );
+  });
+
+  @override
+  Future<AuthSession> refresh(AuthSession current) => _guard(() async {
+    final r = await _api.refresh(current.refreshToken);
+    return current.copyWith(
+      accessToken: r.accessToken,
+      refreshToken: r.refreshToken,
+      expiresAt: _nowUtc().add(Duration(seconds: r.expiresIn)),
+    );
+  });
+
+  @override
+  Future<void> logout(String refreshToken) =>
+      _guard(() => _api.logout(refreshToken));
+
+  @override
+  Future<OtpChallenge> requestPinReset(String phone) => _guard(() async {
+    return _challenge(await _api.requestPinReset(phone));
+  });
+
+  @override
+  Future<void> confirmPinReset({
+    required String phone,
+    required String otp,
+    required String newPin,
+  }) => _guard(
+    () => _api.confirmPinReset(
+      PinResetConfirmDto(phone: phone, otp: otp, newPin: newPin),
+    ),
+  );
+
+  @override
+  Future<OtpChallenge> requestPhoneChange(
+    AuthSession current, {
+    required String newPhone,
+    required String currentPin,
+  }) => _guard(() async {
+    final r = await _api.requestPhoneChange(
+      PhoneChangeRequestDto(newPhone: newPhone, currentPin: currentPin),
+      accessToken: current.accessToken,
+    );
+    return _challenge(r);
+  });
+
+  @override
+  Future<AuthSession> confirmPhoneChange(
+    AuthSession current, {
+    required String newPhone,
+    required String otp,
+  }) => _guard(() async {
+    final r = await _api.confirmPhoneChange(
+      PhoneChangeConfirmDto(newPhone: newPhone, otp: otp),
+      accessToken: current.accessToken,
+    );
+    return AuthSession(
+      accessToken: r.accessToken,
+      refreshToken: r.refreshToken,
+      expiresAt: _nowUtc().add(Duration(seconds: r.expiresIn)),
+      user: r.user.toDomain(),
+    );
+  });
+
+  OtpChallenge _challenge(OtpRequestResponseDto r) => OtpChallenge(
+    resendAfter: Duration(seconds: r.resendAfterSec),
+    expiresIn: Duration(seconds: r.expiresInSec),
+    attemptsLeft: r.attemptsLeft,
+  );
+
+  Future<T> _guard<T>(Future<T> Function() body) async {
+    try {
+      return await body();
+    } on DioException catch (e) {
+      throw mapDioError(e, _nowUtc());
+    } on FormatException {
+      throw const Unknown();
+    } on TypeError {
+      throw const Unknown();
+    }
+  }
+}

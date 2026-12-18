@@ -51,6 +51,7 @@ dependencies:
   # rơi vào failed_retryable + backoff như F11. Test không gọi plugin, dùng
   # NetworkStatus giả.
   connectivity_plus: 7.3.2
+  json_annotation: ^4.12.0
 
 dev_dependencies:
   flutter_test:
@@ -64,6 +65,8 @@ dev_dependencies:
   riverpod_generator: ^4.0.9
   # Cùng nhánh với drift 2.35; chạy được với build_runner 2.16.2 (không đòi 2.17).
   drift_dev: ^2.35.2
+  json_serializable: ^6.15.2
+  mocktail: ^1.0.5
 
 flutter:
   uses-material-design: true

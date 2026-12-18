@@ -14,6 +14,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../support/auth_fakes.dart';
+
 const _orderId = 'order-1';
 const _tempNumber = 'A1-261113-0001';
 const _createdAt = '2026-11-13T05:00:00.000Z';
@@ -144,6 +146,10 @@ Future<void> _pumpDetail(
   final container = ProviderContainer(
     overrides: [
       appDatabaseProvider.overrideWithValue(db),
+      ...authTestOverrides(
+        store: MemorySessionStore(session()),
+        withClock: false,
+      ),
       clockProvider.overrideWithValue(const _FixedClock()),
       networkOnlineProvider.overrideWith((ref) => Stream.value(online)),
     ],
