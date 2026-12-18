@@ -4,6 +4,8 @@ abstract final class AppRoutes {
   static const String login = '/login';
   static const String welcome = '/welcome';
   static const String onboarding = '/onboarding';
+  static const String home = '/home';
+  static const String notifications = '/notifications';
   static const String sales = '/sales';
   static const String ledger = '/ledger';
   static const String reports = '/reports';
@@ -26,6 +28,8 @@ abstract final class AppRoutes {
     login,
     welcome,
     onboarding,
+    home,
+    notifications,
     sales,
     ledger,
     reports,

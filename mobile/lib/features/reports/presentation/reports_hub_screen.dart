@@ -2,6 +2,8 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/widgets/app_back_button.dart';
+import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/features/reports/data/reports_providers.dart';
@@ -20,7 +22,11 @@ class ReportsHubScreen extends ConsumerWidget {
     final todayProfitAsync = ref.watch(dailyProfitProvider(today));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Báo cáo kinh doanh')),
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: const Text('Báo cáo kinh doanh'),
+      ),
+      bottomNavigationBar: const AppBottomNavBar(selectedIndex: 1),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.padding),
         children: [
@@ -143,7 +149,7 @@ class ReportsHubScreen extends ConsumerWidget {
           const SizedBox(height: 12),
           _ReportTileCard(
             icon: Icons.calculate_outlined,
-            title: 'Ước tính thuế HKDN 2026',
+            title: 'Ước tính thuế HKD',
             subtitle:
                 'Theo dõi ngưỡng miễn thuế 1 tỷ và so sánh 2 phương pháp tính thuế.',
             onTap: () => context.go(AppRoutes.tax),

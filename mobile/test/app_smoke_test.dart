@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 const _testEnv = AppEnv(
   flavor: Flavor.dev,
@@ -54,6 +55,7 @@ List<Override> _salesOverrides() => [
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async => initializeDateFormatting());
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
   for (final platformRoute in [AppRoutes.login, AppRoutes.sales]) {
@@ -84,7 +86,7 @@ void main() {
 
       storage.read.complete('dev-token');
       await tester.pumpAndSettle();
-      expect(router.state.uri.path, AppRoutes.sales);
+      expect(router.state.uri.path, AppRoutes.home);
       expect(find.byType(LoginScreen), findsNothing);
     });
   }

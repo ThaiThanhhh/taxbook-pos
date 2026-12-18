@@ -1,12 +1,13 @@
 import 'package:dt13_pos/core/ports/checkout_port.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
-import 'package:dt13_pos/core/router/main_shell_screen.dart';
 import 'package:dt13_pos/core/widgets/design_gallery_screen.dart';
 import 'package:dt13_pos/features/assistant/domain/ocr_invoice_result.dart';
 import 'package:dt13_pos/features/assistant/presentation/assistant_chat_screen.dart';
 import 'package:dt13_pos/features/assistant/presentation/ocr_confirmation_screen.dart';
 import 'package:dt13_pos/features/auth/presentation/login_screen.dart';
 import 'package:dt13_pos/features/auth/presentation/splash_screen.dart';
+import 'package:dt13_pos/features/home/presentation/home_dashboard_screen.dart';
+import 'package:dt13_pos/features/home/presentation/notifications_screen.dart';
 import 'package:dt13_pos/features/ledger/presentation/ledger_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/business_setup_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/user_guide_screen.dart';
@@ -59,51 +60,13 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.onboarding,
         builder: (_, _) => const BusinessSetupScreen(),
       ),
-      StatefulShellRoute.indexedStack(
-        builder: (_, _, navigationShell) =>
-            MainShellScreen(navigationShell: navigationShell),
-        branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.sales,
-                builder: (_, _) => const SalesScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.ledger,
-                builder: (_, _) => const LedgerScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.reports,
-                builder: (_, _) => const ReportsHubScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.tax,
-                builder: (_, _) => const TaxScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.settings,
-                builder: (_, _) => const SettingsScreen(),
-              ),
-            ],
-          ),
-        ],
+      GoRoute(
+        path: AppRoutes.home,
+        builder: (_, _) => const HomeDashboardScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.notifications,
+        builder: (_, _) => const NotificationsScreen(),
       ),
       GoRoute(path: AppRoutes.sales, builder: (_, _) => const SalesScreen()),
       GoRoute(path: AppRoutes.ledger, builder: (_, _) => const LedgerScreen()),

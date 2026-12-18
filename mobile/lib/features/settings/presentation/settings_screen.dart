@@ -3,6 +3,7 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/app_text_field.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
@@ -59,6 +60,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Cài đặt')),
+      bottomNavigationBar: const AppBottomNavBar(selectedIndex: 3),
       body: _hasError
           ? ErrorState(
               title: 'Đăng xuất chưa thành công',
@@ -66,7 +68,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               onRetry: _logout,
             )
           : ListView(
-              padding: const EdgeInsets.all(AppSpacing.padding),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.padding,
+                AppSpacing.padding,
+                AppSpacing.padding,
+                24,
+              ),
               children: [
                 AppCard(
                   child: Column(

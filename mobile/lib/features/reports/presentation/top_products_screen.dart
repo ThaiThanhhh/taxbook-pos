@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/widgets/app_back_button.dart';
+import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
@@ -133,6 +135,7 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: const Text('Sản phẩm bán chạy'),
         actions: [
           IconButton(
@@ -157,196 +160,202 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
           ),
         ],
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.padding,
-              12,
-              AppSpacing.padding,
-              8,
-            ),
-            child: Text(
-              'Từ ${dateFormat.format(_range.start)} '
-              'đến ${dateFormat.format(_range.end)}',
-              style: AppTypography.titleSmall,
-            ),
-          ),
-          SizedBox(
-            height: 44,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.padding,
+      bottomNavigationBar: const AppBottomNavBar(selectedIndex: 1),
+      body: SafeArea(
+        bottom: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.padding,
+                12,
+                AppSpacing.padding,
+                8,
               ),
-              itemCount: _RangePreset.values.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final preset = _RangePreset.values[index];
-                return ChoiceChip(
-                  label: Text(preset.label),
-                  selected: _preset == preset,
-                  onSelected: (_) => _applyPreset(preset),
-                );
-              },
+              child: Text(
+                'Từ ${dateFormat.format(_range.start)} '
+                'đến ${dateFormat.format(_range.end)}',
+                style: AppTypography.titleSmall,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: productsAsync.when(
-              data: (products) {
-                if (products.isEmpty) {
-                  return const EmptyState(
-                    title: 'Chưa có dữ liệu',
-                    message: 'Chưa có sản phẩm nào được bán trong khoảng này.',
+            SizedBox(
+              height: 44,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.padding,
+                ),
+                itemCount: _RangePreset.values.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final preset = _RangePreset.values[index];
+                  return ChoiceChip(
+                    label: Text(preset.label),
+                    selected: _preset == preset,
+                    onSelected: (_) => _applyPreset(preset),
                   );
-                }
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: productsAsync.when(
+                data: (products) {
+                  if (products.isEmpty) {
+                    return const EmptyState(
+                      title: 'Chưa có dữ liệu',
+                      message:
+                          'Chưa có sản phẩm nào được bán trong khoảng này.',
+                    );
+                  }
 
-                final totalQty = products.fold<int>(
-                  0,
-                  (sum, item) => sum + item.qty,
-                );
-                final totalRevenue = products.fold<int>(
-                  0,
-                  (sum, item) => sum + item.revenueVnd,
-                );
-                final maxRevenue = products
-                    .map((item) => item.revenueVnd)
-                    .reduce((a, b) => a > b ? a : b);
+                  final totalQty = products.fold<int>(
+                    0,
+                    (sum, item) => sum + item.qty,
+                  );
+                  final totalRevenue = products.fold<int>(
+                    0,
+                    (sum, item) => sum + item.revenueVnd,
+                  );
+                  final maxRevenue = products
+                      .map((item) => item.revenueVnd)
+                      .reduce((a, b) => a > b ? a : b);
 
-                return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.padding,
-                    4,
-                    AppSpacing.padding,
-                    AppSpacing.padding,
-                  ),
-                  itemCount: products.length + 1,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return AppCard(
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Tổng số lượng bán',
-                                    style: AppTypography.bodySmall.copyWith(
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '$totalQty sản phẩm',
-                                    style: AppTypography.titleSmall,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  'Tổng doanh thu nhóm',
-                                  style: AppTypography.bodySmall.copyWith(
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                MoneyText(totalRevenue),
-                              ],
-                            ),
-                          ],
-                        ),
-                      );
-                    }
-
-                    final rank = index;
-                    final item = products[index - 1];
-                    final barRatio = maxRevenue > 0
-                        ? (item.revenueVnd / maxRevenue).clamp(0.0, 1.0)
-                        : 0.0;
-                    final sharePercent = totalRevenue > 0
-                        ? (item.revenueVnd * 100 / totalRevenue)
-                        : 0.0;
-
-                    return AppCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+                  return ListView.separated(
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.padding,
+                      4,
+                      AppSpacing.padding,
+                      MediaQuery.paddingOf(context).bottom + 24,
+                    ),
+                    itemCount: products.length + 1,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return AppCard(
+                          child: Row(
                             children: [
-                              CircleAvatar(
-                                backgroundColor: rank == 1
-                                    ? AppColors.warningContainer
-                                    : Theme.of(
-                                        context,
-                                      ).colorScheme.primaryContainer,
-                                child: Text(
-                                  '$rank',
-                                  style: AppTypography.titleSmall.copyWith(
-                                    color: rank == 1
-                                        ? AppColors.warning
-                                        : AppColors.primary,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      item.name,
-                                      style: AppTypography.titleSmall,
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      'Đã bán: ${item.qty} • ${sharePercent.toStringAsFixed(0)}% doanh thu',
+                                      'Tổng số lượng bán',
                                       style: AppTypography.bodySmall.copyWith(
                                         color: AppColors.textSecondary,
                                       ),
                                     ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '$totalQty sản phẩm',
+                                      style: AppTypography.titleSmall,
+                                    ),
                                   ],
                                 ),
                               ),
-                              MoneyText(item.revenueVnd),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    'Tổng doanh thu nhóm',
+                                    style: AppTypography.bodySmall.copyWith(
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  MoneyText(totalRevenue),
+                                ],
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 10),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: LinearProgressIndicator(
-                              value: barRatio,
-                              minHeight: 6,
-                              backgroundColor: AppColors.background,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                rank == 1
-                                    ? AppColors.warning
-                                    : AppColors.primary,
+                        );
+                      }
+
+                      final rank = index;
+                      final item = products[index - 1];
+                      final barRatio = maxRevenue > 0
+                          ? (item.revenueVnd / maxRevenue).clamp(0.0, 1.0)
+                          : 0.0;
+                      final sharePercent = totalRevenue > 0
+                          ? (item.revenueVnd * 100 / totalRevenue)
+                          : 0.0;
+
+                      return AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                CircleAvatar(
+                                  backgroundColor: rank == 1
+                                      ? AppColors.warningContainer
+                                      : Theme.of(
+                                          context,
+                                        ).colorScheme.primaryContainer,
+                                  child: Text(
+                                    '$rank',
+                                    style: AppTypography.titleSmall.copyWith(
+                                      color: rank == 1
+                                          ? AppColors.warning
+                                          : AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.name,
+                                        style: AppTypography.titleSmall,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Đã bán: ${item.qty} • ${sharePercent.toStringAsFixed(0)}% doanh thu',
+                                        style: AppTypography.bodySmall.copyWith(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                MoneyText(item.revenueVnd),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: LinearProgressIndicator(
+                                value: barRatio,
+                                minHeight: 6,
+                                backgroundColor: AppColors.background,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  rank == 1
+                                      ? AppColors.warning
+                                      : AppColors.primary,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                );
-              },
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (_, _) => ErrorState(
-                message: 'Không thể tải danh sách sản phẩm.',
-                onRetry: () => ref.invalidate(
-                  topProductsProvider(from: _range.start, to: _range.end),
+                          ],
+                        ),
+                      );
+                    },
+                  );
+                },
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (_, _) => ErrorState(
+                  message: 'Không thể tải danh sách sản phẩm.',
+                  onRetry: () => ref.invalidate(
+                    topProductsProvider(from: _range.start, to: _range.end),
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

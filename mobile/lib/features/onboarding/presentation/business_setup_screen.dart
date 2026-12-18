@@ -2,6 +2,8 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/widgets/app_back_button.dart';
+import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/app_text_field.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
@@ -131,10 +133,19 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Khai báo hộ kinh doanh')),
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: const Text('Khai báo hộ kinh doanh'),
+      ),
+      bottomNavigationBar: const AppBottomNavBar(selectedIndex: 3),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.padding),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.padding,
+            AppSpacing.padding,
+            AppSpacing.padding,
+            MediaQuery.paddingOf(context).bottom + 24,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

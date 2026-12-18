@@ -4,11 +4,13 @@ import 'package:dio/dio.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/widgets/app_back_button.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/features/assistant/data/assistant_providers.dart';
 import 'package:dt13_pos/features/assistant/domain/chat_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 class AssistantChatScreen extends ConsumerStatefulWidget {
   const AssistantChatScreen({super.key, this.initialQuestion});
@@ -39,6 +41,9 @@ class _AssistantChatScreenState extends ConsumerState<AssistantChatScreen> {
       _controller.text = initial;
       _hasPrefilledContext = true;
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_restoreChat());
+    });
   }
 
   @override
@@ -53,15 +58,18 @@ class _AssistantChatScreenState extends ConsumerState<AssistantChatScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: const Text('Trợ lý AI thuế HKDN'),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Xóa hội thoại',
-            onPressed: () {
-              setState(() => _hasPrefilledContext = false);
-              ref.read(assistantChatProvider.notifier).clearHistory();
-            },
+            onPressed: () => unawaited(_clearChat()),
+          ),
+          IconButton(
+            icon: const Icon(Icons.history_edu_outlined),
+            tooltip: 'Lịch sử chat',
+            onPressed: () => unawaited(_showHistory()),
           ),
         ],
       ),
@@ -203,6 +211,84 @@ class _AssistantChatScreenState extends ConsumerState<AssistantChatScreen> {
             'Không thể gửi câu hỏi: ${error.message ?? 'Lỗi kết nối.'}',
           ),
         ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể lưu hội thoại: $error')),
+      );
+    }
+  }
+
+  Future<void> _restoreChat() async {
+    try {
+      await ref.read(assistantChatProvider.notifier).ensureLoaded();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể tải lịch sử chat: $error')),
+      );
+    }
+  }
+
+  Future<void> _clearChat() async {
+    try {
+      await ref.read(assistantChatProvider.notifier).clearHistory();
+      if (mounted) setState(() => _hasPrefilledContext = false);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể lưu hội thoại: $error')),
+      );
+    }
+  }
+
+  Future<void> _showHistory() async {
+    final notifier = ref.read(assistantChatProvider.notifier);
+    try {
+      await notifier.ensureLoaded();
+      if (!mounted) return;
+      final conversations = notifier.conversations;
+      final selected = await showModalBottomSheet<AssistantConversation>(
+        context: context,
+        isScrollControlled: true,
+        builder: (context) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(context).height * 0.7,
+            child: conversations.isEmpty
+                ? const Center(child: Text('Chưa có cuộc trò chuyện nào.'))
+                : ListView.separated(
+                    padding: const EdgeInsets.all(AppSpacing.padding),
+                    itemCount: conversations.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final conversation = conversations[index];
+                      return ListTile(
+                        leading: const Icon(Icons.chat_bubble_outline),
+                        title: Text(
+                          conversation.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          DateFormat(
+                            'dd/MM/yyyy HH:mm',
+                          ).format(conversation.savedAt),
+                        ),
+                        onTap: () => Navigator.of(context).pop(conversation),
+                      );
+                    },
+                  ),
+          ),
+        ),
+      );
+      if (selected == null || !mounted) return;
+      await notifier.restoreConversation(selected);
+      setState(() => _hasPrefilledContext = false);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể mở cuộc trò chuyện: $error')),
       );
     }
   }

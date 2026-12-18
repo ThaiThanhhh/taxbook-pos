@@ -47,7 +47,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Sổ thu chi'), findsOneWidget);
+    expect(find.text('Sổ thu chi'), findsNWidgets(2));
     expect(find.text('Bán hàng'), findsOneWidget);
     expect(find.text('Ghi tăng'), findsOneWidget);
     expect(find.text('Chênh lệch'), findsOneWidget);

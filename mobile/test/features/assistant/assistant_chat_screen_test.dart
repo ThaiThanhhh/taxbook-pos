@@ -12,8 +12,13 @@ import 'package:dt13_pos/features/assistant/presentation/assistant_chat_screen.d
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('shows title, welcome message, and suggested questions', (
     tester,
   ) async {
@@ -52,6 +57,22 @@ void main() {
     expect(find.text('Thuế suất từng ngành nghề 2026'), findsNWidgets(2));
     expect(find.text('Câu trả lời kiểm thử.'), findsOneWidget);
     expect(find.text('Nguồn: LAW •HKDN-2026-RATES'), findsOneWidget);
+  });
+
+  testWidgets('saves a chat and restores it from chat history', (tester) async {
+    await tester.pumpWidget(_buildApp());
+    await tester.tap(find.text('Doanh thu dưới 1 tỷ đóng thuế gì?'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Xóa hội thoại'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Lịch sử chat'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Doanh thu dưới 1 tỷ đóng thuế gì?'), findsNWidgets(2));
+    await tester.tap(find.text('Doanh thu dưới 1 tỷ đóng thuế gì?').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Câu trả lời kiểm thử.'), findsOneWidget);
   });
 
   testWidgets('tự điền câu hỏi ngữ cảnh hóa đơn khi truyền initialQuestion', (
