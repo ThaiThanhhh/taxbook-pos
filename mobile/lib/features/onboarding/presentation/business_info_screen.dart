@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
@@ -335,7 +335,7 @@ class _WarningBanner extends StatelessWidget {
       ),
       alignment: Alignment.centerLeft,
       child: Text(
-        '⚠ Bạn có thể đổi sau trong Cài đặt',
+        '⚠ Bạn có thể đổi sau trong Tùy chỉnh',
         style: AppTypography.labelSmall.copyWith(
           fontSize: 10.5,
           fontWeight: FontWeight.w700,
