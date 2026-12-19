@@ -72,11 +72,6 @@ class SalesScreen extends ConsumerWidget {
               await context.push<void>(AppRoutes.history);
             },
           ),
-          IconButton(
-            tooltip: 'Cài đặt',
-            icon: const Icon(Icons.settings),
-            onPressed: () => context.go(AppRoutes.settings),
-          ),
         ],
       ),
       body: LayoutBuilder(

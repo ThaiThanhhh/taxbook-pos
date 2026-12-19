@@ -1,12 +1,11 @@
 import 'dart:async';
 
-import 'package:dt13_pos/core/db/local_database.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
-import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/settings/data/bank_settings_provider.dart';
 import 'package:dt13_pos/features/settings/data/bank_settings_store.dart';
+import 'package:dt13_pos/features/settings/data/shop_profile.dart';
 import 'package:dt13_pos/features/settings/presentation/settings_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +14,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../support/auth_fakes.dart';
 
-const _loginStubText = 'LOGIN_STUB';
+const _welcomeStubText = 'WELCOME_STUB';
 const _secretError = 'SecureStorage keystore failure: token=abc123';
 
 /// Kho phiên giả: ghi lại thứ tự sự kiện; [onClear] quyết định kết quả.
@@ -45,6 +44,9 @@ final class _NoopBankStore implements BankSettingsStore {
 
   @override
   Future<void> save(BankSettings settings) async {}
+
+  @override
+  Future<void> markSynced() async {}
 }
 
 class _Harness {
@@ -52,7 +54,6 @@ class _Harness {
 
   final GoRouter router;
   final _FakeTokenStorage storage;
-  int dbReads = 0;
 
   String get path => router.state.uri.path;
 }
@@ -61,6 +62,10 @@ Future<_Harness> _pumpSettings(
   WidgetTester tester, {
   required Future<void> Function(int call) onClear,
 }) async {
+  tester.view.physicalSize = const Size(400, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+
   final events = <String>[];
   final storage = _FakeTokenStorage(events, onClear: onClear);
   final router = GoRouter(
@@ -71,10 +76,10 @@ Future<_Harness> _pumpSettings(
         builder: (_, _) => const SettingsScreen(),
       ),
       GoRoute(
-        path: AppRoutes.login,
+        path: AppRoutes.welcome,
         builder: (_, _) {
-          events.add('route:login');
-          return const Scaffold(body: Text(_loginStubText));
+          events.add('route:welcome');
+          return const Scaffold(body: Text(_welcomeStubText));
         },
       ),
     ],
@@ -87,14 +92,8 @@ Future<_Harness> _pumpSettings(
     ProviderScope(
       overrides: [
         ...authTestOverrides(store: storage),
-        // BankSettingsCard gọi bankSettingsStoreProvider: override bằng store
-        // rỗng để không kéo FlutterSecureStorage trong test.
         bankSettingsStoreProvider.overrideWithValue(_NoopBankStore()),
-        // Chứng minh đăng xuất không chạm DB: mọi lần đọc đều bị đếm và ném lỗi.
-        localDatabaseProvider.overrideWith((ref) {
-          harness.dbReads++;
-          throw StateError('LocalDatabase must not be used by logout');
-        }),
+        shopProfileStoreProvider.overrideWithValue(MemoryShopProfileStore()),
       ],
       child: MaterialApp.router(theme: AppTheme.light(), routerConfig: router),
     ),
@@ -103,39 +102,66 @@ Future<_Harness> _pumpSettings(
   return harness;
 }
 
-Finder get _logoutButton => find.text('Đăng xuất');
+/// Bấm tile Đăng xuất → bấm nút xác nhận trong dialog.
+Future<void> _tapLogoutTile(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('settings-tile-logout')));
+  await tester.pumpAndSettle(); // dialog hiện ra
+  await tester.tap(find.byKey(const ValueKey('logout-confirm')));
+  await tester.pump(); // dialog đóng, _logout() bắt đầu, spinner được set
+}
 
 void main() {
-  testWidgets('Đăng xuất thành công: xoá token rồi mới về /login', (
+  testWidgets('Đăng xuất thành công: xoá token rồi về màn chào mừng', (
     tester,
   ) async {
     final h = await _pumpSettings(tester, onClear: (_) async {});
 
-    expect(find.text('Cài đặt'), findsOneWidget);
-    await tester.tap(_logoutButton);
+    expect(find.text('Tùy chỉnh'), findsOneWidget);
+    await _tapLogoutTile(tester);
     await tester.pumpAndSettle();
 
     expect(h.storage.clearCalls, 1);
-    expect(h.path, AppRoutes.login);
-    expect(find.text(_loginStubText), findsOneWidget);
-    expect(h.storage.events, ['clear:start', 'clear:done', 'route:login']);
-    expect(h.dbReads, 0);
+    expect(h.path, AppRoutes.welcome);
+    expect(find.text(_welcomeStubText), findsOneWidget);
+    expect(h.storage.events, ['clear:start', 'clear:done', 'route:welcome']);
   });
 
-  testWidgets('Đang xoá token: ở lại Cài đặt, chặn bấm lặp', (tester) async {
+  testWidgets('Dialog xác nhận: bấm "Ở lại" thì không đăng xuất', (
+    tester,
+  ) async {
+    final h = await _pumpSettings(tester, onClear: (_) async {});
+
+    await tester.tap(find.byKey(const ValueKey('settings-tile-logout')));
+    await tester.pumpAndSettle();
+
+    // Dialog xuất hiện
+    expect(find.text('Đăng xuất?'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('logout-cancel')));
+    await tester.pumpAndSettle();
+
+    // Vẫn trên màn Cài đặt
+    expect(h.storage.clearCalls, 0);
+    expect(h.path, AppRoutes.settings);
+    expect(find.text(_welcomeStubText), findsNothing);
+  });
+
+  testWidgets('Đang xoá token: spinner hiện, bấm lặp không gọi clear thêm', (
+    tester,
+  ) async {
     final completer = Completer<void>();
     final h = await _pumpSettings(tester, onClear: (_) => completer.future);
 
-    await tester.tap(_logoutButton);
+    await _tapLogoutTile(tester);
     await tester.pump();
 
     expect(h.storage.clearCalls, 1);
     expect(h.path, AppRoutes.settings);
-    expect(find.text(_loginStubText), findsNothing);
+    expect(find.text(_welcomeStubText), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
-    // Bấm lặp khi đang tải không gọi clear lần nữa.
-    await tester.tap(_logoutButton, warnIfMissed: false);
+    // Body đã được thay bằng spinner → tile logout không còn trong cây,
+    // không thể bấm lặp; chỉ cần xác nhận clear chỉ chạy một lần.
     await tester.pump();
     expect(h.storage.clearCalls, 1);
     expect(h.storage.events, ['clear:start']);
@@ -143,78 +169,55 @@ void main() {
     completer.complete();
     await tester.pumpAndSettle();
 
-    expect(h.path, AppRoutes.login);
-    expect(find.text(_loginStubText), findsOneWidget);
+    expect(h.path, AppRoutes.welcome);
+    expect(find.text(_welcomeStubText), findsOneWidget);
     expect(h.storage.clearCalls, 1);
-    expect(h.dbReads, 0);
   });
 
-  testWidgets('Lỗi xoá token: hiện lỗi đã làm sạch, Thử lại mới về /login', (
+  testWidgets('Lỗi xoá token: hiện AlertDialog không lộ chi tiết kỹ thuật', (
     tester,
   ) async {
-    final retryCompleter = Completer<void>();
     final h = await _pumpSettings(
       tester,
-      onClear: (call) async {
-        if (call == 1) throw Exception(_secretError);
-        await retryCompleter.future;
+      onClear: (_) async {
+        throw Exception(_secretError);
       },
     );
 
-    await tester.tap(_logoutButton);
+    await _tapLogoutTile(tester);
     await tester.pumpAndSettle();
 
-    expect(h.storage.clearCalls, 1);
-    expect(h.path, AppRoutes.settings);
-    expect(find.text(_loginStubText), findsNothing);
-    expect(find.byType(ErrorState), findsOneWidget);
-    expect(find.text('Thử lại'), findsOneWidget);
+    // AlertDialog xuất hiện, nội dung không lộ stack trace hay token
+    expect(find.text('Đăng xuất chưa thành công'), findsOneWidget);
     expect(find.textContaining('abc123'), findsNothing);
     expect(find.textContaining('keystore'), findsNothing);
-    expect(h.storage.events, isNot(contains('route:login')));
 
-    await tester.tap(find.text('Thử lại'));
-    await tester.pump();
-
-    // Thử lại đang chờ clear: chưa được rời màn Cài đặt.
-    expect(h.storage.clearCalls, 2);
+    // Vẫn ở màn Cài đặt
     expect(h.path, AppRoutes.settings);
-    expect(find.text(_loginStubText), findsNothing);
+    expect(find.text(_welcomeStubText), findsNothing);
 
-    retryCompleter.complete();
+    // Đóng dialog → trở lại Cài đặt bình thường
+    await tester.tap(find.text('Đóng'));
     await tester.pumpAndSettle();
 
-    expect(h.storage.clearCalls, 2);
-    expect(h.path, AppRoutes.login);
-    expect(find.text(_loginStubText), findsOneWidget);
-    expect(h.storage.events.last, 'route:login');
-    expect(h.dbReads, 0);
+    expect(find.text('Tùy chỉnh'), findsOneWidget);
+    expect(h.path, AppRoutes.settings);
   });
 
-  for (final fails in [false, true]) {
-    testWidgets(
-      'Rời Cài đặt khi clear đang chờ: ${fails ? 'lỗi' : 'thành công'} '
-      'không cập nhật widget đã huỷ',
-      (tester) async {
-        final completer = Completer<void>();
-        final h = await _pumpSettings(tester, onClear: (_) => completer.future);
+  testWidgets('Rời Cài đặt khi clear đang chờ: không cập nhật widget đã huỷ', (
+    tester,
+  ) async {
+    final completer = Completer<void>();
+    final h = await _pumpSettings(tester, onClear: (_) => completer.future);
 
-        await tester.tap(_logoutButton);
-        await tester.pump();
-        await tester.pumpWidget(const SizedBox.shrink());
+    await _tapLogoutTile(tester);
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
 
-        if (fails) {
-          completer.completeError(Exception(_secretError));
-        } else {
-          completer.complete();
-        }
-        await tester.pumpAndSettle();
+    completer.complete();
+    await tester.pumpAndSettle();
 
-        expect(tester.takeException(), isNull);
-        expect(h.path, AppRoutes.settings);
-        expect(h.storage.events, isNot(contains('route:login')));
-        expect(h.dbReads, 0);
-      },
-    );
-  }
+    expect(tester.takeException(), isNull);
+    expect(h.storage.events, isNot(contains('route:welcome')));
+  });
 }

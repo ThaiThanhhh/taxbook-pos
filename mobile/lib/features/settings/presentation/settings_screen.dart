@@ -3,21 +3,17 @@ import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
-import 'package:dt13_pos/core/widgets/app_text_field.dart';
-import 'package:dt13_pos/core/widgets/error_state.dart';
-import 'package:dt13_pos/core/widgets/outline_button.dart';
-import 'package:dt13_pos/core/widgets/primary_button.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
-import 'package:dt13_pos/features/settings/data/bank_settings_provider.dart';
-import 'package:dt13_pos/features/settings/data/bank_settings_store.dart';
+import 'package:dt13_pos/features/settings/data/shop_profile.dart';
+import 'package:dt13_pos/features/settings/widgets/settings_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// F04 + F10 – Cài đặt: đăng xuất và thông tin chuyển khoản.
+/// F04 – Màn Tùy chỉnh chính: avatar + tên chủ hộ + tên quán, và 5 thẻ:
+/// Thông tin cá nhân, Thông tin ngân hàng, Bảo mật, Tiện ích & hỗ trợ, Đăng xuất.
 ///
-/// Đăng xuất CHỈ xoá phiên đăng nhập (qua AuthController) rồi guard đưa về đăng nhập.
-/// Không đụng DB cục bộ: đơn hàng chưa đồng bộ vẫn phải còn trên máy.
+/// Đăng xuất hỏi xác nhận rồi chỉ xoá phiên. Không đụng DB cục bộ.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -30,215 +26,189 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       'Không thể đăng xuất. Vui lòng thử lại.';
 
   bool _isLoggingOut = false;
-  bool _hasError = false;
 
   Future<void> _logout() async {
     if (_isLoggingOut) return;
-    setState(() {
-      _isLoggingOut = true;
-      _hasError = false;
-    });
+    setState(() => _isLoggingOut = true);
 
     try {
-      // Xóa phiên → router guard tự đưa về /login/phone.
+      // Xóa phiên → router guard tự đưa về màn chào mừng.
       await ref.read(authControllerProvider.notifier).logout();
     } on Exception {
       if (!mounted) return;
-      setState(() {
-        _isLoggingOut = false;
-        _hasError = true;
-      });
+      setState(() => _isLoggingOut = false);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Đăng xuất chưa thành công'),
+          content: const Text(logoutErrorMessage),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Đóng'),
+            ),
+          ],
+        ),
+      );
       return;
     }
 
     if (!mounted) return;
-    context.go(AppRoutes.login);
+    context.go(AppRoutes.welcome);
+  }
+
+  Future<void> _confirmLogout() async {
+    // TODO(sync): đọc số bản ghi pendingSync của hồ sơ, ngân hàng, đơn hàng
+    // để hiện cảnh báo mất dữ liệu và đề nghị đồng bộ trước khi đăng xuất.
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Đăng xuất?'),
+        content: const Text(
+          'Bạn sẽ quay lại màn đăng nhập. Đơn hàng và cài đặt chưa đồng bộ '
+          'vẫn được giữ trên máy này.',
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('logout-cancel'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Ở lại'),
+          ),
+          FilledButton(
+            key: const ValueKey('logout-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: AppColors.onError,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Đăng xuất'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed ?? false) await _logout();
   }
 
   @override
   Widget build(BuildContext context) {
+    final auth = ref.watch(authControllerProvider.select((a) => a.value?.user));
+    final profile = ref.watch(shopProfileProvider).value;
+
+    final ownerName = (profile?.ownerName.isNotEmpty ?? false)
+        ? profile!.ownerName
+        : auth?.fullName ?? '';
+    final shopName = (profile?.shopName.isNotEmpty ?? false)
+        ? profile!.shopName
+        : 'Quán của bạn';
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Cài đặt'),
-        leading: Navigator.canPop(context) || GoRouter.maybeOf(context) == null
-            ? null
-            : BackButton(onPressed: () => context.go(AppRoutes.sales)),
-      ),
-      body: _hasError
-          ? ErrorState(
-              title: 'Đăng xuất chưa thành công',
-              message: logoutErrorMessage,
-              onRetry: _logout,
-            )
+      appBar: AppBar(title: const Text('Tùy chỉnh')),
+      body: _isLoggingOut
+          ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(AppSpacing.padding),
               children: [
+                _OwnerHeader(ownerName: ownerName, shopName: shopName),
+                const SizedBox(height: AppSpacing.padding),
                 AppCard(
+                  padding: EdgeInsets.zero,
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        'Tài khoản',
-                        style: AppTypography.titleSmall.copyWith(
-                          color: AppColors.textPrimary,
-                        ),
+                      SettingsTile(
+                        key: const ValueKey('settings-tile-profile'),
+                        icon: Icons.person_outline_rounded,
+                        title: 'Thông tin cá nhân',
+                        onTap: () => context.push(AppRoutes.settingsProfile),
                       ),
-                      const SizedBox(height: AppSpacing.padding / 2),
-                      Text(
-                        'Đăng xuất khỏi thiết bị này. Đơn hàng chưa đồng bộ '
-                        'vẫn được giữ trên máy.',
-                        style: AppTypography.bodyLarge.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
+                      const SettingsDivider(),
+                      SettingsTile(
+                        key: const ValueKey('settings-tile-bank'),
+                        icon: Icons.account_balance_outlined,
+                        title: 'Thông tin ngân hàng',
+                        onTap: () => context.push(AppRoutes.settingsBank),
                       ),
-                      const SizedBox(height: AppSpacing.padding),
-                      PrimaryButton(
-                        label: 'Đăng xuất',
-                        isLoading: _isLoggingOut,
-                        onPressed: _isLoggingOut ? null : _logout,
+                      const SettingsDivider(),
+                      SettingsTile(
+                        key: const ValueKey('settings-tile-security'),
+                        icon: Icons.lock_outline_rounded,
+                        title: 'Bảo mật',
+                        onTap: () => context.push(AppRoutes.settingsSecurity),
                       ),
-                      const SizedBox(height: AppSpacing.padding / 2),
-                      OutlineButton(
-                        key: const ValueKey('change-phone-btn'),
-                        label: 'Đổi số điện thoại',
-                        onPressed: _isLoggingOut
-                            ? null
-                            : () => context.push(AppRoutes.phoneChange),
+                      const SettingsDivider(),
+                      SettingsTile(
+                        key: const ValueKey('settings-tile-support'),
+                        icon: Icons.help_outline_rounded,
+                        title: 'Tiện ích và hỗ trợ',
+                        onTap: () => context.push(AppRoutes.settingsSupport),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.padding),
-                const _BankSettingsCard(),
+                AppCard(
+                  padding: EdgeInsets.zero,
+                  child: SettingsTile(
+                    key: const ValueKey('settings-tile-logout'),
+                    icon: Icons.logout_rounded,
+                    title: 'Đăng xuất',
+                    iconColor: AppColors.error,
+                    titleColor: AppColors.error,
+                    showArrow: false,
+                    onTap: _confirmLogout,
+                  ),
+                ),
               ],
             ),
     );
   }
 }
 
-/// Card cài đặt chuyển khoản (F10).
-class _BankSettingsCard extends ConsumerStatefulWidget {
-  const _BankSettingsCard();
+/// Avatar tròn (chữ cái đầu tên) + tên chủ hộ + tên quán.
+class _OwnerHeader extends StatelessWidget {
+  const _OwnerHeader({required this.ownerName, required this.shopName});
 
-  static const Key binFieldKey = ValueKey('settings-bank-bin');
-  static const Key accountNumberFieldKey = ValueKey(
-    'settings-bank-account-number',
-  );
-  static const Key accountNameFieldKey = ValueKey('settings-bank-account-name');
-  static const Key saveButtonKey = ValueKey('settings-bank-save');
-
-  @override
-  ConsumerState<_BankSettingsCard> createState() => _BankSettingsCardState();
-}
-
-class _BankSettingsCardState extends ConsumerState<_BankSettingsCard> {
-  final TextEditingController _binCtrl = TextEditingController();
-  final TextEditingController _accountCtrl = TextEditingController();
-  final TextEditingController _nameCtrl = TextEditingController();
-  bool _dirty = false;
-  bool _saving = false;
-  bool _populated = false;
-
-  @override
-  void dispose() {
-    _binCtrl.dispose();
-    _accountCtrl.dispose();
-    _nameCtrl.dispose();
-    super.dispose();
-  }
-
-  /// Điền giá trị vào controller lần đầu khi data tải xong.
-  void _populate(BankSettings s) {
-    if (_populated) return; // người dùng đang chỉnh, không ghi đè
-    _populated = true;
-    _binCtrl.text = s.bankBin;
-    _accountCtrl.text = s.accountNumber;
-    _nameCtrl.text = s.accountName;
-  }
-
-  Future<void> _save() async {
-    if (_saving) return;
-    setState(() => _saving = true);
-    final settings = BankSettings(
-      bankBin: _binCtrl.text.trim(),
-      accountNumber: _accountCtrl.text.trim(),
-      accountName: _nameCtrl.text.trim(),
-    );
-    await ref.read(bankSettingsProvider.notifier).save(settings);
-    if (!mounted) return;
-    setState(() {
-      _saving = false;
-      _dirty = false;
-    });
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Đã lưu thông tin chuyển khoản')),
-      );
-  }
+  final String ownerName;
+  final String shopName;
 
   @override
   Widget build(BuildContext context) {
-    final settingsAsync = ref.watch(bankSettingsProvider);
+    final initial = ownerName.trim().isEmpty
+        ? '?'
+        : ownerName.trim().characters.first.toUpperCase();
 
-    // Điền form khi load xong, chỉ lần đầu.
-    settingsAsync.whenData(_populate);
-
-    final isLoading = settingsAsync.isLoading;
-
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Chuyển khoản',
-            style: AppTypography.titleSmall.copyWith(
-              color: AppColors.textPrimary,
+    return Column(
+      children: [
+        Container(
+          width: 72,
+          height: 72,
+          decoration: const BoxDecoration(
+            color: AppColors.primaryContainer,
+            shape: BoxShape.circle,
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            initial,
+            style: AppTypography.headlineMedium.copyWith(
+              color: AppColors.onPrimaryContainer,
             ),
           ),
-          const SizedBox(height: AppSpacing.padding / 2),
-          Text(
-            'Thông tin hiện trên mã QR khi khách chọn chuyển khoản.',
-            style: AppTypography.bodyLarge.copyWith(
-              color: AppColors.textSecondary,
-            ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          ownerName.isEmpty ? 'Chủ quán' : ownerName,
+          style: AppTypography.titleSmall.copyWith(
+            color: AppColors.textPrimary,
           ),
-          const SizedBox(height: AppSpacing.padding),
-          if (isLoading) ...[
-            const Center(child: CircularProgressIndicator()),
-          ] else ...[
-            AppTextField(
-              key: _BankSettingsCard.binFieldKey,
-              controller: _binCtrl,
-              label: 'Mã ngân hàng (BIN)',
-              kind: AppTextFieldKind.taxCode,
-              onChanged: (_) => setState(() => _dirty = true),
-            ),
-            const SizedBox(height: AppSpacing.padding),
-            AppTextField(
-              key: _BankSettingsCard.accountNumberFieldKey,
-              controller: _accountCtrl,
-              label: 'Số tài khoản',
-              kind: AppTextFieldKind.taxCode,
-              onChanged: (_) => setState(() => _dirty = true),
-            ),
-            const SizedBox(height: AppSpacing.padding),
-            AppTextField(
-              key: _BankSettingsCard.accountNameFieldKey,
-              controller: _nameCtrl,
-              label: 'Tên chủ tài khoản',
-              onChanged: (_) => setState(() => _dirty = true),
-            ),
-            const SizedBox(height: AppSpacing.padding),
-            PrimaryButton(
-              key: _BankSettingsCard.saveButtonKey,
-              label: 'Lưu',
-              isLoading: _saving,
-              onPressed: _dirty && !_saving ? _save : null,
-            ),
-          ],
-        ],
-      ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          shopName,
+          style: AppTypography.bodyMedium.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ],
     );
   }
 }
