@@ -180,6 +180,11 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
         title: const Text('Sổ thu chi'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.upload_file_outlined),
+            tooltip: 'Nhập sao kê CSV',
+            onPressed: () => context.push(AppRoutes.bankStatements),
+          ),
+          IconButton(
             icon: const Icon(Icons.history_rounded),
             tooltip: 'Làm mới dữ liệu sổ thu chi',
             onPressed: _refreshLedger,

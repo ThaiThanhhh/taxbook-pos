@@ -18,6 +18,8 @@ abstract final class AppRoutes {
   static const String ocrConfirmation = '/ocr-confirmation';
   static const String dailyProfit = '/reports/daily-profit';
   static const String topProducts = '/reports/top-products';
+  static const String taxReturnDraft = '/tax/return-draft';
+  static const String bankStatements = '/ledger/bank-statements';
 
   /// Chỉ đăng ký trong bản debug. Không nằm trong [all] để test route
   /// và bản phát hành không bắt buộc phải có màn này.
@@ -41,5 +43,7 @@ abstract final class AppRoutes {
     assistant,
     dailyProfit,
     topProducts,
+    taxReturnDraft,
+    bankStatements,
   ];
 }

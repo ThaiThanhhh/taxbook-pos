@@ -83,6 +83,65 @@ void main() {
     expect(period.pitVnd, 5000000);
   });
 
+  test('POST confirm returns the confirmed tax period', () async {
+    adapter.respond = (request) =>
+        _jsonResponse(_periodJson(status: 'CONFIRMED'));
+
+    final period = await repository.confirmPeriod('period-q4');
+
+    expect(adapter.lastRequest?.method, 'POST');
+    expect(
+      adapter.lastRequest?.uri.path,
+      endsWith('/tax/periods/period-q4/confirm'),
+    );
+    expect(period.status, 'CONFIRMED');
+  });
+
+  test('POST confirm translates PERIOD_LOCKED to Vietnamese', () async {
+    adapter.respond = (request) => _jsonResponse({
+      'error': {'code': 'PERIOD_LOCKED'},
+    }, status: HttpStatus.conflict);
+
+    await expectLater(
+      repository.confirmPeriod('period-q4'),
+      throwsA(
+        isA<TaxPeriodRepositoryException>().having(
+          (error) => error.message,
+          'message',
+          'Kỳ thuế này đã chốt, không thể chỉnh sửa hoặc chốt lại (PERIOD_LOCKED).',
+        ),
+      ),
+    );
+  });
+
+  test(
+    'return draft check accepts binary PDF and falls back offline',
+    () async {
+      adapter.respond = (request) => ResponseBody.fromBytes(
+        Uint8List.fromList([1, 2, 3]),
+        HttpStatus.ok,
+        headers: {
+          Headers.contentTypeHeader: ['application/pdf'],
+        },
+      );
+
+      expect(await repository.checkReturnDraftAvailable('period-q4'), isTrue);
+      expect(adapter.lastRequest?.method, 'GET');
+      expect(
+        adapter.lastRequest?.uri.path,
+        endsWith('/tax/periods/period-q4/return-draft'),
+      );
+
+      adapter.respond = (request) {
+        throw DioException(
+          requestOptions: request,
+          type: DioExceptionType.connectionError,
+        );
+      };
+      expect(await repository.checkReturnDraftAvailable('period-q4'), isFalse);
+    },
+  );
+
   test('remoteTaxPeriodsProvider returns empty on connection error', () async {
     final failingAdapter = _FakeHttpClientAdapter((request) {
       throw DioException(
@@ -206,10 +265,10 @@ Object _decodePayload(Object? data) {
   return data ?? fail('Expected JSON request payload, got null');
 }
 
-ResponseBody _jsonResponse(Object body) {
+ResponseBody _jsonResponse(Object body, {int status = HttpStatus.ok}) {
   return ResponseBody.fromString(
     jsonEncode(body),
-    HttpStatus.ok,
+    status,
     headers: {
       Headers.contentTypeHeader: [Headers.jsonContentType],
     },

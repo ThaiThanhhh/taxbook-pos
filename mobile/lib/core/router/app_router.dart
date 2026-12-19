@@ -8,6 +8,7 @@ import 'package:dt13_pos/features/auth/presentation/login_screen.dart';
 import 'package:dt13_pos/features/auth/presentation/splash_screen.dart';
 import 'package:dt13_pos/features/home/presentation/home_dashboard_screen.dart';
 import 'package:dt13_pos/features/home/presentation/notifications_screen.dart';
+import 'package:dt13_pos/features/ledger/presentation/bank_statements_screen.dart';
 import 'package:dt13_pos/features/ledger/presentation/ledger_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/business_setup_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/user_guide_screen.dart';
@@ -19,6 +20,7 @@ import 'package:dt13_pos/features/reports/presentation/top_products_screen.dart'
 import 'package:dt13_pos/features/sales/presentation/sales_history_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_screen.dart';
 import 'package:dt13_pos/features/settings/presentation/settings_screen.dart';
+import 'package:dt13_pos/features/tax/presentation/tax_return_draft_screen.dart';
 import 'package:dt13_pos/features/tax/presentation/tax_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -75,6 +77,14 @@ GoRouter appRouter(Ref ref) {
         builder: (_, _) => const ReportsHubScreen(),
       ),
       GoRoute(path: AppRoutes.tax, builder: (_, _) => const TaxScreen()),
+      GoRoute(
+        path: AppRoutes.taxReturnDraft,
+        builder: (_, _) => const TaxReturnDraftScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.bankStatements,
+        builder: (_, _) => const BankStatementsScreen(),
+      ),
       GoRoute(
         path: AppRoutes.settings,
         builder: (_, _) => const SettingsScreen(),
