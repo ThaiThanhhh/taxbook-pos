@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:dt13_pos/app.dart';
 import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/utils/app_logger.dart';
@@ -7,6 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Chạy với: flutter run --dart-define-from-file=config/env/dev.json
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Đổi tài khoản = mở DB của tài khoản mới khi DB cũ vừa đóng. Hai DB là hai
+  // file khác nhau nên không có race; chỉ tắt cảnh báo của drift.
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
   final env = AppEnv.fromDartDefine();
   AppLogger.d('Start flavor=${env.flavor.name}');

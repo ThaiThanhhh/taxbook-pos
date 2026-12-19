@@ -406,9 +406,57 @@ void main() {
 
   test('f08_migrate_v1_counter_to_per_day', () async {
     // DB v1: khóa chính chỉ có device_prefix, đang giữ seq của một ngày.
+    // Phải dựng đủ tất cả bảng v1 vì migration v1→v3 chạy tuần tự:
+    // from<2 đổi khóa device_counters, from<3 thêm cột vào orders.
     final db = AppDatabase(
       NativeDatabase.memory(
         setup: (raw) {
+          // ── v1 tables ──────────────────────────────────────────────────────
+          raw.execute(
+            'CREATE TABLE products ('
+            'id TEXT NOT NULL PRIMARY KEY, '
+            'name TEXT NOT NULL, '
+            'unit_price_vnd INTEGER NOT NULL, '
+            'unit_label TEXT NOT NULL, '
+            'is_active INTEGER NOT NULL DEFAULT 1, '
+            'updated_at TEXT NOT NULL)',
+          );
+          raw.execute(
+            'CREATE TABLE orders ('
+            'id TEXT NOT NULL PRIMARY KEY, '
+            'idempotency_key TEXT NOT NULL UNIQUE, '
+            'temp_number TEXT NOT NULL UNIQUE, '
+            'payment_method TEXT NULL, '
+            'discount_vnd INTEGER NOT NULL DEFAULT 0, '
+            'total_vnd INTEGER NOT NULL, '
+            'note TEXT NULL, '
+            'created_at TEXT NOT NULL, '
+            'device_prefix TEXT NOT NULL)',
+          );
+          raw.execute(
+            'CREATE TABLE order_items ('
+            'id TEXT NOT NULL PRIMARY KEY, '
+            'order_id TEXT NOT NULL REFERENCES orders(id), '
+            'product_id TEXT NOT NULL, '
+            'name_snapshot TEXT NOT NULL, '
+            'unit_price_vnd INTEGER NOT NULL, '
+            'quantity INTEGER NOT NULL, '
+            'line_discount_vnd INTEGER NOT NULL DEFAULT 0, '
+            'line_total_vnd INTEGER NOT NULL)',
+          );
+          raw.execute(
+            'CREATE TABLE outbox ('
+            'id INTEGER PRIMARY KEY AUTOINCREMENT, '
+            'idempotency_key TEXT NOT NULL UNIQUE, '
+            'payload_json TEXT NOT NULL, '
+            'state TEXT NOT NULL, '
+            'attempt_count INTEGER NOT NULL DEFAULT 0, '
+            'next_attempt_at TEXT NULL, '
+            'last_error_code TEXT NULL, '
+            'created_at TEXT NOT NULL, '
+            'updated_at TEXT NOT NULL)',
+          );
+          // ── v1 device_counters: khóa chính chỉ có device_prefix ──────────
           raw
             ..execute(
               'CREATE TABLE device_counters ('

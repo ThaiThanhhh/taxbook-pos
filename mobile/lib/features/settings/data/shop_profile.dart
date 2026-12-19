@@ -1,0 +1,158 @@
+import 'package:dt13_pos/core/db/current_account.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+/// Thông tin hộ kinh doanh hiện trên màn Tùy chỉnh. Mỗi tài khoản một bản.
+final class ShopProfile {
+  const ShopProfile({
+    this.shopName = '',
+    this.ownerName = '',
+    this.address = '',
+    this.taxCode = '',
+    this.pendingSync = false,
+  });
+
+  final String shopName;
+  final String ownerName;
+  final String address;
+
+  /// Mã số thuế, chỉ lưu máy. Kiểm hợp lệ ở màn nhập, không ở model.
+  final String taxCode;
+
+  /// true = đã lưu máy nhưng chưa đồng bộ lên server.
+  final bool pendingSync;
+
+  ShopProfile copyWith({
+    String? shopName,
+    String? ownerName,
+    String? address,
+    String? taxCode,
+    bool? pendingSync,
+  }) => ShopProfile(
+    shopName: shopName ?? this.shopName,
+    ownerName: ownerName ?? this.ownerName,
+    address: address ?? this.address,
+    taxCode: taxCode ?? this.taxCode,
+    pendingSync: pendingSync ?? this.pendingSync,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShopProfile &&
+      other.shopName == shopName &&
+      other.ownerName == ownerName &&
+      other.address == address &&
+      other.taxCode == taxCode &&
+      other.pendingSync == pendingSync;
+
+  @override
+  int get hashCode =>
+      Object.hash(shopName, ownerName, address, taxCode, pendingSync);
+}
+
+/// Port lưu hồ sơ quán của MỘT tài khoản. `load` trả `null` khi chưa lưu.
+abstract interface class ShopProfileStore {
+  Future<ShopProfile?> load();
+  Future<void> save(ShopProfile profile);
+
+  /// Backend đã nhận bản mới nhất → hạ cờ `pendingSync`.
+  Future<void> markSynced();
+}
+
+/// Bản RAM (test, hoặc khi chưa đăng nhập).
+final class MemoryShopProfileStore implements ShopProfileStore {
+  MemoryShopProfileStore([this._value]);
+
+  ShopProfile? _value;
+
+  @override
+  Future<ShopProfile?> load() async => _value;
+
+  @override
+  Future<void> save(ShopProfile profile) async => _value = profile;
+
+  @override
+  Future<void> markSynced() async =>
+      _value = _value?.copyWith(pendingSync: false);
+}
+
+/// Lưu trong Keystore / Keychain, khóa theo [accountId].
+final class SecureShopProfileStore implements ShopProfileStore {
+  const SecureShopProfileStore(this.accountId);
+
+  final String accountId;
+
+  static const FlutterSecureStorage _storage = FlutterSecureStorage(
+    aOptions: AndroidOptions(resetOnError: false),
+  );
+
+  String _k(String f) => 'dt13_pos.$accountId.shop_$f';
+
+  @override
+  Future<ShopProfile?> load() async {
+    final name = await _storage.read(key: _k('name'));
+    final owner = await _storage.read(key: _k('owner'));
+    final address = await _storage.read(key: _k('address'));
+    final tax = await _storage.read(key: _k('tax'));
+    final pending = await _storage.read(key: _k('pending_sync'));
+    if (name == null && owner == null && address == null && tax == null) {
+      return null;
+    }
+    return ShopProfile(
+      shopName: name ?? '',
+      ownerName: owner ?? '',
+      address: address ?? '',
+      taxCode: tax ?? '',
+      pendingSync: pending == '1',
+    );
+  }
+
+  @override
+  Future<void> save(ShopProfile profile) async {
+    await _storage.write(key: _k('name'), value: profile.shopName);
+    await _storage.write(key: _k('owner'), value: profile.ownerName);
+    await _storage.write(key: _k('address'), value: profile.address);
+    await _storage.write(key: _k('tax'), value: profile.taxCode);
+    await _storage.write(key: _k('pending_sync'), value: '1');
+  }
+
+  @override
+  Future<void> markSynced() async {
+    await _storage.write(key: _k('pending_sync'), value: '0');
+  }
+}
+
+/// Store của tài khoản đang đăng nhập. Test override bằng store RAM.
+final shopProfileStoreProvider = Provider<ShopProfileStore>((ref) {
+  final accountId = ref.watch(currentAccountIdProvider);
+  if (accountId == null) return MemoryShopProfileStore();
+  return SecureShopProfileStore(accountId);
+}, name: 'shopProfileStore');
+
+/// Hồ sơ quán hiện tại. Chưa lưu gì → tên chủ hộ lấy từ tài khoản đăng ký,
+/// các trường còn lại để trống. Dựng lại khi đổi tài khoản.
+final shopProfileProvider =
+    AsyncNotifierProvider<ShopProfileNotifier, ShopProfile>(
+      ShopProfileNotifier.new,
+      name: 'shopProfile',
+    );
+
+class ShopProfileNotifier extends AsyncNotifier<ShopProfile> {
+  @override
+  Future<ShopProfile> build() async {
+    final stored = await ref.watch(shopProfileStoreProvider).load();
+    if (stored != null) return stored;
+    final fullName = ref.watch(
+      authControllerProvider.select((a) => a.value?.user?.fullName),
+    );
+    return ShopProfile(ownerName: fullName ?? '');
+  }
+
+  /// Lưu máy + cắm cờ chờ đồng bộ. Khi có server sẽ push ra ngoài đây.
+  Future<void> save(ShopProfile profile) async {
+    final toSave = profile.copyWith(pendingSync: true);
+    await ref.read(shopProfileStoreProvider).save(toSave);
+    state = AsyncData(toSave);
+  }
+}

@@ -11,6 +11,8 @@ class ApiClient {
   ApiClient({
     required AppEnv env,
     required TokenStorage tokenStorage,
+    SessionRefresher? refresher,
+    void Function()? onSessionExpired,
     Dio? dio,
     void Function(String)? httpLog,
   }) : dio =
@@ -25,7 +27,14 @@ class ApiClient {
                responseType: ResponseType.json,
              ),
            ) {
-    this.dio.interceptors.add(AuthInterceptor(tokenStorage));
+    this.dio.interceptors.add(
+      AuthInterceptor(
+        tokenStorage,
+        dio: this.dio,
+        refresher: refresher,
+        onSessionExpired: onSessionExpired,
+      ),
+    );
 
     // Chỉ log metadata cố định. Không in URL, header, body hay DioException
     // thô: server có thể trả lại thông tin nhạy cảm trong body hoặc lỗi.
