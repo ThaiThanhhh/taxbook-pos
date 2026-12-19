@@ -3,13 +3,13 @@ import 'dart:math' as math;
 
 import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
+import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
 import 'package:dt13_pos/features/auth/domain/entities/otp_guard.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/auth_repository.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/otp_guard_store.dart';
 import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
-import 'package:dt13_pos/features/auth/presentation/register/register_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Trạng thái M-10b / M-10c. `code` bị xóa sau khi kiểm tra xong; riêng khi
@@ -24,6 +24,7 @@ final class OtpState {
     this.flashing = false,
     this.errorVersion = 0,
     this.registerFailed = false,
+    this.overflow = false,
   });
 
   final LoginChallenge challenge;
@@ -43,6 +44,9 @@ final class OtpState {
   /// Chỉ khi đăng ký: mã ĐÃ đúng nhưng bước tạo tài khoản lỗi. Mã đã dùng
   /// rồi nên chỉ bấm "Thử lại", không nhập lại mã.
   final bool registerFailed;
+
+  /// Gõ thêm khi đã đủ 6 số. Mã không đổi; con trỏ vẫn ở ô cuối.
+  final bool overflow;
 
   bool get isVerifying => status is LoginVerifying;
   AuthFailure? get failure {
@@ -67,6 +71,7 @@ final class OtpState {
     bool? flashing,
     int? errorVersion,
     bool? registerFailed,
+    bool? overflow,
   }) => OtpState(
     challenge: challenge,
     status: status ?? this.status,
@@ -76,6 +81,7 @@ final class OtpState {
     flashing: flashing ?? this.flashing,
     errorVersion: errorVersion ?? this.errorVersion,
     registerFailed: registerFailed ?? this.registerFailed,
+    overflow: overflow ?? this.overflow,
   );
 }
 
@@ -95,8 +101,6 @@ class OtpController extends Notifier<OtpState> {
   Timer? _flashTimer;
   bool _busy = false;
 
-  /// Token của lần xác nhận mã đăng ký. Chỉ ở RAM, không ghi xuống máy.
-  String? _verificationToken;
   Future<void> _loading = Future<void>.value();
 
   @override
@@ -145,13 +149,22 @@ class OtpController extends Notifier<OtpState> {
   }
 
   void addDigit(String d) {
-    if (_inputBlocked || state.code.length >= 6) return;
+    if (_inputBlocked) return;
+    if (state.code.length >= 6) {
+      state = state.copyWith(overflow: true);
+      return;
+    }
     _setCode(state.code + d);
   }
 
   void backspace() {
     final c = state.code;
-    if (_inputBlocked || c.isEmpty) return;
+    if (_inputBlocked) return;
+    if (state.overflow && c.length >= 6) {
+      state = state.copyWith(overflow: false);
+      return;
+    }
+    if (c.isEmpty) return;
     _setCode(c.substring(0, c.length - 1));
   }
 
@@ -163,7 +176,11 @@ class OtpController extends Notifier<OtpState> {
   }
 
   void _setCode(String code) {
-    state = state.copyWith(code: code, status: LoginCodeSent(state.challenge));
+    state = state.copyWith(
+      code: code,
+      status: LoginCodeSent(state.challenge),
+      overflow: false,
+    );
     _debounce?.cancel();
     // Đủ 6 số → tự gửi sau 300ms. Nhập/dán dồn dập chỉ còn một lần gọi.
     if (code.length == 6) {
@@ -188,10 +205,13 @@ class OtpController extends Notifier<OtpState> {
       state = state.copyWith(status: const LoginVerifying());
 
       final draft = state.challenge.draft;
+      // Luôn persist: false ở đây; chỉ lưu phiên SAU KHI biết isNewUser và
+      // tài khoản thật sự tồn tại (tránh lưu session giả khi số lạ nhập từ
+      // màn đăng nhập rồi tắt app giữa chừng → mở lại bị kẹt ở onboarding).
       final result = await ref.read(verifyOtpProvider)(
         phone: phone,
         otp: code,
-        persist: draft == null,
+        persist: false,
       );
       if (!ref.mounted) return;
       await _store.save(phone, OtpGuard.empty);
@@ -203,8 +223,30 @@ class OtpController extends Notifier<OtpState> {
           _registerFailed(const PhoneExists());
           return;
         }
-        _verificationToken = result.session.accessToken;
-        await _finishRegister(draft, phone);
+        // Mã đúng: chuyển sang bước kế của đăng ký.
+        // - draft có PIN (luồng mới): sang màn nhập thông tin hộ.
+        // - draft chưa có PIN (form cũ): sang màn đặt PIN.
+        // Token xác nhận để ở RAM (provider riêng) vì màn mã sẽ bị hủy.
+        ref
+            .read(registerPendingProvider.notifier)
+            .set(
+              RegisterPending(
+                phone: phone,
+                draft: draft,
+                verificationToken: result.session.accessToken,
+              ),
+            );
+        state = state.copyWith(
+          code: '',
+          guard: OtpGuard.empty,
+          status: draft.pin == null
+              ? const LoginAwaitingPin()
+              : const LoginAwaitingInfo(),
+        );
+        ref.read(hapticProvider)();
+        // Dọn nháp đăng nhập (nếu còn từ lần thử trước): từ đây là luồng
+        // đăng ký, không được phép dùng nháp đó nữa.
+        ref.read(loginDraftProvider.notifier).set(null);
         return;
       }
 
@@ -215,10 +257,37 @@ class OtpController extends Notifier<OtpState> {
       );
       ref.read(hapticProvider)();
       ref.read(loginChallengeProvider.notifier).set(null);
-      // Tài khoản mới còn phải qua /register nên chưa kích hoạt phiên.
+      // Chỉ tin nháp đăng nhập khi nó cùng số với lần xin mã này: nháp của
+      // một lần thử khác (số khác) phải bị bỏ, nếu không sẽ ghi hash PIN
+      // cho sai số rồi khóa PIN đúng của người dùng.
+      final loginDraft = ref.read(loginDraftProvider);
+      final usableDraft = loginDraft != null && loginDraft.phone == phone
+          ? loginDraft
+          : null;
       if (!result.isNewUser) {
-        ref.read(authControllerProvider.notifier).activate(result.session);
+        // persist:false ở trên → tự lưu phiên cho luồng đăng nhập.
+        await ref.read(sessionStoreProvider).save(result.session);
+        if (!ref.mounted) return;
+        // Lưu PIN hash nếu thiết bị chưa có (đăng nhập từ thiết bị mới).
+        if (usableDraft != null) {
+          final stored = await ref
+              .read(localPinStoreProvider)
+              .readHash(usableDraft.phone);
+          if (!ref.mounted) return;
+          if (stored == null) {
+            await ref
+                .read(localPinStoreProvider)
+                .saveHash(usableDraft.phone, PinHasher.hash(usableDraft.pin));
+            if (!ref.mounted) return;
+          }
+        }
+        ref
+            .read(authControllerProvider.notifier)
+            .activate(result.session, pinVerified: true);
       }
+      // Dọn nháp ở mọi lối ra: số mới chuyển sang đăng ký, số cũ đã lưu
+      // hash ở trên; giữ lại sẽ làm "Đổi số" nhắm sai màn lần sau.
+      ref.read(loginDraftProvider.notifier).set(null);
     } on AuthFailure catch (failure) {
       await _onVerifyFailure(failure);
     } on Exception {
@@ -278,41 +347,6 @@ class OtpController extends Notifier<OtpState> {
     }
   }
 
-  /// Bước 2/2 của đăng ký: mã đã đúng → tạo tài khoản rồi mở phiên (router
-  /// tự đưa sang /onboarding vì chưa thiết lập hộ). Token xác nhận chỉ ở RAM.
-  Future<void> _finishRegister(RegisterDraft draft, String phone) async {
-    final token = _verificationToken;
-    if (token == null) {
-      _registerFailed(const SessionExpired());
-      return;
-    }
-    try {
-      final session = await ref.read(registerProvider)(
-        phone: phone,
-        fullName: draft.fullName,
-        taxCode: draft.taxCode,
-        acceptedTermsAt: draft.acceptedTermsAt,
-        verificationToken: token,
-      );
-      if (!ref.mounted) return;
-      _verificationToken = null;
-      state = state.copyWith(
-        code: '',
-        guard: OtpGuard.empty,
-        registerFailed: false,
-        status: const LoginVerified(isNewUser: false),
-      );
-      ref.read(hapticProvider)();
-      ref.read(loginChallengeProvider.notifier).set(null);
-      ref.read(registerFormProvider.notifier).reset();
-      ref.read(authControllerProvider.notifier).activate(session);
-    } on AuthFailure catch (failure) {
-      _registerFailed(failure);
-    } on Exception {
-      _registerFailed(const Unknown());
-    }
-  }
-
   void _registerFailed(AuthFailure failure) {
     if (!ref.mounted) return;
     state = state.copyWith(
@@ -320,23 +354,6 @@ class OtpController extends Notifier<OtpState> {
       registerFailed: true,
       status: LoginFailure(failure),
     );
-  }
-
-  /// "Thử lại" sau khi mã đúng mà tạo tài khoản lỗi (mất mạng, máy chủ bận).
-  /// Không hỏi lại mã.
-  Future<void> retryRegister() async {
-    final draft = state.challenge.draft;
-    if (draft == null || !state.registerFailed || _working) return;
-    if (state.failure is PhoneExists) return;
-    if (!ref.read(loginOnlineProvider)) return;
-
-    _busy = true;
-    state = state.copyWith(status: const LoginVerifying());
-    try {
-      await _finishRegister(draft, state.challenge.phone);
-    } finally {
-      _busy = false;
-    }
   }
 
   /// Hết giờ khóa theo đồng hồ máy → cho nhập lại (máy chủ quyết định cuối).

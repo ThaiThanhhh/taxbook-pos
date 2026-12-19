@@ -29,8 +29,10 @@ void main() {
 
     expect(h.repo.verifies, 1);
     expect(h.haptics, 1);
-    expect(h.store.saves, 1);
-    expect(find.text('REGISTER'), findsOneWidget);
+    // Số chưa đăng ký: KHÔNG ghi session giả; người dùng phải hoàn tất
+    // /register trước khi có phiên hợp lệ.
+    expect(h.store.saves, 0, reason: 'số chưa đăng ký: không ghi phiên');
+    expect(find.text('AUTH_REGISTER'), findsOneWidget);
     await unmount(tester);
   });
 

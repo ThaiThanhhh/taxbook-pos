@@ -11,6 +11,7 @@ final class PhoneFormState {
     this.digits = '',
     this.status = const LoginInitial(),
     this.retryAt,
+    this.overflow = false,
   });
 
   final String digits;
@@ -18,6 +19,9 @@ final class PhoneFormState {
 
   /// Có giá trị khi bị RateLimited: tới mốc này mới được xin mã lại (UTC).
   final DateTime? retryAt;
+
+  /// Gõ thêm khi đã đủ 10 số.
+  final bool overflow;
 
   String? get phone => PhoneValidator.normalize(digits);
   bool get isValid => phone != null;
@@ -32,10 +36,12 @@ final class PhoneFormState {
     String? digits,
     LoginStatus? status,
     DateTime? retryAt,
+    bool? overflow,
   }) => PhoneFormState(
     digits: digits ?? this.digits,
     status: status ?? this.status,
     retryAt: retryAt,
+    overflow: overflow ?? this.overflow,
   );
 }
 
@@ -50,7 +56,11 @@ class PhoneController extends Notifier<PhoneFormState> {
   PhoneFormState build() => const PhoneFormState();
 
   void addDigit(String d) {
-    if (state.isSending || state.digits.length >= PhoneValidator.length) return;
+    if (state.isSending) return;
+    if (state.digits.length >= PhoneValidator.length) {
+      state = state.copyWith(overflow: true);
+      return;
+    }
     state = PhoneFormState(digits: state.digits + d);
   }
 

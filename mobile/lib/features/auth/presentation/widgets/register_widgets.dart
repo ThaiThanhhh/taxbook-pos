@@ -15,7 +15,11 @@ class RegisterStepHeader extends StatelessWidget {
     super.key,
   });
 
-  static const List<String> defaultLabels = ['Thông tin', 'Xác nhận mã'];
+  static const List<String> defaultLabels = [
+    'Thông tin',
+    'Xác nhận mã',
+    'Tạo PIN',
+  ];
 
   /// Tên từng bước; số thanh tiến trình = số tên.
   final List<String> labels;
