@@ -78,6 +78,8 @@ jobs:
             migrations/007_sales_sync_review.sql
             migrations/008_catalog_products.sql
             migrations/009_inventory.sql
+            migrations/012_auth.sql
+            migrations/013_auth_firebase.sql
           )
 
           for file in "${files[@]}"; do
@@ -97,15 +99,33 @@ jobs:
       - name: Run lint
         run: npm run lint
 
-      - name: Run Sales Invoice and Catalog tests
+      - name: Run Sales Invoice Catalog and Auth tests
         run: |
           npm run test:unit -- \
             src/modules/sales \
             src/modules/invoice \
             src/modules/catalog \
+            src/modules/auth \
             --json --outputFile=sales-test-results.json
 
           node -e "const r=require('./sales-test-results.json');if(r.numPendingTests>0)throw new Error('Unexpected skipped tests');"
 
       - name: Build Backend
         run: npm run build
+
+      - name: Run Auth SQL constraints
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec -i "$POSTGRES_CONTAINER" psql -U dt13 -d taxbook_sales_test -v ON_ERROR_STOP=1 < test/sql/auth-constraints.sql
+
+      - name: Run Auth integration checks
+        run: |
+          set -euo pipefail
+          node test/sql/auth-repository-check.cjs
+          node test/sql/auth-challenge-repository-check.cjs
+          node test/sql/auth-session-repository-check.cjs
+          node test/sql/auth-session-concurrency-check.cjs
+          node test/sql/auth-service-check.cjs
+          node test/sql/auth-http-check.cjs
