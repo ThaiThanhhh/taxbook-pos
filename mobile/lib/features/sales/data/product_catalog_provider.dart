@@ -1,5 +1,6 @@
 import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/db/app_database_provider.dart';
+import 'package:dt13_pos/core/db/current_account.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/sales/data/product_repository.dart';
 import 'package:dt13_pos/features/sales/domain/product.dart';
@@ -7,8 +8,15 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'product_catalog_provider.g.dart';
 
-/// Danh mục món cho màn bán. Bản dev/staging tự nạp 24 món mẫu khi bảng
-/// `products` còn trống; prod không nạp (hiện "Chưa có món").
+/// Chỉ tài khoản demo (fake auth, flavor dev) được nạp sẵn món mẫu để demo
+/// ngay. Mọi tài khoản thật/mới bắt đầu với danh sách món **trống** và tự thêm
+/// món đầu tiên. Prod không bao giờ tự nạp.
+bool shouldSeedDemoProducts({
+  required bool fakeAuth,
+  required bool isDemoAccount,
+}) => fakeAuth && isDemoAccount;
+
+/// Danh mục món cho màn bán.
 ///
 /// Test widget override provider này bằng một [ProductCatalog] giả.
 @Riverpod(keepAlive: true)
@@ -19,7 +27,10 @@ ProductCatalog productCatalog(Ref ref) {
   );
   return SeedIfEmptyCatalog(
     repository,
-    seedIfEmpty: !ref.watch(appEnvProvider).isProd,
+    seedIfEmpty: shouldSeedDemoProducts(
+      fakeAuth: ref.watch(appEnvProvider).useFakeAuth,
+      isDemoAccount: ref.watch(isDemoAccountProvider),
+    ),
   );
 }
 

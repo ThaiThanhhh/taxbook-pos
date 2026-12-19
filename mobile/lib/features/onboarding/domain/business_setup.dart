@@ -1,15 +1,49 @@
 import 'package:flutter_riverpod/legacy.dart';
 
-/// Ngành hàng của hộ kinh doanh. Tỷ lệ thuế khoán gắn với từng ngành.
+/// Nhóm ngành của hộ kinh doanh, chuẩn hóa theo ADR-012: đúng 5 nhóm thuế
+/// khoán, **không có nhóm "Khác"**. [code] trùng tên `TaxSector` ở feature
+/// thuế (GOODS_DISTRIBUTION, SERVICE, ...) để hai bên ánh xạ 1-1.
 enum Industry {
-  fb('Ăn uống / F&B', 'GTGT 3% · TNCN 1.5%', '🍜'),
-  grocery('Tạp hóa', 'GTGT 1% · TNCN 0.5%', '🏪'),
-  repair('Sửa chữa', 'GTGT 5% · TNCN 2%', '🔧'),
-  cafe('Cà phê / Giải khát', 'GTGT 3% · TNCN 1.5%', '☕'),
-  fashion('Thời trang', 'GTGT 3% · TNCN 1.5%', '👕'),
-  other('Khác', 'Nhóm chung', '📦');
+  goodsDistribution(
+    code: 'GOODS_DISTRIBUTION',
+    label: 'Tạp hóa / Bán lẻ hàng hóa',
+    taxSummary: 'GTGT 1% · TNCN 0.5%',
+    emoji: '🏪',
+  ),
+  service(
+    code: 'SERVICE',
+    label: 'Dịch vụ',
+    taxSummary: 'GTGT 5% · TNCN 2%',
+    emoji: '🔧',
+  ),
+  productionTransport(
+    code: 'PRODUCTION_TRANSPORT',
+    label: 'Sản xuất / Vận tải / Ăn uống',
+    taxSummary: 'GTGT 3% · TNCN 1.5%',
+    emoji: '🍜',
+  ),
+  rentalAgent(
+    code: 'RENTAL_AGENT',
+    label: 'Cho thuê / Đại lý',
+    taxSummary: 'GTGT 5% · TNCN 5%',
+    emoji: '🏠',
+  ),
+  digitalContent(
+    code: 'DIGITAL_CONTENT',
+    label: 'Nội dung số',
+    taxSummary: 'GTGT 5% · TNCN 2%',
+    emoji: '🎬',
+  );
 
-  const Industry(this.label, this.taxSummary, this.emoji);
+  const Industry({
+    required this.code,
+    required this.label,
+    required this.taxSummary,
+    required this.emoji,
+  });
+
+  /// Mã chuẩn ADR-012. Đây là giá trị được lưu và gửi đi, không phải [name].
+  final String code;
 
   /// Nhãn hiển thị trên UI.
   final String label;
@@ -19,32 +53,29 @@ enum Industry {
 
   final String emoji;
 
-  /// Chuyển chuỗi đã lưu về [Industry]. Chuỗi lạ → [Industry.fb]
-  /// (mặc định an toàn khi thêm ngành mới nhưng chưa migrate dữ liệu cũ).
-  static Industry parse(String? raw) => Industry.values.firstWhere(
-    (i) => i.name == raw,
-    orElse: () => Industry.fb,
-  );
+  /// Nhóm mặc định khi chưa chọn hoặc gặp mã không nhận ra.
+  static const Industry defaultIndustry = Industry.goodsDistribution;
 
-  /// Số sản phẩm mẫu sẽ nạp ở bước hoàn tất (M-13), theo ngành.
-  int get sampleProductCount =>
-      this == Industry.grocery || this == Industry.repair ? 30 : 30;
+  /// Mã cũ (trước ADR-012) đã có thể nằm trong bộ nhớ máy → nhóm mới.
+  /// `OTHER` được bỏ; theo ADR-012 nó chuyển sang PRODUCTION_TRANSPORT.
+  static const Map<String, Industry> _legacy = {
+    'fb': Industry.productionTransport,
+    'cafe': Industry.productionTransport,
+    'other': Industry.productionTransport,
+    'OTHER': Industry.productionTransport,
+    'grocery': Industry.goodsDistribution,
+    'fashion': Industry.goodsDistribution,
+    'repair': Industry.service,
+  };
 
-  /// Mô tả nhóm dữ liệu mẫu hiển thị ở M-13.
-  String get sampleProductLine {
-    switch (this) {
-      case Industry.fb:
-      case Industry.cafe:
-        return '30 món theo ngành F&B';
-      case Industry.grocery:
-        return '30 món theo ngành tạp hóa';
-      case Industry.repair:
-        return '30 món theo ngành sửa chữa';
-      case Industry.fashion:
-        return '30 món theo ngành thời trang';
-      case Industry.other:
-        return '30 món theo nhóm chung';
+  /// Chuyển chuỗi đã lưu về [Industry]: nhận mã chuẩn, rồi mã cũ. Chuỗi lạ
+  /// hoặc null → [defaultIndustry] (không làm hỏng dữ liệu cũ).
+  static Industry parse(String? raw) {
+    if (raw == null) return defaultIndustry;
+    for (final i in Industry.values) {
+      if (i.code == raw) return i;
     }
+    return _legacy[raw] ?? defaultIndustry;
   }
 }
 
@@ -84,7 +115,7 @@ class BusinessSetup {
       esc(shopName),
       esc(address ?? ''),
       esc(phone),
-      industry.name,
+      industry.code,
     ].join('|');
   }
 
@@ -110,13 +141,13 @@ class BusinessSetup {
 
 /// Trạng thái onboarding đang dựng dở, dùng chung giữa M-11/M-12/M-13.
 ///
-/// Khởi tạo mặc định: ngành `F&B`, chưa có tên.
+/// Khởi tạo mặc định: [Industry.defaultIndustry], chưa có tên.
 class BusinessSetupDraft {
   const BusinessSetupDraft({
     this.shopName = '',
     this.address = '',
     this.phone = '',
-    this.industry = Industry.fb,
+    this.industry = Industry.defaultIndustry,
   });
 
   final String shopName;

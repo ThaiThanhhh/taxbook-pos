@@ -1,3 +1,5 @@
+import 'package:dt13_pos/core/constants/demo_account.dart';
+import 'package:dt13_pos/features/auth/data/fake_account_store.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_user.dart';
 import 'package:dt13_pos/features/auth/domain/entities/otp_guard.dart';
@@ -6,23 +8,35 @@ import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/auth_repository.dart';
 
 /// Bản giả khi backend chưa xong (`ENABLE_FAKE_AUTH=true`, chỉ flavor dev).
-/// Mã xác nhận giả luôn là [fakeOtp]. Dữ liệu nằm trong RAM.
+/// Mã xác nhận giả luôn là [fakeOtp].
 ///
-/// Mã PIN giả: app chưa có màn đặt PIN lần đầu, nên số nào chưa đặt PIN thì
-/// PIN hiện tại là [fakePin]. Sau khi "quên PIN" xong, PIN là số vừa đặt.
+/// Danh sách tài khoản lưu qua [FakeAccountStore] nên tắt/mở lại app vẫn
+/// nhớ số đã đăng ký (đăng nhập vào thẳng app thay vì bị đẩy sang đăng ký).
+/// Test dùng [MemoryFakeAccountStore] để mỗi test độc lập.
+///
+/// Mã PIN giả: số chưa đặt PIN thì PIN hiện tại là [fakePin].
 class FakeAuthRepository implements AuthRepository {
-  FakeAuthRepository(this._nowUtc);
+  FakeAuthRepository(this._nowUtc, {FakeAccountStore? store})
+    : _store = store ?? MemoryFakeAccountStore() {
+    _ready = _load();
+  }
 
   static const String fakeOtp = '123456';
   static const String fakePin = '246810';
+
+  /// Tài khoản demo có sẵn khi chạy dev (đã đăng ký, đã thiết lập hộ): nhập
+  /// số này + OTP [fakeOtp] là vào thẳng trang chủ. Số khác đi qua đăng ký.
+  static const String demoPhone = kDemoPhone;
   static const String refreshPrefix = 'fake-refresh-';
   static const int maxAttempts = OtpPolicy.maxAttempts;
   static const Duration accessLifetime = Duration(hours: 1);
   static const Duration lockDuration = OtpPolicy.lockDuration;
 
   final DateTime Function() _nowUtc;
-  final Set<String> _registered = {};
-  final Map<String, String> _pins = {};
+  final FakeAccountStore _store;
+  final Map<String, FakeAccount> _accounts = {};
+  late final Future<void> _ready;
+
   int _attemptsLeft = maxAttempts;
   DateTime? _lockedUntil;
   int _pinLeft = PinPolicy.maxAttempts;
@@ -34,17 +48,60 @@ class FakeAuthRepository implements AuthRepository {
   int _revokedBelow = 0;
   int _serial = 0;
 
-  /// Đặt sẵn số đã có tài khoản (cho dev/test).
-  void seedRegistered(String phone) => _registered.add(phone);
+  /// Nạp tài khoản đã lưu. Bản đã lưu thắng bản seed (PIN đã đổi được giữ).
+  Future<void> _load() async {
+    for (final a in await _store.load()) {
+      final seeded = _accounts[a.phone];
+      _accounts[a.phone] = FakeAccount(
+        phone: a.phone,
+        fullName: a.fullName,
+        pin: a.pin,
+        setupDone: a.setupDone || (seeded?.setupDone ?? false),
+      );
+    }
+  }
+
+  Future<void> _persist() => _store.save([for (final a in _accounts.values) a]);
+
+  /// Đặt sẵn số đã có tài khoản (cho dev/test). [setupDone] = true: đăng nhập
+  /// xong vào thẳng trang chủ; false: còn phải qua onboarding.
+  void seedRegistered(String phone, {bool setupDone = false}) {
+    _accounts[phone] = FakeAccount(
+      phone: phone,
+      fullName: _accounts[phone]?.fullName ?? '',
+      pin: _accounts[phone]?.pin,
+      setupDone: setupDone || (_accounts[phone]?.setupDone ?? false),
+    );
+  }
 
   /// PIN hiện tại của [phone] (cho test kiểm tra kết quả).
-  String pinOf(String phone) => _pins[phone] ?? fakePin;
+  String pinOf(String phone) => _accounts[phone]?.pin ?? fakePin;
 
   /// Số đang là SĐT đăng nhập hợp lệ (cho test).
-  bool isRegistered(String phone) => _registered.contains(phone);
+  bool isRegistered(String phone) => _accounts.containsKey(phone);
 
   /// Đặt PIN sẵn cho [phone] (cho test).
-  void seedPin(String phone, String pin) => _pins[phone] = pin;
+  void seedPin(String phone, String pin) {
+    final a = _accounts[phone] ?? FakeAccount(phone: phone);
+    _accounts[phone] = FakeAccount(
+      phone: phone,
+      fullName: a.fullName,
+      pin: pin,
+      setupDone: a.setupDone,
+    );
+  }
+
+  /// Ghi nhận đã thiết lập hộ: đăng nhập sau này vào thẳng trang chủ.
+  void seedSetupDone(String phone) {
+    final a = _accounts[phone];
+    if (a == null || a.setupDone) return;
+    _accounts[phone] = FakeAccount(
+      phone: phone,
+      fullName: a.fullName,
+      pin: a.pin,
+      setupDone: true,
+    );
+  }
 
   @override
   Future<OtpChallenge> requestOtp(
@@ -52,8 +109,9 @@ class FakeAuthRepository implements AuthRepository {
     OtpChannel channel = OtpChannel.sms,
     OtpPurpose purpose = OtpPurpose.login,
   }) async {
+    await _ready;
     // Đăng ký mà số đã có tài khoản: máy chủ từ chối ngay từ bước xin mã.
-    if (purpose == OtpPurpose.register && _registered.contains(phone)) {
+    if (purpose == OtpPurpose.register && _accounts.containsKey(phone)) {
       throw const PhoneExists();
     }
     // Mã mới → máy chủ cấp lại đủ số lần thử (nhưng đang khóa thì vẫn khóa).
@@ -76,16 +134,17 @@ class FakeAuthRepository implements AuthRepository {
     required String phone,
     required String otp,
   }) async {
+    await _ready;
     _checkOtp(otp);
-    final isNew = !_registered.contains(phone);
+    final account = _accounts[phone];
     return VerifyOtpResult(
-      isNewUser: isNew,
+      isNewUser: account == null,
       session: _newSession(
         AuthUser(
-          id: 'fake-${phone.hashCode.abs()}',
+          id: 'fake-$phone',
           phone: phone,
-          fullName: '',
-          householdSetupDone: false,
+          fullName: account?.fullName ?? '',
+          householdSetupDone: account?.setupDone ?? false,
         ),
       ),
     );
@@ -97,15 +156,22 @@ class FakeAuthRepository implements AuthRepository {
     required String fullName,
     required DateTime acceptedTermsAt,
     required String verificationToken,
+    required String pin,
     String? taxCode,
   }) async {
+    await _ready;
     if (!verificationToken.startsWith('fake-access-')) {
       throw const SessionExpired();
     }
-    if (!_registered.add(phone)) throw const PhoneExists();
+    if (!PinPolicy.isFormat(pin) || PinPolicy.isWeak(pin)) {
+      throw const PinWeak();
+    }
+    if (_accounts.containsKey(phone)) throw const PhoneExists();
+    _accounts[phone] = FakeAccount(phone: phone, fullName: fullName, pin: pin);
+    await _persist();
     return _newSession(
       AuthUser(
-        id: 'fake-${phone.hashCode.abs()}',
+        id: 'fake-$phone',
         phone: phone,
         fullName: fullName,
         householdSetupDone: false,
@@ -115,6 +181,7 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<AuthSession> refresh(AuthSession current) async {
+    await _ready;
     final n = _serialOf(current.refreshToken);
     if (n == null || n < _revokedBelow) throw const SessionExpired();
     return _newSession(current.user);
@@ -124,8 +191,39 @@ class FakeAuthRepository implements AuthRepository {
   Future<void> logout(String refreshToken) async {}
 
   @override
+  Future<void> markHouseholdSetupDone(AuthSession current) async {
+    await _ready;
+    final phone = current.user.phone;
+    final a = _accounts[phone];
+    if (a == null) return;
+    if (!a.setupDone) {
+      seedSetupDone(phone);
+      await _persist();
+    }
+  }
+
+  /// Đổi PIN khi đang đăng nhập: kiểm PIN cũ, đặt PIN mới (kiểm yếu trước).
+  @override
+  Future<void> changePin(
+    AuthSession current, {
+    required String currentPin,
+    required String newPin,
+  }) async {
+    await _ready;
+    _requireLive(current);
+    final phone = current.user.phone;
+    if (!PinPolicy.isFormat(newPin) || PinPolicy.isWeak(newPin)) {
+      throw const PinWeak();
+    }
+    _checkPin(currentPin, pinOf(phone));
+    _pinsSet(phone, newPin);
+    await _persist();
+  }
+
+  @override
   Future<OtpChallenge> requestPinReset(String phone) async {
-    if (!_registered.contains(phone)) throw const PhoneNotFound();
+    await _ready;
+    if (!_accounts.containsKey(phone)) throw const PhoneNotFound();
     return _freshChallenge();
   }
 
@@ -137,15 +235,14 @@ class FakeAuthRepository implements AuthRepository {
     required String otp,
     required String newPin,
   }) async {
-    if (!_registered.contains(phone)) throw const PhoneNotFound();
+    await _ready;
+    if (!_accounts.containsKey(phone)) throw const PhoneNotFound();
     if (!PinPolicy.isFormat(newPin) || PinPolicy.isWeak(newPin)) {
       throw const PinWeak();
     }
     _checkOtp(otp);
-    _pins[phone] = newPin;
-    // Đặt lại PIN cũng mở khóa đếm lượt sai PIN.
-    _pinLeft = PinPolicy.maxAttempts;
-    _pinLockedUntil = null;
+    _pinsSet(phone, newPin);
+    await _persist();
   }
 
   @override
@@ -154,25 +251,10 @@ class FakeAuthRepository implements AuthRepository {
     required String newPhone,
     required String currentPin,
   }) async {
+    await _ready;
     _requireLive(current);
-    final now = _nowUtc();
-    final lock = _pinLockedUntil;
-    if (lock != null) {
-      if (now.isBefore(lock)) throw PinLocked(retryAt: lock);
-      _pinLockedUntil = null;
-      _pinLeft = PinPolicy.maxAttempts;
-    }
-    if (currentPin != pinOf(current.user.phone)) {
-      _pinLeft--;
-      if (_pinLeft <= 0) {
-        final until = now.add(PinPolicy.lockDuration);
-        _pinLockedUntil = until;
-        throw PinLocked(retryAt: until);
-      }
-      throw PinInvalid(attemptsLeft: _pinLeft);
-    }
-    _pinLeft = PinPolicy.maxAttempts;
-    if (newPhone == current.user.phone || _registered.contains(newPhone)) {
+    _checkPin(currentPin, pinOf(current.user.phone));
+    if (newPhone == current.user.phone || _accounts.containsKey(newPhone)) {
       throw const PhoneExists();
     }
     _pendingNewPhone = newPhone;
@@ -185,19 +267,25 @@ class FakeAuthRepository implements AuthRepository {
     required String newPhone,
     required String otp,
   }) async {
+    await _ready;
     _requireLive(current);
     if (_pendingNewPhone != newPhone) throw const OtpExpired();
     _checkOtp(otp);
 
     final old = current.user.phone;
-    _registered
-      ..remove(old)
-      ..add(newPhone);
-    _pins[newPhone] = pinOf(old);
-    _pins.remove(old);
+    final account = _accounts.remove(old);
+    if (account != null) {
+      _accounts[newPhone] = FakeAccount(
+        phone: newPhone,
+        fullName: account.fullName,
+        pin: account.pin,
+        setupDone: account.setupDone,
+      );
+    }
     _pendingNewPhone = null;
     // Mọi phiên đang có (thiết bị khác) chết; phiên mới của máy này sống.
     _revokedBelow = _serial + 1;
+    await _persist();
     return _newSession(
       AuthUser(
         id: current.user.id,
@@ -206,6 +294,40 @@ class FakeAuthRepository implements AuthRepository {
         householdSetupDone: current.user.householdSetupDone,
       ),
     );
+  }
+
+  /// Đếm lượt sai PIN + khóa theo đúng luật đã thống nhất với backend.
+  void _checkPin(String currentPin, String expected) {
+    final now = _nowUtc();
+    final lock = _pinLockedUntil;
+    if (lock != null) {
+      if (now.isBefore(lock)) throw PinLocked(retryAt: lock);
+      _pinLockedUntil = null;
+      _pinLeft = PinPolicy.maxAttempts;
+    }
+    if (currentPin != expected) {
+      _pinLeft--;
+      if (_pinLeft <= 0) {
+        final until = now.add(PinPolicy.lockDuration);
+        _pinLockedUntil = until;
+        throw PinLocked(retryAt: until);
+      }
+      throw PinInvalid(attemptsLeft: _pinLeft);
+    }
+    _pinLeft = PinPolicy.maxAttempts;
+  }
+
+  void _pinsSet(String phone, String pin) {
+    final a = _accounts[phone];
+    _accounts[phone] = FakeAccount(
+      phone: phone,
+      fullName: a?.fullName ?? '',
+      pin: pin,
+      setupDone: a?.setupDone ?? false,
+    );
+    // Đổi/đặt lại PIN cũng mở khóa đếm lượt sai PIN.
+    _pinLeft = PinPolicy.maxAttempts;
+    _pinLockedUntil = null;
   }
 
   OtpChallenge _freshChallenge() {

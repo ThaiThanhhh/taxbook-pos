@@ -51,6 +51,9 @@ dependencies:
   # rơi vào failed_retryable + backoff như F11. Test không gọi plugin, dùng
   # NetworkStatus giả.
   connectivity_plus: 7.3.2
+  # Cài đặt → Hotline: mở trình quay số bằng intent tel:. Plugin native nhẹ;
+  # test widget không bấm vào tile hotline nên không chạm channel.
+  url_launcher: ^6.3.2
   json_annotation: ^4.12.0
 
 dev_dependencies:

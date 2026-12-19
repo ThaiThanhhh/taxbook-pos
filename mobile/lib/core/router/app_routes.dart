@@ -1,23 +1,58 @@
-/// Đường dẫn route dùng chung. Luôn dùng hằng số này, không hard-code chuỗi.
+﻿/// Đường dẫn route dùng chung. Luôn dùng hằng số này, không hard-code chuỗi.
 abstract final class AppRoutes {
   static const String splash = '/splash';
 
-  /// M-01 · Nhập số điện thoại. Route công khai.
+  /// Màn chào mừng — điểm vào khi chưa đăng nhập. Route công khai.
+  static const String welcome = '/welcome';
+
+  /// Màn đăng nhập mới: SĐT + PIN (1 lần). Route công khai.
+  static const String authLogin = '/auth/login';
+
+  /// Màn đăng ký mới: SĐT + PIN (2 lần). Route công khai.
+  static const String authRegister = '/auth/register';
+
+  /// Bước cuối đăng ký: nhập thông tin hộ KD. Route công khai.
+  static const String registerInfo = '/register/info';
+
+  /// M-01 · Nhập số điện thoại (luồng cũ). Route công khai.
   static const String login = '/login/phone';
 
   /// Nhập mã xác nhận. Route công khai (màn hình làm ở PR sau).
   static const String loginOtp = '/login/otp';
   static const String register = '/register';
+  static const String registerPin = '/register/pin';
   static const String pinForgot = '/pin/forgot';
 
-  /// M-10f · Đổi số điện thoại. Cần đăng nhập (mở từ Cài đặt).
+  /// Màn PIN hằng ngày (mở app đã có phiên): kiểm PIN trên máy.
+  static const String pinGate = '/pin/gate';
+
+  /// M-10f · Đổi số điện thoại. Cần đăng nhập (mở từ Tùy chỉnh).
   static const String phoneChange = '/settings/phone';
+
+  /// M-04 · Tùy chỉnh → Đổi mã PIN.
+  static const String pinChange = '/settings/pin';
+
+  /// Tùy chỉnh → Thông tin cá nhân.
+  static const String settingsProfile = '/settings/profile';
+
+  /// Tùy chỉnh → Thông tin ngân hàng.
+  static const String settingsBank = '/settings/bank';
+
+  /// Tùy chỉnh → Bảo mật (đổi SĐT / đổi PIN).
+  static const String settingsSecurity = '/settings/security';
+
+  /// Tùy chỉnh → Tiện ích và hỗ trợ.
+  static const String settingsSupport = '/settings/support';
 
   /// M-94 · Giới thiệu / Hỗ trợ. Công khai để người chưa đăng nhập xin giúp đỡ.
   static const String support = '/support';
 
-  /// M-30 · Bán hàng. Tên sales giữ nguyên cho code cũ; đường dẫn là /pos.
+  /// M-30 · Bán hàng. Tab 2 của khung 5 tab; tên 'sales' giữ cho code cũ,
+  /// đường dẫn /pos.
   static const String sales = '/pos';
+
+  /// Trang chủ. Tab 1 của khung 5 tab; tổng quan doanh thu và thông báo.
+  static const String home = '/home';
   static const String payment = '/payment';
   static const String history = '/history';
   static const String historyDetail = '$history/:id';
@@ -25,6 +60,21 @@ abstract final class AppRoutes {
   static String historyDetailLocation(String id) =>
       '$history/${Uri.encodeComponent(id)}';
   static const String settings = '/settings';
+
+  /// Sổ thu chi. Tab 4 của khung 5 tab; màn do nhánh ledger làm.
+  static const String ledger = '/ledger';
+
+  /// Báo cáo. Tab 3 của khung 5 tab; màn do nhánh reports làm.
+  static const String reports = '/reports';
+
+  /// Thuế. Mở toàn màn từ Tùy chỉnh hoặc báo cáo; không nằm trong thanh tab.
+  static const String tax = '/tax';
+
+  /// Trợ lý AI. Mở toàn màn từ các tab, không nằm trong thanh tab.
+  static const String assistant = '/assistant';
+
+  /// Đối soát hóa đơn OCR. Nhận dữ liệu qua `GoRouterState.extra`.
+  static const String ocrConfirmation = '/ocr-confirmation';
 
   /// Form thêm sản phẩm (M-21). Tách khỏi `:id` để "new" không bị nuốt.
   static const String productNew = '/products/new';
@@ -52,10 +102,16 @@ abstract final class AppRoutes {
   /// Không cần đăng nhập. Mọi route khác bị router guard chặn.
   static const Set<String> public = {
     splash,
+    welcome,
+    authLogin,
+    authRegister,
+    registerInfo,
     login,
     loginOtp,
     register,
+    registerPin,
     pinForgot,
+    pinGate,
     support,
   };
 
@@ -66,20 +122,37 @@ abstract final class AppRoutes {
 
   static const List<String> all = [
     splash,
+    welcome,
+    authLogin,
+    authRegister,
+    registerInfo,
     login,
     loginOtp,
     register,
+    registerPin,
     pinForgot,
+    pinGate,
     support,
+    settingsProfile,
+    settingsBank,
+    settingsSecurity,
+    settingsSupport,
     onboarding,
     onboardingInfo,
     onboardingIndustry,
     onboardingDone,
+    home,
     sales,
     payment,
     history,
     settings,
+    ledger,
+    reports,
+    tax,
+    assistant,
+    ocrConfirmation,
     phoneChange,
+    pinChange,
     productNew,
     productEdit,
   ];

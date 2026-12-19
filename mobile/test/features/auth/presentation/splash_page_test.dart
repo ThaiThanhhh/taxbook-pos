@@ -4,6 +4,8 @@ import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/auth/data/fake_auth_repository.dart';
+import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
+import 'package:dt13_pos/features/auth/data/pin_gate_store.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_state.dart';
@@ -64,6 +66,8 @@ List<Override> _overrides(
   splashMinDurationProvider.overrideWithValue(minDuration),
   sessionStoreProvider.overrideWithValue(store),
   authRepositoryProvider.overrideWithValue(repo),
+  localPinStoreProvider.overrideWithValue(MemoryLocalPinStore()),
+  pinGateStoreProvider.overrideWithValue(MemoryPinGateStore()),
 ];
 
 Future<GoRouter> _pump(

@@ -67,7 +67,7 @@ class _SalesHistoryScreenState extends ConsumerState<SalesHistoryScreen> {
         // Khi mở thẳng /history không có trang để pop, vẫn về được màn bán.
         leading: Navigator.canPop(context) || GoRouter.maybeOf(context) == null
             ? null
-            : BackButton(onPressed: () => context.go(AppRoutes.sales)),
+            : BackButton(onPressed: () => context.go(AppRoutes.home)),
       ),
       body: SafeArea(
         top: false,

@@ -59,9 +59,18 @@ class _OtpPageState extends ConsumerState<OtpPage> {
   @override
   Widget build(BuildContext context) {
     ref.listen(otpControllerProvider.select((s) => s.status), (_, status) {
+      final phone = ref.read(otpControllerProvider).challenge.phone;
       if (status is LoginVerified && status.isNewUser) {
-        final phone = ref.read(otpControllerProvider).challenge.phone;
-        context.go(AppRoutes.register, extra: phone);
+        // Đăng nhập bằng số chưa có tài khoản → đưa sang màn đăng ký mới.
+        context.go(AppRoutes.authRegister, extra: phone);
+      }
+      if (status is LoginAwaitingInfo) {
+        // Mã đúng (đăng ký) → nhập thông tin hộ.
+        context.go(AppRoutes.registerInfo);
+      }
+      if (status is LoginAwaitingPin) {
+        // Luồng cũ (RegisterPage cũ): đặt PIN rồi mới tạo tài khoản.
+        context.go(AppRoutes.registerPin);
       }
     });
 
@@ -79,10 +88,17 @@ class _OtpPageState extends ConsumerState<OtpPage> {
     final registering = state.challenge.isRegister;
     final regFailed = state.registerFailed;
     final canType = !locked && !expired && !regFailed;
-    // Đăng ký: "Đổi số" quay về form (giữ nguyên dữ liệu), không về M-10a.
-    final changePhone = registering
-        ? () => context.go(AppRoutes.register)
-        : () => context.go(AppRoutes.login);
+    // Đăng ký: "Đổi số" quay về màn đăng ký (giữ nguyên dữ liệu), không về
+    // màn nhập số. Đăng ký: nháp mới (có PIN) → /auth/register, nháp cũ →
+    // /register. Đăng nhập: nháp mới → /auth/login, luồng cũ → /login/phone.
+    final backTarget = registering
+        ? (state.challenge.draft?.pin != null
+              ? AppRoutes.authRegister
+              : AppRoutes.register)
+        : (ref.read(loginDraftProvider) != null
+              ? AppRoutes.authLogin
+              : AppRoutes.login);
+    void changePhone() => context.go(backTarget);
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -130,11 +146,24 @@ class _OtpPageState extends ConsumerState<OtpPage> {
                       child: OtpBoxes(
                         code: state.code,
                         dimmed: state.isVerifying || locked,
-                        hasError: wrong,
+                        hasError: wrong || state.overflow,
                         focused: canType,
                         errorVersion: state.errorVersion,
                       ),
                     ),
+                    if (state.overflow && !wrong) ...[
+                      const SizedBox(height: 8),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          'Mã xác nhận chỉ gồm 6 số',
+                          style: AppTypography.bodyMedium.copyWith(
+                            fontSize: 14,
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ),
+                    ],
                     // Ô ẩn nhận autofill từ SMS (1×1 px, không có bàn phím).
                     SizedBox(
                       width: 1,
@@ -156,11 +185,7 @@ class _OtpPageState extends ConsumerState<OtpPage> {
                     if (regFailed)
                       _RegisterFailedBlock(
                         failure: failure,
-                        busy: state.isVerifying,
                         nowUtc: nowUtc,
-                        onRetry: online
-                            ? () => unawaited(controller.retryRegister())
-                            : null,
                         onLogin: () => context.go(AppRoutes.login),
                       )
                     else if (locked)
@@ -304,16 +329,12 @@ class _ResendArea extends StatelessWidget {
 class _RegisterFailedBlock extends StatelessWidget {
   const _RegisterFailedBlock({
     required this.failure,
-    required this.busy,
     required this.nowUtc,
-    required this.onRetry,
     required this.onLogin,
   });
 
   final AuthFailure? failure;
-  final bool busy;
   final DateTime Function() nowUtc;
-  final VoidCallback? onRetry;
   final VoidCallback onLogin;
 
   @override
@@ -340,13 +361,7 @@ class _RegisterFailedBlock extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        if (exists)
-          _Link('Đăng nhập', onPressed: onLogin)
-        else if (!expired)
-          _Link(
-            busy ? 'Đang thử lại…' : 'Thử lại',
-            onPressed: busy ? null : onRetry,
-          ),
+        if (exists) _Link('Đăng nhập', onPressed: onLogin),
       ],
     );
   }

@@ -12,7 +12,8 @@ import 'package:go_router/go_router.dart';
 
 /// M-12 · Chọn ngành hàng — bước 2 / 4.
 ///
-/// Hiển thị 6 card chọn ngành, pop về M-11 với giá trị đã chọn thông qua
+/// Hiển thị 5 card nhóm ngành (ADR-012), pop về M-11 với giá trị đã chọn
+/// thông qua
 /// [businessSetupDraftProvider].
 class IndustryScreen extends ConsumerStatefulWidget {
   const IndustryScreen({this.continueToDone = false, super.key});

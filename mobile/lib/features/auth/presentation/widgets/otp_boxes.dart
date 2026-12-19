@@ -18,6 +18,7 @@ class OtpBoxes extends StatefulWidget {
     this.focused = true,
     this.obscure = false,
     this.noun = 'Mã xác nhận',
+    this.onTap,
     super.key,
   });
 
@@ -50,6 +51,9 @@ class OtpBoxes extends StatefulWidget {
 
   /// Tên đọc cho TalkBack. Mặc định là "Mã xác nhận"; PIN đổi thành "Mã PIN".
   final String noun;
+
+  /// Bấm vào hàng ô để chuyển con trỏ tới đây. Không tự nhảy khi hàng trên đủ số.
+  final VoidCallback? onTap;
 
   @override
   State<OtpBoxes> createState() => OtpBoxesState();
@@ -98,38 +102,44 @@ class OtpBoxesState extends State<OtpBoxes>
   @override
   Widget build(BuildContext context) {
     final code = widget.code;
-    final active =
-        widget.focused && !widget.hasError && code.length < OtpBoxes.length
-        ? code.length
+    // Đủ số vẫn giữ con trỏ ở ô cuối của hàng này, không nhảy sang hàng dưới.
+    // Trạng thái lỗi: không ô nào chờ nhập (giữ runnable rung kể cả khi đủ 6).
+    final active = widget.focused && !widget.hasError
+        ? (code.length < OtpBoxes.length ? code.length : OtpBoxes.length - 1)
         : -1;
-    return Semantics(
-      label: widget.hasError
-          ? '${widget.noun} chưa đúng'
-          : '${widget.noun} 6 số, đã nhập ${code.length} số',
-      excludeSemantics: true,
-      child: Opacity(
-        opacity: widget.dimmed ? 0.4 : 1,
-        child: AnimatedBuilder(
-          animation: _shake,
-          builder: (_, child) => Transform.translate(
-            offset: Offset(_dx(_shake.value), 0),
-            child: child,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < OtpBoxes.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                _Box(
-                  key: ValueKey('otp-box-$i'),
-                  digit: i < code.length ? code[i] : null,
-                  active: i == active,
-                  blink: widget.blinkCursor,
-                  error: widget.hasError,
-                  obscure: widget.obscure,
-                ),
+    return GestureDetector(
+      onTap: widget.onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Semantics(
+        label: widget.hasError
+            ? '${widget.noun} chưa đúng'
+            : '${widget.noun} 6 số, đã nhập ${code.length} số',
+        excludeSemantics: true,
+        child: Opacity(
+          opacity: widget.dimmed ? 0.4 : 1,
+          child: AnimatedBuilder(
+            animation: _shake,
+            builder: (_, child) => Transform.translate(
+              offset: Offset(_dx(_shake.value), 0),
+              child: child,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 0; i < OtpBoxes.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  _Box(
+                    key: ValueKey('otp-box-$i'),
+                    digit: i < code.length ? code[i] : null,
+                    active: i == active,
+                    trailingCursor: i == active && i < code.length,
+                    blink: widget.blinkCursor,
+                    error: widget.hasError,
+                    obscure: widget.obscure,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -144,6 +154,7 @@ class _Box extends StatelessWidget {
     required this.blink,
     required this.error,
     required this.obscure,
+    this.trailingCursor = false,
     super.key,
   });
 
@@ -152,6 +163,7 @@ class _Box extends StatelessWidget {
   final bool blink;
   final bool error;
   final bool obscure;
+  final bool trailingCursor;
 
   @override
   Widget build(BuildContext context) {
@@ -159,7 +171,7 @@ class _Box extends StatelessWidget {
     final (bg, border, width) = error
         ? (AppColors.errorLight, AppColors.error, 2.0)
         : filled
-        ? (AppColors.primarySoft, AppColors.primary, 1.5)
+        ? (AppColors.primarySoft, AppColors.primary, trailingCursor ? 2.0 : 1.5)
         : active
         ? (AppColors.surface, AppColors.primary, 2.0)
         : (AppColors.surface, AppColors.line, 1.5);
@@ -172,17 +184,28 @@ class _Box extends StatelessWidget {
         borderRadius: const BorderRadius.all(Radius.circular(12)),
         border: Border.all(color: border, width: width),
       ),
-      child: filled
-          ? Text(
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (filled)
+            Text(
               obscure ? '•' : digit!,
               style: AppTypography.headlineLarge.copyWith(
                 fontSize: 28,
                 color: error ? AppColors.error : AppColors.primary,
               ),
-            )
-          : active
-          ? _Cursor(blink: blink)
-          : null,
+            ),
+          if (active && !filled) _Cursor(blink: blink),
+          if (trailingCursor)
+            const Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: EdgeInsets.only(right: 6),
+                child: _Cursor(blink: false),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

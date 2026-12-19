@@ -6,7 +6,10 @@ import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/auth/data/auth_api.dart';
 import 'package:dt13_pos/features/auth/data/auth_repository_impl.dart';
+import 'package:dt13_pos/features/auth/data/fake_account_store.dart';
 import 'package:dt13_pos/features/auth/data/fake_auth_repository.dart';
+import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
+import 'package:dt13_pos/features/auth/data/pin_gate_store.dart';
 import 'package:dt13_pos/features/auth/data/secure_otp_guard_store.dart';
 import 'package:dt13_pos/features/auth/data/token_storage.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
@@ -15,6 +18,7 @@ import 'package:dt13_pos/features/auth/domain/repositories/auth_repository.dart'
 import 'package:dt13_pos/features/auth/domain/repositories/otp_guard_store.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/session_store.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/change_phone.dart';
+import 'package:dt13_pos/features/auth/domain/usecases/change_pin.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/logout.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/refresh_session.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/register.dart';
@@ -36,6 +40,18 @@ final sessionStoreProvider = Provider<SessionStore>(
 final otpGuardStoreProvider = Provider<OtpGuardStore>(
   (_) => const SecureOtpGuardStore(),
   name: 'otpGuardStore',
+);
+
+/// PIN thiết bị đã băm. Test override bằng [MemoryLocalPinStore].
+final localPinStoreProvider = Provider<LocalPinStore>(
+  (_) => const SecureLocalPinStore(),
+  name: 'localPinStore',
+);
+
+/// Đếm lần sai PIN thiết bị + mốc khóa. Test override bằng [MemoryPinGateStore].
+final pinGateStoreProvider = Provider<PinGateStore>(
+  (_) => const SecurePinGateStore(),
+  name: 'pinGateStore',
 );
 
 /// Dio trần cho `/auth/*`: KHÔNG gắn AuthInterceptor, để refresh không tự
@@ -60,7 +76,12 @@ final authDioProvider = Provider<Dio>((ref) {
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final clock = ref.watch(clockProvider);
   if (ref.watch(appEnvProvider).useFakeAuth) {
-    return FakeAuthRepository(clock.nowUtc);
+    // Tài khoản giả được lưu xuống máy (Keystore) nên tắt/mở lại app vẫn nhớ
+    // số đã đăng ký. Luôn có sẵn 1 tài khoản demo để thử đăng nhập → trang chủ.
+    return FakeAuthRepository(
+      clock.nowUtc,
+      store: const SecureFakeAccountStore(),
+    )..seedRegistered(FakeAuthRepository.demoPhone, setupDone: true);
   }
   return AuthRepositoryImpl(AuthApi(ref.watch(authDioProvider)), clock.nowUtc);
 }, name: 'authRepository');
@@ -122,6 +143,13 @@ final changePhoneProvider = Provider<ChangePhone>(
   ),
 );
 
+final changePinProvider = Provider<ChangePin>(
+  (ref) => ChangePin(
+    ref.watch(authRepositoryProvider),
+    ref.watch(sessionStoreProvider),
+  ),
+);
+
 /// Nguồn sự thật về đăng nhập. `build()` chính là bước mở lại phiên của
 /// Splash: loading → [AuthState] (đã/chưa đăng nhập) hoặc lỗi (đọc kho
 /// khóa hỏng; Splash hiện nút thử lại).
@@ -145,8 +173,21 @@ class AuthController extends AsyncNotifier<AuthState> {
     return switch (result) {
       RestoreSignedOut() => const AuthState.signedOut(),
       RestoreSignedIn(:final session, :final offlineGrace) =>
-        AuthState.fromSession(session, offlineGrace: offlineGrace),
+        AuthState.fromSession(
+          session,
+          offlineGrace: offlineGrace,
+          // Máy này đã đặt PIN thì phải qua /pin/gate; chưa đặt thì vào thẳng
+          // (lần đặt PIN gần nhất là lúc đăng ký/quên PIN trên chính máy).
+          localPinVerified: !await _hasLocalPin(session),
+        ),
     };
+  }
+
+  Future<bool> _hasLocalPin(AuthSession session) async {
+    final hash = await ref
+        .read(localPinStoreProvider)
+        .readHash(session.user.phone);
+    return hash != null && hash.isNotEmpty;
   }
 
   /// Nhập mã xác nhận. Ném [AuthFailure] để màn hình hiện lỗi. Trả `true`
@@ -157,11 +198,26 @@ class AuthController extends AsyncNotifier<AuthState> {
     return result.isNewUser;
   }
 
-  /// Đưa phiên vừa lưu (sau khi xác nhận mã) vào state; router guard tự
-  /// chuyển sang /onboarding hoặc /pos. Tách khỏi [verifyOtp] để tài khoản
-  /// mới còn đi qua /register mà không bị guard đẩy đi.
-  void activate(AuthSession session) {
-    state = AsyncData(AuthState.fromSession(session));
+  /// Đưa phiên vừa lưu vào state. Luôn coi như đã xác nhận PIN thiết bị:
+  /// đường tới đây đều đã chứng thực bằng OTP (đăng nhập số cũ) hoặc vừa đặt
+  /// PIN xong (đăng ký / quên PIN) — không cần qua màn gate nữa.
+  void activate(AuthSession session, {bool pinVerified = true}) {
+    state = AsyncData(
+      AuthState.fromSession(session, localPinVerified: pinVerified),
+    );
+  }
+
+  /// Người dùng vừa nhập đúng PIN trên thiết bị này → cho vào app.
+  void markLocalPinVerified() {
+    final cur = state.value;
+    if (cur == null || !cur.isSignedIn) return;
+    state = AsyncData(
+      AuthState(
+        user: cur.user,
+        offlineGrace: cur.offlineGrace,
+        localPinVerified: true,
+      ),
+    );
   }
 
   /// Interceptor gọi khi gặp 401. `true` = đã có token mới; `false` = phiên
@@ -196,6 +252,8 @@ class AuthController extends AsyncNotifier<AuthState> {
       await store.save(
         session.copyWith(user: session.user.copyWith(householdSetupDone: true)),
       );
+      // Bản giả ghi nhớ để lần đăng nhập sau vào thẳng trang chủ.
+      await ref.read(authRepositoryProvider).markHouseholdSetupDone(session);
     }
     final current = state.value;
     final user = current?.user;
@@ -204,6 +262,9 @@ class AuthController extends AsyncNotifier<AuthState> {
         AuthState(
           user: user.copyWith(householdSetupDone: true),
           offlineGrace: current.offlineGrace,
+          // Giữ nguyên trạng thái xác nhận PIN: người dùng đã vào được app
+          // rồi nên không cần qua gate lại.
+          localPinVerified: current.localPinVerified,
         ),
       );
     }

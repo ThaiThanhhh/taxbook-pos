@@ -76,8 +76,8 @@ Future<void> _pump(WidgetTester tester, OnboardingPrefs prefs) async {
         builder: (_, _) => const Scaffold(body: Text('biz-info')),
       ),
       GoRoute(
-        path: AppRoutes.sales,
-        builder: (_, _) => const Scaffold(body: Text('sales')),
+        path: AppRoutes.home,
+        builder: (_, _) => const Scaffold(body: Text('home')),
       ),
     ],
   );
@@ -173,7 +173,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(prefs.markCalls, 1);
-      expect(find.text('sales'), findsOneWidget);
+      expect(find.text('home'), findsOneWidget);
     });
 
     // Double-tap skip: guard _busy chặn lần 2.
@@ -198,7 +198,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('sales'), findsOneWidget);
+      expect(find.text('home'), findsOneWidget);
     });
 
     testWidgets('benefit_rows_have_success_check_icon', (tester) async {

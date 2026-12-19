@@ -124,7 +124,7 @@ void main() {
       expect(tester.getSize(btn).height, greaterThanOrEqualTo(48));
       await tester.tap(btn);
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('REGISTER'), findsOneWidget);
+      expect(find.text('AUTH_REGISTER'), findsOneWidget);
       await unmount(tester);
     });
   });
@@ -198,7 +198,7 @@ void main() {
 
       expect(h.repo.verifies, 1);
       expect(h.haptics, 1);
-      expect(find.text('REGISTER'), findsOneWidget);
+      expect(find.text('AUTH_REGISTER'), findsOneWidget);
       await unmount(tester);
     });
 

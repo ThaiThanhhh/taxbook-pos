@@ -4,6 +4,8 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/router/auth_redirect.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/auth/data/fake_auth_repository.dart';
+import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
+import 'package:dt13_pos/features/auth/data/pin_gate_store.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
@@ -43,15 +45,25 @@ final _testRouterProvider = Provider<GoRouter>((ref) {
         authRedirect(ref.read(authControllerProvider), state.uri.path),
     routes: [
       GoRoute(path: AppRoutes.splash, builder: (_, _) => const SplashPage()),
+      GoRoute(
+        path: AppRoutes.welcome,
+        builder: (_, _) => const _Stub('WELCOME'),
+      ),
       GoRoute(path: AppRoutes.login, builder: (_, _) => const _Stub('LOGIN')),
       GoRoute(
         path: AppRoutes.onboarding,
         builder: (_, _) => const _Stub('ONBOARDING'),
       ),
+      GoRoute(path: AppRoutes.home, builder: (_, _) => const _Stub('HOME')),
       GoRoute(path: AppRoutes.sales, builder: (_, _) => const _Stub('POS')),
       GoRoute(
         path: AppRoutes.settings,
         builder: (_, _) => const _Stub('SETTINGS'),
+      ),
+      // Thêm pinGate stub để guard không loop khi có session + chưa có PIN.
+      GoRoute(
+        path: AppRoutes.pinGate,
+        builder: (_, _) => const _Stub('PIN_GATE'),
       ),
     ],
   );
@@ -75,6 +87,7 @@ Future<(ProviderContainer, GoRouter)> _pump(
   WidgetTester tester,
   MemorySessionStore store, {
   FakeAuthRepository? repo,
+  MemoryLocalPinStore? localPins,
 }) async {
   final container = ProviderContainer(
     overrides: [
@@ -85,6 +98,10 @@ Future<(ProviderContainer, GoRouter)> _pump(
       authRepositoryProvider.overrideWithValue(
         repo ?? FakeAuthRepository(() => t0),
       ),
+      localPinStoreProvider.overrideWithValue(
+        localPins ?? MemoryLocalPinStore(),
+      ),
+      pinGateStoreProvider.overrideWithValue(MemoryPinGateStore()),
     ],
   );
   addTearDown(container.dispose);
@@ -108,11 +125,11 @@ AuthSession _expired({String refresh = 'fake-refresh-1'}) => session(
 );
 
 void main() {
-  testWidgets('chưa login → /login/phone', (tester) async {
+  testWidgets('chưa login → /welcome', (tester) async {
     final (_, router) = await _pump(tester, MemorySessionStore());
 
-    expect(router.state.uri.path, AppRoutes.login);
-    expect(find.text('LOGIN'), findsOneWidget);
+    expect(router.state.uri.path, AppRoutes.welcome);
+    expect(find.text('WELCOME'), findsOneWidget);
   });
 
   testWidgets('login + chưa setup hộ → /onboarding', (tester) async {
@@ -125,33 +142,33 @@ void main() {
     expect(find.text('ONBOARDING'), findsOneWidget);
   });
 
-  testWidgets('login + đã setup hộ → /pos', (tester) async {
+  testWidgets('login + đã setup hộ → /home', (tester) async {
     final (_, router) = await _pump(tester, MemorySessionStore(_valid()));
 
-    expect(router.state.uri.path, AppRoutes.sales);
-    expect(find.text('POS'), findsOneWidget);
+    expect(router.state.uri.path, AppRoutes.home);
+    expect(find.text('HOME'), findsOneWidget);
   });
 
-  testWidgets('token hết hạn → refresh OK → /pos và lưu token mới', (
+  testWidgets('token hết hạn → refresh OK → /home và lưu token mới', (
     tester,
   ) async {
     final store = MemorySessionStore(_expired());
     final (_, router) = await _pump(tester, store);
 
-    expect(router.state.uri.path, AppRoutes.sales);
+    expect(router.state.uri.path, AppRoutes.home);
     expect(store.saves, 1);
     expect(store.current?.accessToken, startsWith('fake-access-'));
   });
 
-  testWidgets('refresh bị từ chối → xóa phiên → /login/phone', (tester) async {
+  testWidgets('refresh bị từ chối → xóa phiên → /welcome', (tester) async {
     final store = MemorySessionStore(_expired(refresh: 'bi-thu-hoi'));
     final (_, router) = await _pump(tester, store);
 
-    expect(router.state.uri.path, AppRoutes.login);
+    expect(router.state.uri.path, AppRoutes.welcome);
     expect(store.current, isNull);
   });
 
-  testWidgets('mất mạng + đã từng đăng nhập → vào /pos, offlineGrace', (
+  testWidgets('mất mạng + đã từng đăng nhập → vào /home, offlineGrace', (
     tester,
   ) async {
     final store = MemorySessionStore(_expired());
@@ -161,24 +178,24 @@ void main() {
       repo: _OfflineRepo(() => t0),
     );
 
-    expect(router.state.uri.path, AppRoutes.sales);
+    expect(router.state.uri.path, AppRoutes.home);
     expect(container.read(authControllerProvider).value?.offlineGrace, isTrue);
     expect(store.current, isNotNull, reason: 'không xóa phiên khi mất mạng');
   });
 
-  testWidgets('đăng xuất → guard tự đưa về /login/phone', (tester) async {
+  testWidgets('đăng xuất → guard tự đưa về /welcome', (tester) async {
     final store = MemorySessionStore(_valid());
     final (container, router) = await _pump(tester, store);
-    expect(router.state.uri.path, AppRoutes.sales);
+    expect(router.state.uri.path, AppRoutes.home);
 
     await container.read(authControllerProvider.notifier).logout();
     await tester.pumpAndSettle();
 
-    expect(router.state.uri.path, AppRoutes.login);
+    expect(router.state.uri.path, AppRoutes.welcome);
     expect(store.current, isNull);
   });
 
-  testWidgets('chưa login mà vào thẳng /settings → bị chặn về login', (
+  testWidgets('chưa login mà vào thẳng /settings → bị chặn về /welcome', (
     tester,
   ) async {
     final (_, router) = await _pump(tester, MemorySessionStore());
@@ -186,10 +203,10 @@ void main() {
     router.go(AppRoutes.settings);
     await tester.pumpAndSettle();
 
-    expect(router.state.uri.path, AppRoutes.login);
+    expect(router.state.uri.path, AppRoutes.welcome);
   });
 
-  testWidgets('hoàn tất thiết lập hộ → router cho vào /pos', (tester) async {
+  testWidgets('hoàn tất thiết lập hộ → router cho vào /home', (tester) async {
     final store = MemorySessionStore(_valid(setupDone: false));
     final (container, router) = await _pump(tester, store);
     expect(router.state.uri.path, AppRoutes.onboarding);
@@ -197,10 +214,10 @@ void main() {
     await container
         .read(authControllerProvider.notifier)
         .completeHouseholdSetup();
-    router.go(AppRoutes.sales);
+    router.go(AppRoutes.home);
     await tester.pumpAndSettle();
 
-    expect(router.state.uri.path, AppRoutes.sales);
+    expect(router.state.uri.path, AppRoutes.home);
     expect(store.current?.user.householdSetupDone, isTrue);
   });
 }

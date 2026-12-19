@@ -1,6 +1,8 @@
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/auth/data/fake_auth_repository.dart';
+import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
+import 'package:dt13_pos/features/auth/data/pin_gate_store.dart';
 import 'package:dt13_pos/features/auth/domain/entities/pin_policy.dart';
 import 'package:dt13_pos/features/auth/presentation/forgot_pin/forgot_pin_page.dart';
 import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
@@ -26,6 +28,8 @@ void main() {
   Finder key(String k) => find.byKey(ValueKey(k));
 
   late FakeAuthRepository repo;
+  late MemoryLocalPinStore localPins;
+  late MemoryPinGateStore gates;
 
   // Drain async chain: fake repo + Riverpod state + ref.listen + GoRouter.
   Future<void> drain(WidgetTester t) async {
@@ -39,6 +43,8 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
 
+    localPins = MemoryLocalPinStore();
+    gates = MemoryPinGateStore();
     final clock = FakeClock(t0);
     repo = FakeAuthRepository(() => clock.now)..seedRegistered(phone);
     final container = ProviderContainer(
@@ -47,6 +53,8 @@ void main() {
         splashMinDurationProvider.overrideWithValue(Duration.zero),
         sessionStoreProvider.overrideWithValue(MemorySessionStore()),
         authRepositoryProvider.overrideWithValue(repo),
+        localPinStoreProvider.overrideWithValue(localPins),
+        pinGateStoreProvider.overrideWithValue(gates),
         loginOnlineProvider.overrideWithValue(true),
       ],
     );
@@ -147,6 +155,8 @@ void main() {
         // PIN lần 1
         await tapPin(t, goodPin);
         await t.pump(const Duration(milliseconds: 50));
+        await t.tap(key('pin-confirm-boxes'));
+        await t.pump();
         // PIN lần 2 → digit thứ 6 kích unawaited(submitPin())
         await tapPin(t, goodPin);
         await drain(t);
@@ -191,6 +201,8 @@ void main() {
         await goToPin(t);
         await tapPin(t, goodPin); // lần 1
         await t.pump(const Duration(milliseconds: 50));
+        await t.tap(key('pin-confirm-boxes'));
+        await t.pump();
         await tapPin(t, '135790'); // lần 2 khác
         await t.pump();
         expect(find.text('Hai lần nhập PIN chưa giống nhau'), findsOneWidget);
@@ -208,6 +220,8 @@ void main() {
         // Bước 3: PIN lần 1
         await tapPin(t, goodPin);
         await t.pump(const Duration(milliseconds: 50));
+        await t.tap(key('pin-confirm-boxes'));
+        await t.pump();
         // PIN lần 2 → digit 6 kích submitPin()
         await tapPin(t, goodPin);
         await drain(t);

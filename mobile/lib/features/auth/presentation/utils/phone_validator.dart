@@ -1,6 +1,7 @@
 /// Kiểm tra và chuẩn hóa số điện thoại Việt Nam. Dart thuần.
 abstract final class PhoneValidator {
   static const String errorMessage = 'Số điện thoại gồm 10 số, bắt đầu bằng 0';
+  static const String overflowMessage = 'Số điện thoại chỉ gồm 10 số';
 
   /// Đầu số hợp lệ (2 số đầu).
   static const Set<String> prefixes = {'03', '05', '07', '08', '09'};

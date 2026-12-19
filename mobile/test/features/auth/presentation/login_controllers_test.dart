@@ -94,24 +94,29 @@ void main() {
   });
 
   group('OtpController', () {
-    test('verify đúng → lưu phiên, rung nhẹ, xóa mã khỏi state', () async {
-      final h = LoginHarness();
-      h.seedChallenge();
-      final c = _otp(h);
+    test(
+      'số lạ (login) → isNewUser=true, chuyển /register, KHÔNG ghi phiên',
+      () async {
+        final h = LoginHarness();
+        h.seedChallenge();
+        final c = _otp(h);
 
-      c.setCode('123456');
-      await _wait();
+        c.setCode('123456');
+        await _wait();
 
-      expect(h.repo.verifies, 1);
-      expect(h.store.saves, 1);
-      expect(h.store.current, isNotNull);
-      expect(h.haptics, 1);
-      final s = _otpState(h);
-      expect(s.status, isA<LoginVerified>());
-      expect((s.status as LoginVerified).isNewUser, isTrue);
-      expect(s.code, isEmpty, reason: 'không giữ OTP sau khi verify');
-      expect(h.container.read(loginChallengeProvider), isNull);
-    });
+        expect(h.repo.verifies, 1);
+        // Số chưa đăng ký: không ghi session giả vào máy; guard không bị kẹt
+        // ở onboarding khi người dùng tắt app trước khi hoàn tất đăng ký.
+        expect(h.store.saves, 0, reason: 'số chưa đăng ký: không ghi phiên');
+        expect(h.store.current, isNull);
+        expect(h.haptics, 1);
+        final s = _otpState(h);
+        expect(s.status, isA<LoginVerified>());
+        expect((s.status as LoginVerified).isNewUser, isTrue);
+        expect(s.code, isEmpty, reason: 'không giữ OTP sau khi verify');
+        expect(h.container.read(loginChallengeProvider), isNull);
+      },
+    );
 
     test('tài khoản cũ → kích hoạt phiên để router chọn màn kế', () async {
       final h = LoginHarness();
@@ -173,8 +178,10 @@ void main() {
         await manual;
         await _wait(const Duration(milliseconds: 600));
 
+        // Số chưa đăng ký → isNewUser=true → chuyển /register, không ghi phiên.
+        // Mục tiêu test: dù nhập nhanh / dán nhiều lần, API chỉ gọi 1 lần.
         expect(h.repo.verifies, 1);
-        expect(h.store.saves, 1);
+        expect(h.store.saves, 0, reason: 'số chưa đăng ký: không ghi phiên');
       },
     );
 

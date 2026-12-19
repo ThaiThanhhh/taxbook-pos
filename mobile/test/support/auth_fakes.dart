@@ -1,6 +1,8 @@
 import 'package:dt13_pos/core/ports/clock.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/auth/data/fake_auth_repository.dart';
+import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
+import 'package:dt13_pos/features/auth/data/pin_gate_store.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_user.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/session_store.dart';
@@ -63,10 +65,13 @@ class MemorySessionStore implements SessionStore {
 }
 
 /// Override đủ để AuthController chạy trong test mà không chạm plugin native
-/// hay mạng: đồng hồ cố định, không chờ Splash, kho phiên RAM, repo giả.
+/// hay mạng: đồng hồ cố định, không chờ Splash, kho phiên RAM, repo giả,
+/// kho PIN RAM (không PIN lưu → restore không ép qua /pin/gate).
 List<Override> authTestOverrides({
   SessionStore? store,
   bool withClock = true,
+  MemoryLocalPinStore? localPins,
+  MemoryPinGateStore? gateStore,
 }) => [
   if (withClock) clockProvider.overrideWithValue(FakeClock(t0)),
   splashMinDurationProvider.overrideWithValue(Duration.zero),
@@ -74,4 +79,6 @@ List<Override> authTestOverrides({
     store ?? MemorySessionStore(session(setupDone: false)),
   ),
   authRepositoryProvider.overrideWithValue(FakeAuthRepository(() => t0)),
+  localPinStoreProvider.overrideWithValue(localPins ?? MemoryLocalPinStore()),
+  pinGateStoreProvider.overrideWithValue(gateStore ?? MemoryPinGateStore()),
 ];

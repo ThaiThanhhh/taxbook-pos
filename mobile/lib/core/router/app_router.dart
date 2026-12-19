@@ -1,16 +1,25 @@
 import 'package:dt13_pos/core/ports/checkout_port.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/router/auth_redirect.dart';
+import 'package:dt13_pos/core/router/feature_stub_screen.dart';
+import 'package:dt13_pos/core/router/main_shell_screen.dart';
 import 'package:dt13_pos/core/router/placeholder_scaffold.dart';
 import 'package:dt13_pos/core/widgets/design_gallery_screen.dart';
 import 'package:dt13_pos/features/auth/presentation/forgot_pin/forgot_pin_page.dart';
+import 'package:dt13_pos/features/auth/presentation/login/login_page.dart';
 import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
 import 'package:dt13_pos/features/auth/presentation/otp/otp_page.dart';
 import 'package:dt13_pos/features/auth/presentation/phone/phone_page.dart';
 import 'package:dt13_pos/features/auth/presentation/phone_change/phone_change_page.dart';
+import 'package:dt13_pos/features/auth/presentation/pin_gate/pin_gate_page.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:dt13_pos/features/auth/presentation/register/auth_register_page.dart';
+import 'package:dt13_pos/features/auth/presentation/register/register_info_page.dart';
 import 'package:dt13_pos/features/auth/presentation/register/register_page.dart';
+import 'package:dt13_pos/features/auth/presentation/register/register_pin_page.dart';
+import 'package:dt13_pos/features/auth/presentation/settings/pin_change_page.dart';
 import 'package:dt13_pos/features/auth/presentation/splash/splash_page.dart';
+import 'package:dt13_pos/features/auth/presentation/welcome/welcome_page.dart';
 import 'package:dt13_pos/features/onboarding/presentation/business_info_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/industry_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/setup_done_screen.dart';
@@ -20,7 +29,11 @@ import 'package:dt13_pos/features/sales/presentation/product_form_page.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_history_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_order_detail_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_screen.dart';
+import 'package:dt13_pos/features/settings/presentation/bank/bank_screen.dart';
+import 'package:dt13_pos/features/settings/presentation/profile/profile_screen.dart';
+import 'package:dt13_pos/features/settings/presentation/security/security_screen.dart';
 import 'package:dt13_pos/features/settings/presentation/settings_screen.dart';
+import 'package:dt13_pos/features/settings/presentation/support/support_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -52,6 +65,20 @@ GoRouter appRouter(Ref ref) {
     routes: [
       GoRoute(path: '/', redirect: (_, _) => AppRoutes.splash),
       GoRoute(path: AppRoutes.splash, builder: (_, _) => const SplashPage()),
+      GoRoute(path: AppRoutes.welcome, builder: (_, _) => const WelcomePage()),
+      GoRoute(path: AppRoutes.authLogin, builder: (_, _) => const LoginPage()),
+      GoRoute(
+        path: AppRoutes.authRegister,
+        builder: (_, _) => const AuthRegisterPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.registerInfo,
+        // Chưa qua bước xác nhận mã (mở thẳng đường dẫn) → về form đăng ký.
+        redirect: (_, _) => ref.read(registerPendingProvider) == null
+            ? AppRoutes.authRegister
+            : null,
+        builder: (_, _) => const RegisterInfoPage(),
+      ),
       GoRoute(path: AppRoutes.login, builder: (_, _) => const PhonePage()),
       GoRoute(
         path: AppRoutes.loginOtp,
@@ -68,6 +95,14 @@ GoRouter appRouter(Ref ref) {
         ),
       ),
       GoRoute(
+        path: AppRoutes.registerPin,
+        // Chưa qua bước xác nhận mã (mở thẳng đường dẫn) → về form đăng ký.
+        redirect: (_, _) => ref.read(registerPendingProvider) == null
+            ? AppRoutes.register
+            : null,
+        builder: (_, _) => const RegisterPinPage(),
+      ),
+      GoRoute(
         path: AppRoutes.support,
         builder: (_, _) => const PlaceholderScaffold(title: 'Hỗ trợ'),
       ),
@@ -79,8 +114,44 @@ GoRouter appRouter(Ref ref) {
         builder: (_, state) => ForgotPinPage(phone: state.extra! as String),
       ),
       GoRoute(
+        path: AppRoutes.pinGate,
+        // Không có phiên → không có gì để bảo vệ, về đăng nhập. Có phiên mà
+        // đã xác nhận PIN rồi → guard chung tự đưa vào app.
+        redirect: (_, _) {
+          final auth = ref.read(authControllerProvider).value;
+          if (auth == null || !auth.isSignedIn) return AppRoutes.login;
+          return null;
+        },
+        builder: (_, state) {
+          final phone =
+              ref.read(authControllerProvider).value?.user?.phone ??
+              (state.extra is String ? state.extra as String : '');
+          return PinGatePage(phone: phone);
+        },
+      ),
+      GoRoute(
         path: AppRoutes.phoneChange,
         builder: (_, _) => const PhoneChangePage(),
+      ),
+      GoRoute(
+        path: AppRoutes.pinChange,
+        builder: (_, _) => const PinChangePage(),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsProfile,
+        builder: (_, _) => const ProfileScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsBank,
+        builder: (_, _) => const BankScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsSecurity,
+        builder: (_, _) => const SecurityScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsSupport,
+        builder: (_, _) => const SupportScreen(),
       ),
       GoRoute(
         path: AppRoutes.onboarding,
@@ -99,7 +170,86 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.onboardingDone,
         builder: (_, _) => const SetupDoneScreen(),
       ),
-      GoRoute(path: AppRoutes.sales, builder: (_, _) => const SalesScreen()),
+      // Khung 5 tab đáy. Thứ tự branch phải trùng
+      // `MainShellScreen.destinations`:
+      //   0 Trang chủ · 1 Bán hàng · 2 Báo cáo · 3 Sổ thu chi · 4 Thêm
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, shell) => MainShellScreen(navigationShell: shell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.home,
+                builder: (_, _) => const FeatureStubScreen(
+                  title: 'Trang chủ',
+                  icon: Icons.home_outlined,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.sales,
+                builder: (_, _) => const SalesScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.reports,
+                builder: (_, _) => const FeatureStubScreen(
+                  title: 'Báo cáo',
+                  icon: Icons.bar_chart_outlined,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.ledger,
+                builder: (_, _) => const FeatureStubScreen(
+                  title: 'Sổ thu chi',
+                  icon: Icons.menu_book_outlined,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.settings,
+                builder: (_, _) => const SettingsScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+      // Thuế: mở toàn màn (không có thanh tab), dùng khi cần xem/tính thuế.
+      GoRoute(
+        path: AppRoutes.tax,
+        builder: (_, _) => const FeatureStubScreen(
+          title: 'Thuế',
+          icon: Icons.calculate_outlined,
+        ),
+      ),
+      // Toàn màn, không có thanh tab.
+      GoRoute(
+        path: AppRoutes.assistant,
+        builder: (_, _) => const FeatureStubScreen(
+          title: 'Trợ lý',
+          icon: Icons.chat_bubble_outline,
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.ocrConfirmation,
+        builder: (_, _) => const FeatureStubScreen(
+          title: 'Đối soát hóa đơn',
+          icon: Icons.receipt_long_outlined,
+        ),
+      ),
       GoRoute(
         path: AppRoutes.payment,
         builder: (_, state) => PaymentScreen(
@@ -118,10 +268,6 @@ GoRouter appRouter(Ref ref) {
           final id = state.pathParameters['id']!;
           return SalesOrderDetailScreen(key: ValueKey(id), orderId: id);
         },
-      ),
-      GoRoute(
-        path: AppRoutes.settings,
-        builder: (_, _) => const SettingsScreen(),
       ),
       GoRoute(
         path: AppRoutes.productNew,

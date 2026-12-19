@@ -2,6 +2,8 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/auth/data/fake_auth_repository.dart';
+import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
+import 'package:dt13_pos/features/auth/data/pin_gate_store.dart';
 import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
 import 'package:dt13_pos/features/auth/presentation/phone_change/phone_change_page.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
@@ -57,6 +59,8 @@ void main() {
         splashMinDurationProvider.overrideWithValue(Duration.zero),
         sessionStoreProvider.overrideWithValue(store),
         authRepositoryProvider.overrideWithValue(repo),
+        localPinStoreProvider.overrideWithValue(MemoryLocalPinStore()),
+        pinGateStoreProvider.overrideWithValue(MemoryPinGateStore()),
         loginOnlineProvider.overrideWithValue(true),
       ],
     );

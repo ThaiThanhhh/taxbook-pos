@@ -64,9 +64,14 @@ class PhonePage extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    PhoneField(digits: state.digits, hasError: formatError),
+                    PhoneField(
+                      digits: state.digits,
+                      hasError: formatError || state.overflow,
+                    ),
                     const SizedBox(height: 8),
-                    if (formatError)
+                    if (state.overflow)
+                      const _ErrorLine(PhoneValidator.overflowMessage)
+                    else if (formatError)
                       const _ErrorLine(PhoneValidator.errorMessage)
                     else if (failure is RateLimited && state.retryAt != null)
                       CountdownBuilder(
@@ -95,12 +100,7 @@ class PhonePage extends ConsumerWidget {
                         TextButton(
                           onPressed: state.isSending
                               ? null
-                              : () => context.go(
-                                  AppRoutes.register,
-                                  extra: ref
-                                      .read(phoneControllerProvider)
-                                      .phone,
-                                ),
+                              : () => context.go(AppRoutes.authRegister),
                           style: TextButton.styleFrom(
                             minimumSize: const Size(48, 48),
                             foregroundColor: AppColors.primaryHover,
@@ -113,30 +113,6 @@ class PhonePage extends ConsumerWidget {
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 4),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        key: const ValueKey('forgot-pin-link'),
-                        onPressed: state.isSending
-                            ? null
-                            : () => context.go(
-                                AppRoutes.pinForgot,
-                                extra: ref.read(phoneControllerProvider).phone,
-                              ),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                          foregroundColor: AppColors.primaryHover,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                        ),
-                        child: Text(
-                          'Quên mã PIN?',
-                          style: AppTypography.labelLarge.copyWith(
-                            color: AppColors.primaryHover,
-                          ),
-                        ),
-                      ),
                     ),
                   ],
                 ),

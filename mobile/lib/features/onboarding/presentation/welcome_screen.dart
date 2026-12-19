@@ -41,7 +41,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
         AppLogger.e('markDone failed', error: e, stackTrace: st);
       }
       if (!mounted) return;
-      context.go(AppRoutes.sales);
+      context.go(AppRoutes.home);
       return;
     }
     // CTA → bắt đầu luồng onboarding M-11 → M-13. Chưa markDone ở đây:

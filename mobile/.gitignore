@@ -56,3 +56,14 @@ app.*.map.json
 !lib/core/db/app_database.g.dart
 *.freezed.dart
 
+# Ảnh golden sinh bởi `flutter test --update-goldens`: chỉ để kiểm tra cục bộ,
+# phụ thuộc máy/platform nên không commit. Test chạy ở máy khác cần sinh lại.
+test/**/goldens/
+
+# Ảnh diff Flutter tự sinh khi golden test fail (_isolatedDiff, _maskedDiff,
+# _masterImage, _testImage). Tạo lại mỗi lần test fail, không phải source.
+test/**/failures/
+
+# Cấu hình DevTools trên máy local, không phải source.
+devtools_options.yaml
+

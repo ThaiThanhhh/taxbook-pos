@@ -68,8 +68,8 @@ Future<void> _pumpM11(
         builder: (_, _) => const SetupDoneScreen(),
       ),
       GoRoute(
-        path: AppRoutes.sales,
-        builder: (_, _) => const Scaffold(body: Text('sales')),
+        path: AppRoutes.home,
+        builder: (_, _) => const Scaffold(body: Text('home')),
       ),
     ],
   );
@@ -106,8 +106,8 @@ Future<void> _pumpM13(
         builder: (_, _) => const SetupDoneScreen(),
       ),
       GoRoute(
-        path: AppRoutes.sales,
-        builder: (_, _) => const Scaffold(body: Text('sales')),
+        path: AppRoutes.home,
+        builder: (_, _) => const Scaffold(body: Text('home')),
       ),
     ],
   );
@@ -211,27 +211,29 @@ void main() {
       await _pumpM11(
         tester,
         prefs,
-        initialDraft: const BusinessSetupDraft(industry: Industry.grocery),
+        initialDraft: const BusinessSetupDraft(
+          industry: Industry.goodsDistribution,
+        ),
       );
 
       // Nhãn ngành grocery phải hiện trên field readonly M-11.
-      expect(find.text(Industry.grocery.label), findsOneWidget);
+      expect(find.text(Industry.goodsDistribution.label), findsOneWidget);
     });
 
     testWidgets('after_industry_confirm_M11_shows_new_label', (tester) async {
       final prefs = _FakePrefs();
       await _pumpM11(tester, prefs);
 
-      // M-11 mặc định "Ăn uống / F&B".
-      expect(find.text(Industry.fb.label), findsOneWidget);
+      // M-11 mặc định ngành goodsDistribution (tạp hóa).
+      expect(find.text(Industry.goodsDistribution.label), findsOneWidget);
 
       // Tap vào field ngành → vào M-12.
       await tester.tap(find.byKey(BusinessInfoScreen.industryFieldKey));
       await tester.pumpAndSettle();
       expect(find.byType(IndustryScreen), findsOneWidget);
 
-      // Chọn "Tạp hóa".
-      await tester.tap(find.text(Industry.grocery.label));
+      // Chọn ngành khác.
+      await tester.tap(find.text(Industry.productionTransport.label));
       await tester.pumpAndSettle();
 
       // Xác nhận.
@@ -240,7 +242,7 @@ void main() {
 
       // Quay về M-11, nhãn đã cập nhật.
       expect(find.byType(BusinessInfoScreen), findsOneWidget);
-      expect(find.text(Industry.grocery.label), findsOneWidget);
+      expect(find.text(Industry.productionTransport.label), findsOneWidget);
     });
   });
 
@@ -261,7 +263,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(prefs.markCalls, 1);
-      expect(find.text('sales'), findsOneWidget);
+      expect(find.text('home'), findsOneWidget);
     });
 
     testWidgets('tap_start_saves_setup_before_navigating', (tester) async {
@@ -272,7 +274,7 @@ void main() {
         draft: const BusinessSetupDraft(
           shopName: 'Bánh Mì Thái',
           phone: '0901234567',
-          industry: Industry.fb,
+          industry: Industry.productionTransport,
         ),
       );
 
@@ -462,7 +464,7 @@ void main() {
         shopName: 'Quán Cơm Tấm 68',
         address: '68 Trần Hưng Đạo',
         phone: '0901234567',
-        industry: Industry.fb,
+        industry: Industry.productionTransport,
       );
       final decoded = BusinessSetup.decode(setup.encode());
       expect(decoded, isNotNull);
@@ -484,14 +486,14 @@ void main() {
       const setup = BusinessSetup(
         shopName: 'Quán A/B',
         phone: '',
-        industry: Industry.grocery,
+        industry: Industry.goodsDistribution,
       );
       final decoded = BusinessSetup.decode(setup.encode());
       expect(decoded?.shopName, 'Quán A/B');
     });
 
-    test('industry_parse_unknown_falls_back_to_fb', () {
-      expect(Industry.parse('unknown_xyz'), Industry.fb);
+    test('industry_parse_unknown_falls_back_to_default', () {
+      expect(Industry.parse('unknown_xyz'), Industry.defaultIndustry);
     });
   });
 }

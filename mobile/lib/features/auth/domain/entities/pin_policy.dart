@@ -1,6 +1,7 @@
 /// Quy tắc mã PIN 6 số. Dart thuần, dùng chung cho app và bản giả.
 abstract final class PinPolicy {
   static const int length = 6;
+  static const String overflowMessage = 'Chỉ nhập 6 số';
 
   /// Sai PIN hiện tại (khi đổi số) tối đa bấy nhiêu lần trước khi bị khóa.
   static const int maxAttempts = 5;

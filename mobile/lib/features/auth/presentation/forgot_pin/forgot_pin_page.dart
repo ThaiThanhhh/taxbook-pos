@@ -263,7 +263,7 @@ class _OtpStep extends StatelessWidget {
                   child: OtpBoxes(
                     code: state.code,
                     dimmed: state.busy || locked,
-                    hasError: state.flashing,
+                    hasError: state.flashing || state.overflow,
                     focused: canType,
                     errorVersion: state.errorVersion,
                   ),
@@ -346,7 +346,6 @@ class _PinStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final weak = state.pinWeak || state.failure is PinWeak;
     final failure = state.failure;
-    final firstFull = state.pin.length == OtpBoxes.length;
     return Column(
       children: [
         Expanded(
@@ -371,9 +370,10 @@ class _PinStep extends StatelessWidget {
                     noun: 'Mã PIN mới',
                     blinkCursor: false,
                     dimmed: state.busy,
-                    hasError: weak,
-                    focused: !firstFull,
+                    hasError: weak || (!state.confirming && state.overflow),
+                    focused: !state.confirming,
                     errorVersion: weak ? 1 : 0,
+                    onTap: controller.focusPin,
                   ),
                 ),
                 SizedBox(
@@ -382,6 +382,11 @@ class _PinStep extends StatelessWidget {
                       ? const Padding(
                           padding: EdgeInsets.only(top: 6),
                           child: FlowErrorLine(weakText),
+                        )
+                      : !state.confirming && state.overflow
+                      ? const Padding(
+                          padding: EdgeInsets.only(top: 6),
+                          child: FlowErrorLine('Chỉ nhập 6 số'),
                         )
                       : null,
                 ),
@@ -396,14 +401,22 @@ class _PinStep extends StatelessWidget {
                     noun: 'Mã PIN nhập lại',
                     blinkCursor: false,
                     dimmed: state.busy,
-                    hasError: state.pinMismatch,
-                    focused: firstFull && !weak && !state.pinMismatch,
+                    hasError:
+                        state.pinMismatch ||
+                        (state.confirming && state.overflow),
+                    focused: state.confirming,
                     errorVersion: state.pinMismatch ? 1 : 0,
+                    onTap: controller.focusConfirm,
                   ),
                 ),
                 SizedBox(
                   height: 28,
-                  child: state.pinMismatch
+                  child: state.confirming && state.overflow
+                      ? const Padding(
+                          padding: EdgeInsets.only(top: 6),
+                          child: FlowErrorLine('Chỉ nhập 6 số'),
+                        )
+                      : state.pinMismatch
                       ? const Padding(
                           padding: EdgeInsets.only(top: 6),
                           child: FlowErrorLine(mismatchText),

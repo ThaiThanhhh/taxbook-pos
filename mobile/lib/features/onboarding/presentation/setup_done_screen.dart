@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
@@ -9,6 +9,7 @@ import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dar
 import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:dt13_pos/features/onboarding/presentation/onboarding_stepper.dart';
+import 'package:dt13_pos/features/settings/data/shop_profile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -44,6 +45,19 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
       final prefs = ref.read(onboardingPrefsProvider);
       await prefs.saveSetup(setup);
       await prefs.markDone();
+      // Hồ sơ quán theo tài khoản: Tùy chỉnh đọc từ đây.
+      final owner = ref.read(
+        authControllerProvider.select((a) => a.value?.user?.fullName ?? ''),
+      );
+      await ref
+          .read(shopProfileProvider.notifier)
+          .save(
+            ShopProfile(
+              shopName: setup.shopName,
+              ownerName: owner,
+              address: setup.address ?? '',
+            ),
+          );
       // Guard chỉ cho vào /pos khi hộ đã thiết lập; state đổi → tự chuyển màn.
       await ref.read(authControllerProvider.notifier).completeHouseholdSetup();
     } catch (e, st) {
@@ -51,7 +65,7 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
     }
 
     if (!mounted) return;
-    context.go(AppRoutes.sales);
+    context.go(AppRoutes.home);
   }
 
   @override
@@ -99,7 +113,7 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                   const _ChecklistSection(),
                   const SizedBox(height: 16),
                   // Success banner
-                  _SuccessBanner(industry: industry),
+                  const _SuccessBanner(),
                   const SizedBox(height: 24),
                 ],
               ),
@@ -146,7 +160,7 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Thêm sản phẩm thật sau trong tab Sản phẩm',
+                  'Bấm dấu + ở màn Bán hàng để thêm món',
                   textAlign: TextAlign.center,
                   style: AppTypography.labelSmall.copyWith(
                     fontSize: 10,
@@ -223,7 +237,7 @@ class _SummaryCard extends StatelessWidget {
           Divider(color: AppColors.border.withValues(alpha: 0.3), height: 1),
           const SizedBox(height: 14),
           // Info rows
-          _infoRow('Sản phẩm mẫu', industry.sampleProductLine),
+          _infoRow('Danh sách món', 'Bạn tự thêm món đầu tiên'),
           const SizedBox(height: 8),
           _infoRow('Hóa đơn điện tử', 'Sandbox — phát hành thử'),
           const SizedBox(height: 8),
@@ -275,9 +289,7 @@ class _ChecklistSection extends StatelessWidget {
         SizedBox(height: 10),
         _CheckItem(label: 'Chọn ngành hàng', done: true),
         SizedBox(height: 10),
-        _CheckItem(label: 'Dữ liệu mẫu', done: true),
-        SizedBox(height: 10),
-        _CheckItem(label: 'Thêm sản phẩm thật', done: false),
+        _CheckItem(label: 'Thêm món đầu tiên để bán', done: false),
       ],
     );
   }
@@ -305,11 +317,13 @@ class _CheckItem extends StatelessWidget {
               : null,
         ),
         const SizedBox(width: 12),
-        Text(
-          label,
-          style: AppTypography.bodyMedium.copyWith(
-            color: done ? AppColors.textPrimary : AppColors.textSecondary,
-            fontWeight: done ? FontWeight.w600 : FontWeight.w400,
+        Expanded(
+          child: Text(
+            label,
+            style: AppTypography.bodyMedium.copyWith(
+              color: done ? AppColors.textPrimary : AppColors.textSecondary,
+              fontWeight: done ? FontWeight.w600 : FontWeight.w400,
+            ),
           ),
         ),
       ],
@@ -320,9 +334,7 @@ class _CheckItem extends StatelessWidget {
 // ── Success banner ────────────────────────────────────────────────────────────
 
 class _SuccessBanner extends StatelessWidget {
-  const _SuccessBanner({required this.industry});
-
-  final Industry industry;
+  const _SuccessBanner();
 
   @override
   Widget build(BuildContext context) {
@@ -339,7 +351,7 @@ class _SuccessBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '✅  ${industry.sampleProductCount} sản phẩm mẫu đã được nạp',
+            '✅  Thiết lập hoàn tất',
             style: AppTypography.bodyMedium.copyWith(
               fontSize: 12,
               fontWeight: FontWeight.w700,
@@ -348,7 +360,7 @@ class _SuccessBanner extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Bạn có thể xóa và nhập sản phẩm thật sau trong Cài đặt',
+            'Danh sách món đang trống — thêm món đầu tiên ở màn Bán hàng',
             style: AppTypography.labelSmall.copyWith(
               fontSize: 9.5,
               color: AppColors.success,
