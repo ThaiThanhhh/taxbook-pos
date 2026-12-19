@@ -160,8 +160,9 @@ class OCRService:
         bank_acc_match = _isearch(bank_acc_pattern, text)
         bank_account = bank_acc_match.group(1) if bank_acc_match else None
 
-        # Nhãn ngắn ("tại NH") dễ khớp nhầm "TNHH" nên không dùng khớp lỏng
-        bank_name_pattern = r'(?<![a-z])(?:ngân\s*hàng|bank|tại\s*nh)\b[\s.:]*([^\n]+)'
+        # Chỉ đọc tên ngân hàng sau nhãn rõ ràng. Không dùng "tại NH" vì có thể
+        # bắt nhầm "TNHH" trong tên công ty.
+        bank_name_pattern = r'(?<![a-z])(?:ngân\s*hàng|bank)\b[\s.:]*([^\n]+)'
         bank_name_match = _isearch(bank_name_pattern, text, fuzzy=False)
         bank_name = bank_name_match.group(1).strip() if bank_name_match else None
 
@@ -201,10 +202,11 @@ class OCRService:
             if clean_vat:
                 vat_amount = float(clean_vat)
 
-        # Ưu tiên nhãn theo thứ tự; số phải cùng dòng để không bắt nhầm cột "Thành tiền"
+        # Ưu tiên nhãn theo thứ tự; không lấy "Thành tiền" vì đây có thể là
+        # tiêu đề cột và OCR có thể đọc cùng dòng với ký hiệu "1 VND".
         total_amount = None
         for label in (r'tổng\s+cộng\s+tiền\s+thanh\s+toán', r'tổng\s+tiền\s+thanh\s+toán', r'tổng\s+thanh\s+toán',
-                      r'tổng\s+cộng', r'tổng\s+tiền', r'total\s+amount', r'thành\s+tiền'):
+                      r'tổng\s+cộng', r'tổng\s+tiền', r'total\s+amount'):
             amount_match = _isearch(label + r'[ \t:]*(\d[\d.,]*)', text)
             if amount_match:
                 clean_digits = re.sub(r'[^\d]', '', amount_match.group(1))

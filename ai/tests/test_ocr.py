@@ -143,6 +143,40 @@ def test_parse_without_diacritics():
     assert result["total_amount"] == 6500000.0
 
 
+def test_total_does_not_read_column_header_as_amount():
+    text = """
+    CÔNG TY TNHH AN PHÚ
+    Thành tiền
+    1
+    VND
+    Tổng cộng tiền thanh toán: 2.500.000 VND
+    """
+    result = OCRService.parse_invoice_data(text)
+    assert result["total_amount"] == 2500000.0
+
+
+def test_fuzzy_labels_match_tesseract_diacritic_errors():
+    text = """
+    CONG TY TNHH AN PHU
+    S6 hoa don: 0004589
+    Teng ceng tien thanh toan: 6.500.000 VND
+    """
+    result = OCRService.parse_invoice_data(text)
+    assert result["invoice_number"] == "0004589"
+    assert result["total_amount"] == 6500000.0
+
+
+def test_tnhh_not_read_as_bank_name():
+    text = """
+    CÔNG TY TNHH AN PHÚ
+    MST: 0312345678
+    Ngày 11/11/2026
+    Tổng cộng: 1.000.000
+    """
+    result = OCRService.parse_invoice_data(text)
+    assert result["bank_name"] is None
+
+
 def test_parse_invoice_data_success():
     """Unit test kiểm tra bóc tách Regex thành công đủ thông tin"""
     mock_text = """
