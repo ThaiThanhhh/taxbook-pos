@@ -3,15 +3,23 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/router/auth_redirect.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/auth/data/fake_auth_repository.dart';
+import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
 import 'package:dt13_pos/features/auth/data/memory_otp_guard_store.dart';
+import 'package:dt13_pos/features/auth/data/pin_gate_store.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/auth_repository.dart';
+import 'package:dt13_pos/features/auth/presentation/login/login_page.dart';
 import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
 import 'package:dt13_pos/features/auth/presentation/otp/otp_page.dart';
 import 'package:dt13_pos/features/auth/presentation/phone/phone_page.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:dt13_pos/features/auth/presentation/register/auth_register_page.dart';
+import 'package:dt13_pos/features/auth/presentation/register/register_info_page.dart';
 import 'package:dt13_pos/features/auth/presentation/register/register_page.dart';
+import 'package:dt13_pos/features/auth/presentation/register/register_pin_page.dart';
+import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
+import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +33,7 @@ final class RegisterCall {
     required this.phone,
     required this.fullName,
     required this.acceptedTermsAt,
+    this.pin = '',
     this.taxCode,
   });
 
@@ -32,6 +41,7 @@ final class RegisterCall {
   final String fullName;
   final String? taxCode;
   final DateTime acceptedTermsAt;
+  final String pin;
 }
 
 /// Repo giả có đếm số lần gọi, có thể chậm và có thể báo lỗi.
@@ -65,6 +75,7 @@ final class CountingAuthRepository extends FakeAuthRepository {
     required String fullName,
     required DateTime acceptedTermsAt,
     required String verificationToken,
+    required String pin,
     String? taxCode,
   }) async {
     registers.add(
@@ -73,6 +84,7 @@ final class CountingAuthRepository extends FakeAuthRepository {
         fullName: fullName,
         taxCode: taxCode,
         acceptedTermsAt: acceptedTermsAt,
+        pin: pin,
       ),
     );
     if (latency > Duration.zero) await Future<void>.delayed(latency);
@@ -83,6 +95,7 @@ final class CountingAuthRepository extends FakeAuthRepository {
       fullName: fullName,
       acceptedTermsAt: acceptedTermsAt,
       verificationToken: verificationToken,
+      pin: pin,
       taxCode: taxCode,
     );
   }
@@ -150,6 +163,24 @@ class _OnlineNotifier extends Notifier<bool> {
   void set(bool value) => state = value;
 }
 
+/// Prefs onboarding trong RAM cho test.
+final class MemoryOnboardingPrefs implements OnboardingPrefs {
+  int markCalls = 0;
+  BusinessSetup? savedSetup;
+
+  @override
+  Future<bool> isDone() async => markCalls > 0;
+
+  @override
+  Future<void> markDone() async => markCalls++;
+
+  @override
+  Future<void> saveSetup(BusinessSetup setup) async => savedSetup = setup;
+
+  @override
+  Future<BusinessSetup?> readSetup() async => savedSetup;
+}
+
 /// Mọi thứ M-10a/b cần, đã nối bằng đồ giả. Không chạm mạng hay plugin.
 class LoginHarness {
   /// [guards] và [clock] truyền vào để mô phỏng "kill app rồi mở lại":
@@ -160,9 +191,15 @@ class LoginHarness {
     Duration latency = Duration.zero,
     MemoryOtpGuardStore? guards,
     FakeClock? clock,
+    MemoryLocalPinStore? localPins,
+    MemoryPinGateStore? pinGates,
+    MemoryOnboardingPrefs? onboarding,
   }) : clock = clock ?? FakeClock(t0),
        guards = guards ?? MemoryOtpGuardStore(),
-       store = MemorySessionStore() {
+       store = MemorySessionStore(),
+       localPins = localPins ?? MemoryLocalPinStore(),
+       pinGates = pinGates ?? MemoryPinGateStore(),
+       onboarding = onboarding ?? MemoryOnboardingPrefs() {
     repo = CountingAuthRepository(() => this.clock.now, latency: latency);
     container = ProviderContainer(
       overrides: [
@@ -177,6 +214,9 @@ class LoginHarness {
         authRepositoryProvider.overrideWithValue(repo),
         loginOnlineProvider.overrideWith((ref) => ref.watch(_onlineProvider)),
         hapticProvider.overrideWithValue(() => haptics++),
+        localPinStoreProvider.overrideWithValue(this.localPins),
+        pinGateStoreProvider.overrideWithValue(this.pinGates),
+        onboardingPrefsProvider.overrideWithValue(this.onboarding),
       ],
     );
     container.read(_onlineProvider.notifier).set(online);
@@ -186,6 +226,9 @@ class LoginHarness {
   final FakeClock clock;
   final MemorySessionStore store;
   final MemoryOtpGuardStore guards;
+  final MemoryLocalPinStore localPins;
+  final MemoryPinGateStore pinGates;
+  final MemoryOnboardingPrefs onboarding;
   late final CountingAuthRepository repo;
   late final ProviderContainer container;
   int haptics = 0;
@@ -245,6 +288,18 @@ Future<GoRouter> pumpLoginApp(
         : null,
     routes: [
       GoRoute(path: AppRoutes.splash, builder: (_, _) => stub('SPLASH')),
+      GoRoute(path: AppRoutes.welcome, builder: (_, _) => stub('WELCOME')),
+      GoRoute(path: AppRoutes.authLogin, builder: (_, _) => const LoginPage()),
+      GoRoute(
+        path: AppRoutes.authRegister,
+        builder: (_, _) =>
+            full ? const AuthRegisterPage() : stub('AUTH_REGISTER'),
+      ),
+      GoRoute(
+        path: AppRoutes.registerInfo,
+        builder: (_, _) =>
+            full ? const RegisterInfoPage() : stub('REGISTER_INFO'),
+      ),
       GoRoute(path: AppRoutes.login, builder: (_, _) => const PhonePage()),
       GoRoute(path: AppRoutes.loginOtp, builder: (_, _) => const OtpPage()),
       GoRoute(
@@ -258,11 +313,19 @@ Future<GoRouter> pumpLoginApp(
             : stub('REGISTER'),
       ),
       GoRoute(path: AppRoutes.support, builder: (_, _) => stub('SUPPORT')),
+      GoRoute(path: AppRoutes.pinForgot, builder: (_, _) => stub('FORGOT_PIN')),
+      GoRoute(
+        path: AppRoutes.registerPin,
+        builder: (_, _) =>
+            full ? const RegisterPinPage() : stub('REGISTER_PIN'),
+      ),
       GoRoute(
         path: AppRoutes.onboarding,
         builder: (_, _) => stub('ONBOARDING'),
       ),
+      GoRoute(path: AppRoutes.home, builder: (_, _) => stub('HOME')),
       GoRoute(path: AppRoutes.sales, builder: (_, _) => stub('POS')),
+      GoRoute(path: AppRoutes.pinGate, builder: (_, _) => stub('PIN_GATE')),
     ],
   );
   addTearDown(router.dispose);

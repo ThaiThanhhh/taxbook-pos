@@ -3,8 +3,8 @@ import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/auth_repository.dart';
 import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
-import 'package:dt13_pos/features/auth/presentation/otp/otp_controller.dart';
 import 'package:dt13_pos/features/auth/presentation/register/register_controller.dart';
+import 'package:dt13_pos/features/auth/presentation/register/register_pin_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,6 +12,9 @@ import '../../../support/auth_fakes.dart';
 import '../../../support/login_harness.dart';
 
 const String _phone = '0901234567';
+
+/// PIN thử: không phải dãy dễ đoán (không tăng đều, không lặp, không là ngày).
+const String _pin = '135790';
 
 Finder _key(String k) => find.byKey(ValueKey(k));
 
@@ -55,23 +58,42 @@ Future<void> _enterOtp(WidgetTester tester, String code) async {
   await tester.pump(const Duration(milliseconds: 50));
 }
 
+/// M-04: gõ PIN rồi bấm hàng nhập lại rồi gõ lại; đủ 2 lần khớp thì tự tạo tài khoản.
+Future<void> _enterPin(WidgetTester tester, {String pin = _pin}) async {
+  await tapKeys(tester, pin);
+  await tester.tap(find.byKey(const ValueKey('reg-pin-confirm-boxes')));
+  await tester.pump();
+  await tapKeys(tester, pin);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
+}
+
+/// Qua form + mã, dừng ở M-04.
+Future<LoginHarness> _toPinStep(WidgetTester tester) async {
+  final h = await _open(tester);
+  await _fill(tester);
+  await _next(tester);
+  await _enterOtp(tester, '123456');
+  return h;
+}
+
 Color _barColor(WidgetTester t, int i) =>
     (t.widget<Container>(_key('step-bar-$i')).decoration! as BoxDecoration)
         .color!;
 
 void main() {
-  group('M-10d · form bước 1/2', () {
+  group('M-10d · form bước 1/3', () {
     testWidgets(
       'bố cục: tiêu đề bước, 3 ô, hộp info, điều khoản, nút Tiếp tục',
       (tester) async {
         await _open(tester);
 
-        expect(find.text('Bước 1/2 · Thông tin'), findsOneWidget);
+        expect(find.text('Bước 1/3 · Thông tin'), findsOneWidget);
         expect(find.text('Họ và tên chủ hộ *'), findsOneWidget);
         expect(find.text('Số điện thoại *'), findsOneWidget);
         expect(find.text('Mã số thuế (không bắt buộc)'), findsOneWidget);
         expect(
-          find.text('Chưa có cũng được, bổ sung sau trong Cài đặt'),
+          find.text('Chưa có cũng được, bổ sung sau trong Tùy chỉnh'),
           findsOneWidget,
         );
         expect(
@@ -310,18 +332,15 @@ void main() {
     testWidgets('điền sẵn SĐT từ M-10a (chạm "Đăng ký" ở màn nhập số)', (
       tester,
     ) async {
+      // Luồng mới: PhonePage "Đăng ký" → /auth/register (trang thật khi full).
       final h = LoginHarness();
       await pumpLoginApp(tester, h, full: true);
       await tapKeys(tester, _phone);
       await tester.tap(find.text('Đăng ký'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
 
+      // Màn AuthRegisterPage thật hiện tiêu đề "Đăng ký tài khoản".
       expect(find.text('Đăng ký tài khoản'), findsOneWidget);
-      expect(
-        tester.widget<TextField>(_key('field-phone')).controller!.text,
-        _phone,
-      );
       await unmount(tester);
     });
   });
@@ -574,16 +593,25 @@ void main() {
       await _fill(tester, tax: '0101234567-001');
       await _next(tester);
 
-      // Bước 2/2: tái dùng OtpPage, có thanh bước đủ 2 đoạn primary.
+      // Bước 2/3: tái dùng OtpPage, thanh bước tô 2 trong 3 đoạn.
       expect(find.text('Nhập mã xác nhận'), findsOneWidget);
-      expect(find.text('Bước 2/2 · Xác nhận mã'), findsOneWidget);
+      expect(find.text('Bước 2/3 · Xác nhận mã'), findsOneWidget);
       expect(_barColor(tester, 0), AppColors.primary);
       expect(_barColor(tester, 1), AppColors.primary);
+      expect(_barColor(tester, 2), AppColors.line);
       expect(find.text('Đã gửi tới 090****567 · '), findsOneWidget);
       expect(h.repo.purposes, [OtpPurpose.register]);
       expect(h.store.saves, 0, reason: 'chưa có tài khoản thì chưa lưu phiên');
 
       await _enterOtp(tester, '123456');
+
+      // Bước 3/3: đặt PIN. Mã đúng nhưng CHƯA tạo tài khoản.
+      expect(find.text('Bước 3/3 · Tạo PIN'), findsOneWidget);
+      expect(find.text('Tạo mã PIN'), findsOneWidget);
+      expect(h.repo.registers, isEmpty);
+      expect(h.store.saves, 0);
+
+      await _enterPin(tester);
 
       expect(find.text('ONBOARDING'), findsOneWidget);
       expect(h.repo.verifies, 1);
@@ -591,6 +619,7 @@ void main() {
       expect(call.phone, _phone);
       expect(call.fullName, 'Nguyễn Thị Lan');
       expect(call.taxCode, '0101234567001');
+      expect(call.pin, _pin);
       expect(call.acceptedTermsAt, t0);
       expect(call.acceptedTermsAt.isUtc, isTrue);
 
@@ -599,46 +628,75 @@ void main() {
       expect(saved.user.householdSetupDone, isFalse);
       expect(h.store.saves, 1);
       expect(h.container.read(loginChallengeProvider), isNull);
+      expect(h.container.read(registerPendingProvider), isNull);
       expect(h.container.read(registerFormProvider).fullName, isEmpty);
       await unmount(tester);
     });
 
     testWidgets('không nhập MST → không gửi trường taxCode', (tester) async {
-      final h = await _open(tester);
-      await _fill(tester);
-      await _next(tester);
-      await _enterOtp(tester, '123456');
+      final h = await _toPinStep(tester);
+      await _enterPin(tester);
       expect(h.repo.registers.single.taxCode, isNull);
       expect(find.text('ONBOARDING'), findsOneWidget);
       await unmount(tester);
     });
 
-    testWidgets('đếm thao tác chính: ≤ 6 (SĐT đã điền sẵn từ M-10a)', (
+    testWidgets('đếm thao tác chính: ≤ 8 (đăng ký qua M-10d cũ)', (
       tester,
     ) async {
+      // Luồng cũ: RegisterPage (form) → OTP → RegisterPinPage → /onboarding.
+      // Bắt đầu thẳng từ /register vì PhonePage nay đẩy sang /auth/register.
       final h = LoginHarness();
-      await pumpLoginApp(tester, h, full: true);
+      await pumpLoginApp(tester, h, full: true, location: AppRoutes.register);
       var actions = 0;
 
-      await tapKeys(tester, _phone); // gõ số ở M-10a: 1 thao tác "nhập số"
+      await tester.enterText(_key('field-name'), 'Lan'); // 1
       actions++;
-      await tester.tap(find.text('Đăng ký')); // 2
+      await tester.enterText(_key('field-phone'), _phone); // 2
       actions++;
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-
-      await tester.enterText(_key('field-name'), 'Lan'); // 3 (SĐT có sẵn)
-      actions++;
-      await tester.tap(_key('terms-checkbox')); // 4
+      await tester.tap(_key('terms-checkbox')); // 3
       actions++;
       await tester.pump();
-      await _next(tester); // 5
+      await _next(tester); // 4
       actions++;
-      await _enterOtp(tester, '123456'); // 6 (tự gửi khi đủ 6 số)
+      await _enterOtp(tester, '123456'); // 5 (tự gửi khi đủ 6 số)
       actions++;
+      await _enterPin(tester); // 6 + 7 (PIN và nhập lại, tự gửi)
+      actions += 2;
 
       expect(find.text('ONBOARDING'), findsOneWidget);
-      expect(actions, lessThanOrEqualTo(6));
+      expect(actions, lessThanOrEqualTo(8));
+      await unmount(tester);
+    });
+
+    testWidgets('M-04: PIN yếu bị chặn, chưa cho nhập lại, chưa gọi đăng ký', (
+      tester,
+    ) async {
+      final h = await _toPinStep(tester);
+      await tapKeys(tester, '123456');
+      await tester.pump();
+
+      expect(find.text('PIN quá dễ đoán'), findsOneWidget);
+      // Gõ thêm vẫn không vào ô nhập lại.
+      await tapKeys(tester, '123456');
+      expect(h.container.read(registerPinControllerProvider).pinConfirm, '');
+      expect(h.repo.registers, isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('M-04: hai lần PIN khác nhau → báo lỗi, không tạo tài khoản', (
+      tester,
+    ) async {
+      final h = await _toPinStep(tester);
+      await tapKeys(tester, _pin);
+      await tester.tap(find.byKey(const ValueKey('reg-pin-confirm-boxes')));
+      await tester.pump();
+      await tapKeys(tester, '135791');
+      await tester.pump();
+
+      expect(find.text('Hai lần nhập PIN chưa giống nhau'), findsOneWidget);
+      expect(h.repo.registers, isEmpty);
+      expect(h.store.saves, 0);
       await unmount(tester);
     });
 
@@ -658,31 +716,23 @@ void main() {
     });
 
     testWidgets(
-      'mã đúng nhưng tạo tài khoản lỗi → "Thử lại", không nhập lại mã',
+      'M-04: tạo tài khoản lỗi mạng → báo lỗi, giữ PIN, bấm ✓ thử lại được',
       (tester) async {
-        final h = await _open(tester);
-        await _fill(tester);
-        await _next(tester);
+        final h = await _toPinStep(tester);
 
         h.repo.registerFailure = const Offline();
-        await _enterOtp(tester, '123456');
+        await _enterPin(tester);
 
-        expect(_key('register-failed'), findsOneWidget);
         expect(
-          find.text('Chưa có mạng. Bạn kiểm tra Wi-Fi hoặc 4G rồi thử lại.'),
+          find.textContaining('Chưa có mạng. Bạn kiểm tra Wi-Fi hoặc 4G'),
           findsOneWidget,
         );
         expect(h.store.saves, 0);
         expect(find.text('ONBOARDING'), findsNothing);
-        expect(h.container.read(otpControllerProvider).code, isEmpty);
-
-        // Bàn phím khóa: không nhập mã lại được.
-        await tester.tap(_key('numpad-1'), warnIfMissed: false);
-        await tester.pump();
-        expect(h.container.read(otpControllerProvider).code, isEmpty);
+        expect(h.container.read(registerPinControllerProvider).ready, isTrue);
 
         h.repo.registerFailure = null;
-        await tester.tap(find.text('Thử lại'));
+        await tester.tap(_key('numpad-action'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
 

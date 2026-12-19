@@ -213,7 +213,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                     ),
                     const SizedBox(height: 8),
                     const InfoBox(
-                      text: 'Chưa có cũng được, bổ sung sau trong Cài đặt',
+                      text: 'Chưa có cũng được, bổ sung sau trong Tùy chỉnh',
                     ),
                     const SizedBox(height: 8),
                     TermsRow(
