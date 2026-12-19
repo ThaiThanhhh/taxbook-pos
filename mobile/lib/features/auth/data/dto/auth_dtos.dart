@@ -30,11 +30,15 @@ final class RegisterRequestDto {
     required this.phone,
     required this.fullName,
     required this.acceptedTermsAt,
+    required this.pin,
     this.taxCode,
   });
 
   final String phone;
   final String fullName;
+
+  /// Mã PIN 6 số do người dùng đặt khi đăng ký.
+  final String pin;
 
   /// Rỗng thì không gửi trường này.
   final String? taxCode;
@@ -182,6 +186,15 @@ final class PinResetConfirmDto {
     'otp': otp,
     'newPin': newPin,
   };
+}
+
+final class PinChangeRequestDto {
+  const PinChangeRequestDto({required this.currentPin, required this.newPin});
+
+  final String currentPin;
+  final String newPin;
+
+  Map<String, dynamic> toJson() => {'currentPin': currentPin, 'newPin': newPin};
 }
 
 final class PhoneChangeRequestDto {

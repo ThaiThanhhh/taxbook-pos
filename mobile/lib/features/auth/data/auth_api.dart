@@ -81,6 +81,18 @@ class AuthApi {
   }
 
   /// POST /auth/phone/change/request. Bearer là token phiên hiện tại.
+  /// POST /auth/pin/change. Đổi PIN khi đang đăng nhập (kiểm PIN cũ).
+  Future<void> changePin(
+    PinChangeRequestDto body, {
+    required String accessToken,
+  }) async {
+    await _dio.post<void>(
+      '/auth/pin/change',
+      data: body.toJson(),
+      options: _bearer(accessToken),
+    );
+  }
+
   Future<OtpRequestResponseDto> requestPhoneChange(
     PhoneChangeRequestDto body, {
     required String accessToken,

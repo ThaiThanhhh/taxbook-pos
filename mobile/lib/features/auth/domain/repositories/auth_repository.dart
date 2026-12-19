@@ -50,6 +50,7 @@ abstract interface class AuthRepository {
     required String fullName,
     required DateTime acceptedTermsAt,
     required String verificationToken,
+    required String pin,
     String? taxCode,
   });
 
@@ -57,6 +58,20 @@ abstract interface class AuthRepository {
   Future<AuthSession> refresh(AuthSession current);
 
   Future<void> logout(String refreshToken);
+
+  /// Báo cho nguồn dữ liệu tài khoản biết chủ hộ đã thiết lập xong (hoặc bỏ
+  /// qua) để lần đăng nhập sau vào thẳng trang chủ. Bản thật: máy chủ tự biết
+  /// khi hộ được tạo nên không làm gì; bản giả ghi nhớ xuống máy.
+  Future<void> markHouseholdSetupDone(AuthSession current);
+
+  /// Đổi mã PIN khi đang đăng nhập: kiểm [currentPin] rồi đặt [newPin]. Không
+  /// cần mã SMS (người dùng đã xác minh bằng PIN cũ). Ném `PinInvalid` /
+  /// `PinLocked` / `PinWeak`.
+  Future<void> changePin(
+    AuthSession current, {
+    required String currentPin,
+    required String newPin,
+  });
 
   /// Quên PIN, bước 1: gửi mã tới [phone]. Không cần đăng nhập.
   Future<OtpChallenge> requestPinReset(String phone);

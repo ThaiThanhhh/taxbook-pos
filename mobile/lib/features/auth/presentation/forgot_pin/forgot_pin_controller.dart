@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dt13_pos/core/utils/system_clock.dart';
+import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
 import 'package:dt13_pos/features/auth/domain/entities/pin_policy.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
@@ -25,6 +26,8 @@ final class ForgotPinState {
     this.errorVersion = 0,
     this.resendAt,
     this.done = false,
+    this.confirming = false,
+    this.overflow = false,
   });
 
   /// Số đầy đủ (chỉ ở RAM); hiển thị qua [phoneMasked].
@@ -45,6 +48,10 @@ final class ForgotPinState {
 
   /// Đặt PIN xong. Page lắng nghe để báo thành công rồi về đăng nhập.
   final bool done;
+
+  /// Con trỏ ở hàng nhập lại PIN. Không tự bật khi PIN lần 1 đủ 6 số.
+  final bool confirming;
+  final bool overflow;
 
   String get phoneMasked => phone.length < 7
       ? '****'
@@ -80,6 +87,8 @@ final class ForgotPinState {
     int? errorVersion,
     DateTime? resendAt,
     bool? done,
+    bool? confirming,
+    bool? overflow,
   }) => ForgotPinState(
     phone: phone,
     step: step ?? this.step,
@@ -92,6 +101,8 @@ final class ForgotPinState {
     errorVersion: errorVersion ?? this.errorVersion,
     resendAt: resendAt ?? this.resendAt,
     done: done ?? this.done,
+    confirming: confirming ?? this.confirming,
+    overflow: overflow ?? this.overflow,
   );
 
   @override
@@ -150,30 +161,54 @@ class ForgotPinController extends Notifier<ForgotPinState> {
     }
   }
 
+  void focusPin() {
+    if (state.busy) return;
+    state = state.copyWith(confirming: false, overflow: false);
+  }
+
+  void focusConfirm() {
+    if (state.busy) return;
+    if (state.pin.length < PinPolicy.length || state.pinWeak) return;
+    state = state.copyWith(confirming: true, overflow: false);
+  }
+
   void addDigit(String d) {
     if (state.busy || state.flashing) return;
     switch (state.step) {
       case ForgotPinStep.info:
         return;
       case ForgotPinStep.otp:
-        if (state.codeLocked || state.codeExpired || state.code.length >= 6) {
+        if (state.codeLocked || state.codeExpired) return;
+        if (state.code.length >= 6) {
+          state = state.copyWith(overflow: true);
           return;
         }
         final next = state.code + d;
-        state = state.copyWith(code: next, clearFailure: true);
+        state = state.copyWith(code: next, clearFailure: true, overflow: false);
         // 6 số → tự chuyển sang bước đặt PIN ngay (không cần bấm →).
         if (next.length == 6) submitCode();
       case ForgotPinStep.pin:
-        if (state.pin.length < PinPolicy.length) {
-          final next = state.pin + d;
-          state = state.copyWith(pin: next, clearFailure: true);
-          // Đủ PIN lần 1, không yếu → chờ nhập lại (không tự advance sang confirm;
-          // người dùng thấy số đầu trước rồi mới gõ tiếp).
-        } else if (!state.pinWeak &&
-            state.pinConfirm.length < PinPolicy.length) {
+        if (!state.confirming) {
+          if (state.pin.length >= PinPolicy.length) {
+            state = state.copyWith(overflow: true);
+            return;
+          }
+          state = state.copyWith(
+            pin: state.pin + d,
+            clearFailure: true,
+            overflow: false,
+          );
+        } else if (!state.pinWeak) {
+          if (state.pinConfirm.length >= PinPolicy.length) {
+            state = state.copyWith(overflow: true);
+            return;
+          }
           final next = state.pinConfirm + d;
-          state = state.copyWith(pinConfirm: next, clearFailure: true);
-          // Đủ PIN lần 2 → tự gửi ngay.
+          state = state.copyWith(
+            pinConfirm: next,
+            clearFailure: true,
+            overflow: false,
+          );
           if (next.length == PinPolicy.length) unawaited(submitPin());
         }
     }
@@ -181,6 +216,10 @@ class ForgotPinController extends Notifier<ForgotPinState> {
 
   void backspace() {
     if (state.busy || state.flashing) return;
+    if (state.overflow) {
+      state = state.copyWith(overflow: false);
+      return;
+    }
     switch (state.step) {
       case ForgotPinStep.info:
         return;
@@ -192,19 +231,21 @@ class ForgotPinController extends Notifier<ForgotPinState> {
           clearFailure: true,
         );
       case ForgotPinStep.pin:
-        if (state.pinConfirm.isNotEmpty) {
+        if (state.confirming) {
+          if (state.pinConfirm.isEmpty) return;
           state = state.copyWith(
             pinConfirm: state.pinConfirm.substring(
               0,
               state.pinConfirm.length - 1,
             ),
           );
-        } else if (state.pin.isNotEmpty) {
-          state = state.copyWith(
-            pin: state.pin.substring(0, state.pin.length - 1),
-            clearFailure: true,
-          );
+          return;
         }
+        if (state.pin.isEmpty) return;
+        state = state.copyWith(
+          pin: state.pin.substring(0, state.pin.length - 1),
+          clearFailure: true,
+        );
     }
   }
 
@@ -225,6 +266,11 @@ class ForgotPinController extends Notifier<ForgotPinState> {
       await ref
           .read(resetPinProvider)
           .confirm(phone: phone, otp: state.code, newPin: state.pin);
+      if (!ref.mounted) return;
+      // Lưu PIN băm vào kho thiết bị: lần sau dùng màn gate.
+      await ref
+          .read(localPinStoreProvider)
+          .saveHash(phone, PinHasher.hash(state.pin));
       if (!ref.mounted) return;
       // Xóa PIN khỏi RAM ngay khi xong.
       state = state.copyWith(

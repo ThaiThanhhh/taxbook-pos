@@ -56,12 +56,14 @@ final class AuthRepositoryImpl implements AuthRepository {
     required String fullName,
     required DateTime acceptedTermsAt,
     required String verificationToken,
+    required String pin,
     String? taxCode,
   }) => _guard(() async {
     final r = await _api.register(
       RegisterRequestDto(
         phone: phone,
         fullName: fullName,
+        pin: pin,
         taxCode: taxCode,
         acceptedTermsAt: acceptedTermsAt.toUtc().toIso8601String(),
       ),
@@ -89,6 +91,11 @@ final class AuthRepositoryImpl implements AuthRepository {
   Future<void> logout(String refreshToken) =>
       _guard(() => _api.logout(refreshToken));
 
+  /// Máy chủ thật tự biết hộ đã tạo (qua API hộ kinh doanh), nên không cần
+  /// báo thêm ở đây.
+  @override
+  Future<void> markHouseholdSetupDone(AuthSession current) async {}
+
   @override
   Future<OtpChallenge> requestPinReset(String phone) => _guard(() async {
     return _challenge(await _api.requestPinReset(phone));
@@ -102,6 +109,18 @@ final class AuthRepositoryImpl implements AuthRepository {
   }) => _guard(
     () => _api.confirmPinReset(
       PinResetConfirmDto(phone: phone, otp: otp, newPin: newPin),
+    ),
+  );
+
+  @override
+  Future<void> changePin(
+    AuthSession current, {
+    required String currentPin,
+    required String newPin,
+  }) => _guard(
+    () => _api.changePin(
+      PinChangeRequestDto(currentPin: currentPin, newPin: newPin),
+      accessToken: current.accessToken,
     ),
   );
 
