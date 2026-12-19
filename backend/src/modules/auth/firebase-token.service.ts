@@ -29,7 +29,7 @@ export interface FirebaseClaims {
 
 export interface FirebaseAuthVerifier {
   verifyIdToken(
-    token: string,
+    idTokenValue: string,
     checkRevoked: boolean,
   ): Promise<FirebaseClaims>;
 }
@@ -130,7 +130,7 @@ export class FirebaseTokenService {
   }
 
   async verify(
-    token: string,
+    idTokenValue: string,
     challenge: FirebaseChallenge,
   ): Promise<VerifiedFirebaseIdentity> {
     const expectedPhone = this.normalizePhone(
@@ -160,7 +160,7 @@ export class FirebaseTokenService {
 
     try {
       claims = await this.verifier.verifyIdToken(
-        token,
+        idTokenValue,
         true,
       );
     } catch (error: unknown) {

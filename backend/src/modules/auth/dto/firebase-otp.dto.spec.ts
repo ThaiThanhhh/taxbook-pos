@@ -23,7 +23,7 @@ describe('VerifyFirebaseOtpDto', () => {
     '550e8400-e29b-41d4-a716-446655440000';
 
   // Fake token for DTO validation only.
-  const firebaseToken = [
+  const demoFirebaseIdToken = [
     'eyJhbGciOiJSUzI1NiJ9',
     'eyJzdWIiOiJ0ZXN0LXVzZXIifQ',
     'dGVzdC1zaWduYXR1cmU',
@@ -31,7 +31,7 @@ describe('VerifyFirebaseOtpDto', () => {
 
   const validPayload = {
     challenge_id: challengeId,
-    firebase_id_token: firebaseToken,
+    firebase_id_token: demoFirebaseIdToken,
   };
 
   function validate(
@@ -56,7 +56,7 @@ describe('VerifyFirebaseOtpDto', () => {
   it('Tu choi thieu challenge_id', () => {
     expect(
       validate({
-        firebase_id_token: firebaseToken,
+        firebase_id_token: demoFirebaseIdToken,
       }),
     ).not.toHaveLength(0);
   });
@@ -91,7 +91,7 @@ describe('VerifyFirebaseOtpDto', () => {
     expect(
       validate({
         ...validPayload,
-        firebase_id_token: 'invalid-token',
+        firebase_id_token: 'demo-invalid-token',
       }),
     ).not.toHaveLength(0);
   });

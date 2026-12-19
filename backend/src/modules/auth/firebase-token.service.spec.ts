@@ -45,7 +45,7 @@ describe('FirebaseTokenService', () => {
 
   const verifyIdToken = jest.fn<
     (
-      token: string,
+      idTokenValue: string,
       checkRevoked: boolean,
     ) => Promise<FirebaseClaims>
   >();
