@@ -93,7 +93,18 @@ export function createFirebaseAuthVerifier():
 
 export const firebaseAuthVerifierProvider = {
   provide: FIREBASE_AUTH_VERIFIER,
-  useFactory: createFirebaseAuthVerifier,
+  useFactory: (): FirebaseAuthVerifier => ({
+    async verifyIdToken(
+      idTokenValue: string,
+      checkRevoked: boolean,
+    ): Promise<FirebaseClaims> {
+      return createFirebaseAuthVerifier()
+        .verifyIdToken(
+          idTokenValue,
+          checkRevoked,
+        );
+    },
+  }),
 };
 
 const INVALID_TOKEN_CODES = new Set([

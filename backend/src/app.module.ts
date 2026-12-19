@@ -10,6 +10,7 @@ import { SalesModule } from './modules/sales/sales.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 
 import { InvoiceModule } from './modules/invoice/invoice.module';
+import { AuthModule } from './modules/auth/auth.module';
 @Module({
   imports: [
     LedgerModule,
@@ -17,6 +18,7 @@ import { InvoiceModule } from './modules/invoice/invoice.module';
     SalesModule,
     CatalogModule,
     InvoiceModule,
+    AuthModule,
   ],
   controllers: [AppController],
   providers: [AppService],
