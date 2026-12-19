@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:dt13_pos/app.dart';
 import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/network/network_providers.dart';
@@ -10,6 +11,7 @@ import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
 import 'package:dt13_pos/features/auth/presentation/phone/phone_page.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:dt13_pos/features/auth/presentation/welcome/welcome_page.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:dt13_pos/features/sales/data/product_catalog_provider.dart';
@@ -64,7 +66,7 @@ final class _DonePrefs implements OnboardingPrefs {
   Future<BusinessSetup?> readSetup() async => const BusinessSetup(
     shopName: 'Quán Test',
     phone: '',
-    industry: Industry.fb,
+    industry: Industry.goodsDistribution,
   );
 }
 
@@ -76,6 +78,8 @@ List<Override> _salesOverrides() => [
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // Chưa đăng nhập dùng DB trong bộ nhớ, đăng nhập xong mở DB theo tài khoản.
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
   for (final platformRoute in [AppRoutes.login, AppRoutes.sales]) {
@@ -108,12 +112,12 @@ void main() {
 
       storage.read_.complete(session());
       await tester.pumpAndSettle();
-      expect(router.state.uri.path, AppRoutes.sales);
+      expect(router.state.uri.path, AppRoutes.home);
       expect(find.byType(PhonePage), findsNothing);
     });
   }
 
-  testWidgets('App đọc token tại /splash rồi mở /login khi chưa đăng nhập', (
+  testWidgets('App đọc token tại /splash rồi mở /welcome khi chưa đăng nhập', (
     tester,
   ) async {
     final container = ProviderContainer(
@@ -131,14 +135,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Nhập số điện thoại'), findsOneWidget);
-    expect(container.read(appRouterProvider).state.uri.path, AppRoutes.login);
+    expect(find.byType(WelcomePage), findsOneWidget);
+    expect(container.read(appRouterProvider).state.uri.path, AppRoutes.welcome);
 
     // Guard chặn route bảo mật khi chưa đăng nhập.
     container.read(appRouterProvider).go(AppRoutes.sales);
     await tester.pumpAndSettle();
 
-    expect(container.read(appRouterProvider).state.uri.path, AppRoutes.login);
+    expect(container.read(appRouterProvider).state.uri.path, AppRoutes.welcome);
     expect(find.text('Bán hàng'), findsNothing);
   });
 
@@ -151,13 +155,16 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final paths = container
-        .read(appRouterProvider)
-        .configuration
-        .routes
-        .whereType<GoRoute>()
-        .map((r) => r.path)
-        .toSet();
+    // Duyệt cả route lồng: 5 tab nằm trong StatefulShellRoute → branch.
+    final paths = <String>{};
+    void collect(Iterable<RouteBase> routes) {
+      for (final r in routes) {
+        if (r is GoRoute) paths.add(r.path);
+        collect(r.routes);
+      }
+    }
+
+    collect(container.read(appRouterProvider).configuration.routes);
 
     expect(paths, containsAll(AppRoutes.all));
     expect(kDebugMode, isTrue);

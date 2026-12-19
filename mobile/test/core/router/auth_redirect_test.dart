@@ -33,32 +33,39 @@ void main() {
   group('chưa đăng nhập', () {
     const out = AsyncData(AuthState.signedOut());
 
-    test('splash → đăng nhập', () {
-      expect(authRedirect(out, '/splash'), '/login/phone');
+    test('splash → welcome', () {
+      expect(authRedirect(out, '/splash'), '/welcome');
     });
 
     test('route công khai → ở yên', () {
-      for (final p in ['/login/phone', '/login/otp', '/register']) {
+      for (final p in ['/welcome', '/login/phone', '/login/otp', '/register']) {
         expect(authRedirect(out, p), isNull, reason: p);
       }
     });
 
-    test('route bảo mật → về đăng nhập', () {
+    test('route bảo mật → về welcome', () {
       for (final p in ['/pos', '/history', '/settings']) {
-        expect(authRedirect(out, p), '/login/phone', reason: p);
+        expect(authRedirect(out, p), '/welcome', reason: p);
       }
     });
   });
 
-  group('đã đăng nhập + chưa thiết lập hộ', () {
-    final u = user(setupDone: false);
+  // Tạo state đã đăng nhập + đã xác nhận PIN thiết bị (luồng thông thường
+  // sau khi đăng nhập OTP hoặc qua màn gate).
+  AuthState signedIn(bool setupDone) {
+    final u = user(setupDone: setupDone);
     final s = AuthSession(
       accessToken: 'a',
       refreshToken: 'r',
       expiresAt: t0.add(const Duration(hours: 1)),
       user: u,
     );
-    final auth = AsyncData(AuthState.fromSession(s));
+    return AuthState.fromSession(s, localPinVerified: true);
+  }
+
+  group('đã đăng nhập + chưa thiết lập hộ', () {
+    late AsyncData<AuthState> auth;
+    setUp(() => auth = AsyncData(signedIn(false)));
 
     test('splash/login → onboarding', () {
       expect(authRedirect(auth, '/splash'), '/onboarding');
@@ -78,24 +85,25 @@ void main() {
   });
 
   group('đã đăng nhập + đã thiết lập hộ', () {
-    final u = user(setupDone: true);
-    final s = AuthSession(
-      accessToken: 'a',
-      refreshToken: 'r',
-      expiresAt: t0.add(const Duration(hours: 1)),
-      user: u,
-    );
-    final auth = AsyncData(AuthState.fromSession(s));
+    late AsyncData<AuthState> auth;
+    setUp(() => auth = AsyncData(signedIn(true)));
 
-    test('splash/login → pos', () {
-      expect(authRedirect(auth, '/splash'), '/pos');
-      expect(authRedirect(auth, '/login/phone'), '/pos');
+    test('splash/login → home', () {
+      expect(authRedirect(auth, '/splash'), '/home');
+      expect(authRedirect(auth, '/login/phone'), '/home');
     });
 
     test('route bảo mật → ở yên', () {
-      for (final p in ['/pos', '/history', '/settings']) {
+      for (final p in ['/home', '/pos', '/history', '/settings']) {
         expect(authRedirect(auth, p), isNull, reason: p);
       }
+    });
+
+    test('còn đứng onboarding sau khi setup xong → /home', () {
+      // Race sau đăng ký: activate+setupDone trong lúc location còn /onboarding.
+      expect(authRedirect(auth, '/onboarding'), '/home');
+      expect(authRedirect(auth, '/onboarding/info'), '/home');
+      expect(authRedirect(auth, '/onboarding/done'), '/home');
     });
   });
 
@@ -108,10 +116,55 @@ void main() {
         expiresAt: t0.subtract(const Duration(hours: 1)),
         user: u,
       );
-      final auth = AsyncData(AuthState.fromSession(s, offlineGrace: true));
+      final auth = AsyncData(
+        AuthState.fromSession(s, offlineGrace: true, localPinVerified: true),
+      );
 
-      expect(authRedirect(auth, '/splash'), '/pos');
-      expect(authRedirect(auth, '/pos'), isNull);
+      expect(authRedirect(auth, '/splash'), '/home');
+      expect(authRedirect(auth, '/home'), isNull);
+    });
+  });
+
+  group('PIN gate', () {
+    test('đã đăng nhập nhưng PIN thiết bị chưa xác nhận → ép về /pin/gate', () {
+      final u = user(setupDone: true);
+      final s = AuthSession(
+        accessToken: 'a',
+        refreshToken: 'r',
+        expiresAt: t0.add(const Duration(hours: 1)),
+        user: u,
+      );
+      final auth = AsyncData(AuthState.fromSession(s, localPinVerified: false));
+      expect(authRedirect(auth, '/pos'), '/pin/gate');
+      expect(authRedirect(auth, '/home'), '/pin/gate');
+      expect(authRedirect(auth, '/settings'), '/pin/gate');
+      expect(authRedirect(auth, '/onboarding'), '/pin/gate');
+    });
+
+    test('đang ở /pin/gate → ở yên', () {
+      final u = user(setupDone: true);
+      final s = AuthSession(
+        accessToken: 'a',
+        refreshToken: 'r',
+        expiresAt: t0.add(const Duration(hours: 1)),
+        user: u,
+      );
+      final auth = AsyncData(AuthState.fromSession(s, localPinVerified: false));
+      expect(authRedirect(auth, '/pin/gate'), isNull);
+    });
+
+    test('đang ở route công khai (đăng ký/quên PIN) → ở yên', () {
+      final u = user(setupDone: true);
+      final s = AuthSession(
+        accessToken: 'a',
+        refreshToken: 'r',
+        expiresAt: t0.add(const Duration(hours: 1)),
+        user: u,
+      );
+      final auth = AsyncData(AuthState.fromSession(s, localPinVerified: false));
+      for (final p in ['/register', '/register/pin', '/pin/forgot']) {
+        expect(authRedirect(auth, p), isNull, reason: p);
+      }
     });
   });
 }

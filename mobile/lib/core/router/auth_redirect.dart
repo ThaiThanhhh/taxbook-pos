@@ -5,10 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Quyết định chuyển hướng theo trạng thái đăng nhập. Hàm thuần (không
 /// context, không Riverpod) để test từng nhánh. Trả `null` = ở yên.
 ///
-/// - Đang mở phiên / mở phiên lỗi → giữ ở `/splash` (Splash tự hiện vòng
-///   chờ hoặc nút thử lại), kể cả khi mở bằng đường dẫn sâu.
-/// - Chưa đăng nhập → chỉ vào được route công khai; còn lại về đăng nhập.
-/// - Đã đăng nhập → rời màn đăng nhập/Splash; chưa thiết lập hộ thì ép
+/// Thứ tự ưu tiên:
+/// - Đang mở phiên / mở phiên lỗi → giữ ở `/splash`.
+/// - Chưa đăng nhập → chỉ vào route công khai; còn lại về đăng nhập.
+/// - Đã đăng nhập, PIN thiết bị CHƯA xác nhận → ép `/pin/gate` (trừ khi
+///   đang ở chính route đó, hoặc đang ở route công khai của luồng đăng ký/
+///   quên PIN — các luồng đó sẽ `activate()` khi xong).
+/// - Đã xác nhận PIN → rời route công khai; chưa thiết lập hộ thì ép
 ///   `/onboarding`.
 String? authRedirect(AsyncValue<AuthState> auth, String location) {
   final state = auth.value;
@@ -17,14 +20,26 @@ String? authRedirect(AsyncValue<AuthState> auth, String location) {
   }
 
   if (!state.isSignedIn) {
-    if (location == AppRoutes.splash) return AppRoutes.login;
-    return AppRoutes.isPublic(location) ? null : AppRoutes.login;
+    if (location == AppRoutes.splash) return AppRoutes.welcome;
+    return AppRoutes.isPublic(location) ? null : AppRoutes.welcome;
   }
 
-  final home = state.householdSetupDone
-      ? AppRoutes.sales
-      : AppRoutes.onboarding;
+  if (!state.localPinVerified) {
+    if (location == AppRoutes.pinGate) return null;
+    // Splash và các route trung gian của luồng đăng ký / quên PIN được qua.
+    // Splash đặc biệt: phải đẩy về gate vì người dùng vừa mở app.
+    if (location == AppRoutes.splash) return AppRoutes.pinGate;
+    if (AppRoutes.isPublic(location)) return null;
+    return AppRoutes.pinGate;
+  }
+
+  final home = state.householdSetupDone ? AppRoutes.home : AppRoutes.onboarding;
   if (AppRoutes.isPublic(location)) return home;
+  // Đã setup xong mà còn đứng ở /onboarding* (race sau đăng ký hoặc
+  // bấm "Bỏ qua" cũ) → đẩy về trang chủ.
+  if (state.householdSetupDone && AppRoutes.isOnboarding(location)) {
+    return AppRoutes.home;
+  }
   if (!state.householdSetupDone && !AppRoutes.isOnboarding(location)) {
     return AppRoutes.onboarding;
   }
