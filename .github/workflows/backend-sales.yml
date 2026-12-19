@@ -80,6 +80,7 @@ jobs:
             migrations/009_inventory.sql
             migrations/012_auth.sql
             migrations/013_auth_firebase.sql
+            migrations/014_auth_registration_households.sql
           )
 
           for file in "${files[@]}"; do
@@ -119,6 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           docker exec -i "$POSTGRES_CONTAINER" psql -U dt13 -d taxbook_sales_test -v ON_ERROR_STOP=1 < test/sql/auth-constraints.sql
+          docker exec -i "$POSTGRES_CONTAINER" psql -U dt13 -d taxbook_sales_test -v ON_ERROR_STOP=1 < test/sql/auth-registration-constraints.sql
 
       - name: Run Auth integration checks
         run: |
