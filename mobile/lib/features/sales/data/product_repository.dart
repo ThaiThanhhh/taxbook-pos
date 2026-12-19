@@ -34,9 +34,9 @@ final class ProductRepository implements ProductCatalog {
   /// Đọc cả món đã ẩn, để màn sửa nạp lại được.
   Future<StoredProductForm?> readProductForm(String id) async {
     await _ensureBarcodes();
-    final row = await (_database.select(_database.products)
-          ..where((p) => p.id.equals(id)))
-        .getSingleOrNull();
+    final row = await (_database.select(
+      _database.products,
+    )..where((p) => p.id.equals(id))).getSingleOrNull();
     if (row == null) return null;
     final code = await _database
         .customSelect(
@@ -131,9 +131,10 @@ final class ProductRepository implements ProductCatalog {
   /// Ẩn món (`is_active = 0`). Không xóa, không sửa đơn đã bán.
   Future<void> hideProduct(String id) async {
     final updatedAt = _clock.nowUtc().toUtc().toIso8601String();
-    final changed = await (_database.update(_database.products)
-          ..where((p) => p.id.equals(id)))
-        .write(
+    final changed =
+        await (_database.update(
+          _database.products,
+        )..where((p) => p.id.equals(id))).write(
           ProductsCompanion(
             isActive: const Value(0),
             updatedAt: Value(updatedAt),

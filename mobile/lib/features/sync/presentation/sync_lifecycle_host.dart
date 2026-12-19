@@ -5,8 +5,12 @@ import 'package:dt13_pos/features/sync/domain/sync_coordinator.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Bọc toàn app: khởi động [SyncCoordinator] một lần và báo khi app quay lại
+/// Bọc toàn app: khởi động [SyncCoordinator] và báo khi app quay lại
 /// foreground. Không vẽ gì, không chặn UI, không dialog.
+///
+/// Mỗi tài khoản có DB (và outbox) riêng nên đổi tài khoản thì
+/// [syncCoordinatorProvider] dựng coordinator mới; host luôn theo bản hiện tại
+/// và khởi động nó, không giữ bản cũ đã bị dispose.
 class SyncLifecycleHost extends ConsumerStatefulWidget {
   const SyncLifecycleHost({required this.child, super.key});
 
@@ -17,7 +21,7 @@ class SyncLifecycleHost extends ConsumerStatefulWidget {
 }
 
 class _SyncLifecycleHostState extends ConsumerState<SyncLifecycleHost> {
-  late final SyncCoordinator _coordinator;
+  late SyncCoordinator _coordinator;
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -25,7 +29,7 @@ class _SyncLifecycleHostState extends ConsumerState<SyncLifecycleHost> {
     super.initState();
     _coordinator = ref.read(syncCoordinatorProvider);
     unawaited(_coordinator.start());
-    _lifecycle = AppLifecycleListener(onResume: _coordinator.onResume);
+    _lifecycle = AppLifecycleListener(onResume: () => _coordinator.onResume());
   }
 
   @override
@@ -35,5 +39,12 @@ class _SyncLifecycleHostState extends ConsumerState<SyncLifecycleHost> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    // Coordinator đổi (đổi tài khoản) → khởi động bản mới.
+    ref.listen<SyncCoordinator>(syncCoordinatorProvider, (_, next) {
+      _coordinator = next;
+      unawaited(next.start());
+    });
+    return widget.child;
+  }
 }
