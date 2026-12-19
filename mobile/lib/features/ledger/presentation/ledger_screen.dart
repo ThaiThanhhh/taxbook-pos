@@ -5,7 +5,6 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
-import 'package:dt13_pos/core/widgets/app_back_button.dart';
 import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/empty_state.dart';
@@ -176,7 +175,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: const AppBackButton(),
+        automaticallyImplyLeading: false,
         title: const Text('Sổ thu chi'),
         actions: [
           IconButton(

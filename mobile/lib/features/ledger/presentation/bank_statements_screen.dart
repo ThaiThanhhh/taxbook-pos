@@ -32,7 +32,8 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
 
   String? _selectedStatus = 'MATCHED';
   bool _isImporting = false;
-  bool _isUpdatingMatch = false;
+  final Set<String> _matchingLineIds = {};
+  final Map<String, BankLine> _offlineLineUpdates = {};
 
   Future<void> _pickCsv() async {
     try {
@@ -84,30 +85,45 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
   }
 
   Future<void> _matchLine(BankLine line) async {
-    if (_isUpdatingMatch) return;
-    setState(() => _isUpdatingMatch = true);
-    try {
-      final updated = await ref
-          .read(bankStatementRepositoryProvider)
-          .matchLine(line.id, matched: line.status != 'MATCHED');
-      if (!mounted) return;
-      if (ref
-              .read(bankStatementMatchesProvider(_selectedStatus))
-              .value
-              ?.isOfflineFallback ==
-          true) {
-        _showMessage('Đã cập nhật tạm trên thiết bị khi ngoại tuyến.');
-      } else {
-        _showMessage(
-          updated.status == 'MATCHED' ? 'Đã chốt khớp.' : 'Đã bỏ khớp.',
+    if (_matchingLineIds.contains(line.id)) return;
+    final repository = ref.read(bankStatementRepositoryProvider);
+    final isOfflineDemo =
+        ref
+            .read(bankStatementMatchesProvider(_selectedStatus))
+            .value
+            ?.isOfflineFallback ==
+        true;
+    if (isOfflineDemo) {
+      try {
+        final updated = repository.matchOfflineLine(
+          line.id,
+          matched: line.status != 'MATCHED',
         );
+        if (!mounted) return;
+        setState(() => _offlineLineUpdates[line.id] = updated);
+        _showMessage('Đã cập nhật tạm trên thiết bị khi ngoại tuyến.');
+      } catch (error) {
+        if (!mounted) return;
+        _showMessage('Không thể cập nhật đối soát: $error');
       }
+      return;
+    }
+    setState(() => _matchingLineIds.add(line.id));
+    try {
+      final updated = await repository.matchLine(
+        line.id,
+        matched: line.status != 'MATCHED',
+      );
+      if (!mounted) return;
+      _showMessage(
+        updated.status == 'MATCHED' ? 'Đã chốt khớp.' : 'Đã bỏ khớp.',
+      );
       _refreshMatches();
     } catch (error) {
       if (!mounted) return;
       _showMessage('Không thể cập nhật đối soát: $error');
     } finally {
-      if (mounted) setState(() => _isUpdatingMatch = false);
+      if (mounted) setState(() => _matchingLineIds.remove(line.id));
     }
   }
 
@@ -251,7 +267,26 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
   }
 
   Widget _buildLines(BankStatementMatchResult result) {
-    if (result.items.isEmpty) {
+    final lines = result.items
+        .map(
+          (line) => result.isOfflineFallback
+              ? _offlineLineUpdates[line.id] ?? line
+              : line,
+        )
+        .where(
+          (line) => _selectedStatus == null || line.status == _selectedStatus,
+        )
+        .toList();
+    if (result.isOfflineFallback) {
+      for (final line in _offlineLineUpdates.values) {
+        if ((_selectedStatus == null || line.status == _selectedStatus) &&
+            !lines.any((item) => item.id == line.id)) {
+          lines.add(line);
+        }
+      }
+    }
+
+    if (lines.isEmpty) {
       return Center(
         child: Text(
           _selectedStatus == 'MATCHED'
@@ -285,10 +320,10 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
               style: AppTypography.bodySmall.copyWith(color: AppColors.warning),
             ),
           ),
-        for (final line in result.items) ...[
+        for (final line in lines) ...[
           _BankLineCard(
             line: line,
-            isUpdating: _isUpdatingMatch,
+            isUpdating: _matchingLineIds.contains(line.id),
             onAction: () => _matchLine(line),
           ),
           const SizedBox(height: 12),

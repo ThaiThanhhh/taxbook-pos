@@ -255,30 +255,47 @@ class _AssistantChatScreenState extends ConsumerState<AssistantChatScreen> {
         builder: (context) => SafeArea(
           child: SizedBox(
             height: MediaQuery.sizeOf(context).height * 0.7,
-            child: conversations.isEmpty
-                ? const Center(child: Text('Chưa có cuộc trò chuyện nào.'))
-                : ListView.separated(
-                    padding: const EdgeInsets.all(AppSpacing.padding),
-                    itemCount: conversations.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (context, index) {
-                      final conversation = conversations[index];
-                      return ListTile(
-                        leading: const Icon(Icons.chat_bubble_outline),
-                        title: Text(
-                          conversation.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          DateFormat(
-                            'dd/MM/yyyy HH:mm',
-                          ).format(conversation.savedAt),
-                        ),
-                        onTap: () => Navigator.of(context).pop(conversation),
-                      );
-                    },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Text(
+                    'Lịch sử chat',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                   ),
+                ),
+                Expanded(
+                  child: conversations.isEmpty
+                      ? const Center(
+                          child: Text('Chưa có cuộc trò chuyện nào.'),
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.all(AppSpacing.padding),
+                          itemCount: conversations.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final conversation = conversations[index];
+                            return ListTile(
+                              leading: const Icon(Icons.chat_bubble_outline),
+                              title: Text(
+                                conversation.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                DateFormat(
+                                  'dd/MM/yyyy HH:mm',
+                                ).format(conversation.savedAt),
+                              ),
+                              onTap: () =>
+                                  Navigator.of(context).pop(conversation),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       );

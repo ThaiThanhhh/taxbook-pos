@@ -18,6 +18,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class _DashboardFeature {
@@ -34,6 +35,20 @@ class _DashboardFeature {
   final IconData icon;
   final String route;
   final Color color;
+}
+
+class _FeaturedNews {
+  const _FeaturedNews({
+    required this.title,
+    required this.source,
+    required this.imageUrl,
+    required this.url,
+  });
+
+  final String title;
+  final String source;
+  final String imageUrl;
+  final String url;
 }
 
 const _availableFeatures = <_DashboardFeature>[
@@ -81,6 +96,72 @@ const _availableFeatures = <_DashboardFeature>[
   ),
 ];
 
+const _featuredNewsPool = <_FeaturedNews>[
+  _FeaturedNews(
+    title: 'Hộ kinh doanh cần chuẩn bị gì cho kỳ kê khai thuế tiếp theo?',
+    source: 'Cổng thông tin Thuế Việt Nam',
+    imageUrl:
+        'https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=800&h=560&q=85',
+    url: 'https://www.gdt.gov.vn/',
+  ),
+  _FeaturedNews(
+    title: 'Hóa đơn điện tử: những việc hộ kinh doanh nên rà soát',
+    source: 'Báo Chính phủ',
+    imageUrl:
+        'https://images.unsplash.com/photo-1554224154-22dec7ec8818?auto=format&fit=crop&w=800&h=560&q=85',
+    url: 'https://baochinhphu.vn/',
+  ),
+  _FeaturedNews(
+    title: 'Quản lý sổ sách thu chi giúp chủ hộ theo dõi dòng tiền',
+    source: 'Thời báo Tài chính Việt Nam',
+    imageUrl:
+        'https://images.unsplash.com/photo-1554224155-6726b3ff858f?auto=format&fit=crop&w=800&h=560&q=85',
+    url: 'https://thoibaotaichinhvietnam.vn/',
+  ),
+  _FeaturedNews(
+    title: 'Lập kế hoạch dòng tiền để cửa hàng vận hành ổn định',
+    source: 'VnExpress Kinh doanh',
+    imageUrl:
+        'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&h=560&q=85',
+    url: 'https://vnexpress.net/kinh-doanh',
+  ),
+  _FeaturedNews(
+    title: 'Chi phí hợp lệ và chứng từ: lưu ý khi quản lý hộ kinh doanh',
+    source: 'VietNamNet Kinh doanh',
+    imageUrl:
+        'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&h=560&q=85',
+    url: 'https://vietnamnet.vn/kinh-doanh',
+  ),
+  _FeaturedNews(
+    title: 'Thanh toán số mở thêm lựa chọn cho cửa hàng nhỏ',
+    source: 'Tuổi Trẻ Kinh doanh',
+    imageUrl:
+        'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=800&h=560&q=85',
+    url: 'https://tuoitre.vn/kinh-doanh.htm',
+  ),
+  _FeaturedNews(
+    title: 'Theo dõi doanh thu theo ngày để quản trị cửa hàng hiệu quả',
+    source: 'CafeF',
+    imageUrl:
+        'https://images.unsplash.com/photo-1554224153-3a58922a22c3?auto=format&fit=crop&w=800&h=560&q=85',
+    url: 'https://cafef.vn/',
+  ),
+  _FeaturedNews(
+    title: 'Dự phòng tài chính giúp hộ kinh doanh vững vàng mùa thấp điểm',
+    source: 'VnEconomy',
+    imageUrl:
+        'https://images.unsplash.com/photo-1579621970563-ebec7560ff3e?auto=format&fit=crop&w=800&h=560&q=85',
+    url: 'https://vneconomy.vn/',
+  ),
+  _FeaturedNews(
+    title: 'Tách bạch tài chính cá nhân và tài chính cửa hàng',
+    source: 'Báo Dân trí',
+    imageUrl:
+        'https://images.unsplash.com/photo-1563013544-824ae1b704d3?auto=format&fit=crop&w=800&h=560&q=85',
+    url: 'https://dantri.com.vn/kinh-doanh.htm',
+  ),
+];
+
 class HomeDashboardScreen extends ConsumerStatefulWidget {
   const HomeDashboardScreen({super.key});
 
@@ -89,15 +170,68 @@ class HomeDashboardScreen extends ConsumerStatefulWidget {
       _HomeDashboardScreenState();
 }
 
-class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
+class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
+    with WidgetsBindingObserver {
+  static const _newsCacheDateKey = 'featured_news_cache_date';
+
   final _searchController = TextEditingController();
   String _query = '';
   _RevenuePeriod _selectedRevenuePeriod = _RevenuePeriod.day;
+  String _newsCacheDate = '';
+  Timer? _newsDateRefreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _newsCacheDate = _todayCacheDate();
+    unawaited(_refreshNewsCacheDate());
+    _scheduleNewsDateRefresh();
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _newsDateRefreshTimer?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshNewsCacheDate());
+      _scheduleNewsDateRefresh();
+    }
+  }
+
+  String _todayCacheDate() => DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+  Future<void> _refreshNewsCacheDate() async {
+    final today = _todayCacheDate();
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (preferences.getString(_newsCacheDateKey) != today) {
+        await preferences.setString(_newsCacheDateKey, today);
+      }
+      if (!mounted || _newsCacheDate == today) return;
+      setState(() => _newsCacheDate = today);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể cập nhật ngày tin tức: $error')),
+      );
+    }
+  }
+
+  void _scheduleNewsDateRefresh() {
+    _newsDateRefreshTimer?.cancel();
+    final now = DateTime.now();
+    final nextDay = DateTime(now.year, now.month, now.day + 1);
+    _newsDateRefreshTimer = Timer(nextDay.difference(now), () {
+      unawaited(_refreshNewsCacheDate());
+      _scheduleNewsDateRefresh();
+    });
   }
 
   List<_DashboardFeature> get _filteredFeatures {
@@ -117,6 +251,15 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
     final formattedToday = DateFormat('EEEE, dd/MM/yyyy', 'vi').format(today);
     final todayLabel =
         '${formattedToday[0].toUpperCase()}${formattedToday.substring(1)}';
+    final dayIndex = DateTime.now().difference(DateTime(2026, 1, 1)).inDays;
+    final start = (dayIndex * 3) % _featuredNewsPool.length;
+    final dailyNews = List.generate(
+      3,
+      (index) => _featuredNewsPool[(start + index) % _featuredNewsPool.length],
+    );
+    final newsUpdatedAt = DateFormat(
+      'dd/MM/yyyy',
+    ).format(DateTime.tryParse(_newsCacheDate) ?? now);
     final profile = ref.watch(businessProfileNotifierProvider).value;
     final profitAsync = ref.watch(dailyProfitProvider(today));
     final revenueRange = _revenueDateRange(today, _selectedRevenuePeriod);
@@ -166,14 +309,19 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                                 Container(
                                   width: 44,
                                   height: 44,
-                                  decoration: const BoxDecoration(
-                                    color: AppColors.primaryContainer,
-                                    shape: BoxShape.circle,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
-                                  child: const Icon(
-                                    Icons.storefront_rounded,
-                                    color: AppColors.primary,
-                                    size: 26,
+                                  alignment: Alignment.center,
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Image.asset(
+                                      'assets/images/taxbook_logo.png',
+                                      width: 32,
+                                      height: 32,
+                                      fit: BoxFit.cover,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 12),
@@ -447,34 +595,17 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                               style: AppTypography.titleSmall,
                             ),
                             const SizedBox(height: 12),
-                            const _NewsCard(
-                              source: 'Báo Chính phủ',
-                              title:
-                                  'Cập nhật chính sách tài chính - thuế cho hộ kinh doanh',
-                              publishedAt: 'Cập nhật gần đây',
-                              imageUrl:
-                                  'https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=352&h=272&q=80',
-                              url: 'https://baochinhphu.vn/',
-                            ),
-                            const SizedBox(height: 10),
-                            const _NewsCard(
-                              source: 'VnExpress',
-                              title: 'Tin kinh tế - tài chính mới nhất',
-                              publishedAt: 'Mới nhất',
-                              imageUrl:
-                                  'https://images.unsplash.com/photo-1554224154-22dec7ec8818?auto=format&fit=crop&w=352&h=272&q=80',
-                              url: 'https://vnexpress.net/kinh-doanh/thue',
-                            ),
-                            const SizedBox(height: 10),
-                            const _NewsCard(
-                              source: 'Thuế Việt Nam',
-                              title:
-                                  'Quy định và hướng dẫn về thuế hộ kinh doanh',
-                              publishedAt: 'Tin nổi bật',
-                              imageUrl:
-                                  'https://images.unsplash.com/photo-1554224155-6726b3ff858f?auto=format&fit=crop&w=352&h=272&q=80',
-                              url: 'https://www.gdt.gov.vn/wps/portal',
-                            ),
+                            for (final news in dailyNews) ...[
+                              _NewsCard(
+                                source: news.source,
+                                title: news.title,
+                                publishedAt:
+                                    'Cập nhật hôm nay · $newsUpdatedAt',
+                                imageUrl: news.imageUrl,
+                                url: news.url,
+                              ),
+                              const SizedBox(height: 10),
+                            ],
                             const SizedBox(height: 100),
                           ],
                         ),

@@ -80,6 +80,27 @@ void main() {
     final updated = await repository.matchLine('offline-bank-2', matched: true);
     expect(updated.status, 'MATCHED');
   });
+
+  test('updates offline demo matches without making another request', () async {
+    final (repository, dio, adapter) = _build((request) {
+      throw DioException(
+        requestOptions: request,
+        type: DioExceptionType.connectionError,
+      );
+    });
+    addTearDown(() => dio.close(force: true));
+
+    await repository.listMatches();
+    final lastRequest = adapter.lastRequest;
+
+    final updated = repository.matchOfflineLine(
+      'offline-bank-2',
+      matched: true,
+    );
+
+    expect(updated.status, 'MATCHED');
+    expect(adapter.lastRequest, same(lastRequest));
+  });
 }
 
 Map<String, dynamic> _bankLineJson({String status = 'UNMATCHED'}) => {
