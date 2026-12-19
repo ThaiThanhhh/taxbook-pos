@@ -7,6 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 abstract class TaxPeriodRepository {
   Future<List<TaxPeriodResult>> listTaxPeriods();
 
+  Future<TaxPeriodResult> confirmPeriod(String periodId);
+
+  Future<bool> checkReturnDraftAvailable(String periodId);
+
   Future<TaxPeriodResult> calculateTaxPeriod({
     required String periodId,
     PitMethodApi? pitMethod,
@@ -18,6 +22,48 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
   const RemoteTaxPeriodRepository(this._apiClient);
 
   final ApiClient _apiClient;
+
+  @override
+  Future<TaxPeriodResult> confirmPeriod(String periodId) async {
+    try {
+      final response = await _apiClient.post<dynamic>(
+        '/tax/periods/${Uri.encodeComponent(periodId)}/confirm',
+      );
+      final data = response.data;
+      if (data is! Map<String, dynamic>) {
+        throw const FormatException('Phản hồi chốt kỳ thuế không hợp lệ.');
+      }
+      return TaxPeriodResult.fromJson(data);
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 409) {
+        throw const TaxPeriodRepositoryException(
+          'Kỳ thuế này đã chốt, không thể chỉnh sửa hoặc chốt lại (PERIOD_LOCKED).',
+        );
+      }
+      if (_isNetworkUnavailable(error)) {
+        throw const TaxPeriodRepositoryException(
+          'Không có kết nối mạng; chưa thể chốt kỳ thuế.',
+        );
+      }
+      throw TaxPeriodRepositoryException(
+        'Không thể chốt kỳ thuế (lỗi máy chủ ${error.response?.statusCode ?? "không xác định"}).',
+      );
+    }
+  }
+
+  @override
+  Future<bool> checkReturnDraftAvailable(String periodId) async {
+    try {
+      final response = await _apiClient.get<List<int>>(
+        '/tax/periods/${Uri.encodeComponent(periodId)}/return-draft',
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final data = response.data;
+      return response.statusCode == 200 && data != null && data.isNotEmpty;
+    } on DioException {
+      return false;
+    }
+  }
 
   @override
   Future<List<TaxPeriodResult>> listTaxPeriods() async {
@@ -57,6 +103,23 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
     }
     return TaxPeriodResult.fromJson(data);
   }
+
+  bool _isNetworkUnavailable(DioException error) {
+    return error.response == null ||
+        error.type == DioExceptionType.connectionError ||
+        error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.sendTimeout;
+  }
+}
+
+class TaxPeriodRepositoryException implements Exception {
+  const TaxPeriodRepositoryException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }
 
 final taxPeriodRepositoryProvider = Provider<TaxPeriodRepository>((ref) {

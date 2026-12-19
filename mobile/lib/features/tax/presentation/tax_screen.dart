@@ -1,3 +1,4 @@
+import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
@@ -17,6 +18,7 @@ import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
 import 'package:dt13_pos/features/tax/presentation/providers/tax_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 enum _TaxPeriod {
   quarter1('Quý 1', 1, 3),
@@ -102,6 +104,19 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
                   onSelectionChanged: (selection) {
                     setState(() => _selectedPeriod = selection.first);
                   },
+                ),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.padding,
+                ),
+                child: TextButton.icon(
+                  onPressed: () => context.push(AppRoutes.taxReturnDraft),
+                  icon: const Icon(Icons.description_outlined),
+                  label: const Text('Xem tờ khai nháp & Chốt kỳ'),
                 ),
               ),
             ),
