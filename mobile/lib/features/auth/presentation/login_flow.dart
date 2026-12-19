@@ -46,10 +46,14 @@ final class RegisterDraft {
     required this.fullName,
     required this.acceptedTermsAt,
     this.taxCode,
+    this.pin,
   });
 
   final String fullName;
   final String? taxCode;
+
+  /// PIN 6 số người dùng đặt ở bước đăng ký (chưa qua OTP). Chỉ ở RAM.
+  final String? pin;
 
   /// Lúc người dùng tick đồng ý điều khoản (UTC).
   final DateTime acceptedTermsAt;
@@ -59,13 +63,38 @@ final class RegisterDraft {
       other is RegisterDraft &&
       other.fullName == fullName &&
       other.taxCode == taxCode &&
+      other.pin == pin &&
       other.acceptedTermsAt == acceptedTermsAt;
 
   @override
-  int get hashCode => Object.hash(fullName, taxCode, acceptedTermsAt);
+  int get hashCode => Object.hash(fullName, taxCode, pin, acceptedTermsAt);
 
   @override
   String toString() => 'RegisterDraft(***)';
+}
+
+/// PIN người dùng nhập ở màn đăng nhập (chưa qua OTP). Chỉ ở RAM.
+final class LoginDraft {
+  const LoginDraft({required this.phone, required this.pin});
+
+  final String phone;
+  final String pin;
+
+  @override
+  String toString() => 'LoginDraft(***)';
+}
+
+/// Nháp đăng nhập đang chờ OTP. Chỉ ở RAM.
+final loginDraftProvider = NotifierProvider<LoginDraftNotifier, LoginDraft?>(
+  LoginDraftNotifier.new,
+  name: 'loginDraft',
+);
+
+class LoginDraftNotifier extends Notifier<LoginDraft?> {
+  @override
+  LoginDraft? build() => null;
+
+  void set(LoginDraft? value) => state = value;
 }
 
 /// Thông tin một lần xin mã: gửi tới số nào, khi nào được gửi lại, khi nào
@@ -156,4 +185,46 @@ final class LoginVerified extends LoginStatus {
   const LoginVerified({required this.isNewUser});
 
   final bool isNewUser;
+}
+
+/// Mã đúng và là số mới → chờ người dùng đặt PIN (M-04) rồi mới tạo tài khoản.
+/// Chỉ dùng cho luồng đăng ký; luồng đăng nhập không đi qua trạng thái này.
+final class LoginAwaitingPin extends LoginStatus {
+  const LoginAwaitingPin();
+}
+
+/// Mã đúng (đăng ký), PIN đã đặt → chờ nhập thông tin hộ kinh doanh.
+final class LoginAwaitingInfo extends LoginStatus {
+  const LoginAwaitingInfo();
+}
+
+/// Đăng ký đã qua bước mã, đang chờ đặt PIN. Sống qua lúc chuyển từ màn mã
+/// sang màn PIN (màn mã tự hủy). Chỉ ở RAM; token xác nhận không ghi xuống
+/// máy; `toString` che hết.
+final class RegisterPending {
+  const RegisterPending({
+    required this.phone,
+    required this.draft,
+    required this.verificationToken,
+  });
+
+  final String phone;
+  final RegisterDraft draft;
+  final String verificationToken;
+
+  @override
+  String toString() => 'RegisterPending(***)';
+}
+
+final registerPendingProvider =
+    NotifierProvider<RegisterPendingNotifier, RegisterPending?>(
+      RegisterPendingNotifier.new,
+      name: 'registerPending',
+    );
+
+class RegisterPendingNotifier extends Notifier<RegisterPending?> {
+  @override
+  RegisterPending? build() => null;
+
+  void set(RegisterPending? value) => state = value;
 }
