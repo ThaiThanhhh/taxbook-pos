@@ -56,10 +56,12 @@ dev_dependencies:
   riverpod_generator: ^4.0.9
   # Cùng nhánh với drift 2.35; chạy được với build_runner 2.16.2 (không đòi 2.17).
   drift_dev: ^2.35.2
+  flutter_launcher_icons: 0.14.4
 
 flutter:
   uses-material-design: true
   assets:
+    - assets/images/
     - assets/seed/com_tam.json
   fonts:
     - family: BeVietnamPro
@@ -72,3 +74,10 @@ flutter:
           weight: 600
         - asset: assets/fonts/BeVietnamPro-Bold.ttf
           weight: 700
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/images/taxbook_logo.png"
+  adaptive_icon_background: "#145C4B"
+  adaptive_icon_foreground: "assets/images/taxbook_logo.png"

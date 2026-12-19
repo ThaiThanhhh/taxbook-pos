@@ -105,17 +105,37 @@ class BankStatementRepository {
       return updated;
     } on DioException catch (error) {
       if (!_shouldUseOfflineFallback(error)) rethrow;
-      final updated = line.copyWith(
-        status: matched ? 'MATCHED' : 'UNMATCHED',
-        isAutoMatched: false,
-        matchedLedgerId: matched ? ledgerId : null,
-        clearMatchedLedgerId: !matched,
-      );
-      _knownLines[lineId] = updated;
-      final index = _offlineLines.indexWhere((item) => item.id == lineId);
-      if (index >= 0) _offlineLines[index] = updated;
-      return updated;
+      return _updateLineLocally(lineId, line, matched: matched);
     }
+  }
+
+  BankLine matchOfflineLine(String lineId, {required bool matched}) {
+    final line = _knownLines[lineId];
+    if (line == null) {
+      throw StateError('Không tìm thấy dòng sao kê cần đối soát.');
+    }
+    return _updateLineLocally(lineId, line, matched: matched);
+  }
+
+  BankLine _updateLineLocally(
+    String lineId,
+    BankLine line, {
+    required bool matched,
+  }) {
+    final ledgerId = line.suggestedLedgerId ?? line.matchedLedgerId;
+    if (matched && (ledgerId == null || ledgerId.isEmpty)) {
+      throw StateError('Dòng sao kê chưa có bút toán gợi ý để chốt khớp.');
+    }
+    final updated = line.copyWith(
+      status: matched ? 'MATCHED' : 'UNMATCHED',
+      isAutoMatched: false,
+      matchedLedgerId: matched ? ledgerId : null,
+      clearMatchedLedgerId: !matched,
+    );
+    _knownLines[lineId] = updated;
+    final index = _offlineLines.indexWhere((item) => item.id == lineId);
+    if (index >= 0) _offlineLines[index] = updated;
+    return updated;
   }
 
   bool _shouldUseOfflineFallback(DioException error) {
