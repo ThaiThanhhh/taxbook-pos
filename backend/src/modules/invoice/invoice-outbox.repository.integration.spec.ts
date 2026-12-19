@@ -471,7 +471,18 @@ describeWithDatabase('InvoiceOutbox - PostgreSQL', () => {
       status: 'ISSUED',
       provider_ref: issued.provider_ref,
     });
+// Kiểm tra trạng thái đơn bán sau phát hành.
+const savedSale = await database.query<{
+  status: string;
+}>(
+  `SELECT status
+   FROM public.sales
+   WHERE id = $1 AND household_id = $2`,
+  [saleId, householdId],
+);
 
+expect(savedSale.rows).toHaveLength(1);
+expect(savedSale.rows[0].status).toBe('INVOICED');
     // Hoàn tất lần nữa không được lưu hóa đơn trùng.
     const duplicate = await repository.completeIssued(
       job.id,
@@ -620,7 +631,18 @@ describeWithDatabase('InvoiceOutbox - PostgreSQL', () => {
          WHERE id = $1 AND status = 'RETRY'`,
         [job.id],
       );
+// Đơn hàng chưa được chuyển sang INVOICED khi Retry.
+const retrySale = await database.query<{
+  status: string;
+}>(
+  `SELECT status
+   FROM public.sales
+   WHERE id = $1 AND household_id = $2`,
+  [saleId, householdId],
+);
 
+expect(retrySale.rows).toHaveLength(1);
+expect(retrySale.rows[0].status).toBe('SYNCED');
       // Lần hai: Mock Provider hoạt động trở lại.
       process.env.INVOICE_MOCK_MODE = 'SUCCESS';
 
