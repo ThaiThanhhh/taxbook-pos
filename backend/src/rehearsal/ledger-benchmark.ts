@@ -102,6 +102,21 @@ async function explain(database: Database, sql: string, params: unknown[]) {
   return result.rows[0]['QUERY PLAN'][0];
 }
 
+function planTree(node: Record<string, any>): Record<string, unknown> {
+  return {
+    node_type: node['Node Type'],
+    relation: node['Relation Name'] ?? null,
+    index: node['Index Name'] ?? null,
+    estimated_rows: node['Plan Rows'],
+    actual_rows: node['Actual Rows'],
+    actual_loops: node['Actual Loops'],
+    actual_time_ms: node['Actual Total Time'],
+    shared_hit_blocks: node['Shared Hit Blocks'] ?? 0,
+    shared_read_blocks: node['Shared Read Blocks'] ?? 0,
+    children: (node.Plans ?? []).map((child: Record<string, any>) => planTree(child)),
+  };
+}
+
 async function run() {
   const fixture = await sandbox();
   let database: Database | undefined;
@@ -117,6 +132,7 @@ async function run() {
     const csvData = csvBenchmarkRows();
     await database.query('INSERT INTO ledger_household_lock(household_id) VALUES ($1)', ['benchmark-csv']);
     await insertLedger(database, csvData.ledger);
+    await database.query('ANALYZE ledger_entry');
     const importStart = performance.now();
     const imported = await bank.import('benchmark-csv', csvData.csv);
     const importMs = performance.now() - importStart;
@@ -193,6 +209,7 @@ async function run() {
         FROM generate_series(1,$2::integer) i`, [household, size]);
       await database.query(`INSERT INTO tax_period(id,household_id,label,start_date,end_date,status)
         VALUES ($1,$2,$3,'2026-01-01','2026-12-31','DRAFT')`, [periodId, household, `bench-${size}`]);
+      await database.query('ANALYZE ledger_entry');
     }
     const benchmarkResults: Record<string, unknown>[] = [];
     for (const { household, size, periodId } of performanceRows) {
@@ -205,7 +222,7 @@ async function run() {
       const aggregate = await measure(() => summaries.range(household, { from: '2026-01-01', to: '2026-12-31' }));
       const snapshotTiming = await measure(() => periods.prepareSnapshot(household, periodId), 10);
       benchmarkResults.push({ size, ledger_list: list, aggregate, snapshot: snapshotTiming,
-        page_explain: { actual_total_time_ms: explainPlan['Execution Time'], planning_time_ms: explainPlan['Planning Time'], shared_hit_blocks: explainPlan.Plan?.['Shared Hit Blocks'], shared_read_blocks: explainPlan.Plan?.['Shared Read Blocks'], plan_node: explainPlan.Plan?.['Node Type'] } });
+        page_explain: { actual_total_time_ms: explainPlan['Execution Time'], planning_time_ms: explainPlan['Planning Time'], plan: planTree(explainPlan.Plan) } });
     }
     console.log(JSON.stringify({ result: 'PASS', database: 'isolated PostgreSQL rehearsal schema', migration,
       csv_reconciliation: csvMetrics, ledger_performance: benchmarkResults,
