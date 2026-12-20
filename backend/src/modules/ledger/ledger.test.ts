@@ -294,14 +294,17 @@ test('unverified repository tax parameters are not published as official', async
   assert.equal((await request('/tax/params?as_of=2026-02-30')).status, 422);
 });
 
-test('concurrent retries create exactly one expense and posting', async () => {
-  const key = randomUUID();
-  const results = await Promise.all(Array.from({ length: 8 }, () => request('/expenses', {
-    household: 'house-concurrent', method: 'POST', key, body: expense,
-  })));
-  assert.ok(results.every(result => result.status === 201));
-  assert.equal(new Set(results.map(result => result.body.id)).size, 1);
-  assert.equal((await request('/ledger', { household: 'house-concurrent' })).body.items.length, 1);
+test('10, 50 and 100 concurrent expense retries create exactly one expense and posting', async () => {
+  for (const requestCount of [10, 50, 100]) {
+    const key = randomUUID();
+    const household = `house-concurrent-${requestCount}`;
+    const results = await Promise.all(Array.from({ length: requestCount }, () => request('/expenses', {
+      household, method: 'POST', key, body: expense,
+    })));
+    assert.ok(results.every(result => result.status === 201));
+    assert.equal(new Set(results.map(result => result.body.id)).size, 1);
+    assert.equal((await request('/ledger', { household })).body.items.length, 1);
+  }
 });
 
 test('sale cancellation creates balancing entries exactly once without deleting originals', async () => {
