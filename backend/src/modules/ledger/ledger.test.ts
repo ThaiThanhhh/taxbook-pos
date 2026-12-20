@@ -297,6 +297,49 @@ test('sale cancellation creates balancing entries exactly once without deleting 
   await assert.rejects(() => service.reverseSale('house-b', 'sale-01', 'Wrong household'));
 });
 
+test('cancelling a split payment preserves originals and dates, and respects a confirmed period', async () => {
+  const household = 'qa-cancel-split';
+  const other = 'qa-cancel-split-other';
+  const service = app.get(LedgerService);
+  const sale: SalePosting = {
+    sale_id: 'same-sale-id', entry_date: '2026-10-31', amount_vnd: 15000, sector_code: 'SERVICE',
+    payments: [{ method: 'CASH', amount_vnd: 5000 }, { method: 'QR_TRANSFER', amount_vnd: 10000 }],
+  };
+  await service.recordSale(household, sale);
+  await service.recordSale(other, sale);
+  const read = async (id: string) => {
+    const response = await request('/ledger', { household: id });
+    assert.equal(response.status, 200);
+    return response.body.items as { id: string; ref_id: string; ref_type: string; entry_date: string;
+      book: string; type: string; amount_vnd: number }[];
+  };
+  const originals = await read(household);
+  const otherOriginals = await read(other);
+  assert.equal(originals.length, 3);
+  assert.equal(otherOriginals.length, 3);
+
+  assert.deepEqual(await service.reverseSale(household, sale.sale_id, 'Customer cancelled'), { duplicate: false });
+  const afterCancellation = await read(household);
+  assert.equal(afterCancellation.length, originals.length * 2);
+  for (const original of originals) {
+    assert.deepEqual(afterCancellation.find(row => row.id === original.id), original);
+    const reversals = afterCancellation.filter(row => row.ref_type === 'SALE_REVERSAL' && row.ref_id === original.id);
+    assert.equal(reversals.length, 1);
+    const [reversal] = reversals;
+    assert.deepEqual([reversal.entry_date, reversal.book, reversal.type, reversal.amount_vnd],
+      [sale.entry_date, original.book, original.type, -original.amount_vnd]);
+  }
+  assert.deepEqual(await service.reverseSale(household, sale.sale_id, 'Customer cancelled'), { duplicate: true });
+  assert.deepEqual(await read(household), afterCancellation);
+  assert.deepEqual(await read(other), otherOriginals);
+
+  await lockPeriod(other, sale.entry_date, sale.entry_date);
+  await assert.rejects(() => service.reverseSale(other, sale.sale_id, 'Closed period'), {
+    status: 409, response: { code: 'PERIOD_LOCKED', message: 'Tax period is locked' },
+  });
+  assert.deepEqual(await read(other), otherOriginals);
+});
+
 test('Sales adapter can participate in caller transaction and roll back all ledger entries', async () => {
   const service = app.get(LedgerService);
   const input = { sale_id: 'transaction-sale', entry_date: '2026-10-31', amount_vnd: 100,
