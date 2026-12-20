@@ -39,30 +39,47 @@ and each measurement warms up once before 20 samples (snapshot uses 10). It reco
 execution/planning time and shared blocks. These timings describe one GitHub Actions
 PostgreSQL 16 run; compare like-for-like environments before proposing indexes.
 
-## Recorded run
+## V4 recorded run
 
-GitHub Actions run [`50690079929`](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50690079929)
-completed successfully on PostgreSQL 16.16, commit `cf347ad674e2b30271593412ddc1d7be24304b5d`.
-The workflow used one shared CI runner; timings are a baseline for comparison, not a
-service-level objective or production capacity claim.
+GitHub Actions run [`50691415560`](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50691415560)
+completed successfully on PostgreSQL 16.16, commit `caadd132f6913cc07bcb8db7fb0522597c603de4`.
+Measurements came from one shared GitHub Actions runner and are a comparison baseline,
+not a service-level objective or production capacity claim.
 
-| Ledger rows | List p50 / p95 (ms) | Aggregate p50 / p95 (ms) | Snapshot p50 / p95 (ms) | EXPLAIN current page query |
+| Ledger rows | List p50 / p95 / p99 (ms) | Aggregate p50 / p95 / p99 (ms) | Snapshot p50 / p95 / p99 (ms) | EXPLAIN current page query |
 | ---: | ---: | ---: | ---: | --- |
-| 1,000 | 1.43 / 2.07 | 0.73 / 0.82 | 3.56 / 4.16 | 0.851 ms; bitmap heap scan and sort; 27 shared hits |
-| 10,000 | 6.90 / 7.14 | 3.24 / 3.48 | 6.30 / 6.85 | 6.873 ms; bitmap heap scan and sort; 235 shared hits |
-| 100,000 | 35.88 / 37.36 | 19.06 / 20.74 | 23.32 / 24.40 | 39.100 ms; parallel sequential scan and gather merge; 1,769 shared hits |
+| 1,000 | 1.01 / 1.60 / 2.51 | 0.55 / 0.59 / 0.63 | 1.68 / 2.75 / 2.75 | 0.612 ms; bitmap heap scan and sort |
+| 10,000 | 5.06 / 5.50 / 6.13 | 2.21 / 2.32 / 2.49 | 3.38 / 5.34 / 5.34 | 5.127 ms; bitmap heap scan and sort |
+| 50,000 | 16.66 / 16.92 / 17.13 | 12.67 / 12.74 / 12.76 | 13.89 / 14.00 / 14.00 | 19.703 ms; parallel sequential scan and gather merge |
+| 100,000 | 25.58 / 25.79 / 26.39 | 13.82 / 14.12 / 14.16 | 17.62 / 24.17 / 24.17 | 28.108 ms; parallel sequential scan and gather merge |
 
-The CSV run imported 1,000 rows in 364.94 ms and returned 600 suggestions, all correct
-(precision 1.0; unique-unambiguous recall 1.0; recall including ambiguous cases
-0.8571). There were zero false suggestions, zero automatic matches and zero confirmed
-matches after import. A repeated import added zero rows, and a file with an invalid
-row was rejected without inserting any rows. The 100 ambiguous rows were abstentions.
-This result does not settle the BA's ≥80% acceptance definition.
+Each listed operation used 20 samples except snapshot, which used 10. With these small
+sample counts, p99 is the observed maximum and should not be treated as a production
+tail-latency estimate. `EXPLAIN (ANALYZE, BUFFERS)` showed 27 shared-hit blocks at
+1,000 rows, 236 at 10,000, and 2,634 at both 50,000 and 100,000. The last two plans
+scan and sort a large candidate set for a page of 51 rows. The simplified predicate
+query had the same broad plan and nearly identical query time, so removing optional
+predicates alone is not supported as an optimization. A household/date/id index can
+be evaluated separately after measuring write cost and confirming production query
+shape; no index or schema change is included here.
 
-The plan evidence at 100,000 rows shows the first-page implementation scans and sorts
-the household's candidate rows instead of using an index that preserves the requested
-date/id ordering. The simplified predicate query showed the same broad plan and nearly
-the same execution time (38.478 ms), so removing optional predicates alone is not
-supported as an optimization. Consider a household/date/id covering index only in a
-separate reviewed change after measuring write cost and confirming the production
-query shape. No index or schema change is included here.
+### CSV sizes and correctness
+
+| CSV rows | First import (ms) | First import rows/s | Retry p50 / p95 / p99 (ms) | Suggestions | Precision | Recall unique / including ambiguous |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 22.72 | 4,401.03 | 14.93 / 20.49 / 20.71 | 60 | 100% | 100% / 85.71% |
+| 500 | 63.55 | 7,868.42 | 46.67 / 55.37 / 56.75 | 300 | 100% | 100% / 85.71% |
+| 1,000 | 143.80 | 6,953.86 | 98.61 / 112.43 / 112.88 | 600 | 100% | 100% / 85.71% |
+| 5,000 | 559.84 | 8,931.13 | 463.25 / 531.27 / 552.52 | 3,000 | 100% | 100% / 85.71% |
+
+Across each dataset, all suggestions were correct, with zero false suggestions, zero
+automatic matches, and zero confirmed matches after import. Ambiguous exact rows were
+abstained; same-amount/wrong-date, same-date/wrong-amount, extras and missing ledger
+lines were part of the ground truth. Reimporting identical bytes added zero rows; an
+invalid-row file was rejected without partial insertion. These precision/recall values
+do not settle BA's ≥80% acceptance definition because the denominator and treatment of
+ambiguous cases remain unapproved.
+
+The Node benchmark runner reported 3,203.924 ms user CPU, 1,562.707 ms system CPU and
+146.12 MiB peak RSS for the full run. PostgreSQL service CPU/RAM were not exposed by
+this Actions harness and are not inferred from Node metrics.
