@@ -1,8 +1,31 @@
 # Ledger & Tax QA continuation — 2026-12-21
 
 Tác giả: Lê Hoài Bảo (`052205001004`). Nhánh: `hoai-bao/ledger-qa-reconciliation`.
-Đây là bằng chứng mới nhất cho nhánh QA; các SHA/kết quả cũ trong tài liệu bàn giao
-khác không đại diện cho HEAD hiện tại.
+Các phần phía dưới ghi lịch sử tại HEAD `d3a6121`, không đại diện cho HEAD hiện tại.
+Đọc phần V4 mới dưới đây và kiểm tra [checks PR #71](https://github.com/ThaiThanhhh/taxbook-pos/pull/71/checks)
+trước khi dùng trạng thái CI cho bàn giao.
+
+## Cập nhật V4 — HEAD hiện hành
+
+- PR #71 vẫn Ready for review, chưa có review/approval; reviewer được yêu cầu là
+  Quang Dũng (`NguyenQuangDung0309`) và Tấn Tài (`Taiphan05`). Không merge.
+- Thêm API route handoff, script mentor demo 5–10 phút và cập nhật checklist/report.
+  Các thay đổi source/test tại HEAD gồm stress concurrency 10/50/100 cho expense
+  idempotency, OCR confirm, sale posting, CSV import, sale cancellation và bank match.
+- Ledger/Tax local PGlite suite tại source HEAD gần nhất: 46 pass, 1 skip (test
+  independent PostgreSQL connections cần `TEST_DATABASE_URL`). PostgreSQL 16 CI đã
+  chạy migration/demo; xem PR Checks để xác nhận lại ở HEAD hiện tại.
+- CSV và scale benchmark mới nhất, số p50/p95/p99, `EXPLAIN ANALYZE` và runner
+  resource metrics nằm trong [LEDGER_BENCHMARK.md](LEDGER_BENCHMARK.md) và PR #73.
+- Full dev/tooling audit sau same-major patch: 22 advisory (1 high, 18 moderate,
+  3 low); production audit 0. Chi tiết ở
+  [DEV_DEPENDENCY_AUDIT_2026-12-21.md](../security/DEV_DEPENDENCY_AUDIT_2026-12-21.md)
+  và PR #74.
+- API route/auth/cURL/error guide ở [API_HANDOFF.md](../../API_HANDOFF.md). OpenAPI
+  route Tax/Reports chưa được triển khai vẫn cần BA/owner decision; không xem là API
+  đang chạy.
+- Phân loại 10 task và danh sách owner chờ được cập nhật trong
+  [PERSONAL_REPORT_VI.md](PERSONAL_REPORT_VI.md).
 
 ## HEAD và CI
 
