@@ -39,5 +39,30 @@ and each measurement warms up once before 20 samples (snapshot uses 10). It reco
 execution/planning time and shared blocks. These timings describe one GitHub Actions
 PostgreSQL 16 run; compare like-for-like environments before proposing indexes.
 
-Results belong in the PR's CI log, linked here after the first successful run. No
-index or schema change is included without query-plan evidence and a separate review.
+## Recorded run
+
+GitHub Actions run [`50690079929`](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50690079929)
+completed successfully on PostgreSQL 16.16, commit `cf347ad674e2b30271593412ddc1d7be24304b5d`.
+The workflow used one shared CI runner; timings are a baseline for comparison, not a
+service-level objective or production capacity claim.
+
+| Ledger rows | List p50 / p95 (ms) | Aggregate p50 / p95 (ms) | Snapshot p50 / p95 (ms) | EXPLAIN current page query |
+| ---: | ---: | ---: | ---: | --- |
+| 1,000 | 1.43 / 2.07 | 0.73 / 0.82 | 3.56 / 4.16 | 0.851 ms; bitmap heap scan and sort; 27 shared hits |
+| 10,000 | 6.90 / 7.14 | 3.24 / 3.48 | 6.30 / 6.85 | 6.873 ms; bitmap heap scan and sort; 235 shared hits |
+| 100,000 | 35.88 / 37.36 | 19.06 / 20.74 | 23.32 / 24.40 | 39.100 ms; parallel sequential scan and gather merge; 1,769 shared hits |
+
+The CSV run imported 1,000 rows in 364.94 ms and returned 600 suggestions, all correct
+(precision 1.0; unique-unambiguous recall 1.0; recall including ambiguous cases
+0.8571). There were zero false suggestions, zero automatic matches and zero confirmed
+matches after import. A repeated import added zero rows, and a file with an invalid
+row was rejected without inserting any rows. The 100 ambiguous rows were abstentions.
+This result does not settle the BA's ≥80% acceptance definition.
+
+The plan evidence at 100,000 rows shows the first-page implementation scans and sorts
+the household's candidate rows instead of using an index that preserves the requested
+date/id ordering. The simplified predicate query showed the same broad plan and nearly
+the same execution time (38.478 ms), so removing optional predicates alone is not
+supported as an optimization. Consider a household/date/id covering index only in a
+separate reviewed change after measuring write cost and confirming the production
+query shape. No index or schema change is included here.
