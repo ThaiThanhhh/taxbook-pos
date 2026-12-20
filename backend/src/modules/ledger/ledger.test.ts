@@ -525,6 +525,28 @@ test('concurrent bank matches allow only one line per ledger entry', async () =>
   assert.deepEqual(results.map(result => result.status).sort(), [200,409]);
 });
 
+test('10, 50 and 100 concurrent bank matches cannot claim one ledger entry more than once', async () => {
+  for (const requestCount of [10, 50, 100]) {
+    const household = `race-bank-${requestCount}`;
+    const day = '2026-10-31';
+    const amount = 10_000 + requestCount;
+    await app.get(LedgerService).recordSale(household, { sale_id: `sale-${requestCount}`, entry_date: day,
+      amount_vnd: amount, sector_code: 'SERVICE', payments: [{ method: 'QR_TRANSFER', amount_vnd: amount }] });
+    const rows = Array.from({ length: requestCount }, (_, index) => `${day},${amount},line-${index}`);
+    assert.equal((await uploadCsv(`txn_date,amount_vnd,description\n${rows.join('\n')}`, household)).body.imported, requestCount);
+    const lines = (await request('/bank-statements/matches?limit=200', { household })).body.items;
+    assert.equal(lines.length, requestCount);
+    const ledgerId = lines[0].suggested_ledger_id;
+    assert.ok(ledgerId);
+    const results = await Promise.all(lines.map((line: any) => request(`/bank-statements/${line.id}/match`, {
+      household, method: 'POST', key: randomUUID(), body: { action: 'CONFIRM', ledger_id: ledgerId },
+    })));
+    assert.equal(results.filter(result => result.status === 200).length, 1);
+    assert.equal(results.filter(result => result.status === 409).length, requestCount - 1);
+    assert.equal((await request('/bank-statements/matches?status=MATCHED&limit=200', { household })).body.items.length, 1);
+  }
+});
+
 test('JWT rejects wrong issuer, audience, signing secret, missing expiry and household', async () => {
   for (const [claims, key, options] of [
     [{ household_id: 'house-a', role: 'OWNER' }, secret, { issuer: 'wrong', audience: 'taxbook-pos-api', expiresIn: 60 }],
