@@ -1,0 +1,58 @@
+[
+  {
+    "id": "NGUONG_DOANH_THU_NAM",
+    "title": "Ngưỡng doanh thu năm và nghĩa vụ thuế của hộ kinh doanh",
+    "source": "docs/tax-rules/tax-rules.md (BR-05, BR-06)",
+    "status": "DRAFT_UNVERIFIED",
+    "keywords": ["nguong", "mien thue", "khong phai nop", "muc doanh thu", "1 ty", "vuot nguong"],
+    "content": "Hộ có doanh thu cả năm không vượt ngưỡng trong bộ tham số thuế thì số thuế phải nộp bằng 0, nhưng app vẫn hiển thị chi tiết để giải thích. Doanh thu được cộng dồn từ đầu năm để xác định mức doanh thu. Giá trị ngưỡng là dữ liệu có phiên bản, không gán cứng trong app."
+  },
+  {
+    "id": "TY_LE_THEO_NGANH",
+    "title": "Tỷ lệ thuế GTGT và TNCN theo nhóm ngành",
+    "source": "docs/tax-rules/tax-rules.md §3, ADR-012",
+    "status": "DRAFT_UNVERIFIED",
+    "keywords": ["ty le", "thue suat", "phan tram", "nganh", "gtgt", "tncn", "hang hoa", "dich vu", "an uong"],
+    "content": "Thuế tính theo ngành của từng sản phẩm (product.sector_code): GOODS_DISTRIBUTION (hàng hóa), SERVICE (dịch vụ), PRODUCTION_TRANSPORT (sản xuất, vận tải, ăn uống), OTHER (khác). Mỗi ngành có tỷ lệ GTGT và TNCN riêng lấy từ bộ tham số thuế đang gắn với kỳ."
+  },
+  {
+    "id": "PHUONG_PHAP_TNCN",
+    "title": "Hai cách tính thuế TNCN khi doanh thu năm vượt ngưỡng",
+    "source": "docs/tax-rules/tax-rules.md (BR-05, PitMethod)",
+    "status": "DRAFT_UNVERIFIED",
+    "keywords": ["cach tinh", "phuong phap", "tncn", "loi nhuan", "15", "ratio revenue", "profit"],
+    "content": "Với mức doanh thu từ ngưỡng đến 3 tỷ, hộ chọn một trong hai cách: theo tỷ lệ trên phần doanh thu vượt ngưỡng (RATIO_REVENUE), hoặc 15% trên lợi nhuận là doanh thu trừ chi phí (PROFIT_15). App hiện cả hai số để so sánh trước khi chọn; có thể đổi trong Cài đặt."
+  },
+  {
+    "id": "HOA_DON_DIEN_TU",
+    "title": "Hóa đơn điện tử khi chạm ngưỡng doanh thu",
+    "source": "docs/tax-rules/tax-rules.md (BR-06, BR-09)",
+    "status": "DRAFT_UNVERIFIED",
+    "keywords": ["hoa don dien tu", "xuat hoa don", "dang ky hoa don", "may tinh tien", "pos"],
+    "content": "Khi doanh thu năm đạt 80% ngưỡng, app nhắc chuẩn bị hóa đơn điện tử. Khi đạt ngưỡng, hóa đơn điện tử trở thành bắt buộc và hộ cần đăng ký trong thời hạn ghi ở bộ tham số thuế. Trong đề tài, hóa đơn gửi qua nhà cung cấp sandbox."
+  },
+  {
+    "id": "SO_SACH_KE_TOAN",
+    "title": "Mẫu sổ sách kế toán của hộ kinh doanh",
+    "source": "docs/tax-rules/tax-rules.md §2",
+    "status": "DRAFT_UNVERIFIED",
+    "keywords": ["so sach", "mau so", "s1a", "s2a", "ke toan", "chung tu", "luu tru"],
+    "content": "Sổ thu chi được xuất theo mẫu S1a hoặc S2a–S2e tùy mức doanh thu. Ngày ghi sổ là ngày tạo đơn trên máy (client_created_at). Đơn đã lưu không sửa, không xóa; sai thì hủy bằng bút toán đảo."
+  },
+  {
+    "id": "CHI_PHI_TIEN_MAT",
+    "title": "Chi phí trả tiền mặt từ 5 triệu đồng",
+    "source": "docs/tax-rules/tax-rules.md (quy tắc phụ)",
+    "status": "DRAFT_UNVERIFIED",
+    "keywords": ["chi phi", "tien mat", "5 trieu", "duoc tru", "chung tu chi"],
+    "content": "Chi phí từ 5 triệu đồng thanh toán bằng tiền mặt có thể không được trừ khi tính thuế theo lợi nhuận. App cảnh báo khi ghi khoản chi như vậy. Chi phí chỉ ảnh hưởng thuế khi hộ chọn cách tính theo lợi nhuận."
+  },
+  {
+    "id": "CHOT_KY_THUE",
+    "title": "Chốt kỳ thuế và khóa dữ liệu",
+    "source": "SRS v1.2 (FR-13, BR-03, BR-04)",
+    "status": "DRAFT_UNVERIFIED",
+    "keywords": ["chot ky", "khoa so", "to khai", "sua so lieu", "period locked"],
+    "content": "Sau khi chốt kỳ, dữ liệu của kỳ bị khóa: không sửa, không hủy được. Kỳ giữ phiên bản tham số thuế lúc tạo, đổi tham số sau này không làm thay đổi kỳ cũ. Tờ khai nháp chỉ để tham khảo, không thay thế tư vấn thuế."
+  }
+]

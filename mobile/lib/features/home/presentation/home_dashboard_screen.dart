@@ -163,7 +163,9 @@ const _featuredNewsPool = <_FeaturedNews>[
 ];
 
 class HomeDashboardScreen extends ConsumerStatefulWidget {
-  const HomeDashboardScreen({super.key});
+  const HomeDashboardScreen({super.key, this.showBottomNav = true});
+
+  final bool showBottomNav;
 
   @override
   ConsumerState<HomeDashboardScreen> createState() =>
@@ -244,13 +246,29 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
         .toList();
   }
 
+  String _formatVietnameseDate(DateTime date) {
+    try {
+      final formatted = DateFormat('EEEE, dd/MM/yyyy', 'vi').format(date);
+      return '${formatted[0].toUpperCase()}${formatted.substring(1)}';
+    } on Exception {
+      const weekdays = [
+        'Thứ Hai',
+        'Thứ Ba',
+        'Thứ Tư',
+        'Thứ Năm',
+        'Thứ Sáu',
+        'Thứ Bảy',
+        'Chủ Nhật',
+      ];
+      return '${weekdays[date.weekday - 1]}, ${DateFormat('dd/MM/yyyy').format(date)}';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final formattedToday = DateFormat('EEEE, dd/MM/yyyy', 'vi').format(today);
-    final todayLabel =
-        '${formattedToday[0].toUpperCase()}${formattedToday.substring(1)}';
+    final todayLabel = _formatVietnameseDate(today);
     final dayIndex = DateTime.now().difference(DateTime(2026, 1, 1)).inDays;
     final start = (dayIndex * 3) % _featuredNewsPool.length;
     final dailyNews = List.generate(
@@ -277,7 +295,9 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
       onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
         backgroundColor: AppColors.background,
-        bottomNavigationBar: const AppBottomNavBar(selectedIndex: 0),
+        bottomNavigationBar: widget.showBottomNav
+            ? const AppBottomNavBar(selectedIndex: 0)
+            : null,
         body: AnnotatedRegion<SystemUiOverlayStyle>(
           value: const SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,

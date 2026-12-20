@@ -1,0 +1,60 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:dt13_pos/core/constants/app_env.dart';
+import 'package:dt13_pos/core/db/app_database_provider.dart';
+import 'package:dt13_pos/core/network/network_providers.dart';
+import 'package:dt13_pos/core/network/network_status_provider.dart';
+import 'package:dt13_pos/core/utils/app_logger.dart';
+import 'package:dt13_pos/core/utils/sync_request_hub.dart';
+import 'package:dt13_pos/core/utils/system_clock.dart';
+import 'package:dt13_pos/features/sync/data/drift_outbox_store.dart';
+import 'package:dt13_pos/features/sync/data/fake_sync_remote.dart';
+import 'package:dt13_pos/features/sync/data/sync_remote_dio.dart';
+import 'package:dt13_pos/features/sync/domain/outbox_store.dart';
+import 'package:dt13_pos/features/sync/domain/outbox_worker.dart';
+import 'package:dt13_pos/features/sync/domain/sync_coordinator.dart';
+import 'package:dt13_pos/features/sync/domain/sync_remote.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+part 'sync_providers.g.dart';
+
+@Riverpod(keepAlive: true)
+OutboxStore outboxStore(Ref ref) =>
+    DriftOutboxStore(ref.watch(appDatabaseProvider));
+
+@Riverpod(keepAlive: true)
+SyncRemote syncRemote(Ref ref) {
+  final env = ref.watch(appEnvProvider);
+  if (env.useFakeSync) return FakeSyncRemote();
+  return SyncRemoteDio(client: ref.watch(apiClientProvider), env: env);
+}
+
+/// Đúng MỘT worker cho cả app: mutex F11 nằm trong đối tượng này.
+@Riverpod(keepAlive: true)
+OutboxWorker outboxWorker(Ref ref) => OutboxWorker(
+  store: ref.watch(outboxStoreProvider),
+  remote: ref.watch(syncRemoteProvider),
+  clock: ref.watch(clockProvider),
+  random: Random(),
+);
+
+/// Chưa tự chạy: `SyncLifecycleHost` gọi `start()` khi app dựng xong.
+@Riverpod(keepAlive: true)
+SyncCoordinator syncCoordinator(Ref ref) {
+  final coordinator = SyncCoordinator(
+    worker: ref.watch(outboxWorkerProvider),
+    store: ref.watch(outboxStoreProvider),
+    network: ref.watch(networkStatusProvider),
+    clock: ref.watch(clockProvider),
+    saveRequests: ref.watch(syncRequestHubProvider).requests,
+    // Chỉ loại lỗi; không log payload, header hay token.
+    onError: (error, stackTrace) => AppLogger.e(
+      'Lượt gửi đơn bị lỗi',
+      error: error.runtimeType,
+      stackTrace: stackTrace,
+    ),
+  );
+  ref.onDispose(() => unawaited(coordinator.dispose()));
+  return coordinator;
+}

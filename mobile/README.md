@@ -60,6 +60,15 @@ Thử Android thật sau khi `flutter pub get` (dừng/chạy lại app, không 
 3. Mở `/settings`, Đăng xuất → `/login`; mở lại vẫn `/login`; dữ liệu đơn còn nguyên.
 4. Prod trên dữ liệu sạch: bấm đăng nhập → hiện “Chưa nối máy chủ”, không ghi token.
 
+## Thử 5 đơn offline
+
+1. Trên Android thật, chạy debug bằng `dev.json` (`ENABLE_FAKE_SYNC=true`) và đăng nhập bằng `123456`. Dùng dữ liệu thử riêng; đơn gửi bằng fake không được gửi lại lên server.
+2. Bật chế độ máy bay, tắt Wi-Fi nếu máy vẫn bật. Vào Bán hàng và kiểm tra banner mất mạng.
+3. Bán và thu tiền 5 đơn, ghi lại 5 số phiếu. Banner vẫn báo mất mạng; trong DB có thêm 5 đơn và 5 dòng outbox `pending`.
+4. Buộc dừng app trong Cài đặt Android (không xóa dữ liệu). Mở lại khi vẫn offline, kiểm tra 5 dòng đó vẫn `pending`.
+5. Tắt chế độ máy bay, nối Wi-Fi/4G rồi quay lại Bán hàng; chờ banner hiện “Đã gửi hết” nếu không có đơn khác đang chờ.
+6. Mở lại app và đối soát DB: đúng 5 số phiếu, 5 dòng outbox tương ứng chuyển sang `done`, mỗi dòng một key riêng, không thêm dòng mới. Có thể lấy `dt13_pos.sqlite` bằng Device Explorer trên bản debug. Fake không kiểm được số tạo trên P2.
+
 ## Design system
 
 Font Be Vietnam Pro (OFL) nằm trong `assets/fonts/` — xem `assets/fonts/README.md`

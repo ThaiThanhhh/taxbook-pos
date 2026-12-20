@@ -1,3 +1,6 @@
+import 'package:dt13_pos/core/db/outbox_summary_provider.dart';
+import 'package:dt13_pos/core/network/network_status_provider.dart';
+import 'package:dt13_pos/core/ports/outbox_summary.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
@@ -11,6 +14,7 @@ import 'package:dt13_pos/features/sales/presentation/widgets/cart_line_tile.dart
 import 'package:dt13_pos/features/sales/presentation/widgets/cart_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 /// Fixture: giá theo com_tam.json.
@@ -36,7 +40,10 @@ Future<ProviderContainer> _pumpSales(WidgetTester tester) async {
   addTearDown(tester.view.reset);
 
   final container = ProviderContainer(
-    overrides: [productCatalogProvider.overrideWithValue(_FakeCatalog())],
+    overrides: [
+      ...bannerOverrides(),
+      productCatalogProvider.overrideWithValue(_FakeCatalog()),
+    ],
   );
   addTearDown(container.dispose);
   await tester.pumpWidget(
@@ -107,6 +114,13 @@ Future<void> _tapStep(WidgetTester tester, String name, String tooltip) async {
   await tester.pump();
 }
 
+/// F12: banner màn bán không mở SQLite, không gọi plugin mạng.
+List<Override> bannerOverrides() => [
+  networkOnlineProvider.overrideWith((ref) => Stream.value(true)),
+  outboxSummaryProvider.overrideWith(
+    (ref) => Stream.value(OutboxSummary.empty),
+  ),
+];
 void main() {
   testWidgets('f07_double', (tester) async {
     final container = await _pumpSales(tester);

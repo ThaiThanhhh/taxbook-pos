@@ -12,7 +12,9 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 class ReportsHubScreen extends ConsumerWidget {
-  const ReportsHubScreen({super.key});
+  const ReportsHubScreen({super.key, this.showBottomNav = true});
+
+  final bool showBottomNav;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,7 +27,9 @@ class ReportsHubScreen extends ConsumerWidget {
         automaticallyImplyLeading: false,
         title: const Text('Báo cáo kinh doanh'),
       ),
-      bottomNavigationBar: const AppBottomNavBar(selectedIndex: 1),
+      bottomNavigationBar: showBottomNav
+          ? const AppBottomNavBar(selectedIndex: 1)
+          : null,
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.padding),
         children: [

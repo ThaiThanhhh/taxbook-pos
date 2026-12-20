@@ -1,3 +1,4 @@
+import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_repository.dart';
@@ -74,7 +75,7 @@ GoRouter _testRouter() {
         builder: (_, _) => const BusinessSetupScreen(),
       ),
       GoRoute(
-        path: '/sales',
+        path: AppRoutes.sales,
         builder: (_, _) => const Scaffold(body: Text('Bán hàng')),
       ),
     ],

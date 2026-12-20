@@ -44,6 +44,11 @@ class Orders extends Table {
   TextColumn get createdAt => text().named('created_at')();
   TextColumn get devicePrefix => text().named('device_prefix')();
 
+  /// F17. Null cho đến khi có phản hồi thật. Không bịa mã cơ quan thuế.
+  TextColumn get invoiceStatus => text().named('invoice_status').nullable()();
+  TextColumn get invoiceCode => text().named('invoice_code').nullable()();
+  TextColumn get lookupUrl => text().named('lookup_url').nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }

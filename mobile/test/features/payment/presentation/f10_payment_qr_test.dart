@@ -26,6 +26,10 @@ final class _FakeBankStore implements BankSettingsStore {
 
   @override
   Future<void> save(BankSettings settings) async => _settings = settings;
+
+  @override
+  Future<void> markSynced() async =>
+      _settings = _settings.copyWith(pendingSync: false);
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

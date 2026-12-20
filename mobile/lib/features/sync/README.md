@@ -2,7 +2,7 @@ Offline sync — Gia Bảo
 
 Hàng đợi đồng bộ, retry, idempotency và xử lý xung đột.
 
-## F11 – OutboxWorker (chưa nối vào app)
+## F11 – OutboxWorker
 
 - `domain/` Dart thuần, không Flutter/drift/Dio, không import feature khác.
   - `sync_remote.dart` — `SyncRemote.send(payload, idempotencyKey)` → `SyncAck`
@@ -24,5 +24,26 @@ Một lượt `run()`:
    mất mạng, 5xx → failed_retryable kèm `next_attempt_at`.
 
 Gửi lại luôn dùng đúng `payload_json` và `idempotency_key` đã lưu.
-`failed_permanent` không bao giờ được gửi lại. Chưa có: remote Dio thật,
-tự chạy khi mở app, theo dõi mạng.
+`failed_permanent` không bao giờ được gửi lại.
+
+## F12 – gắn worker vào đời sống app (không workmanager)
+
+- `domain/sync_coordinator.dart` – gọi `OutboxWorker.run()` khi: mạng
+  `false → true`, app resume, SaveOrder lưu xong (qua `core/ports/sync_trigger.dart`).
+  Đang có lượt thì chỉ hẹn thêm một lượt, không chạy song song; mutex F11 vẫn giữ.
+- `start()` và `onResume()` đưa `sending` cũ hơn 2 phút về `pending`
+  trước khi gửi, dùng `clockProvider`.
+- `presentation/sync_lifecycle_host.dart` – bọc `MaterialApp.builder`.
+- Banner màn bán đọc `core/db/outbox_summary_provider.dart` và
+  `core/network/network_status_provider.dart`.
+
+## F13 – gửi từng đơn
+
+- PR này chạy **fake ở dev** (`ENABLE_FAKE_SYNC=true`), chưa nối mock P2.
+  Fake không gọi mạng; chỉ dùng dữ liệu thử, vì outbox đã `done` sẽ không gửi lại.
+- Khi không dùng fake, `SyncRemoteDio` dùng `ApiClient` để POST lên
+  `ORDERS_PATH` (`/v1/orders`) tính từ gốc của `API_BASE_URL`.
+  Gửi nguyên JSON từ SaveOrder và lấy `Idempotency-Key` từ outbox.
+  Đây là payload tạm; chưa đối chiếu `OrderCreate` của hợp đồng thật.
+- Body không đọc được → `UNPARSEABLE`, thử lại bằng cùng key, kể cả khi
+  mã HTTP là 200/201. Prod kiểm tra URL trước khi dựng app.

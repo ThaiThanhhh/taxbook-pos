@@ -223,11 +223,12 @@ void main() {
         OutboxState.failedPermanent,
       );
 
-      // 3. retryable: true tường minh → retryable.
+      // F13: 422 luôn permanent khi đọc được phản hồi, kể cả có cờ true.
       expect(
         classifyAck(const SyncAck(statusCode: 422, retryable: true)),
-        OutboxState.failedRetryable,
+        OutboxState.failedPermanent,
       );
+      // retryable: true với 5xx → retryable.
       expect(
         classifyAck(const SyncAck(statusCode: 500, retryable: true)),
         OutboxState.failedRetryable,

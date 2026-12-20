@@ -15,4 +15,16 @@ String vnDayKey(DateTime instant) {
   return '${_two(vn.year % 100)}${_two(vn.month)}${_two(vn.day)}';
 }
 
+/// Khóa nhóm kiêm nhãn ngày `dd/MM/yyyy` theo giờ Việt Nam.
+String vnCalendarDayLabel(DateTime instant) {
+  final vn = instant.toUtc().add(kVietnamUtcOffset);
+  return '${_two(vn.day)}/${_two(vn.month)}/${vn.year.toString().padLeft(4, '0')}';
+}
+
+/// Giờ `HH:mm` theo giờ Việt Nam, không phụ thuộc múi giờ của thiết bị.
+String vnTimeLabel(DateTime instant) {
+  final vn = instant.toUtc().add(kVietnamUtcOffset);
+  return '${_two(vn.hour)}:${_two(vn.minute)}';
+}
+
 String _two(int value) => value.toString().padLeft(2, '0');

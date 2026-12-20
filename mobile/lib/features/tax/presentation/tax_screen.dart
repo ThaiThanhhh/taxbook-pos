@@ -38,7 +38,9 @@ enum _TaxPeriod {
 }
 
 class TaxScreen extends ConsumerStatefulWidget {
-  const TaxScreen({super.key});
+  const TaxScreen({super.key, this.showBottomNav = true});
+
+  final bool showBottomNav;
 
   @override
   ConsumerState<TaxScreen> createState() => _TaxScreenState();
@@ -80,7 +82,9 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
         leading: const AppBackButton(),
         title: const Text('Thuế tạm tính'),
       ),
-      bottomNavigationBar: const AppBottomNavBar(selectedIndex: 1),
+      bottomNavigationBar: widget.showBottomNav
+          ? const AppBottomNavBar(selectedIndex: 1)
+          : null,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

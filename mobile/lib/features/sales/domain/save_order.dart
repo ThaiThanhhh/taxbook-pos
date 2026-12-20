@@ -13,6 +13,7 @@ import 'package:dt13_pos/core/db/db_values.dart';
 import 'package:dt13_pos/core/ports/clock.dart';
 import 'package:dt13_pos/core/ports/id_generator.dart';
 import 'package:dt13_pos/core/ports/order_write_dao.dart';
+import 'package:dt13_pos/core/ports/sync_trigger.dart';
 import 'package:dt13_pos/core/utils/vn_time.dart';
 import 'package:dt13_pos/features/sales/domain/cart_calc.dart';
 
@@ -49,12 +50,17 @@ final class SaveOrder {
     required this._clock,
     required this._ids,
     required this._devicePrefix,
+    this._syncTrigger,
   });
 
   final OrderWriteDao _dao;
   final Clock _clock;
   final IdGenerator _ids;
   final String _devicePrefix;
+
+  /// F12: báo "có đơn mới trong outbox" SAU khi transaction đã commit.
+  /// Null trong test F08 cũ.
+  final SyncTrigger? _syncTrigger;
 
   Future<SavedOrder>? _inFlight;
 
@@ -142,6 +148,9 @@ final class SaveOrder {
       );
       return (number: number, payload: payload);
     });
+
+    // Ngoài transaction: chỉ phát tín hiệu, không await, không gọi mạng.
+    _syncTrigger?.requestSync();
 
     return SavedOrder(
       orderId: orderId,

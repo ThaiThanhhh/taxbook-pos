@@ -51,6 +51,26 @@ abstract final class AppColors {
   static const Color disabledBackground = Color(0xFFE4E7EC);
   static const Color onDisabled = textSecondary;
 
+  /// Cam cho hành động chính trên form sản phẩm (nút Lưu, M-21).
+  /// Chưa có khung Figma — đề xuất, cần chốt với Thái.
+  /// Trắng trên #9A3412 khoảng 7:1 (WCAG AAA). Không dùng cho nút phụ.
+  static const Color actionOrange = Color(0xFF9A3412);
+  static const Color onActionOrange = Color(0xFFFFFFFF);
+
+  // ---- Design token v2: tên theo bảng token, chỉ thêm, không đổi mã cũ ----
+  static const Color primaryHover = Color(0xFF1D7A65);
+  static const Color primarySoft = Color(0xFFE6F4F1);
+  static const Color successLight = Color(0xFFDCFCE7);
+  static const Color errorLight = Color(0xFFFEE4E2);
+  static const Color warningLight = Color(0xFFFEF0C7);
+  static const Color muted = Color(0xFF667085);
+  static const Color faint = Color(0xFF98A2B3);
+
+  /// Tên theo bảng token v2, trỏ về mã đã có.
+  static const Color ink = textPrimary;
+  static const Color line = border;
+  static const Color bg = background;
+
   static const ColorScheme lightScheme = ColorScheme(
     brightness: Brightness.light,
     primary: primary,

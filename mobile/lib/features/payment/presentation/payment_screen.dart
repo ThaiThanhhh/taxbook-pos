@@ -34,7 +34,7 @@ class PaymentScreen extends ConsumerStatefulWidget {
   static const String dueLabel = 'Phải thu';
   static const String changeLabel = 'Tiền thối';
   static const String shortPrefix = 'Còn thiếu';
-  static const String noAccountMessage = 'Chưa có số tài khoản. Vào Cài đặt.';
+  static const String noAccountMessage = 'Chưa có số tài khoản. Vào Tùy chỉnh.';
   static const String pendingAddInfo = 'Nội dung sẽ là số phiếu sau khi lưu';
 
   static const Key tenderFieldKey = ValueKey('payment-tender-field');

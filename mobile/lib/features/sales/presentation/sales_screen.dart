@@ -1,7 +1,7 @@
+import 'dart:async';
+
 import 'package:dt13_pos/core/router/app_routes.dart';
-import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
-import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/features/sales/domain/cart_calc.dart';
@@ -11,6 +11,7 @@ import 'package:dt13_pos/features/sales/presentation/sales_products_provider.dar
 import 'package:dt13_pos/features/sales/presentation/widgets/cart_bar.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/cart_panel.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/product_tile.dart';
+import 'package:dt13_pos/features/sales/presentation/widgets/sync_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,7 +25,6 @@ class SalesScreen extends ConsumerWidget {
   const SalesScreen({super.key});
 
   static const String title = 'Bán hàng';
-  static const String bannerText = 'Đang bán trên máy';
   static const String emptyTitle = 'Chưa có món';
   static const String errorMessage = 'Không đọc được danh sách món trên máy.';
 
@@ -59,14 +59,18 @@ class SalesScreen extends ConsumerWidget {
         title: const Text(title),
         actions: [
           IconButton(
-            tooltip: 'Đơn đã bán',
-            icon: const Icon(Icons.receipt_long),
-            onPressed: () => context.go(AppRoutes.history),
+            tooltip: 'Thêm sản phẩm',
+            icon: const Icon(Icons.add),
+            onPressed: () async {
+              await context.push<void>(AppRoutes.productNew);
+            },
           ),
           IconButton(
-            tooltip: 'Cài đặt',
-            icon: const Icon(Icons.settings),
-            onPressed: () => context.go(AppRoutes.settings),
+            tooltip: 'Đơn đã bán',
+            icon: const Icon(Icons.receipt_long),
+            onPressed: () async {
+              await context.push<void>(AppRoutes.history);
+            },
           ),
         ],
       ),
@@ -75,7 +79,7 @@ class SalesScreen extends ConsumerWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const _OfflineBanner(),
+              const SyncBanner(),
               Expanded(child: body),
               if (hasProducts)
                 ConstrainedBox(
@@ -90,48 +94,6 @@ class SalesScreen extends ConsumerWidget {
         },
       ),
       bottomNavigationBar: hasProducts ? const CartBar() : null,
-    );
-  }
-}
-
-/// Banner chế độ bán. Chữ cố định hôm nay; số đơn chờ gửi chưa có nguồn thật
-/// nên không hiện con số nào.
-class _OfflineBanner extends StatelessWidget {
-  const _OfflineBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: AppSpacing.minTapTarget),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.padding,
-          vertical: 8,
-        ),
-        decoration: const BoxDecoration(
-          color: AppColors.primaryContainer,
-          border: Border(bottom: BorderSide(color: AppColors.border)),
-        ),
-        child: Row(
-          children: [
-            const Icon(
-              Icons.phone_android,
-              color: AppColors.onPrimaryContainer,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                SalesScreen.bannerText,
-                style: AppTypography.bodyLarge.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.onPrimaryContainer,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -175,19 +137,26 @@ class _ProductGridState extends ConsumerState<_ProductGrid> {
         itemCount: widget.products.length,
         itemBuilder: (context, index) {
           final product = widget.products[index];
-          return ProductTile(
-            key: ValueKey(product.id),
-            product: product,
-            onTap: () => ref
-                .read(cartProvider.notifier)
-                .add(
-                  CartLine(
-                    productId: product.id,
-                    name: product.name,
-                    unitPriceVnd: product.unitPriceVnd,
-                    quantity: 1,
+          return GestureDetector(
+            onLongPress: () {
+              unawaited(
+                context.push<void>(AppRoutes.productEditLocation(product.id)),
+              );
+            },
+            child: ProductTile(
+              key: ValueKey(product.id),
+              product: product,
+              onTap: () => ref
+                  .read(cartProvider.notifier)
+                  .add(
+                    CartLine(
+                      productId: product.id,
+                      name: product.name,
+                      unitPriceVnd: product.unitPriceVnd,
+                      quantity: 1,
+                    ),
                   ),
-                ),
+            ),
           );
         },
       ),

@@ -32,9 +32,10 @@ enum LedgerBookFilter {
 }
 
 class LedgerScreen extends ConsumerStatefulWidget {
-  const LedgerScreen({super.key, this.initialDate});
+  const LedgerScreen({super.key, this.initialDate, this.showBottomNav = true});
 
   final DateTime? initialDate;
+  final bool showBottomNav;
 
   @override
   ConsumerState<LedgerScreen> createState() => _LedgerScreenState();
@@ -190,7 +191,9 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           ),
         ],
       ),
-      bottomNavigationBar: const AppBottomNavBar(selectedIndex: 2),
+      bottomNavigationBar: widget.showBottomNav
+          ? const AppBottomNavBar(selectedIndex: 2)
+          : null,
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _isScanningOcr ? null : () => unawaited(_startOcrScan()),
         icon: _isScanningOcr
