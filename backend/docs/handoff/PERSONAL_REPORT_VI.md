@@ -15,8 +15,8 @@ Phần dưới đây cập nhật các thông tin cũ trong báo cáo này; nh�
   đang mở và Ready for review. Đã yêu cầu Quang Dũng và Tấn Tài; chưa có review,
   approval hoặc unresolved thread từ con người. Không PR nào được merge.
 - Các nhánh giữ nguyên lịch sử đã có. Tính từ checkpoint `98f24ce`, lượt V3/V4 tạo
- 24 commit nhỏ, không commit rỗng: 14 commit QA/handoff, 7 commit benchmark và 3
-  commit security (bao gồm chính addendum này). Git author là
+  26 commit nhỏ, không commit rỗng: 16 commit QA/handoff, 7 commit benchmark và 3
+  commit security (bao gồm chính cập nhật số lượng này). Git author là
   `Lê Hoài Bảo <lehoaibao.090105@gmail.com>`.
 - Stress regression 10/50/100 request đã pass cục bộ trên PGlite cho expense
   idempotency, OCR confirm, sale posting, CSV import, cancellation và bank-match
