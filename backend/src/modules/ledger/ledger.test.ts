@@ -340,6 +340,35 @@ test('replacement cannot unlink a bank entry in a confirmed period', async () =>
   assert.equal((await request('/ledger', { household })).body.items.length, 4);
 });
 
+test('locked bank statement date rejects confirm and unmatch without changing the original match (TC-TAX-008)', async () => {
+  const household = 'qa-locked-bank-date';
+  const service: SalesLedgerPort = app.get(LedgerService);
+  await service.recordSale(household, {
+    sale_id: 'open-period-sale', entry_date: '2026-11-20', amount_vnd: 12345, sector_code: 'SERVICE',
+    payments: [{ method: 'QR_TRANSFER', amount_vnd: 12345 }],
+  });
+  const ledgerBefore = (await request('/ledger', { household })).body.items;
+  const bankId = ledgerBefore.find((row: any) => row.type === 'BANK').id;
+  const csv = 'txn_date,amount_vnd,description\n2026-10-20,12345,first\n2026-10-21,12345,second';
+  assert.equal((await uploadCsv(csv, household)).body.imported, 2);
+  const [first, second] = (await request('/bank-statements/matches', { household })).body.items;
+  const confirm = { action: 'CONFIRM', ledger_id: bankId };
+  assert.equal((await request(`/bank-statements/${first.id}/match`, {
+    method: 'POST', household, key: randomUUID(), body: confirm,
+  })).body.status, 'MATCHED');
+  await lockPeriod(household, '2026-10-20', '2026-10-21');
+  const before = (await request('/bank-statements/matches', { household })).body.items;
+  for (const [id, body] of [[first.id, { action: 'UNMATCH' }], [second.id, confirm]]) {
+    const key = randomUUID();
+    const denied = await request(`/bank-statements/${id}/match`, { method: 'POST', household, key, body });
+    assert.equal(denied.status, 409);
+    assert.equal(denied.body.error.code, 'PERIOD_LOCKED');
+    assert.deepEqual((await database.query('SELECT key FROM ledger_idempotency WHERE household_id=$1 AND key=$2', [household, key])).rows, []);
+  }
+  assert.deepEqual((await request('/bank-statements/matches', { household })).body.items, before);
+  assert.deepEqual((await request('/ledger', { household })).body.items, ledgerBefore);
+});
+
 test('Sales port validates malformed caller data and serializes concurrent revenue retries', async () => {
   const service: SalesLedgerPort = app.get(LedgerService);
   const input: SalePosting = { sale_id: 'concurrent-sale', entry_date: '2026-10-31', amount_vnd: 100,
