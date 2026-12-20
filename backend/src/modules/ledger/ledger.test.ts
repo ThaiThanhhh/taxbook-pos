@@ -319,6 +319,25 @@ test('sale cancellation creates balancing entries exactly once without deleting 
   await assert.rejects(() => service.reverseSale('house-b', 'sale-01', 'Wrong household'));
 });
 
+test('10, 50 and 100 concurrent cancellation retries create one balanced reversal set', async () => {
+  const service = app.get(LedgerService);
+  for (const requestCount of [10, 50, 100]) {
+    const household = `cancel-race-${requestCount}`;
+    const saleId = `cancel-sale-${requestCount}`;
+    await service.recordSale(household, { sale_id: saleId, entry_date: '2026-10-31', amount_vnd: 100,
+      sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 60 }, { method: 'QR_TRANSFER', amount_vnd: 40 }] });
+    const results = await Promise.all(Array.from({ length: requestCount }, () => service.reverseSale(household, saleId, 'Stress test retry')));
+    assert.equal(results.filter(result => !result.duplicate).length, 1);
+    const rows = (await request(`/ledger?limit=50`, { household })).body.items;
+    const originals = rows.filter((row: any) => ['SALE', 'SALE_PAYMENT'].includes(row.ref_type) && row.ref_id === saleId);
+    const originalIds = new Set(originals.map((row: any) => row.id));
+    const reversals = rows.filter((row: any) => row.ref_type === 'SALE_REVERSAL' && originalIds.has(row.ref_id));
+    assert.equal(originals.length, 3);
+    assert.equal(reversals.length, 3);
+    assert.equal([...originals, ...reversals].reduce((sum: number, row: any) => sum + row.amount_vnd, 0), 0);
+  }
+});
+
 test('cancelling a split payment preserves originals and dates, and respects a confirmed period', async () => {
   const household = 'qa-cancel-split';
   const other = 'qa-cancel-split-other';
