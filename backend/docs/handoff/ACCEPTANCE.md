@@ -1,10 +1,10 @@
 # Nghiệm thu và bằng chứng Ledger & Tax
 
 **Bằng chứng mới nhất của nhánh QA ngày 21/12/2026:** xem
-[QA_CONTINUATION_2026-12-21.md](QA_CONTINUATION_2026-12-21.md). Tài liệu đó ghi SHA
-`db46767`, CI hiện hành, kết quả PostgreSQL, audit dev còn cảnh báo và các lỗi Mobile/
-OpenAPI còn mở. Các SHA, trạng thái PR và kết quả chạy cũ bên dưới là ảnh chụp lịch
-sử, không thay kết quả của nhánh QA mới.
+[bổ sung báo cáo V4](PERSONAL_REPORT_VI.md#bổ-sung-v4--21122026) cùng
+[QA_CONTINUATION_2026-12-21.md](QA_CONTINUATION_2026-12-21.md). Ghi chú `db46767` và
+những trạng thái cũ bên dưới là lịch sử; PR/CI hiện hành phải được đọc trên GitHub.
+V4 đã bổ sung benchmark nhiều cỡ, stress concurrency và API handoff.
 
 Chủ phần việc: Lê Hoài Bảo (`052205001004`). Ngày kiểm tra GitHub: 06/11/2026.
 Implementation đã đồng bộ/kiểm thử: [4499d5418a0037ab3869448f8b35557a7be9a779](https://github.com/ThaiThanhhh/taxbook-pos/commit/4499d5418a0037ab3869448f8b35557a7be9a779),
@@ -40,6 +40,12 @@ không thay chữ ký nghiệm thu hoặc approval của thành viên nhóm.
 | [x] | Listing/batch | Keyset không mất/trùng với 1.001 rows/microseconds; batch ≤200 một query | `snapshot keyset pages preserve microseconds/tied timestamps and bulk freshness uses one query` |
 | [x] | Migration rehearsal | Fresh/replay/checksum/transaction/rollback/fault/concurrency/legacy upgrade; 12 migrations không phụ thuộc SQL order; từ chối public | 3 tests trong rehearsal suite |
 | [x] | PostgreSQL integration | Pool thực, hai backend PID, concurrent snapshots/writers không mất cập nhật | `independent PostgreSQL connections create snapshots across households without lost updates`, CI PostgreSQL 16 |
+| [x] | Concurrency stress | 10/50/100 retries cho expense, sale, OCR confirmation, CSV import, cancellation và bank-match contention chỉ ghi một kết quả hợp lệ | regression tests trên Ledger branch; snapshot multi-connection được chạy bởi PostgreSQL CI |
+| [x] | CSV benchmark | Dataset 100/500/1.000/5.000, collision ngày/số tiền, extra/missing, nhập lại và invalid atomic | [PostgreSQL 16 report](../handoff/LEDGER_BENCHMARK.md) |
+| [x] | Performance evidence | Ledger list/summary/snapshot p50/p95/p99 ở 1k/10k/50k/100k và `EXPLAIN ANALYZE` | [Benchmark report](../handoff/LEDGER_BENCHMARK.md); chưa tự thêm index |
+| [ ] | CSV ≥80% UAT | Chưa thể đánh dấu đạt; BA chưa chốt denominator và cách chấm ambiguous | Cần Ngọc Thái/BA phê duyệt định nghĩa |
+| [ ] | Full dev audit | Production audit 0; full audit còn 1 high, 18 moderate, 3 low sau same-major patches | [Security audit](../security/DEV_DEPENDENCY_AUDIT_2026-12-21.md); major/tooling review còn thiếu |
+| [x] | API handoff | Route hiện hành, auth, household scope, idempotency, pagination, errors và cURL | [API_HANDOFF.md](../../API_HANDOFF.md); API Tax/Reports chưa implement được nêu rõ |
 
 Nguồn: [Ledger tests](../../src/modules/ledger/ledger.test.ts),
 [Tax tests](../../src/modules/tax/tax.test.ts),
