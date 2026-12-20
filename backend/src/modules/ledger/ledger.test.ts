@@ -464,7 +464,7 @@ test('locked bank statement date rejects confirm and unmatch without changing th
   assert.deepEqual((await request('/ledger', { household })).body.items, ledgerBefore);
 });
 
-test('Sales port validates malformed caller data and serializes concurrent revenue retries', async () => {
+test('Sales port validates input and serializes 10, 50 and 100 concurrent revenue retries', async () => {
   const service: SalesLedgerPort = app.get(LedgerService);
   const input: SalePosting = { sale_id: 'concurrent-sale', entry_date: '2026-10-31', amount_vnd: 100,
     sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 100 }] };
@@ -474,9 +474,13 @@ test('Sales port validates malformed caller data and serializes concurrent reven
       (error: any) => error.getStatus?.() === 422);
   }
   assert.deepEqual((await request('/ledger', { household: 'sales-port' })).body.items, []);
-  const results = await Promise.all([service.recordSale('sales-port', input), service.recordSale('sales-port', input)]);
-  assert.equal(results.filter(result => !result.duplicate).length, 1);
-  assert.equal((await request('/ledger', { household: 'sales-port' })).body.items.length, 2);
+  for (const requestCount of [10, 50, 100]) {
+    const household = `sales-port-${requestCount}`;
+    const sale = { ...input, sale_id: `concurrent-sale-${requestCount}` };
+    const results = await Promise.all(Array.from({ length: requestCount }, () => service.recordSale(household, sale)));
+    assert.equal(results.filter(result => !result.duplicate).length, 1);
+    assert.equal((await request('/ledger', { household })).body.items.length, 2);
+  }
   await assert.rejects(() => service.reverseSale('sales-port', input.sale_id, 123 as unknown as string),
     (error: any) => error.getStatus?.() === 422);
 });
