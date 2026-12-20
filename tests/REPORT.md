@@ -3,7 +3,7 @@
 Người lập: Tấn Tài (QA/DevOps) · Cập nhật: 07/12/2026 · Theo TEST_PLAN v0.1 · Bảng test case chi tiết: Test_case_DT13_QA.xlsx
 
 ## 1. Tóm tắt
-- Có **46 test case**, đã chạy và **đạt 26**, **5 chờ backend** (test đồng bộ POST /sync/sales, tự bỏ qua khi chưa có backend), **15 chưa chạy** (cần phần của nhóm khác). Chưa có test nào thất bại.
+- Có **52 test case**, đã chạy và **đạt 33**, **5 chờ backend** (test đồng bộ POST /sync/sales, tự bỏ qua khi chưa có backend), **14 chưa chạy** (cần phần của nhóm khác). Chưa có test nào thất bại.
 - Đã chạy **8 test nghiệm thu trên backend Ledger/Tax thật** (chạy cục bộ với Postgres, cả 8 đạt). Các test còn lại chạy trên hàm tính độc lập, máy chủ giả và mock.
 - Test của backend (do nhóm viết): 40 test, 39 đạt, 1 bỏ qua vì cần Postgres. npm audit: 26 lỗ hổng, **tất cả nằm ở gói dev**, phần chạy thật (runtime) là 0.
 - Dữ liệu giả lập đạt yêu cầu đề: 50 hộ, 5 nhóm ngành, 20.000 giao dịch.
@@ -132,3 +132,16 @@ Ghi chú thêm:
 - Test thuế của mobile có các ca 1 tỷ + 1 đồng, 3 tỷ, 50 tỷ, 50 tỷ + 1 đồng, nhưng khi tìm theo số không thấy ca 3 tỷ + 1 đồng (mốc chuyển từ 15% sang 17%).
 - Câu hỏi mở trong config: GTGT tính trên toàn bộ doanh thu hay chỉ phần vượt ngưỡng. Mobile và hàm đối chiếu đang tính trên toàn bộ doanh thu.
 - Mobile đọc tỷ lệ từ JSON theo quy ước "nhỏ hơn 1 là phân số, từ 1 trở lên là phần trăm": giá trị 0.5 ghi theo phần trăm sẽ bị hiểu thành 50%. Mức độ thấp vì config hiện dùng phân số.
+
+## Kết quả test nghiệm thu sổ cái trên backend thật (20/12/2026)
+
+Chạy `python tests/acceptance/test_nghiem_thu_ledger.py` trên backend thật (Postgres `taxbook_sales_test`, hai hộ ho-a và ho-b): **8 OK, 0 SKIP, 0 FAIL**.
+
+- Chi phí gửi lại cùng `Idempotency-Key` không trùng, cùng key khác nội dung bị từ chối (UAT-07).
+- Thiếu `Idempotency-Key` và số tiền không phải số nguyên đều trả 422; không có token trả 401.
+- Hộ khác không xem được sổ cái và không xác nhận được khoản của hộ A (UAT-15).
+- Tham số thuế chưa duyệt trả 404 hoặc bảng thuế.
+
+Đã ghi vào Excel: TC-SEC-001 chuyển sang Đạt; thêm TC-LED-005, TC-LED-006, TC-API-002, TC-API-003, TC-SEC-002, TC-TAX-020. Tổng: 52 test case, 33 Đạt, 5 Chờ backend, 14 Chưa chạy, 0 Không đạt.
+
+Vẫn chưa có bằng chứng cho: hủy đơn và cân bằng sổ cái (TC-LED-001), ngày ghi sổ khi đồng bộ trễ (TC-LED-002, đã biết ngày ghi sổ đang theo ngày server nhận), lãi đổi đúng sau khi nhập chi phí (TC-LED-003), đối soát sao kê (TC-LED-004), kỳ thuế bị khóa (TC-TAX-008).
