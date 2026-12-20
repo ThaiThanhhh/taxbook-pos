@@ -112,3 +112,23 @@ Kiểm tra lại trên `main` (99a8692, sau PR #66 merge `integration/mobile`).
 - Ngưỡng miễn thuế: mobile dùng 1.000.000.000; kho luật bên AI không còn chứa số ngưỡng, nên hết mâu thuẫn với con số 200 triệu (số này chỉ còn là dữ liệu mẫu trong `backend/src/modules/tax/tax.test.ts`).
 - File `.pyc` trong `ai/`: còn 5 file đang được git theo dõi (trước đó 7).
 - Excel: 46 test case, 26 Đạt, 5 Chờ backend, 15 Chưa chạy, 0 Không đạt.
+
+## Đối chiếu hằng số thuế giữa hàm đối chiếu, mobile và backend (20/12/2026)
+
+Test mới `tests/tax/test_doi_chieu_hang_so.py` đọc trực tiếp mã nguồn của ba nơi (không cần backend, không cần Flutter): hàm đối chiếu `tests/tax/tinh_thue.py`, mobile (`tax_params.dart`, `tax_engine.dart`) và backend (`config/tax/*.json`, `tax-params.ts`).
+
+Khớp nhau:
+- Ngưỡng 1 tỷ, 3 tỷ, 50 tỷ và mức thuế lợi nhuận 15%, 17%, 20% giữa hàm đối chiếu và mobile.
+- Ngưỡng miễn thuế 1 tỷ trong config backend.
+- Tỷ lệ GTGT và TNCN của 3 ngành chung (GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT) giữa cả ba nơi.
+
+Lệch (đã ghi nhận bằng một test `expectedFailure`, CI vẫn xanh):
+- Bộ ngành không giống nhau. Mobile có 5 ngành (thêm RENTAL_AGENT, DIGITAL_CONTENT). Hàm đối chiếu có 3 ngành. Config backend và hằng `sectors` trong `backend/src/modules/tax/tax-params.ts` có 4 ngành, gồm OTHER (nhóm đã quyết bỏ) và thiếu 2 ngành mới.
+- `validateParams` của backend bắt buộc có tỷ lệ cho OTHER, nên khi bỏ OTHER khỏi config, backend sẽ báo "Invalid rates for OTHER"; còn hộ thuộc RENTAL_AGENT hoặc DIGITAL_CONTENT sẽ bị báo "Unknown sector".
+- Tỷ lệ của RENTAL_AGENT (GTGT 5%, TNCN 5%) và DIGITAL_CONTENT (GTGT 5%, TNCN 2%) hiện chỉ có trong mobile, chưa có trong config backend; cần nguồn xác nhận.
+
+Ghi chú thêm:
+- `calculateTax` của backend chỉ có cách tính theo doanh thu, không có mốc 1/3/50 tỷ và không có phương pháp theo lợi nhuận; các mốc nằm ở mobile. Vì vậy test biên qua API chỉ áp dụng được nếu backend bổ sung mốc.
+- Test thuế của mobile có các ca 1 tỷ + 1 đồng, 3 tỷ, 50 tỷ, 50 tỷ + 1 đồng, nhưng khi tìm theo số không thấy ca 3 tỷ + 1 đồng (mốc chuyển từ 15% sang 17%).
+- Câu hỏi mở trong config: GTGT tính trên toàn bộ doanh thu hay chỉ phần vượt ngưỡng. Mobile và hàm đối chiếu đang tính trên toàn bộ doanh thu.
+- Mobile đọc tỷ lệ từ JSON theo quy ước "nhỏ hơn 1 là phân số, từ 1 trở lên là phần trăm": giá trị 0.5 ghi theo phần trăm sẽ bị hiểu thành 50%. Mức độ thấp vì config hiện dùng phân số.
