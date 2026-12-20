@@ -162,6 +162,25 @@ test('rejects unsafe money, impossible dates, unknown fields and missing idempot
   assert.equal((await request('/ledger?limit=201')).status, 422);
 });
 
+test('SQL-like filter and expense text stay data and cannot widen household scope', async () => {
+  const household = 'sql-input-a';
+  const injectionBook = "REVENUE' OR TRUE --";
+  const filtered = await request(`/ledger?book=${encodeURIComponent(injectionBook)}`, { household });
+  assert.equal(filtered.status, 200);
+  assert.deepEqual(filtered.body.items, []);
+
+  const category = "supplies'); DROP TABLE ledger_entry;--";
+  const created = await request('/expenses', { household, method: 'POST', key: randomUUID(),
+    body: { ...expense, category } });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.category, category);
+  const ownRows = await request('/ledger', { household });
+  assert.equal(ownRows.body.items.length, 1);
+  assert.equal(ownRows.body.items[0].category, category);
+  assert.deepEqual((await request('/ledger', { household: 'sql-input-b' })).body.items, []);
+  assert.equal((await database.query("SELECT to_regclass(current_schema() || '.ledger_entry') AS relation")).rows[0].relation, 'ledger_entry');
+});
+
 test('stable cursor pagination is scoped to household and filters', async () => {
   const first = await request('/ledger?limit=1');
   assert.equal(first.body.items.length, 1);
