@@ -14,10 +14,9 @@ type SeedLedger = {
 };
 type GroundTruth = { description: string; expectedLedgerId: string | null; kind: string };
 
-function csvBenchmarkRows(): { csv: string; ledger: SeedLedger[]; truth: GroundTruth[] } {
+function csvBenchmarkRows(rowCount = 1_000, household = 'benchmark-csv'): { csv: string; ledger: SeedLedger[]; truth: GroundTruth[] } {
   const ledger: SeedLedger[] = [];
   const truth: GroundTruth[] = [];
-  const household = 'benchmark-csv';
   const day = (index: number) => `2026-10-${String((index % 28) + 1).padStart(2, '0')}`;
   const addLedger = (date: string, amount: number, ref: string) => {
     const item = { id: randomUUID(), household, date, amount, type: 'BANK' as const, ref };
@@ -26,27 +25,32 @@ function csvBenchmarkRows(): { csv: string; ledger: SeedLedger[]; truth: GroundT
   };
   const lines: string[] = ['txn_date,amount_vnd,description'];
 
-  for (let i = 0; i < 600; i++) {
+  const uniqueCount = Math.floor(rowCount * 0.6);
+  const amountDateCollisionCount = Math.floor(rowCount * 0.1);
+  const dateAmountCollisionCount = Math.floor(rowCount * 0.1);
+  const ambiguousCount = Math.floor(rowCount * 0.1);
+  const extraCount = rowCount - uniqueCount - amountDateCollisionCount - dateAmountCollisionCount - ambiguousCount;
+  for (let i = 0; i < uniqueCount; i++) {
     const date = day(i);
     const entry = addLedger(date, 1_000_000 + i, `exact-${i}`);
     const description = `exact-${String(i).padStart(4, '0')}`;
     lines.push(`${date},${entry.amount},${description}`);
     truth.push({ description, expectedLedgerId: entry.id, kind: 'unique_exact' });
   }
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < amountDateCollisionCount; i++) {
     addLedger('2026-09-30', 2_000_000 + i, `date-collision-${i}`);
     const description = `same-amount-wrong-date-${String(i).padStart(3, '0')}`;
     lines.push(`2026-10-01,${2_000_000 + i},${description}`);
     truth.push({ description, expectedLedgerId: null, kind: 'same_amount_wrong_date' });
   }
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < dateAmountCollisionCount; i++) {
     const date = day(i);
     addLedger(date, 3_000_000 + i, `amount-collision-${i}`);
     const description = `same-date-wrong-amount-${String(i).padStart(3, '0')}`;
     lines.push(`${date},${3_100_000 + i},${description}`);
     truth.push({ description, expectedLedgerId: null, kind: 'same_date_wrong_amount' });
   }
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < ambiguousCount; i++) {
     const date = day(i);
     const first = addLedger(date, 4_000_000 + i, `ambiguous-a-${i}`);
     addLedger(date, 4_000_000 + i, `ambiguous-b-${i}`);
@@ -54,14 +58,15 @@ function csvBenchmarkRows(): { csv: string; ledger: SeedLedger[]; truth: GroundT
     lines.push(`${date},${4_000_000 + i},${description}`);
     truth.push({ description, expectedLedgerId: first.id, kind: 'ambiguous_exact_pair' });
   }
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < extraCount; i++) {
     const description = `extra-bank-line-${String(i).padStart(3, '0')}`;
     lines.push(`${day(i)},${5_000_000 + i},${description}`);
     truth.push({ description, expectedLedgerId: null, kind: 'extra_bank_line' });
   }
-  for (let i = 0; i < 50; i++) addLedger(day(i), 6_000_000 + i, `missing-bank-line-${i}`);
+  const missingLedgerCount = Math.floor(rowCount * 0.05);
+  for (let i = 0; i < missingLedgerCount; i++) addLedger(day(i), 6_000_000 + i, `missing-bank-line-${i}`);
 
-  assert.equal(truth.length, 1000);
+  assert.equal(truth.length, rowCount);
   return { csv: `${lines.join('\n')}\n`, ledger, truth };
 }
 
@@ -93,7 +98,7 @@ async function measure(work: () => Promise<unknown>, repeats = 20) {
     await work();
     elapsed.push(performance.now() - start);
   }
-  return { repeats, p50_ms: percentile(elapsed, 0.5), p95_ms: percentile(elapsed, 0.95) };
+  return { repeats, p50_ms: percentile(elapsed, 0.5), p95_ms: percentile(elapsed, 0.95), p99_ms: percentile(elapsed, 0.99) };
 }
 
 async function explain(database: Database, sql: string, params: unknown[]) {
@@ -118,6 +123,7 @@ function planTree(node: Record<string, any>): Record<string, unknown> {
 }
 
 async function run() {
+  const processUsageStart = process.resourceUsage();
   const fixture = await sandbox();
   let database: Database | undefined;
   try {
@@ -129,70 +135,78 @@ async function run() {
     const summaries = new LedgerSummaryService(database);
     const periods = new TaxPeriodService(database, summaries);
 
-    const csvData = csvBenchmarkRows();
-    await database.query('INSERT INTO ledger_household_lock(household_id) VALUES ($1)', ['benchmark-csv']);
-    await insertLedger(database, csvData.ledger);
-    await database.query('ANALYZE ledger_entry');
-    const importStart = performance.now();
-    const imported = await bank.import('benchmark-csv', csvData.csv);
-    const importMs = performance.now() - importStart;
-    assert.deepEqual(imported, { imported: 1000, auto_matched: 0, unmatched: 1000 });
-    assert.deepEqual(await bank.import('benchmark-csv', csvData.csv), { imported: 0, auto_matched: 0, unmatched: 0 });
-    const beforeInvalid = Number((await database.query("SELECT count(*)::text AS count FROM bank_statement_line WHERE household_id='benchmark-csv'")).rows[0].count);
-    await assert.rejects(bank.import('benchmark-csv', `${csvData.csv}not-a-date,123,invalid-row\n`));
-    const afterInvalid = Number((await database.query("SELECT count(*)::text AS count FROM bank_statement_line WHERE household_id='benchmark-csv'")).rows[0].count);
-    assert.equal(afterInvalid, beforeInvalid);
+    const csvMetrics: Record<string, unknown>[] = [];
+    for (const rowCount of [100, 500, 1_000, 5_000]) {
+      const household = `benchmark-csv-${rowCount}`;
+      const csvData = csvBenchmarkRows(rowCount, household);
+      await database.query('INSERT INTO ledger_household_lock(household_id) VALUES ($1)', [household]);
+      await insertLedger(database, csvData.ledger);
+      await database.query('ANALYZE ledger_entry');
+      const importStart = performance.now();
+      const imported = await bank.import(household, csvData.csv);
+      const importMs = performance.now() - importStart;
+      assert.deepEqual(imported, { imported: rowCount, auto_matched: 0, unmatched: rowCount });
+      const retryMetrics = await measure(() => bank.import(household, csvData.csv), 20);
+      assert.deepEqual(await bank.import(household, csvData.csv), { imported: 0, auto_matched: 0, unmatched: 0 });
+      const beforeInvalid: number = Number((await database.query<{ count: string }>('SELECT count(*)::text AS count FROM bank_statement_line WHERE household_id=$1', [household])).rows[0].count);
+      await assert.rejects(bank.import(household, `${csvData.csv}not-a-date,123,invalid-row\n`));
+      const afterInvalid: number = Number((await database.query<{ count: string }>('SELECT count(*)::text AS count FROM bank_statement_line WHERE household_id=$1', [household])).rows[0].count);
+      assert.equal(afterInvalid, beforeInvalid);
 
-    const observed: { description: string; suggestion: string | null }[] = [];
-    let cursor: string | undefined;
-    let csvPageCount = 0;
-    do {
-      const result = await bank.list('benchmark-csv', { limit: 200, cursor });
-      csvPageCount++;
-      const rows = result.items as unknown as { description: string; suggested_ledger_id: string | null }[];
-      observed.push(...rows.map(item => ({ description: item.description, suggestion: item.suggested_ledger_id })));
-      cursor = result.next_cursor ?? undefined;
-    } while (cursor);
-    assert.equal(observed.length, 1000);
-    const actualByDescription = new Map(observed.map(item => [item.description, item.suggestion]));
-    let correct = 0;
-    let falseSuggestions = 0;
-    let suggestions = 0;
-    for (const expected of csvData.truth) {
-      const suggestion = actualByDescription.get(expected.description) ?? null;
-      if (suggestion) suggestions++;
-      if (suggestion && suggestion === expected.expectedLedgerId) correct++;
-      if (suggestion && suggestion !== expected.expectedLedgerId) falseSuggestions++;
+      const observed: { description: string; suggestion: string | null }[] = [];
+      let cursor: string | undefined;
+      let csvPageCount = 0;
+      do {
+        const result = await bank.list(household, { limit: 200, cursor });
+        csvPageCount++;
+        const rows = result.items as unknown as { description: string; suggested_ledger_id: string | null }[];
+        observed.push(...rows.map(item => ({ description: item.description, suggestion: item.suggested_ledger_id })));
+        cursor = result.next_cursor ?? undefined;
+      } while (cursor);
+      assert.equal(observed.length, rowCount);
+      const actualByDescription = new Map(observed.map(item => [item.description, item.suggestion]));
+      let correct = 0;
+      let falseSuggestions = 0;
+      let suggestions = 0;
+      for (const expected of csvData.truth) {
+        const suggestion = actualByDescription.get(expected.description) ?? null;
+        if (suggestion) suggestions++;
+        if (suggestion && suggestion === expected.expectedLedgerId) correct++;
+        if (suggestion && suggestion !== expected.expectedLedgerId) falseSuggestions++;
+      }
+      const uniquePositives = csvData.truth.filter(item => item.kind === 'unique_exact').length;
+      const allGroundTruthPositives = csvData.truth.filter(item => item.expectedLedgerId !== null).length;
+      const metrics: Record<string, unknown> = {
+        total_statement_rows: csvData.truth.length,
+        ground_truth_unique_positive: uniquePositives,
+        ground_truth_positive_including_ambiguous: allGroundTruthPositives,
+        suggestions,
+        correct_suggestions: correct,
+        false_suggestions: falseSuggestions,
+        ambiguous_rows_abstained: csvData.truth.filter(item => item.kind === 'ambiguous_exact_pair').length,
+        missing_ledger_lines: Math.floor(rowCount * 0.05),
+        extra_statement_lines: csvData.truth.filter(item => item.kind === 'extra_bank_line').length,
+        same_amount_wrong_date: csvData.truth.filter(item => item.kind === 'same_amount_wrong_date').length,
+        same_date_wrong_amount: csvData.truth.filter(item => item.kind === 'same_date_wrong_amount').length,
+        precision: suggestions ? correct / suggestions : null,
+        recall_unique_unambiguous: correct / uniquePositives,
+        recall_including_ambiguous: correct / allGroundTruthPositives,
+        auto_matched_after_import: imported.auto_matched,
+        confirmed_matches_after_suggestion: Number((await database.query('SELECT count(*)::text AS count FROM bank_statement_line WHERE household_id=$1 AND matched_ledger_id IS NOT NULL', [household])).rows[0].count),
+        page_count_at_200: csvPageCount,
+        first_import_ms: Number(importMs.toFixed(2)),
+        first_import_rows_per_second: Number((rowCount * 1_000 / importMs).toFixed(2)),
+        repeated_import_retry_latency: retryMetrics,
+        repeated_import_added_rows: 0,
+        invalid_import_added_rows: afterInvalid - beforeInvalid,
+      };
+      assert.equal(metrics.false_suggestions, 0);
+      assert.equal(metrics.confirmed_matches_after_suggestion, 0);
+      csvMetrics.push(metrics);
     }
-    const uniquePositives = csvData.truth.filter(item => item.kind === 'unique_exact').length;
-    const allGroundTruthPositives = csvData.truth.filter(item => item.expectedLedgerId !== null).length;
-    const csvMetrics = {
-      total_statement_rows: csvData.truth.length,
-      ground_truth_unique_positive: uniquePositives,
-      ground_truth_positive_including_ambiguous: allGroundTruthPositives,
-      suggestions: suggestions,
-      correct_suggestions: correct,
-      false_suggestions: falseSuggestions,
-      ambiguous_rows_abstained: csvData.truth.filter(item => item.kind === 'ambiguous_exact_pair').length,
-      missing_ledger_lines: 50,
-      extra_statement_lines: csvData.truth.filter(item => item.kind === 'extra_bank_line').length,
-      same_amount_wrong_date: csvData.truth.filter(item => item.kind === 'same_amount_wrong_date').length,
-      same_date_wrong_amount: csvData.truth.filter(item => item.kind === 'same_date_wrong_amount').length,
-      precision: suggestions ? correct / suggestions : null,
-      recall_unique_unambiguous: correct / uniquePositives,
-      recall_including_ambiguous: correct / allGroundTruthPositives,
-      auto_matched_after_import: imported.auto_matched,
-      confirmed_matches_after_suggestion: Number((await database.query("SELECT count(*)::text AS count FROM bank_statement_line WHERE household_id='benchmark-csv' AND matched_ledger_id IS NOT NULL")).rows[0].count),
-      page_count_at_200: csvPageCount,
-      first_import_ms: Number(importMs.toFixed(2)),
-      repeated_import_added_rows: 0,
-      invalid_import_added_rows: afterInvalid - beforeInvalid,
-    };
-    assert.equal(csvMetrics.false_suggestions, 0);
-    assert.equal(csvMetrics.confirmed_matches_after_suggestion, 0);
 
     const performanceRows: { household: string; size: number; periodId: string }[] = [];
-    for (const size of [1_000, 10_000, 100_000]) {
+    for (const size of [1_000, 10_000, 50_000, 100_000]) {
       const household = `benchmark-${size}`;
       const periodId = randomUUID();
       performanceRows.push({ household, size, periodId });
@@ -232,8 +246,15 @@ async function run() {
           simplified_query_candidate: { actual_total_time_ms: simplifiedPlan['Execution Time'], planning_time_ms: simplifiedPlan['Planning Time'], plan: planTree(simplifiedPlan.Plan) },
         } });
     }
+    const processUsageEnd = process.resourceUsage();
     console.log(JSON.stringify({ result: 'PASS', database: 'isolated PostgreSQL rehearsal schema', migration,
       csv_reconciliation: csvMetrics, ledger_performance: benchmarkResults,
+      runner_process_resources: {
+        node_user_cpu_ms: (processUsageEnd.userCPUTime - processUsageStart.userCPUTime) / 1_000,
+        node_system_cpu_ms: (processUsageEnd.systemCPUTime - processUsageStart.systemCPUTime) / 1_000,
+        node_peak_rss_mb: Number((processUsageEnd.maxRSS / 1_024).toFixed(2)),
+        postgres_service_cpu_ram: 'not exposed by this GitHub Actions harness',
+      },
       cleanup: 'Owned schema removed on exit; no production database or migrations touched' }, null, 2));
   } finally {
     if (database) await database.onModuleDestroy();
