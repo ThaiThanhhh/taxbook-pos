@@ -62,3 +62,40 @@ Không merge vào `main` trong phần việc này.
 chỉ tuyên bố các bước PASS ở trên. Nêu rõ CSV/OCR/Fake Sales chạy bằng backend test;
 đây chưa phải Sales production, OCR extraction hay tax filing. Tài liệu nền: `ACCEPTANCE.md`,
 `MENTOR_DEMO.md`, `DUNG_INTEGRATION.md`.
+
+## Kịch bản nghiệm thu Mobile ↔ Backend
+
+Khi issue #72 được xử lý, kiểm tra trên test backend với hai household và hai token:
+
+1. Tạo OCR expense bằng key `K1`; gửi lại cùng body/key thì cùng một expense ID/response
+   và chỉ một expense. Cùng key với amount khác phải conflict; action mới dùng key mới.
+2. Confirm expense bằng key `K2`; replay phải giữ nguyên một posting. Thử cùng ID từ
+   household B, kỳ đã khóa và token STAFF; xác nhận 404/409/403 theo hợp đồng.
+3. Confirm bank match bằng một key ổn định; replay cùng action trả kết quả cũ, đổi
+   ledger/action với key cũ bị conflict, dòng bank khác không thể chiếm ledger đã dùng.
+4. Tải Ledger page 1, gửi `next_cursor` để lấy trang sau; kiểm tra không mất/trùng
+   row, cursor không tái dùng được với household hoặc filter khác.
+5. Tắt mạng sau khi enqueue một action, đóng/mở app, nối mạng lại; xác nhận durable
+   queue gửi lại đúng body/key và server chỉ ghi một lần. Chỉ gọi đây là offline sync
+   sau khi test cho thấy action được lưu bền qua restart.
+
+## Câu hỏi cần BA/Ngọc Thái chốt trước Tax API và ngưỡng CSV
+
+- Với FR-11/UAT-09, “đối soát ≥80%” lấy mẫu số nào: mọi dòng hợp lệ, dòng có candidate,
+  hay giao dịch có đáp án duy nhất? Đúng là precision hay recall? Giao dịch trùng
+  ngày/số tiền, phí ngân hàng, partial payment và một bank line gộp nhiều Ledger row
+  tính là đúng, sai hay loại khỏi mẫu? Mốc 80% là gợi ý hay tự xác nhận? Hiện backend
+  chỉ gợi ý candidate duy nhất, `auto_matched=0`, mọi match cần người xác nhận.
+- Hãy cung cấp bảng ground truth/version nguồn dùng để chấm mẫu CSV và ký tên/BR.
+- API calculate: tax base, ngành, doanh thu bị hủy/hoàn/điều chỉnh, kỳ/năm và hiệu lực
+  ngày được lấy ra sao? GTGT/PIT, ngưỡng, phương pháp và làm tròn áp dụng cụ thể thế nào?
+- Confirm/return-draft: confirm có đóng băng input và tham số không; có reopen/revise
+  không; adjustment sau khóa vào kỳ nào; API trả dữ liệu/nộp tờ khai ở định dạng nào?
+- Bộ tham số chính thức: schema version, `effective_from/to`, immutable fields,
+  `approved_by`, căn cứ pháp lý và người duyệt được ghi vào BR/SRS nào?
+- Reports: “lợi nhuận”, “top products” và “cashflow” tính trên các loại entry nào,
+  xử lý reversal/refund/chi phí và timezone ra sao? README giao report UI cho Mobile;
+  xin xác nhận ai sở hữu backend contract/query.
+
+Không bật endpoint calculate/confirm/return-draft hoặc đánh dấu UAT-09 đạt cho tới
+khi câu trả lời được ghi thành BR đã duyệt và có fixture nghiệm thu được thống nhất.
