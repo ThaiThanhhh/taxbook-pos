@@ -216,6 +216,43 @@ test('CSV import retries do not duplicate rows; matching requires user confirmat
   assert.equal((await request(`/bank-statements/${lines[0].id}/match`, { method: 'POST', household: 'house-b', key: randomUUID(), body: input })).status, 404);
 });
 
+test('CSV reconciliation can be confirmed, replayed, unmatched and matched again (TC-LED-004)', async () => {
+  const household = 'qa-csv-roundtrip';
+  const service: SalesLedgerPort = app.get(LedgerService);
+  await service.recordSale(household, {
+    sale_id: 'qa-csv-sale', entry_date: '2026-10-20', amount_vnd: 12345, sector_code: 'SERVICE',
+    payments: [{ method: 'QR_TRANSFER', amount_vnd: 12345 }],
+  });
+  const csv = 'txn_date,amount_vnd,description\n2026-10-20,12345,QA roundtrip';
+  assert.deepEqual((await uploadCsv(csv, household)).body, { imported: 1, auto_matched: 0, unmatched: 1 });
+  assert.equal((await uploadCsv(csv, household)).body.imported, 0);
+  const path = '/bank-statements/matches';
+  const [line] = (await request(path, { household })).body.items;
+  assert.ok(line.suggested_ledger_id);
+  const matchPath = `/bank-statements/${line.id}/match`;
+  const confirm = { action: 'CONFIRM', ledger_id: line.suggested_ledger_id };
+  const confirmKey = randomUUID();
+  const matched = await request(matchPath, { method: 'POST', household, key: confirmKey, body: confirm });
+  assert.equal(matched.status, 200);
+  assert.equal(matched.body.status, 'MATCHED');
+  assert.deepEqual(await request(matchPath, { method: 'POST', household, key: confirmKey, body: confirm }), matched);
+  assert.equal((await request(path + '?status=MATCHED', { household })).body.items[0].matched_ledger_id, confirm.ledger_id);
+  const unmatch = { action: 'UNMATCH' };
+  const unmatchKey = randomUUID();
+  const result = await request(matchPath, { method: 'POST', household, key: unmatchKey, body: unmatch });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.status, 'UNMATCHED');
+  assert.equal(result.body.matched_ledger_id, null);
+  assert.deepEqual(await request(matchPath, { method: 'POST', household, key: unmatchKey, body: unmatch }), result);
+  assert.deepEqual((await request(path + '?status=MATCHED', { household })).body.items, []);
+  const unmatched = (await request(path + '?status=UNMATCHED', { household })).body.items;
+  assert.equal(unmatched.length, 1);
+  assert.equal(unmatched[0].id, line.id);
+  assert.equal(unmatched[0].suggested_ledger_id, confirm.ledger_id);
+  assert.equal((await request(matchPath, { method: 'POST', household, key: randomUUID(), body: confirm })).body.status, 'MATCHED');
+  assert.equal((await request('/ledger', { household })).body.items.length, 2);
+});
+
 test('confirmed tax period prevents new postings and OCR confirmation without partial writes', async () => {
   const created = await request('/expenses', { method: 'POST', key: randomUUID(), body: { ...expense, date: '2026-11-10', source: 'OCR' } });
   const paramId = randomUUID();
