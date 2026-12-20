@@ -465,14 +465,16 @@ test('HTTP CSV rejects invalid rows and upload limits without partial import', a
   assert.deepEqual((await request('/bank-statements/matches', { household })).body.items, []);
 });
 
-test('concurrent confirmations with different keys produce one OCR posting', async () => {
-  const household = 'concurrent-ocr';
-  const created = await request('/expenses', { household, method: 'POST', key: randomUUID(), body: { ...expense, source: 'OCR' } });
-  const results = await Promise.all([1,2].map(() => request(`/expenses/${created.body.id}/confirm`, {
-    household, method: 'POST', key: randomUUID(),
-  })));
-  assert.ok(results.every(result => result.status === 200 && result.body.confirmed));
-  assert.equal((await request('/ledger', { household })).body.items.length, 1);
+test('10, 50 and 100 concurrent confirmations with distinct keys produce one OCR posting', async () => {
+  for (const requestCount of [10, 50, 100]) {
+    const household = `concurrent-ocr-${requestCount}`;
+    const created = await request('/expenses', { household, method: 'POST', key: randomUUID(), body: { ...expense, source: 'OCR' } });
+    const results = await Promise.all(Array.from({ length: requestCount }, () => request(`/expenses/${created.body.id}/confirm`, {
+      household, method: 'POST', key: randomUUID(),
+    })));
+    assert.ok(results.every(result => result.status === 200 && result.body.confirmed));
+    assert.equal((await request('/ledger', { household })).body.items.length, 1);
+  }
 });
 
 test('concurrent bank matches allow only one line per ledger entry', async () => {
