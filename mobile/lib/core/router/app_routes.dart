@@ -53,6 +53,10 @@ abstract final class AppRoutes {
 
   /// Trang chủ. Tab 1 của khung 5 tab; tổng quan doanh thu và thông báo.
   static const String home = '/home';
+
+  /// Nhắc hạn & Thông báo (M-74).
+  static const String notifications = '/notifications';
+
   static const String payment = '/payment';
   static const String history = '/history';
   static const String historyDetail = '$history/:id';
@@ -60,15 +64,24 @@ abstract final class AppRoutes {
   static String historyDetailLocation(String id) =>
       '$history/${Uri.encodeComponent(id)}';
   static const String settings = '/settings';
+  static const String guide = '/guide';
 
   /// Sổ thu chi. Tab 4 của khung 5 tab; màn do nhánh ledger làm.
   static const String ledger = '/ledger';
 
+  /// Nhập sao kê & đối soát CSV (M-54).
+  static const String bankStatements = '/ledger/bank-statements';
+
   /// Báo cáo. Tab 3 của khung 5 tab; màn do nhánh reports làm.
   static const String reports = '/reports';
+  static const String dailyProfit = '/reports/daily-profit';
+  static const String topProducts = '/reports/top-products';
 
   /// Thuế. Mở toàn màn từ Tùy chỉnh hoặc báo cáo; không nằm trong thanh tab.
   static const String tax = '/tax';
+
+  /// Tờ khai nháp & Chốt kỳ thuế (M-72).
+  static const String taxReturnDraft = '/tax/return-draft';
 
   /// Trợ lý AI. Mở toàn màn từ các tab, không nằm trong thanh tab.
   static const String assistant = '/assistant';
@@ -142,13 +155,19 @@ abstract final class AppRoutes {
     onboardingIndustry,
     onboardingDone,
     home,
+    notifications,
     sales,
     payment,
     history,
     settings,
+    guide,
     ledger,
+    bankStatements,
     reports,
+    dailyProfit,
+    topProducts,
     tax,
+    taxReturnDraft,
     assistant,
     ocrConfirmation,
     phoneChange,

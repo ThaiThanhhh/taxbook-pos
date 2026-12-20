@@ -1,0 +1,193 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:dt13_pos/core/network/api_client.dart';
+import 'package:dt13_pos/core/network/network_providers.dart';
+import 'package:dt13_pos/features/ledger/domain/bank_statement_model.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+class BankStatementRepository {
+  BankStatementRepository(this._api);
+
+  final ApiClient _api;
+  final Map<String, BankLine> _knownLines = {};
+  final List<BankLine> _offlineLines = _demoLines();
+
+  Future<BankImportResult> importCsv(Uint8List bytes, String filename) async {
+    try {
+      final response = await _api.post<Object?>(
+        '/bank-statements/import',
+        data: FormData.fromMap({
+          'file': MultipartFile.fromBytes(bytes, filename: filename),
+        }),
+        options: Options(contentType: 'multipart/form-data'),
+      );
+      final data = response.data;
+      if (data is! Map<String, dynamic>) {
+        throw const FormatException('Phản hồi nhập sao kê không hợp lệ.');
+      }
+      final imported = data['imported'];
+      final unmatched = data['unmatched'];
+      if (imported is! num || unmatched is! num) {
+        throw const FormatException('Thiếu số liệu kết quả nhập sao kê.');
+      }
+      return BankImportResult(
+        importedCount: imported.toInt(),
+        errorCount: unmatched.toInt(),
+        isOfflineFallback: false,
+      );
+    } on DioException catch (error) {
+      if (!_shouldUseOfflineFallback(error)) rethrow;
+      return const BankImportResult(
+        importedCount: 0,
+        errorCount: 0,
+        isOfflineFallback: true,
+      );
+    }
+  }
+
+  Future<BankStatementMatchResult> listMatches({String? status}) async {
+    try {
+      final response = await _api.get<Map<String, dynamic>>(
+        '/bank-statements/matches',
+        queryParameters: status == null ? null : {'status': status},
+      );
+      final data = response.data;
+      if (data == null || data['items'] is! List) {
+        throw const FormatException('Phản hồi danh sách sao kê không hợp lệ.');
+      }
+      final items = (data['items'] as List)
+          .map((item) {
+            if (item is! Map) {
+              throw const FormatException('Dòng sao kê không hợp lệ.');
+            }
+            return BankLine.fromJson(Map<String, dynamic>.from(item));
+          })
+          .toList(growable: false);
+      for (final item in items) {
+        _knownLines[item.id] = item;
+      }
+      return BankStatementMatchResult(items: items, isOfflineFallback: false);
+    } on DioException catch (error) {
+      if (!_shouldUseOfflineFallback(error)) rethrow;
+      final items = _offlineLines
+          .where((line) => status == null || line.status == status)
+          .toList(growable: false);
+      for (final item in items) {
+        _knownLines[item.id] = item;
+      }
+      return BankStatementMatchResult(items: items, isOfflineFallback: true);
+    }
+  }
+
+  Future<BankLine> matchLine(String lineId, {required bool matched}) async {
+    final line = _knownLines[lineId];
+    if (line == null) {
+      throw StateError('Không tìm thấy dòng sao kê cần đối soát.');
+    }
+    final action = matched ? 'CONFIRM' : 'UNMATCH';
+    final ledgerId = line.suggestedLedgerId ?? line.matchedLedgerId;
+    if (matched && (ledgerId == null || ledgerId.isEmpty)) {
+      throw StateError('Dòng sao kê chưa có bút toán gợi ý để chốt khớp.');
+    }
+
+    try {
+      final response = await _api.post<Map<String, dynamic>>(
+        '/bank-statements/${Uri.encodeComponent(lineId)}/match',
+        data: {'action': action, if (matched) 'ledger_id': ledgerId},
+      );
+      final data = response.data;
+      if (data == null) {
+        throw const FormatException('Phản hồi đối soát sao kê bị thiếu.');
+      }
+      final updated = BankLine.fromJson(data);
+      _knownLines[lineId] = updated;
+      return updated;
+    } on DioException catch (error) {
+      if (!_shouldUseOfflineFallback(error)) rethrow;
+      return _updateLineLocally(lineId, line, matched: matched);
+    }
+  }
+
+  BankLine matchOfflineLine(String lineId, {required bool matched}) {
+    final line = _knownLines[lineId];
+    if (line == null) {
+      throw StateError('Không tìm thấy dòng sao kê cần đối soát.');
+    }
+    return _updateLineLocally(lineId, line, matched: matched);
+  }
+
+  BankLine _updateLineLocally(
+    String lineId,
+    BankLine line, {
+    required bool matched,
+  }) {
+    final ledgerId = line.suggestedLedgerId ?? line.matchedLedgerId;
+    if (matched && (ledgerId == null || ledgerId.isEmpty)) {
+      throw StateError('Dòng sao kê chưa có bút toán gợi ý để chốt khớp.');
+    }
+    final updated = line.copyWith(
+      status: matched ? 'MATCHED' : 'UNMATCHED',
+      isAutoMatched: false,
+      matchedLedgerId: matched ? ledgerId : null,
+      clearMatchedLedgerId: !matched,
+    );
+    _knownLines[lineId] = updated;
+    final index = _offlineLines.indexWhere((item) => item.id == lineId);
+    if (index >= 0) _offlineLines[index] = updated;
+    return updated;
+  }
+
+  bool _shouldUseOfflineFallback(DioException error) {
+    final statusCode = error.response?.statusCode;
+    return statusCode == null ||
+        statusCode >= 500 ||
+        error.type == DioExceptionType.connectionError ||
+        error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.sendTimeout;
+  }
+}
+
+List<BankLine> _demoLines() {
+  final today = DateTime.now();
+  final date =
+      '${today.year.toString().padLeft(4, '0')}-'
+      '${today.month.toString().padLeft(2, '0')}-'
+      '${today.day.toString().padLeft(2, '0')}';
+  return [
+    BankLine(
+      id: 'offline-bank-1',
+      date: date,
+      amountVnd: 1250000,
+      description: 'Thanh toán đơn hàng mẫu',
+      status: 'MATCHED',
+      suggestedEntryTitle: 'Bán hàng',
+      isAutoMatched: true,
+      suggestedLedgerId: 'offline-ledger-1',
+      matchedLedgerId: 'offline-ledger-1',
+    ),
+    BankLine(
+      id: 'offline-bank-2',
+      date: date,
+      amountVnd: -350000,
+      description: 'Mua vật tư mẫu',
+      status: 'UNMATCHED',
+      suggestedEntryTitle: 'Chi phí vật tư',
+      suggestedLedgerId: 'offline-ledger-2',
+    ),
+  ];
+}
+
+final bankStatementRepositoryProvider = Provider<BankStatementRepository>((
+  ref,
+) {
+  return BankStatementRepository(ref.watch(apiClientProvider));
+});
+
+final bankStatementMatchesProvider =
+    FutureProvider.family<BankStatementMatchResult, String?>((ref, status) {
+      return ref
+          .watch(bankStatementRepositoryProvider)
+          .listMatches(status: status);
+    });

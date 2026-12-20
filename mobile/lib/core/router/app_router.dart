@@ -1,10 +1,12 @@
 import 'package:dt13_pos/core/ports/checkout_port.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/router/auth_redirect.dart';
-import 'package:dt13_pos/core/router/feature_stub_screen.dart';
 import 'package:dt13_pos/core/router/main_shell_screen.dart';
 import 'package:dt13_pos/core/router/placeholder_scaffold.dart';
 import 'package:dt13_pos/core/widgets/design_gallery_screen.dart';
+import 'package:dt13_pos/features/assistant/domain/ocr_invoice_result.dart';
+import 'package:dt13_pos/features/assistant/presentation/assistant_chat_screen.dart';
+import 'package:dt13_pos/features/assistant/presentation/ocr_confirmation_screen.dart';
 import 'package:dt13_pos/features/auth/presentation/forgot_pin/forgot_pin_page.dart';
 import 'package:dt13_pos/features/auth/presentation/login/login_page.dart';
 import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
@@ -20,11 +22,19 @@ import 'package:dt13_pos/features/auth/presentation/register/register_pin_page.d
 import 'package:dt13_pos/features/auth/presentation/settings/pin_change_page.dart';
 import 'package:dt13_pos/features/auth/presentation/splash/splash_page.dart';
 import 'package:dt13_pos/features/auth/presentation/welcome/welcome_page.dart';
+import 'package:dt13_pos/features/home/presentation/home_dashboard_screen.dart';
+import 'package:dt13_pos/features/home/presentation/notifications_screen.dart';
+import 'package:dt13_pos/features/ledger/presentation/bank_statements_screen.dart';
+import 'package:dt13_pos/features/ledger/presentation/ledger_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/business_info_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/industry_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/setup_done_screen.dart';
+import 'package:dt13_pos/features/onboarding/presentation/user_guide_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/welcome_screen.dart';
 import 'package:dt13_pos/features/payment/presentation/payment_screen.dart';
+import 'package:dt13_pos/features/reports/presentation/daily_profit_screen.dart';
+import 'package:dt13_pos/features/reports/presentation/reports_hub_screen.dart';
+import 'package:dt13_pos/features/reports/presentation/top_products_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/product_form_page.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_history_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_order_detail_screen.dart';
@@ -34,12 +44,27 @@ import 'package:dt13_pos/features/settings/presentation/profile/profile_screen.d
 import 'package:dt13_pos/features/settings/presentation/security/security_screen.dart';
 import 'package:dt13_pos/features/settings/presentation/settings_screen.dart';
 import 'package:dt13_pos/features/settings/presentation/support/support_screen.dart';
+import 'package:dt13_pos/features/tax/presentation/tax_return_draft_screen.dart';
+import 'package:dt13_pos/features/tax/presentation/tax_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'app_router.g.dart';
+
+/// Tham số truyền sang [OcrConfirmationScreen] qua `GoRouterState.extra`.
+class OcrConfirmationArgs {
+  const OcrConfirmationArgs({
+    required this.initialData,
+    this.filePath,
+    this.imageBytes,
+  });
+
+  final OcrInvoiceResult initialData;
+  final String? filePath;
+  final Uint8List? imageBytes;
+}
 
 /// Phát tín hiệu cho GoRouter chạy lại `redirect` mỗi khi trạng thái đăng
 /// nhập đổi (mở phiên xong, đăng nhập, đăng xuất, hết phiên).
@@ -51,7 +76,7 @@ class AuthRefreshListenable extends ChangeNotifier {
 
 /// Router luôn khởi động ở `/splash` (kể cả khi nền tảng gửi route mặc định
 /// khác). Guard `authRedirect` lo việc đi đâu sau khi mở phiên xong:
-/// `/login/phone`, `/onboarding` hoặc `/pos`.
+/// `/login/phone`, `/onboarding` hoặc `/home`.
 @Riverpod(keepAlive: true)
 GoRouter appRouter(Ref ref) {
   final refresh = AuthRefreshListenable(ref);
@@ -180,10 +205,8 @@ GoRouter appRouter(Ref ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.home,
-                builder: (_, _) => const FeatureStubScreen(
-                  title: 'Trang chủ',
-                  icon: Icons.home_outlined,
-                ),
+                builder: (_, _) =>
+                    const HomeDashboardScreen(showBottomNav: false),
               ),
             ],
           ),
@@ -199,10 +222,7 @@ GoRouter appRouter(Ref ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.reports,
-                builder: (_, _) => const FeatureStubScreen(
-                  title: 'Báo cáo',
-                  icon: Icons.bar_chart_outlined,
-                ),
+                builder: (_, _) => const ReportsHubScreen(showBottomNav: false),
               ),
             ],
           ),
@@ -210,10 +230,7 @@ GoRouter appRouter(Ref ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.ledger,
-                builder: (_, _) => const FeatureStubScreen(
-                  title: 'Sổ thu chi',
-                  icon: Icons.menu_book_outlined,
-                ),
+                builder: (_, _) => const LedgerScreen(showBottomNav: false),
               ),
             ],
           ),
@@ -227,28 +244,59 @@ GoRouter appRouter(Ref ref) {
           ),
         ],
       ),
+      GoRoute(
+        path: AppRoutes.notifications,
+        builder: (_, _) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.guide,
+        builder: (_, _) => const UserGuideScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.dailyProfit,
+        builder: (_, _) => const DailyProfitScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.topProducts,
+        builder: (_, _) => const TopProductsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.bankStatements,
+        builder: (_, _) => const BankStatementsScreen(),
+      ),
       // Thuế: mở toàn màn (không có thanh tab), dùng khi cần xem/tính thuế.
       GoRoute(
         path: AppRoutes.tax,
-        builder: (_, _) => const FeatureStubScreen(
-          title: 'Thuế',
-          icon: Icons.calculate_outlined,
-        ),
+        builder: (_, _) => const TaxScreen(showBottomNav: false),
+      ),
+      GoRoute(
+        path: AppRoutes.taxReturnDraft,
+        builder: (_, _) => const TaxReturnDraftScreen(),
       ),
       // Toàn màn, không có thanh tab.
       GoRoute(
         path: AppRoutes.assistant,
-        builder: (_, _) => const FeatureStubScreen(
-          title: 'Trợ lý',
-          icon: Icons.chat_bubble_outline,
+        builder: (_, state) => AssistantChatScreen(
+          initialQuestion: state.extra is String ? state.extra as String : null,
         ),
       ),
       GoRoute(
         path: AppRoutes.ocrConfirmation,
-        builder: (_, _) => const FeatureStubScreen(
-          title: 'Đối soát hóa đơn',
-          icon: Icons.receipt_long_outlined,
-        ),
+        builder: (_, state) {
+          final extra = state.extra;
+          if (extra is OcrConfirmationArgs) {
+            return OcrConfirmationScreen(
+              initialData: extra.initialData,
+              filePath: extra.filePath,
+              imageBytes: extra.imageBytes,
+            );
+          }
+          return const Scaffold(
+            body: Center(
+              child: Text('Vui lòng chọn ảnh hóa đơn trước khi đối soát.'),
+            ),
+          );
+        },
       ),
       GoRoute(
         path: AppRoutes.payment,
