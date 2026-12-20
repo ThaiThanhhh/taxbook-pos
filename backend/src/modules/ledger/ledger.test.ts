@@ -857,8 +857,10 @@ test('independent PostgreSQL connections create snapshots across households with
     const periods=[randomUUID(),randomUUID(),randomUUID()];
     for (const [n,id] of periods.entries()) await database.query("INSERT INTO tax_period(id,household_id,label,start_date,end_date) VALUES ($1,$2,$3,'2026-11-01','2026-11-30')",
       [id,n===2?'parallel-b':'parallel-a',id]);
-    const rows=await Promise.all(Array.from({length:12},(_,n)=>services[n%2].prepareSnapshot(n%3===2?'parallel-b':'parallel-a',periods[n%3])));
-    assert.equal(new Set(rows.map(r=>r.id)).size,3);
+    for (const requestCount of [10, 50, 100]) {
+      const rows=await Promise.all(Array.from({length:requestCount},(_,n)=>services[n%2].prepareSnapshot(n%3===2?'parallel-b':'parallel-a',periods[n%3])));
+      assert.equal(new Set(rows.map(r=>r.id)).size,3);
+    }
     const ledger=new LedgerService(a);
     const writing=ledger.recordSale('parallel-a',{sale_id:'parallel',entry_date:'2026-11-10',amount_vnd:100,sector_code:'SERVICE',payments:[{method:'CASH',amount_vnd:100}]});
     const writingB=new LedgerService(b).recordSale('parallel-a',{sale_id:'parallel-b',entry_date:'2026-11-10',amount_vnd:200,sector_code:'SERVICE',payments:[{method:'CASH',amount_vnd:200}]});
