@@ -1,0 +1,64 @@
+# Ledger & Tax QA continuation — 2026-12-21
+
+Tác giả: Lê Hoài Bảo (`052205001004`). Nhánh: `hoai-bao/ledger-qa-reconciliation`.
+Đây là bằng chứng mới nhất cho nhánh QA; các SHA/kết quả cũ trong tài liệu bàn giao
+khác không đại diện cho HEAD hiện tại.
+
+## HEAD và CI
+
+Hai commit đã có trước lượt này được giữ nguyên: `eb565932` (CSV TC-LED-004) và
+`379e6150` (khóa ngày sao kê). Tiếp theo:
+
+| SHA | Thay đổi | Bằng chứng |
+| --- | --- | --- |
+| `ba00b1d7e33e94f9636caf014e4837de03a396d5` | Nâng nested `semver` 7.8.5 lên 7.8.6 cho `jsonwebtoken`; cùng range `^7.5.4`, sửa advisory ReDoS mà không đổi runtime API | `npm ci`, production audit và CI đạt |
+| `db467672f55fea030de43de136d83ac688c96959` | Regression split-payment cancellation: giữ originals/date/book/type, tạo reversal đối dấu đúng một lần, retry idempotent, hộ khác không đổi, kỳ đã khóa trả 409 và rollback | PostgreSQL suite và CI đạt |
+
+CI HEAD [`db46767`](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50686033642)
+hoàn tất SUCCESS (21-12-2026): `npm ci`, lint, test embedded, test PostgreSQL 16 thật,
+production audit, migration rehearsal, demo chạy hai lượt trên schema sạch.
+
+## Kết quả chạy cục bộ
+
+Đã chạy trong backend sau `npm ci`, kết nối PostgreSQL test riêng (runner tạo database
+tạm `taxbook_test_<guid>` và DROP sau khi xong):
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `npm run build` | PASS |
+| `npm run lint` | PASS, còn 1 warning unused `deviceId` tại `src/modules/sales/sales-sync-review.repository.integration.spec.ts:27` (file Sales của Dũng, không sửa) |
+| `npm test` | Jest 22 suites PASS, 101 passed / 25 skipped; Ledger/Tax node tests 43/43 PASS. Test PostgreSQL thật chạy thành công. |
+| `npm run test:migrations` | 3/3 PASS; gồm 12 migration, replay/history/checksum, atomic failure/rollback/concurrency và legacy upgrade |
+| `npm run demo:ledger` | PASS; revenue 150000 VND, expense 50000 VND, 5 dòng liên quan; snapshot đọc bằng pool mới; revision 8→9 stale; household thứ hai còn fresh |
+| `npm audit --omit=dev --audit-level=moderate` | 0 vulnerabilities |
+| `npm audit --audit-level=moderate` | FAIL: 27 advisory trong dev/tooling tree (2 low, 22 moderate, 2 high, 1 critical). Gồm cross-spawn critical, tmp/undici high; remediation hoàn chỉnh cần nâng tooling và có advisory đòi breaking change `@nestjs/mau`. Không chạy `--force`; lockfile không đổi từ bước audit này. |
+
+Demo cleanup xóa schema rehearsal do runner sở hữu; không chạm database production.
+
+## Checklist theo yêu cầu
+
+| Yêu cầu | Trạng thái | Bằng chứng / còn thiếu |
+| --- | --- | --- |
+| TC-LED-004 CSV | Đạt ở mức backend | `ledger.test.ts`: parser/BOM/quotes/invalid row atomic, import idempotent, gợi ý chỉ match khi xác nhận, confirm/replay/unmatch/rematch. Có kiểm thử HTTP và demo trên PostgreSQL. Chưa có fixture chứng minh độ chính xác auto-match ≥80%; ngưỡng này không được tự suy ra. |
+| TC-TAX-008 khóa kỳ | Đạt cho thao tác liên quan | Test xác nhận khóa ngày sao kê chặn confirm/unmatch không đổi match; confirmed period chặn posting/OCR và cancellation. Không tồn tại endpoint chốt tờ khai/thực thi khóa kỳ từ Mobile trong backend. |
+| Hủy đơn và integrity | Đạt cho full reversal | Regression commit `db46767` kiểm tra split CASH/QR, originals bất biến, mỗi original có một reversal đúng ngày/đối dấu, retry, household và locked-period rollback. Partial refund chưa được xác nhận/implement. |
+| Ngày bán khi offline sync | Có policy/unit evidence, chưa end-to-end | Sales policy test nhận diện SAME_DAY/CROSS_DAY/FUTURE_TIME/INVALID_TIME theo Asia/Ho_Chi_Minh/UTC; adapter chuyển `context.entryDate` nguyên vẹn sang Ledger. Nguồn `entryDate` từ luồng sync thật và chính sách xử lý ngày lệch còn cần Dũng xác nhận; policy hiện ghi rõ ngưỡng 5 phút là thử nghiệm chưa duyệt. Không sửa Sales. |
+| Idempotency | Đạt backend | Expense, OCR confirmation, CSV import/match, sale retry/concurrent và cancellation có regression. Mobile hiện POST OCR expense, confirm expense, bank match không gửi `Idempotency-Key` dù OpenAPI yêu cầu cho POST có thể retry; backend trả 422. Chuyển lỗi cho chủ Mobile sửa/review. |
+| Household isolation | Đạt backend | API/list/filter/snapshot/revision/cancellation tests và demo hai hộ; cùng sale ID ở hộ khác không bị ảnh hưởng bởi cancellation. |
+| API/OpenAPI | Ledger cốt lõi tương thích; Tax/Reports còn contract không có implementation | Backend hiện có GET ledger, POST expenses, confirm OCR, CSV import, list/match bank statements, GET tax periods/params. OpenAPI cũng khai báo `/tax/periods/{id}/calculate`, confirm, return-draft và Reports; các route này không có trong `tax.module.ts`/backend controller. OpenAPI cần cập nhật hoặc endpoint được owner bổ sung và review riêng. |
+| Security | Runtime audit đạt; dev audit còn nợ | JWT/household/role và sanitized DB errors có tests; production dependency audit 0. Dev audit advisories như trên cần owner backend/tooling quyết định nâng major/cập nhật. |
+| Mobile integration | Chưa đạt end-to-end | Contract issue cụ thể: thiếu idempotency key ở 3 POST; mobile ledger pagination dùng `hasMore` nhưng không lưu/gửi `next_cursor`; fallback offline của bank matching chỉ đổi state local, không tạo durable sync queue. Cần phối hợp owner Mobile; không sửa file Mobile trong lượt này. |
+| API tính thuế | Chưa đủ căn cứ để bật | Tax config trong backend có gate `approved`; params chưa approved không xuất hiện như chính thức. PR #55 và #68 merged có Mobile calculate/parity tests nhưng không thay bằng chứng phê duyệt chính sách BA. Chưa có API calculate server tương ứng ở backend hiện hành. Chỉ nối sau khi Ngọc Thái/BA cung cấp BR được duyệt, schema và behavior chốt. |
+
+## Review và bàn giao
+
+`CONTRIBUTING.md` yêu cầu Quang Dũng review backend và Tấn Tài review mọi test/CI.
+PR #5 và #6 đã merged theo trạng thái GitHub; nhánh QA hiện chưa có PR. Cần mở PR
+review cho nhánh này, gắn Tấn Tài cho test/CI và Dũng cho cancellation/integration,
+đồng thời ghi nhận đây là regression bổ sung sau merge, không thay human approval.
+Không merge vào `main` trong phần việc này.
+
+Để mentor Chung Zen: trình bày demo script `npm run demo:ledger` (không phải UI),
+chỉ tuyên bố các bước PASS ở trên. Nêu rõ CSV/OCR/Fake Sales chạy bằng backend test;
+đây chưa phải Sales production, OCR extraction hay tax filing. Tài liệu nền: `ACCEPTANCE.md`,
+`MENTOR_DEMO.md`, `DUNG_INTEGRATION.md`.

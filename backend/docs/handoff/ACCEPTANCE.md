@@ -1,5 +1,11 @@
 # Nghiệm thu và bằng chứng Ledger & Tax
 
+**Bằng chứng mới nhất của nhánh QA ngày 21/12/2026:** xem
+[QA_CONTINUATION_2026-12-21.md](QA_CONTINUATION_2026-12-21.md). Tài liệu đó ghi SHA
+`db46767`, CI hiện hành, kết quả PostgreSQL, audit dev còn cảnh báo và các lỗi Mobile/
+OpenAPI còn mở. Các SHA, trạng thái PR và kết quả chạy cũ bên dưới là ảnh chụp lịch
+sử, không thay kết quả của nhánh QA mới.
+
 Chủ phần việc: Lê Hoài Bảo (`052205001004`). Ngày kiểm tra GitHub: 06/11/2026.
 Implementation đã đồng bộ/kiểm thử: [4499d5418a0037ab3869448f8b35557a7be9a779](https://github.com/ThaiThanhhh/taxbook-pos/commit/4499d5418a0037ab3869448f8b35557a7be9a779),
 hai parent 9ea0d80 và f09690d. Các commit đóng gói tài liệu sau SHA này cần CI riêng.

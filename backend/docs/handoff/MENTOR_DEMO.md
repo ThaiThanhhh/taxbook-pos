@@ -1,5 +1,10 @@
 # Demo Ledger & Tax trước mentor Chung Zen — 3 phút
 
+Kịch bản và giới hạn được nghiệm thu mới nhất (21/12/2026) nằm trong
+[QA_CONTINUATION_2026-12-21.md](QA_CONTINUATION_2026-12-21.md). HEAD mới nhất có CI
+xanh, nhưng production audit sạch không bao gồm các cảnh báo trong dev/tooling; demo
+chạy backend test trên PostgreSQL, không phải UI hay Sales production.
+
 Bằng chứng cập nhật 06/11/2026: implementation `4499d54`, [PR CI SUCCESS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/42215866913)
 và [push CI SUCCESS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/42215862263).
 Xem [báo cáo cá nhân](PERSONAL_REPORT_VI.md) và [phân loại yêu cầu](REQUIREMENTS_STATUS.md).
