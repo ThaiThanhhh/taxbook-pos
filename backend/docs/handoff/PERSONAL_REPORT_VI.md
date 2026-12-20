@@ -15,9 +15,12 @@ Phần dưới đây cập nhật các thông tin cũ trong báo cáo này; nh�
   đang mở và Ready for review. Đã yêu cầu Quang Dũng và Tấn Tài; chưa có review,
   approval hoặc unresolved thread từ con người. Không PR nào được merge.
 - Các nhánh giữ nguyên lịch sử đã có. Tính từ checkpoint `98f24ce`, lượt V3/V4 tạo
-  26 commit nhỏ, không commit rỗng: 16 commit QA/handoff, 7 commit benchmark và 3
-  commit security (bao gồm chính cập nhật số lượng này). Git author là
+  27 commit nhỏ, không commit rỗng: 17 commit QA/handoff, 7 commit benchmark và 3
+  commit security (bao gồm tài liệu V6 này). Git author là
   `Lê Hoài Bảo <lehoaibao.090105@gmail.com>`.
+- Audit V6 theo source branch, SHA, test PostgreSQL và dependency blockers được ghi
+  ở [V6 cross-branch audit](V6_CROSS_BRANCH_AUDIT_2026-12-21.md). V6 chưa thêm API
+  Reports/Tax vì hợp đồng nghiệp vụ hoặc quyền/migration còn thiếu.
 - Stress regression 10/50/100 request đã pass cục bộ trên PGlite cho expense
   idempotency, OCR confirm, sale posting, CSV import, cancellation và bank-match
   contention. Snapshot được mở rộng lên 10/50/100 trên hai PostgreSQL connections;
