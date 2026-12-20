@@ -216,13 +216,21 @@ async function run() {
       const ledgerQuery = `SELECT id,book,entry_date::text,type,amount_vnd::float8,ref_type,ref_id,category,note
         FROM ledger_entry WHERE household_id=$1 AND ($2::text IS NULL OR book=$2)
         AND ($3::date IS NULL OR entry_date >= $3) AND ($4::date IS NULL OR entry_date <= $4)
-        ORDER BY entry_date,id LIMIT $5`;
-      const explainPlan = await explain(database, ledgerQuery, [household, null, '2026-01-01', '2026-12-31', 51]);
+        AND ($5::date IS NULL OR (entry_date,id)>($5::date,$6::uuid))
+        ORDER BY entry_date,id LIMIT $7`;
+      const currentPlan = await explain(database, ledgerQuery,
+        [household, null, '2026-01-01', '2026-12-31', null, null, 51]);
+      const simplifiedPlan = await explain(database, `SELECT id,book,entry_date::text,type,amount_vnd::float8,ref_type,ref_id,category,note
+        FROM ledger_entry WHERE household_id=$1 AND entry_date >= $2::date AND entry_date <= $3::date
+        ORDER BY entry_date,id LIMIT $4`, [household, '2026-01-01', '2026-12-31', 51]);
       const list = await measure(() => ledger.list(household, { from: '2026-01-01', to: '2026-12-31', limit: 50 }));
       const aggregate = await measure(() => summaries.range(household, { from: '2026-01-01', to: '2026-12-31' }));
       const snapshotTiming = await measure(() => periods.prepareSnapshot(household, periodId), 10);
       benchmarkResults.push({ size, ledger_list: list, aggregate, snapshot: snapshotTiming,
-        page_explain: { actual_total_time_ms: explainPlan['Execution Time'], planning_time_ms: explainPlan['Planning Time'], plan: planTree(explainPlan.Plan) } });
+        page_explain: {
+          current_query: { actual_total_time_ms: currentPlan['Execution Time'], planning_time_ms: currentPlan['Planning Time'], plan: planTree(currentPlan.Plan) },
+          simplified_query_candidate: { actual_total_time_ms: simplifiedPlan['Execution Time'], planning_time_ms: simplifiedPlan['Planning Time'], plan: planTree(simplifiedPlan.Plan) },
+        } });
     }
     console.log(JSON.stringify({ result: 'PASS', database: 'isolated PostgreSQL rehearsal schema', migration,
       csv_reconciliation: csvMetrics, ledger_performance: benchmarkResults,
