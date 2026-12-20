@@ -3,7 +3,7 @@
 Kịch bản này dùng backend demo trên PostgreSQL test, không phải UI hay Sales production.
 Trạng thái PR/CI hiện hành và giới hạn còn lại nằm trong
 [báo cáo cá nhân](PERSONAL_REPORT_VI.md), [QA continuation](QA_CONTINUATION_2026-12-21.md)
-và [benchmark](LEDGER_BENCHMARK.md). Production dependency audit sạch không đồng nghĩa
+và [benchmark ở commit PR #73 `2edc554`](https://github.com/ThaiThanhhh/taxbook-pos/blob/2edc55444370efe8ebc809e0663e2e2e7c39954c/backend/docs/handoff/LEDGER_BENCHMARK.md). Báo cáo security ở [PR #74, commit `66a57e7`](https://github.com/ThaiThanhhh/taxbook-pos/blob/66a57e7653d97427b1b2eb0dc4602c4e6a9d619f/backend/docs/security/DEV_DEPENDENCY_AUDIT_2026-12-21.md). Các bằng chứng này thuộc PR riêng, không nằm trong checkout PR #71. Production dependency audit sạch không đồng nghĩa
 full dev/tooling audit sạch.
 
 Baseline implementation `4499d54` và CI cũ được giữ làm bằng chứng lịch sử. Với demo
@@ -38,8 +38,8 @@ ngẫu nhiên, tạo schema test và đóng app/pools/cleanup. Không in credent
 | 3:00–4:00 | Import CSV, xem gợi ý chính xác và xác nhận thủ công; import lặp không thêm dòng, file lỗi rollback nguyên tử. | `demo:ledger`; CSV benchmark từ 100 đến 5.000 dòng |
 | 4:00–5:00 | Đọc tổng doanh thu/chi phí, tạo Tax Draft Snapshot trong PostgreSQL và đọc lại qua connection/service mới. | `totals`, snapshot persistence and new-pool assertion |
 | 5:00–6:00 | Sửa Ledger để snapshot stale; kiểm tra household khác độc lập và cursor pagination không lẫn hộ. | Revision/stale assertions và isolation tests |
-| 6:00–7:00 | Trình bày đo p50/p95/p99 trên 1k/10k/50k/100k dòng, plan tuần tự ở 50k/100k; phân biệt runner CPU/RSS với PostgreSQL chưa đo được. | [benchmark report](LEDGER_BENCHMARK.md) |
-| 7:00–8:00 | Chốt build/lint/tests, PostgreSQL 16, migration rehearsal, production audit 0; nêu 1 high/18 moderate/3 low còn trong dev/tooling audit. | PR checks và [security audit](../security/DEV_DEPENDENCY_AUDIT_2026-12-21.md) |
+| 6:00–7:00 | Trình bày đo p50/p95/p99 trên 1k/10k/50k/100k dòng, plan tuần tự ở 50k/100k; phân biệt runner CPU/RSS với PostgreSQL chưa đo được. | [benchmark report ở PR #73](https://github.com/ThaiThanhhh/taxbook-pos/blob/2edc55444370efe8ebc809e0663e2e2e7c39954c/backend/docs/handoff/LEDGER_BENCHMARK.md) |
+| 7:00–8:00 | Chốt build/lint/tests, PostgreSQL 16, migration rehearsal, production audit 0; nêu 1 high/18 moderate/3 low còn trong dev/tooling audit. | PR checks và [security audit ở PR #74](https://github.com/ThaiThanhhh/taxbook-pos/blob/66a57e7653d97427b1b2eb0dc4602c4e6a9d619f/backend/docs/security/DEV_DEPENDENCY_AUDIT_2026-12-21.md) |
 | 8:00–9:00 | Nêu dependency Mobile #72, Sales/Auth/Household/migration cần Quang Dũng, quy tắc/API thuế và Reports cần Ngọc Thái/BA. | [QA continuation](QA_CONTINUATION_2026-12-21.md), [issue #72](https://github.com/ThaiThanhhh/taxbook-pos/issues/72) |
 | 9:00–10:00 | Đưa checklist cho Tấn Tài và Dũng ký review; không gọi demo là UI production, không tuyên bố thuế đã được duyệt. | Review requests và trạng thái PR trên GitHub |
 

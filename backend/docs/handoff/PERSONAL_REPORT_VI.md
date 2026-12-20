@@ -27,12 +27,12 @@ Phần dưới đây cập nhật các thông tin cũ trong báo cáo này; nh�
   ambiguous; false suggestion và auto-confirm đều bằng 0. Chưa kết luận tiêu chí
   BA ≥80% vì mẫu số và cách tính ambiguous chưa được duyệt. Page query chuyển sang
   parallel sequential scan/sort ở 50k/100k; chưa thêm index vì cần đánh giá write
-  cost/production query riêng. Chi tiết ở [LEDGER_BENCHMARK.md](LEDGER_BENCHMARK.md).
+  cost/production query riêng. Báo cáo benchmark nằm trong PR #73 tại [commit `2edc554`](https://github.com/ThaiThanhhh/taxbook-pos/blob/2edc55444370efe8ebc809e0663e2e2e7c39954c/backend/docs/handoff/LEDGER_BENCHMARK.md), ngoài checkout PR #71.
 - Sau cùng-major patch `undici` 6.29.1 và Nest CLI `minimatch` 11.0.19, production
   audit vẫn 0. Full dev/tooling audit hiện còn 22 advisory: 1 high, 18 moderate,
   3 low; high `tmp@0.0.33` và phần lớn moderate không có bản vá tương thích trong
   range hiện tại. Không dùng force hoặc nâng major. Xem
-  [security audit](../security/DEV_DEPENDENCY_AUDIT_2026-12-21.md).
+  [security audit trong PR #74](https://github.com/ThaiThanhhh/taxbook-pos/blob/66a57e7653d97427b1b2eb0dc4602c4e6a9d619f/backend/docs/security/DEV_DEPENDENCY_AUDIT_2026-12-21.md), ngoài checkout PR #71.
 - Bộ hướng dẫn API hiện hành là [API_HANDOFF.md](../../API_HANDOFF.md), phân biệt
   route đang chạy với API Tax/Reports chỉ có trong OpenAPI. Demo 5–10 phút được
   cập nhật tại [MENTOR_DEMO.md](MENTOR_DEMO.md).

@@ -16,11 +16,10 @@ trước khi dùng trạng thái CI cho bàn giao.
   independent PostgreSQL connections cần `TEST_DATABASE_URL`). PostgreSQL 16 CI đã
   chạy migration/demo; xem PR Checks để xác nhận lại ở HEAD hiện tại.
 - CSV và scale benchmark mới nhất, số p50/p95/p99, `EXPLAIN ANALYZE` và runner
-  resource metrics nằm trong [LEDGER_BENCHMARK.md](LEDGER_BENCHMARK.md) và PR #73.
+  resource metrics nằm trong [báo cáo ở PR #73, commit `2edc554`](https://github.com/ThaiThanhhh/taxbook-pos/blob/2edc55444370efe8ebc809e0663e2e2e7c39954c/backend/docs/handoff/LEDGER_BENCHMARK.md); báo cáo này không nằm trong checkout PR #71.
 - Full dev/tooling audit sau same-major patch: 22 advisory (1 high, 18 moderate,
   3 low); production audit 0. Chi tiết ở
-  [DEV_DEPENDENCY_AUDIT_2026-12-21.md](../security/DEV_DEPENDENCY_AUDIT_2026-12-21.md)
-  và PR #74.
+  [báo cáo ở PR #74, commit `66a57e7`](https://github.com/ThaiThanhhh/taxbook-pos/blob/66a57e7653d97427b1b2eb0dc4602c4e6a9d619f/backend/docs/security/DEV_DEPENDENCY_AUDIT_2026-12-21.md); báo cáo này không nằm trong checkout PR #71.
 - API route/auth/cURL/error guide ở [API_HANDOFF.md](../../API_HANDOFF.md). OpenAPI
   route Tax/Reports chưa được triển khai vẫn cần BA/owner decision; không xem là API
   đang chạy.

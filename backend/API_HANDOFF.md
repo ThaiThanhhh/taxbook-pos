@@ -138,8 +138,10 @@ use `trace_id` for support and must not rely on database exception text.
 
 ## Verification boundary
 
-CI runs build, lint, embedded and real PostgreSQL tests, production dependency audit,
-migration rehearsal, Ledger demo and benchmark on applicable PRs. `npm audit --omit=dev`
+The PR #71 backend CI runs build, lint, embedded and real PostgreSQL tests, production
+dependency audit, migration rehearsal and Ledger demo. The CSV and scale benchmark is
+run and documented separately on PR #73; it is not a step in PR #71's workflow.
+`npm audit --omit=dev`
 covers production dependencies only; dev/tooling advisory results are tracked
 separately in the security handoff. Tax parameters remain gated by BA approval. No
 route described as unimplemented above should be used by Mobile or treated as ready
