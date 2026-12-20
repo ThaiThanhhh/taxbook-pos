@@ -235,6 +235,17 @@ test('CSV import retries do not duplicate rows; matching requires user confirmat
   assert.equal((await request(`/bank-statements/${lines[0].id}/match`, { method: 'POST', household: 'house-b', key: randomUUID(), body: input })).status, 404);
 });
 
+test('10, 50 and 100 concurrent identical CSV imports persist one statement batch', async () => {
+  const csv = 'txn_date,amount_vnd,description\n2026-10-20,90000,concurrent-import';
+  for (const requestCount of [10, 50, 100]) {
+    const household = `csv-import-race-${requestCount}`;
+    const results = await Promise.all(Array.from({ length: requestCount }, () => uploadCsv(csv, household)));
+    assert.ok(results.every(result => result.status === 201));
+    assert.equal(results.reduce((count, result) => count + result.body.imported, 0), 1);
+    assert.equal((await request('/bank-statements/matches', { household })).body.items.length, 1);
+  }
+});
+
 test('CSV reconciliation can be confirmed, replayed, unmatched and matched again (TC-LED-004)', async () => {
   const household = 'qa-csv-roundtrip';
   const service: SalesLedgerPort = app.get(LedgerService);
