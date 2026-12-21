@@ -880,11 +880,23 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [parameter_id, tax_year, threshold_vnd]
+              required: [parameter_id, tax_year, threshold_vnd, threshold_ratios_percent]
               properties:
                 parameter_id: { type: string, format: uuid }
                 tax_year: { type: integer, minimum: 2000, maximum: 2100 }
                 threshold_vnd: { type: integer, minimum: 1, maximum: 9007199254740991 }
+                threshold_ratios_percent:
+                  type: array
+                  description: Draft policy thresholds supplied from a sandbox configuration; never inferred or activated as official tax policy.
+                  minItems: 1
+                  maxItems: 10
+                  uniqueItems: true
+                  items: { type: integer, minimum: 1, maximum: 10000 }
+                bracket_boundaries_vnd:
+                  type: array
+                  description: Optional annual revenue boundaries from the selected draft parameter set.
+                  uniqueItems: true
+                  items: { type: integer, minimum: 1, maximum: 9007199254740991 }
       responses:
         '201':
           description: Deduplicated synthetic threshold alerts
@@ -938,7 +950,28 @@ paths:
                 period_label: { type: string, minLength: 1, maxLength: 32 }
                 due_on: { type: string, format: date }
                 days_before: { type: integer, minimum: 0, maximum: 90 }
+                days_before_list:
+                  type: array
+                  description: Optional set of draft-configured lead times (for example 7, 3, 1); when supplied, schedules one idempotent reminder per lead time.
+                  minItems: 1
+                  maxItems: 10
+                  uniqueItems: true
+                  items: { type: integer, minimum: 0, maximum: 90 }
                 timezone: { type: string, example: Asia/Ho_Chi_Minh }
+                holidays:
+                  type: array
+                  description: Explicit configured holiday dates; omitted dates are not inferred.
+                  items: { type: string, format: date }
+                holiday_adjustment:
+                  type: string
+                  enum: [NONE, NEXT_CONFIGURED_BUSINESS_DAY, PREVIOUS_CONFIGURED_BUSINESS_DAY]
+                  description: Explicit sandbox policy for moving a reminder date that falls on a supplied holiday.
+                household_established_on: { type: string, format: date }
+                new_household_grace_days:
+                  type: integer
+                  minimum: 0
+                  maximum: 366
+                  description: Optional draft-only policy input. No new-household alert is produced unless both fields are supplied.
       responses:
         '201':
           description: Persisted preview schedule with delivered=false
@@ -958,9 +991,35 @@ paths:
                   timezone: { type: string }
                   official: { type: boolean, enum: [false] }
                   delivered: { type: boolean, enum: [false] }
+                  status: { type: string, enum: [OPEN, COMPLETED] }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /tax/demo/reminders/{reminder_id}/complete:
+    post:
+      tags: [Tax]
+      summary: Mark a sandbox reminder complete for the current household
+      description: Household-scoped status update only; does not send notifications or lock a tax period.
+      operationId: completeTaxDemoReminder
+      parameters:
+        - name: reminder_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Completed draft reminder
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status, official, delivered]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { type: string, enum: [COMPLETED] }
+                  official: { type: boolean, enum: [false] }
+                  delivered: { type: boolean, enum: [false] }
+        '404': { $ref: '#/components/responses/NotFound' }
   /tax/periods/{period_id}/calculate:
     post:
       tags: [Tax]
