@@ -91,7 +91,9 @@ against production or a shared database.
 Implementation commits on this branch: `e1fe442` (schema + separate draft fixture),
 `6864e30` (AJV parser/dependency), `375cbec` (bracket and version invariants),
 `92436db` (v0/v1 compatibility), `c683221` and `4396a60` (schema approval metadata),
-`b753352` (unit regression cases), `5aa1452` and `0f1c7a9` (database pin regression).
+`b753352` (unit regression cases), `5aa1452` and `3b3e977` (database pin and payload
+immutability), `0f1c7a9` (real PostgreSQL regression), and `9af1b5e` (fixture metadata
+is optional on approved-schema records). `a41562c` records this checkpoint in handoff.
 Verification after these changes: build passed; lint passed with the existing unused
 Sales `deviceId` warning; complete backend `npm test` passed with environment-gated
 PostgreSQL tests skipped when no DB URL was set. With an isolated PostgreSQL test URL,
