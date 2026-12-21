@@ -1,5 +1,18 @@
 # Demo Ledger & Tax trước mentor Chung Zen — 3 phút
 
+## Bổ sung V10 — 21/12/2026
+
+PR #77 adds a sandbox confirmation flow, PDF/XLSX return drafts, threshold-alert
+records, and reminder schedules. All use unverified fixture parameters, remain
+`official=false`, and do not send notifications. Show them only as technical demos.
+The local integration run also passed Reports PostgreSQL 1/1 and measured CSV/100k
+Ledger performance; see [ACCEPTANCE](ACCEPTANCE.md) for values and limits.
+
+PR #78 targeted CI passes. Full Flutter CI fails on 21 missing Auth golden assets on
+both base and proposal (716 tests passed). Offline queue target tests passed, but do
+not claim full Mobile integration until the baseline golden tests are repaired and the
+API/mobile workflow is exercised together.
+
 ## Mốc bàn giao mới nhất — 13/12/2026
 
 - Main: `722436eaf2507d9799cfe1ba61623de9854c1d40`; GitHub Actions CI

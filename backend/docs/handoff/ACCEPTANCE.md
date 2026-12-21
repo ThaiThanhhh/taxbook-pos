@@ -1,5 +1,23 @@
 # Nghiệm thu và bằng chứng Ledger & Tax
 
+## V10 evidence — 21/12/2026
+
+PR #77 HEAD `901ce38f5da082849773f65f8af7135ccc2927b9` is Draft. On this HEAD, CI test
+and OpenAPI checks pass; the backend check is still running. Sandbox-only additions
+(tax confirmation, PDF/XLSX drafts, threshold alerts, reminders) are tested with
+`official=false`, no notifications and no production migration.
+
+| Check | Result | Boundary |
+| --- | --- | --- |
+| PostgreSQL backend | Unit 259; Ledger/Tax 68/68; Reports PostgreSQL 1/1; migrations 3/3; Ledger demo PASS | Isolated local test DB/container only |
+| CSV benchmark | 100/500/1,000/5,000 rows. Precision 100%; unique unambiguous recall 100%; recall including ambiguous candidates 85.7%; auto-confirm 0; retry/invalid added rows 0 | BA still must define the ≥80% UAT denominator; suggestions are not confirmations |
+| Ledger 100k | list p50/p95 26.19/28.99 ms; aggregate 18.28/19.33 ms; snapshot 25.88/27.60 ms. Sequential scan and sort at 50k/100k in EXPLAIN ANALYZE | Synthetic local benchmark, no production SLO or index change |
+| Reports API | Real PostgreSQL integration 1/1 PASS with household isolation, daily profit, top products, and cashflow demo rules | DEMO semantics only; not accounting policy approval |
+| Mobile PR #78 | Targeted CI PASS. Full Flutter test fails 21 Auth golden-image tests on both base and proposal; 716 pass | Auth golden assets require owner fix; no tests were removed or weakened |
+
+This evidence includes local cross-branch integration runs and is distinct from GitHub
+CI. Do not treat it as human approval or official tax acceptance.
+
 ## Trạng thái hiện tại — 13/12/2026
 
 - PR #6 đã merge vào main; PR #7–#9 đã merge lần lượt vào chuỗi tích hợp.

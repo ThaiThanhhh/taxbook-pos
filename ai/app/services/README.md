@@ -1,5 +1,6 @@
-# Services Module
+# Services
 
-Thư mục chứa các module xử lý logic lõi của AI:
-- `ocr_service.py`: Tiền xử lý ảnh, chạy model OCR và bóc tách dữ liệu
-- `rag_service.py`: Quản lý Vector Store, truy vấn dữ liệu luật thuế và tổng hợp câu trả lời
+- `ocr_service.py`: kiểm tra độ nét, tiền xử lý OpenCV, Tesseract, bóc tách trường (không phân biệt dấu), dựng bản nháp chi phí
+- `assistant_service.py`: nhận diện ý định + khoảng thời gian, trả lời chỉ từ số backend trả về, kèm nguồn
+- `backend_client.py`: đọc số liệu qua API chỉ đọc của backend (chuyển tiếp token), hoặc dữ liệu mô phỏng khi `AI_DATA_SOURCE=mock`
+- `rag_service.py`: tra cứu kho quy định `data/tax_laws_2026.json` (TF-IDF đơn giản, không cần vector store)

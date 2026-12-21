@@ -1,12 +1,65 @@
 import re
+import unicodedata
 import cv2
 import numpy as np
 import pytesseract
-from PIL import Image
-import io
-from typing import Dict, Any
+from datetime import date
+from typing import Dict, Any, Optional
 
-pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+from app.core.config import get_settings, today
+
+
+def _fold(text: str) -> str:
+    """Bỏ dấu từng ký tự, giữ nguyên độ dài để cắt lại được chuỗi gốc."""
+    out = []
+    for ch in text:
+        if ch in "đĐ":
+            out.append("d" if ch == "đ" else "D")
+            continue
+        out.append(unicodedata.normalize("NFD", ch)[0])
+    return "".join(out)
+
+
+class _Match:
+    def __init__(self, m: "re.Match", original: str):
+        self._m, self._orig = m, original
+
+    def group(self, n: int = 0) -> str:
+        a, b = self._m.span(n)
+        return self._orig[a:b]
+
+
+_VOWEL = "[aeiouy6€]?"
+
+
+def _fuzzy(pattern: str) -> str:
+    """Cho nguyên âm trong nhãn khớp lỏng, vì OCR hay đọc sai dấu ("Tổng" → "Téng", "Số" → "S6")."""
+    out, i, in_class = [], 0, False
+    while i < len(pattern):
+        ch = pattern[i]
+        if ch == "\\":
+            out.append(pattern[i:i + 2]); i += 2; continue
+        if in_class:
+            in_class = ch != "]"
+        elif ch == "[":
+            in_class = True
+        elif ch in "aeiouy":
+            out.append(_VOWEL); i += 1; continue
+        out.append(ch); i += 1
+    return "".join(out)
+
+
+def _isearch(pattern: str, text: str, fuzzy: bool = True) -> Optional[_Match]:
+    folded = _fold(text)
+    m = re.search(_fold(pattern), folded, re.IGNORECASE)
+    if m is None and fuzzy:
+        m = re.search(_fuzzy(_fold(pattern)), folded, re.IGNORECASE)
+    return _Match(m, text) if m else None
+
+
+class OcrEngineError(Exception):
+    """Tesseract không chạy được (chưa cài, thiếu gói ngôn ngữ...)."""
+
 
 class OCRService:
     @staticmethod
@@ -16,135 +69,111 @@ class OCRService:
         if img is None:
             raise ValueError("Không thể đọc định dạng ảnh đầu vào")
 
-        # Đo độ nét bằng phương sai Laplacian (ảnh mờ chỉ số < 60)
+        # Độ nét = phương sai Laplacian; dưới OCR_MIN_SHARPNESS (mặc định 60) là ảnh mờ
         blur_score = float(cv2.Laplacian(img, cv2.CV_64F).var())
-        is_sharp = blur_score >= 60.0
+        is_sharp = blur_score >= get_settings().ocr_min_sharpness
         return {
             "is_sharp": is_sharp,
             "blur_score": round(blur_score, 2),
             "warning": None if is_sharp else "Ảnh chụp hơi mờ hoặc thiếu sáng, vui lòng kiểm tra lại số liệu.",
         }
+
     @staticmethod
     def preprocess_image(image_bytes: bytes) -> np.ndarray:
-        """
-        Tiền xử lý ảnh hóa đơn nâng cao với OpenCV:
-        1. Decode & Upscale ảnh nhỏ để tăng DPI cho Tesseract
-        2. Chuyển Grayscale
-        3. Khử nhiễu Fast NlMeans Denoising
-        4. Otsu Thresholding bóc tách chữ
-        """
+        """Phóng to ảnh nhỏ, chuyển xám, khử nhiễu, phân ngưỡng Otsu."""
         nparr = np.frombuffer(image_bytes, np.uint8)
         img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-        
         if img is None:
             raise ValueError("Không thể đọc định dạng ảnh đầu vào")
 
-        # 1. Upscale nếu chiều rộng ảnh nhỏ hơn 1000px để tăng độ nét ký tự
         height, width = img.shape[:2]
         if width < 1000:
             scale_factor = 1000 / width
             img = cv2.resize(img, None, fx=scale_factor, fy=scale_factor, interpolation=cv2.INTER_CUBIC)
 
-        # 2. Grayscale
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-
-        # 3. Khử nhiễu nhẹ
         denoised = cv2.fastNlMeansDenoising(gray, h=10)
-
-        # 4. Phân ngưỡng Otsu nhị phân
         _, thresh = cv2.threshold(denoised, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-
         return thresh
 
     @staticmethod
     def extract_raw_text(processed_img: np.ndarray) -> str:
-        """
-        Trích xuất văn bản thô từ ảnh đã qua xử lý bằng Tesseract OCR (Hỗ trợ tiếng Việt & Anh)
-        """
+        """Chạy Tesseract; lỗi bộ máy OCR → OcrEngineError (API trả 503)."""
+        settings = get_settings()
+        if settings.tesseract_cmd:
+            pytesseract.pytesseract.tesseract_cmd = settings.tesseract_cmd
         custom_config = r'--oem 3 --psm 6'
-        raw_text = pytesseract.image_to_string(processed_img, lang='vie+eng', config=custom_config)
+        try:
+            raw_text = pytesseract.image_to_string(processed_img, lang=settings.ocr_lang, config=custom_config)
+        except (pytesseract.TesseractNotFoundError, pytesseract.TesseractError, OSError) as exc:
+            raise OcrEngineError(str(exc)) from exc
         return raw_text.strip()
 
     @staticmethod
     def parse_invoice_data(text: str) -> Dict[str, Any]:
-        """
-        Bóc tách chi tiết các trường dữ liệu kế toán bằng Regex Việt Nam
-        """
-        # Tên đơn vị bán hàng / Nhà cung cấp
+        """Bóc tách các trường trên chứng từ bằng regex."""
         vendor_pattern = r'(?:CÔNG\s+TY|DOANH\s+NGHIỆP|HỘ\s+KINH\s+DOANH|CHI\s+NHÁNH)[^\n]+'
-        vendor_match = re.search(vendor_pattern, text, re.IGNORECASE)
+        vendor_match = _isearch(vendor_pattern, text)
         vendor_name = vendor_match.group(0).strip() if vendor_match else None
 
-        # Địa chỉ nhà cung cấp
         address_pattern = r'(?:địa\s*chỉ|đ/c|address)[\s.:]*([^\n]+)'
-        address_match = re.search(address_pattern, text, re.IGNORECASE)
+        address_match = _isearch(address_pattern, text)
         vendor_address = address_match.group(1).strip() if address_match else None
 
-        # Số điện thoại liên hệ (VD: 028 3812 3456, 0901234567, +84...)
         phone_pattern = r'(?:điện\s*thoại|sđt|tel|phone|hotline)[\s.:]*([0-9+().\s-]{9,18})'
-        phone_match = re.search(phone_pattern, text, re.IGNORECASE)
+        phone_match = _isearch(phone_pattern, text)
         vendor_phone = re.sub(r'[^\d+]', '', phone_match.group(1)) if phone_match else None
 
-        # Tên đơn vị mua hàng (Khách hàng)
         buyer_pattern = r'(?:đơn\s*vị\s*mua\s*hàng|tên\s*đơn\s*vị\s*mua|khách\s*hàng|buyer)[\s.:]*([^\n]+)'
-        buyer_match = re.search(buyer_pattern, text, re.IGNORECASE)
+        buyer_match = _isearch(buyer_pattern, text)
         buyer_name = buyer_match.group(1).strip() if buyer_match else None
 
-        # Mã số thuế đơn vị mua hàng (MST thứ 2 trên hóa đơn hoặc đứng sau nhãn người mua)
+        # MST thứ hai trên chứng từ là của người mua
         all_mst = re.findall(r'\b\d{10}(?:-\d{3})?\b', text)
         buyer_tax_code = all_mst[1] if len(all_mst) >= 2 else None
 
-        # Ký hiệu hóa đơn điện tử (VD: 1C26TAA, 2C26TYY, AA/26E)
         serial_pattern = r'(?:ký\s*hiệu|serial|kí\s*hiệu)[\s.:]*([A-Z0-9/-]{5,10})\b'
-        serial_match = re.search(serial_pattern, text, re.IGNORECASE)
+        serial_match = _isearch(serial_pattern, text)
         invoice_serial = serial_match.group(1).upper() if serial_match else None
 
-        # Số hóa đơn (VD: Số: 0001234 hoặc Invoice No: 123456)
-        inv_num_pattern = r'(?:số\s*hóa\s*đơn|số|invoice\s*no|no)[\s.:]*(\d{5,8})\b'
-        inv_num_match = re.search(inv_num_pattern, text, re.IGNORECASE)
-        invoice_number = inv_num_match.group(1) if inv_num_match else None  
+        inv_num_pattern = r'(?<![a-z])(?:số\s*hóa\s*đơn|số|invoice\s*no|no)[\s.:]*(\d{5,8})\b'
+        inv_num_match = _isearch(inv_num_pattern, text)
+        invoice_number = inv_num_match.group(1) if inv_num_match else None
 
-        # Mã tra cứu hóa đơn điện tử (VD: Mã tra cứu: ABC123XYZ89)
         lookup_code_pattern = r'(?:mã\s*tra\s*cứu|mã\s*nhận\s*hóa\s*đơn|lookup\s*code)[\s.:]*([A-Z0-9]{8,20})\b'
-        lookup_code_match = re.search(lookup_code_pattern, text, re.IGNORECASE)
+        lookup_code_match = _isearch(lookup_code_pattern, text)
         lookup_code = lookup_code_match.group(1).upper() if lookup_code_match else None
 
-        # Đường dẫn tra cứu hóa đơn (URL)
         url_pattern = r'(https?://[^\s<>"]+|www\.[^\s<>"]+)'
-        url_match = re.search(url_pattern, text, re.IGNORECASE)
+        url_match = _isearch(url_pattern, text)
         lookup_url = url_match.group(0).rstrip('.,;)') if url_match else None
 
-        # Mã của Cơ quan thuế (Chuỗi 34 ký tự chữ hoa và số chuẩn Thông tư 78)
         cqt_pattern = r'(?:mã\s*(?:của\s*)?cơ\s*quan\s*thuế|mã\s*cqt)[\s.:]*([A-Z0-9]{30,36})\b'
-        cqt_match = re.search(cqt_pattern, text, re.IGNORECASE)
+        cqt_match = _isearch(cqt_pattern, text)
         tax_authority_code = cqt_match.group(1).upper() if cqt_match else None
 
-        # Hình thức thanh toán (VD: TM/CK, Tiền mặt, Chuyển khoản)
-        payment_pattern = r'(?:hình\s*thức\s*thanh\s*toán|httt|payment\s*method)[\s.:]*([^\n]+)'
-        payment_match = re.search(payment_pattern, text, re.IGNORECASE)
+        payment_pattern = r'(?:h\w{0,3}nh\s*th\w{0,4}\s*thanh\s*toán|httt|payment\s*method)[ \t.:]*([^\n]+)'
+        payment_match = _isearch(payment_pattern, text)
         payment_method = payment_match.group(1).strip() if payment_match else None
 
-        # Số tài khoản ngân hàng (8 - 16 chữ số)
         bank_acc_pattern = r'(?:số\s*tài\s*khoản|stk|account\s*no)[\s.:]*(\d{8,16})\b'
-        bank_acc_match = re.search(bank_acc_pattern, text, re.IGNORECASE)
+        bank_acc_match = _isearch(bank_acc_pattern, text)
         bank_account = bank_acc_match.group(1) if bank_acc_match else None
 
-        # Tên ngân hàng thụ hưởng (VD: Ngân hàng TMCP Kỹ Thương Việt Nam - Techcombank)
-        bank_name_pattern = r'(?:ngân\s*hàng|bank|tại\s*nh)[\s.:]*([^\n]+)'
-        bank_name_match = re.search(bank_name_pattern, text, re.IGNORECASE)
+        # Chỉ đọc tên ngân hàng sau nhãn rõ ràng. Không dùng "tại NH" vì có thể
+        # bắt nhầm "TNHH" trong tên công ty.
+        bank_name_pattern = r'(?<![a-z])(?:ngân\s*hàng|bank)\b[\s.:]*([^\n]+)'
+        bank_name_match = _isearch(bank_name_pattern, text, fuzzy=False)
         bank_name = bank_name_match.group(1).strip() if bank_name_match else None
 
-        # 1. Mã số thuế (MST): 10 hoặc 13 chữ số
         mst_pattern = r'\b\d{10}(?:-\d{3})?\b'
         mst_match = re.search(mst_pattern, text)
         mst = mst_match.group(0) if mst_match else None
 
-        # 2. Ngày hóa đơn (DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD)
         date_pattern = r'\b(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}[/-]\d{1,2}[/-]\d{1,2})\b'
         date_match = re.search(date_pattern, text)
         date = date_match.group(0) if date_match else None
-        
-        # Chuẩn hóa ngày hóa đơn sang định dạng ISO (YYYY-MM-DD) cho PostgreSQL
+
         invoice_date_iso = None
         if date:
             parts = re.split(r'[/-]', date)
@@ -152,53 +181,50 @@ class OCRService:
                 invoice_date_iso = f"{parts[0]}-{parts[1].zfill(2)}-{parts[2].zfill(2)}"
             else:
                 invoice_date_iso = f"{parts[2]}-{parts[1].zfill(2)}-{parts[0].zfill(2)}"
-                
-        # Tiền hàng trước thuế (Cộng tiền hàng / Subtotal)
-        subtotal_pattern = r'(?:cộng\s*tiền\s*hàng|tiền\s*trước\s*thuế|subtotal)[\s:]*([0-9.,]+)'
-        subtotal_match = re.search(subtotal_pattern, text, re.IGNORECASE)
+
+        subtotal_pattern = r'(?:cộng\s*tiền\s*hàng|tiền\s*trước\s*thuế|subtotal)[ \t:]*(\d[\d.,]*)'
+        subtotal_match = _isearch(subtotal_pattern, text)
         subtotal_amount = None
         if subtotal_match:
             clean_sub = re.sub(r'[^\d]', '', subtotal_match.group(1))
             if clean_sub:
                 subtotal_amount = float(clean_sub)
 
-        # Thuế suất VAT (VD: 8%, 10%, 0%)
         vat_rate_pattern = r'(?:thuế\s*suất(?:\s*gtgt)?|vat)[\s:]*(\d{1,2})\s*%'
-        vat_rate_match = re.search(vat_rate_pattern, text, re.IGNORECASE)
+        vat_rate_match = _isearch(vat_rate_pattern, text)
         vat_rate = int(vat_rate_match.group(1)) if vat_rate_match else None
 
-        # Tiền thuế GTGT / VAT
-        vat_amt_pattern = r'(?:tiền\s*thuế\s*gtgt|tiền\s*thuế|vat\s*amount)[\s:]*([0-9.,]+)'
-        vat_amt_match = re.search(vat_amt_pattern, text, re.IGNORECASE)
+        vat_amt_pattern = r'(?:tiền\s*thuế\s*gtgt|tiền\s*thuế|vat\s*amount)[ \t:]*(\d[\d.,]*)'
+        vat_amt_match = _isearch(vat_amt_pattern, text)
         vat_amount = None
         if vat_amt_match:
             clean_vat = re.sub(r'[^\d]', '', vat_amt_match.group(1))
             if clean_vat:
                 vat_amount = float(clean_vat)
 
-        # 3. Tổng tiền thanh toán
-        amount_pattern = r'(?:tổng\s+cộng\s+tiền\s+thanh\s+toán|tổng\s+tiền\s+thanh\s+toán|tổng\s+cộng|tổng\s+tiền|total\s+amount|thành\s+tiền)[\s:]*([0-9.,]+)'
-        amount_match = re.search(amount_pattern, text, re.IGNORECASE)
+        # Ưu tiên nhãn theo thứ tự; không lấy "Thành tiền" vì đây có thể là
+        # tiêu đề cột và OCR có thể đọc cùng dòng với ký hiệu "1 VND".
         total_amount = None
-        if amount_match:
-            clean_digits = re.sub(r'[^\d]', '', amount_match.group(1))
-            if clean_digits:
-                total_amount = float(clean_digits)
+        for label in (r'tổng\s+cộng\s+tiền\s+thanh\s+toán', r'tổng\s+tiền\s+thanh\s+toán', r'tổng\s+thanh\s+toán',
+                      r'tổng\s+cộng', r'tổng\s+tiền', r'total\s+amount'):
+            amount_match = _isearch(label + r'[ \t:]*(\d[\d.,]*)', text)
+            if amount_match:
+                clean_digits = re.sub(r'[^\d]', '', amount_match.group(1))
+                if clean_digits:
+                    total_amount = float(clean_digits)
+                    break
 
-        # Đơn vị tiền tệ (Mặc định VND nếu không ghi USD/EUR)
         currency_pattern = r'\b(VND|VNĐ|USD|EUR)\b'
-        currency_match = re.search(currency_pattern, text, re.IGNORECASE)
+        currency_match = _isearch(currency_pattern, text)
         currency = "VND"
         if currency_match:
             raw_curr = currency_match.group(1).upper()
             currency = "VND" if raw_curr in ("VND", "VNĐ") else raw_curr
 
-        # Số tiền viết bằng chữ (VD: Số tiền viết bằng chữ: Hai triệu năm trăm nghìn đồng chẵn)
-        words_pattern = r'(?:số\s*tiền\s*(?:viết\s*)?bằng\s*chữ|bằng\s*chữ|in\s*words)[\s.:]*([^\n]+)'
-        words_match = re.search(words_pattern, text, re.IGNORECASE)
+        words_pattern = r'(?:số\s*tiền\s*(?:viết\s*)?bằng\s*ch\w{0,3}|bằng\s*ch\w{0,3}|in\s*words)[\s.:]*([^\n]+)'
+        words_match = _isearch(words_pattern, text)
         amount_in_words = words_match.group(1).strip() if words_match else None
 
-        # Danh sách chi tiết hàng hóa/dịch vụ (STT | Tên hàng | SL | Đơn giá | Thành tiền)
         items = []
         item_pattern = r'^\s*\d+\s+(.+?)\s+(\d+(?:[.,]\d+)?)\s+([\d.,]+)\s+([\d.,]+)\s*$'
         for line in text.splitlines():
@@ -215,14 +241,7 @@ class OCRService:
                     "line_total": line_total,
                 })
 
-        # Tự động tính bù giá trị nếu thiếu tổng tiền hoặc tiền thuế
-        if subtotal_amount is not None and vat_rate is not None:
-            if vat_amount is None:
-                vat_amount = round(subtotal_amount * (vat_rate / 100), 2)
-            if total_amount is None:
-                total_amount = round(subtotal_amount + vat_amount, 2)
-
-        # Đối soát chéo số học VAT (Sai số cho phép <= 10 VNĐ do làm tròn)
+        # Đối chiếu tiền thuế với tổng tiền, cho sai số 10 đ do làm tròn
         is_vat_valid = True
         if vat_amount is not None and total_amount is not None and vat_rate is not None:
             expected_subtotal = total_amount / (1 + vat_rate / 100)
@@ -230,8 +249,6 @@ class OCRService:
             if abs(expected_vat - vat_amount) > 10:
                 is_vat_valid = False
 
-
-        # 4. Đánh giá độ tin cậy
         need_confirmation = True if (not mst or not total_amount or not date or not is_vat_valid) else False
         core_fields = [vendor_name, mst, invoice_number, date, total_amount]
         confidence_score = round(sum(1 for f in core_fields if f is not None) / len(core_fields), 2)
@@ -267,14 +284,117 @@ class OCRService:
 
     @classmethod
     def process_invoice(cls, image_bytes: bytes) -> Dict[str, Any]:
-        """
-        Pipeline xử lý hoàn chỉnh
-        """
+        """Kiểm tra độ nét → tiền xử lý → OCR → bóc tách → bản nháp chi phí."""
         quality = cls.check_image_quality(image_bytes)
         processed_img = cls.preprocess_image(image_bytes)
         raw_text = cls.extract_raw_text(processed_img)
-        parsed_data = cls.parse_invoice_data(raw_text)
-        parsed_data["image_quality"] = quality
-        if not quality["is_sharp"]:
-            parsed_data["need_user_confirmation"] = True
-        return parsed_data
+        parsed = cls.parse_invoice_data(raw_text)
+        return cls.build_expense_draft(parsed, quality)
+
+    @staticmethod
+    def _payment_hint(text: Optional[str]) -> Optional[str]:
+        if not text:
+            return None
+        t = _fold(text).lower()
+        cash = "tien mat" in t or re.search(r"\btm\b", t) is not None
+        bank = "chuyen khoan" in t or re.search(r"\bck\b", t) is not None
+        if cash and not bank:
+            return "CASH"
+        if bank and not cash:
+            return "BANK_TRANSFER"
+        return None  # "TM/CK" hoặc không rõ → để người dùng chọn
+
+    @classmethod
+    def build_expense_draft(cls, parsed: Dict[str, Any], quality: Dict[str, Any]) -> Dict[str, Any]:
+        settings = get_settings()
+        warnings: list[dict] = []
+        raw_text = parsed.get("raw_text") or ""
+        details_keys = [
+            "vendor_address", "vendor_phone", "buyer_name", "buyer_tax_code", "invoice_serial",
+            "lookup_code", "lookup_url", "tax_authority_code", "subtotal_amount", "vat_rate",
+            "vat_amount", "is_vat_valid", "currency", "amount_in_words", "items", "payment_method",
+            "bank_name", "bank_account",
+        ]
+        details = {k: parsed.get(k) for k in details_keys}
+        empty_draft = {
+            "amount_vnd": None, "expense_date": None, "supplier_name": None, "supplier_tax_code": None,
+            "invoice_number": None, "payment_method_hint": None, "note": None,
+        }
+
+        # Ảnh mờ hoặc không có chữ: để trống mọi ô, không đoán số (UC-10)
+        if not quality.get("is_sharp", False) or not raw_text.strip():
+            warnings.append({
+                "code": "IMAGE_UNREADABLE",
+                "message": "Ảnh mờ hoặc không đọc được. Vui lòng chụp lại rõ hơn hoặc nhập tay.",
+                "field": None,
+            })
+            return {
+                "status": "UNREADABLE", "draft": empty_draft, "need_user_confirmation": True,
+                "confidence_score": 0.0, "warnings": warnings, "image_quality": quality,
+                "details": {}, "raw_text": raw_text,
+            }
+
+        draft = dict(empty_draft)
+
+        amount = parsed.get("total_amount")
+        if amount is not None and float(amount) > 0 and float(amount).is_integer():
+            draft["amount_vnd"] = int(amount)
+        if details.get("currency") not in (None, "VND"):
+            draft["amount_vnd"] = None
+            warnings.append({"code": "CURRENCY_NOT_VND", "field": "amount_vnd",
+                             "message": f"Chứng từ ghi tiền {details['currency']}, vui lòng nhập số tiền quy đổi sang đồng."})
+
+        iso = parsed.get("invoice_date_iso")
+        if iso:
+            try:
+                d = date.fromisoformat(iso)
+                if d > today():
+                    warnings.append({"code": "DATE_IN_FUTURE", "field": "expense_date",
+                                     "message": "Ngày đọc được nằm ở tương lai, vui lòng kiểm tra lại."})
+                else:
+                    draft["expense_date"] = d.isoformat()
+            except ValueError:
+                pass
+
+        draft["supplier_name"] = parsed.get("vendor_name")
+        draft["supplier_tax_code"] = parsed.get("tax_code")
+        draft["invoice_number"] = parsed.get("invoice_number")
+        draft["payment_method_hint"] = cls._payment_hint(parsed.get("payment_method"))
+        if draft["supplier_name"]:
+            draft["note"] = f"Chứng từ {draft['supplier_name']}" + (
+                f" số {draft['invoice_number']}" if draft["invoice_number"] else "")
+
+        labels = {"amount_vnd": "số tiền", "expense_date": "ngày chi", "supplier_name": "nhà cung cấp"}
+        for field, label in labels.items():
+            if draft[field] is None and not any(w["field"] == field for w in warnings):
+                warnings.append({"code": "FIELD_NOT_READ", "field": field,
+                                 "message": f"Chưa đọc được {label}, vui lòng nhập."})
+
+        if parsed.get("is_vat_valid") is False:
+            warnings.append({"code": "AMOUNT_CHECK", "field": "amount_vnd",
+                             "message": "Tiền thuế và tổng tiền trên chứng từ không khớp nhau, vui lòng đối chiếu ảnh gốc."})
+
+        if (draft["payment_method_hint"] == "CASH" and draft["amount_vnd"]
+                and draft["amount_vnd"] >= settings.cash_expense_warn_vnd):
+            warnings.append({"code": "CASH_OVER_LIMIT", "field": "payment_method_hint",
+                             "message": "Chi phí từ 5 triệu đồng trả tiền mặt có thể không được trừ khi tính thuế "
+                                        "(quy tắc DRAFT_UNVERIFIED)."})
+
+        core_read = sum(1 for f in labels if draft[f] is not None)
+        if core_read == 0:
+            status = "UNREADABLE"
+        elif core_read == len(labels) and not any(w["code"] == "AMOUNT_CHECK" for w in warnings):
+            status = "READ_OK"
+        else:
+            status = "PARTIAL"
+
+        return {
+            "status": status,
+            "draft": draft,
+            "need_user_confirmation": True,
+            "confidence_score": parsed.get("confidence_score", 0.0),
+            "warnings": warnings,
+            "image_quality": quality,
+            "details": details,
+            "raw_text": raw_text,
+        }
