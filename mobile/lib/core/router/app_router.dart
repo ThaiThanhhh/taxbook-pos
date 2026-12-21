@@ -29,6 +29,7 @@ import 'package:dt13_pos/features/invoice/presentation/invoice_list_screen.dart'
 import 'package:dt13_pos/features/ledger/presentation/bank_statements_screen.dart';
 import 'package:dt13_pos/features/ledger/presentation/ledger_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/business_info_screen.dart';
+import 'package:dt13_pos/features/onboarding/presentation/business_setup_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/industry_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/setup_done_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/user_guide_screen.dart';
@@ -185,6 +186,12 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.onboarding,
         builder: (_, _) => const WelcomeScreen(),
+      ),
+      // Sửa khai báo hộ sau khi đã thiết lập: không nằm trong /onboarding*
+      // nên auth_redirect không đẩy tài khoản đã setup về Trang chủ.
+      GoRoute(
+        path: AppRoutes.businessSetup,
+        builder: (_, _) => const BusinessSetupScreen(),
       ),
       GoRoute(
         path: AppRoutes.onboardingInfo,

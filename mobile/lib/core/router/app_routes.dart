@@ -173,8 +173,6 @@ abstract final class AppRoutes {
     settingsSupport,
     onboarding,
     businessSetup,
-    businessSetupIndustry,
-    businessSetupDone,
     onboardingInfo,
     onboardingIndustry,
     onboardingDone,
