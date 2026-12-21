@@ -1,0 +1,341 @@
+{
+  "schema_version": 2,
+  "status": "DRAFT_UNVERIFIED",
+  "version": "2026.2-draft",
+  "effective_from": "2026-01-01",
+  "effective_to": null,
+  "updated_at": "2026-12-21",
+  "owner": "Ngọc Thái (BA)",
+  "note": "Bản tham số đầy đủ cho đề tài DT13, tổng hợp từ bản tóm tắt NĐ 68/2026, NĐ 141/2026, TT 18/2026, TT 152/2025 trên các trang tư vấn; chưa đối chiếu toàn văn. Chỉ dùng cho sandbox, không dùng để khẳng định nghĩa vụ thuế thực tế. Diễn giải chi tiết và ví dụ: docs/tax-rules/tax-rules.md.",
+
+  "currency": "VND",
+  "amount_type": "INTEGER_VND",
+  "timezone": "Asia/Ho_Chi_Minh",
+
+  "threshold_vnd": 1000000000,
+  "threshold_scope": "HOUSEHOLD_TOTAL_ANNUAL_REVENUE_ALL_SECTORS",
+  "boundary_rule": "UPPER_INCLUSIVE",
+  "boundary_note": "Cận trên thuộc khung dưới (ADR-018): DT <= 1 tỷ không nộp; > 1 tỷ đến <= 3 tỷ; > 3 tỷ đến <= 50 tỷ; > 50 tỷ.",
+
+  "taxable_revenue": {
+    "includes": [
+      "Tiền bán hàng hóa, dịch vụ (kể cả chưa thu tiền)",
+      "Tiền thưởng, hỗ trợ doanh số, khuyến mại, chiết khấu thanh toán, trợ giá, phụ thu, phụ trội",
+      "Bồi thường vi phạm hợp đồng, khoản thu khác liên quan hoạt động kinh doanh"
+    ],
+    "excludes": [
+      "Chiết khấu thương mại, giảm giá, hàng bán bị trả lại",
+      "Tiền đặt cọc chưa chuyển thành tiền thanh toán",
+      "Tiền thu hộ, chi hộ có chứng từ (UC: dịch vụ thu chi hộ không tính doanh thu)",
+      "Đơn đã hủy bằng bút toán đảo"
+    ],
+    "recognition_date": "client_created_at (ngày tạo đơn trên máy, giờ Việt Nam)"
+  },
+
+  "sectors": {
+    "GOODS_DISTRIBUTION": {
+      "order": 1,
+      "label": "Phân phối, cung cấp hàng hóa",
+      "examples": ["Tạp hóa", "Bán lẻ hàng hóa", "Bán phụ tùng (tách khỏi tiền công sửa chữa)"],
+      "vat": 0.01,
+      "pit_ratio": 0.005
+    },
+    "SERVICE": {
+      "order": 2,
+      "label": "Dịch vụ, xây dựng không bao thầu nguyên vật liệu",
+      "examples": ["Tiền công sửa xe", "Cắt tóc", "Dịch vụ lưu trú", "Môi giới, đại lý không phải đại lý bán đúng giá"],
+      "vat": 0.05,
+      "pit_ratio": 0.02
+    },
+    "PRODUCTION_TRANSPORT": {
+      "order": 3,
+      "label": "Sản xuất, vận tải, dịch vụ gắn với hàng hóa, xây dựng có bao thầu nguyên vật liệu",
+      "examples": ["Quán ăn, quán cơm (ăn uống)", "Sản xuất, chế biến", "Vận tải hàng hóa, hành khách"],
+      "vat": 0.03,
+      "pit_ratio": 0.015
+    },
+    "RENTAL_AGENT": {
+      "order": 4,
+      "label": "Cho thuê tài sản; đại lý bảo hiểm, xổ số, bán hàng đa cấp",
+      "examples": ["Cho thuê nhà, mặt bằng, xe", "Hoa hồng đại lý xổ số, bảo hiểm, đa cấp"],
+      "vat": 0.05,
+      "pit_ratio": 0.05,
+      "vat_exempt_activities": ["AGENT_LOTTERY", "AGENT_INSURANCE", "AGENT_MULTI_LEVEL"],
+      "vat_exempt_note": "Hoa hồng đại lý bán đúng giá (xổ số, bảo hiểm, đa cấp) không phải nộp GTGT, chỉ nộp TNCN 5%. Sản phẩm đánh dấu activity_code thuộc danh sách này thì vat = 0."
+    },
+    "DIGITAL_CONTENT": {
+      "order": 5,
+      "label": "Sản xuất, cung cấp sản phẩm nội dung thông tin số",
+      "examples": ["Giải trí, trò chơi điện tử, phim, ảnh, nhạc, quảng cáo số"],
+      "vat": 0.05,
+      "pit_ratio": 0.05
+    },
+    "OTHER": {
+      "order": 6,
+      "label": "Hoạt động kinh doanh khác",
+      "examples": ["Ngành không thuộc 5 nhóm trên"],
+      "vat": 0.02,
+      "pit_ratio": 0.01
+    }
+  },
+  "default_sector": "OTHER",
+  "unsplit_revenue_rule": "HIGHEST_RATE_SECTOR",
+  "unsplit_revenue_note": "Hộ nhiều ngành mà không tách được doanh thu theo ngành thì áp tỷ lệ của ngành cao nhất trong các ngành hộ có (diễn giải từ nguồn thứ cấp, chờ xác minh).",
+
+  "rates": {
+    "GOODS_DISTRIBUTION": { "vat": 0.01, "pit_ratio": 0.005, "label": "Phân phối, cung cấp hàng hóa" },
+    "SERVICE": { "vat": 0.05, "pit_ratio": 0.02, "label": "Dịch vụ, xây dựng không bao thầu nguyên vật liệu" },
+    "PRODUCTION_TRANSPORT": { "vat": 0.03, "pit_ratio": 0.015, "label": "Sản xuất, vận tải, dịch vụ gắn với hàng hóa, xây dựng có bao thầu NVL" },
+    "RENTAL_AGENT": { "vat": 0.05, "pit_ratio": 0.05, "label": "Cho thuê tài sản; đại lý bảo hiểm, xổ số, đa cấp (đại lý bán đúng giá: vat 0)" },
+    "DIGITAL_CONTENT": { "vat": 0.05, "pit_ratio": 0.05, "label": "Nội dung số" },
+    "OTHER": { "vat": 0.02, "pit_ratio": 0.01, "label": "Hoạt động kinh doanh khác" }
+  },
+  "rates_note": "rates{} giữ lại để tương thích loader cũ; nguồn đầy đủ là sectors{}.",
+
+  "vat": {
+    "method": "RATIO_REVENUE",
+    "base": "FULL_REVENUE",
+    "formula": "sum_over_sectors(floor(taxable_revenue_sector * vat_rate_sector))",
+    "applies_when": "annual_revenue > threshold_vnd",
+    "note": "Khi doanh thu năm vượt 1 tỷ, GTGT tính trên toàn bộ doanh thu (không trừ 1 tỷ)."
+  },
+
+  "pit_methods": {
+    "NONE": {
+      "formula": "0",
+      "applies_to_brackets": ["B0"]
+    },
+    "RATIO_OVER_THRESHOLD": {
+      "formula": "sum_over_sectors(floor(max(0, revenue_sector - deduction_sector) * pit_ratio_sector))",
+      "deduction_total_vnd": 1000000000,
+      "deduction_allocation": "PROPORTIONAL_TO_REVENUE",
+      "deduction_allocation_note": "Mức trừ 1 tỷ chia cho các ngành theo tỷ trọng doanh thu; phần lẻ đồng dồn vào ngành có doanh thu lớn nhất (đề xuất ADR-019).",
+      "annual_settlement": false,
+      "applies_to_brackets": ["B1"]
+    },
+    "PROFIT_15": {
+      "formula": "floor(max(0, revenue - deductible_expense) * 0.15)",
+      "rate": 0.15,
+      "annual_settlement": true,
+      "applies_to_brackets": ["B1"]
+    },
+    "PROFIT_17": {
+      "formula": "floor(max(0, revenue - deductible_expense) * 0.17)",
+      "rate": 0.17,
+      "annual_settlement": true,
+      "applies_to_brackets": ["B2"]
+    },
+    "PROFIT_20": {
+      "formula": "floor(max(0, revenue - deductible_expense) * 0.20)",
+      "rate": 0.20,
+      "annual_settlement": true,
+      "applies_to_brackets": ["B3"]
+    }
+  },
+  "pit_method_aliases": {
+    "RATIO_REVENUE": "RATIO_OVER_THRESHOLD"
+  },
+  "pit_method_rules": {
+    "default_in_B1": "RATIO_OVER_THRESHOLD",
+    "profit_method_lock_years": 2,
+    "lock_note": "Đã chọn tính theo thu nhập (PROFIT_15) thì giữ ổn định 2 năm liên tiếp.",
+    "forced_profit_when_revenue_over_vnd": 3000000000,
+    "loss_handling": "Thu nhập âm thì thuế TNCN = 0; không chuyển lỗ (chờ xác minh)."
+  },
+
+  "deductible_expense": {
+    "conditions": [
+      "Chi thực tế phát sinh, liên quan đến hoạt động kinh doanh",
+      "Có hóa đơn, chứng từ hợp lệ",
+      "Khoản chi từ 5.000.000 đ trở lên phải thanh toán không dùng tiền mặt"
+    ],
+    "cash_limit_vnd": 5000000,
+    "cash_limit_rule": "amount >= cash_limit_vnd AND payment_method = CASH -> NOT_DEDUCTIBLE",
+    "non_deductible": [
+      "Tiền lương, tiền công của chủ hộ và thành viên hộ (trừ bảo hiểm bắt buộc)",
+      "Tiền phạt, bồi thường do vi phạm",
+      "Chi cho sinh hoạt cá nhân, gia đình",
+      "Khoản chi không có hóa đơn, chứng từ",
+      "Chi phí OCR chưa được người dùng xác nhận"
+    ]
+  },
+
+  "brackets": [
+    {
+      "id": "B0",
+      "revenue_from_exclusive": null,
+      "revenue_to_inclusive": 1000000000,
+      "vat": "NONE",
+      "pit": ["NONE"],
+      "filing": "ANNUAL_REVENUE_NOTICE",
+      "filing_form": "01/TKN-CNKD",
+      "annual_settlement": false,
+      "e_invoice": "OPTIONAL",
+      "ledger": ["S1a-HKD"]
+    },
+    {
+      "id": "B1",
+      "revenue_from_exclusive": 1000000000,
+      "revenue_to_inclusive": 3000000000,
+      "vat": "RATIO_REVENUE",
+      "pit": ["RATIO_OVER_THRESHOLD", "PROFIT_15"],
+      "filing": "QUARTERLY",
+      "filing_form": "01/CNKD",
+      "annual_settlement": "ONLY_IF_PROFIT_METHOD",
+      "settlement_form": "02/CNKD-TNCN-QTT",
+      "e_invoice": "REQUIRED",
+      "ledger": { "RATIO_OVER_THRESHOLD": ["S2a-HKD"], "PROFIT_15": ["S2b-HKD", "S2c-HKD", "S2d-HKD", "S2e-HKD"] }
+    },
+    {
+      "id": "B2",
+      "revenue_from_exclusive": 3000000000,
+      "revenue_to_inclusive": 50000000000,
+      "vat": "RATIO_REVENUE",
+      "pit": ["PROFIT_17"],
+      "filing": "QUARTERLY",
+      "filing_form": "01/CNKD",
+      "annual_settlement": true,
+      "settlement_form": "02/CNKD-TNCN-QTT",
+      "e_invoice": "REQUIRED",
+      "ledger": ["S2b-HKD", "S2c-HKD", "S2d-HKD", "S2e-HKD"]
+    },
+    {
+      "id": "B3",
+      "revenue_from_exclusive": 50000000000,
+      "revenue_to_inclusive": null,
+      "vat": "RATIO_REVENUE",
+      "pit": ["PROFIT_20"],
+      "filing": "MONTHLY",
+      "filing_form": "01/CNKD",
+      "annual_settlement": true,
+      "settlement_form": "02/CNKD-TNCN-QTT",
+      "e_invoice": "REQUIRED",
+      "ledger": ["S2b-HKD", "S2c-HKD", "S2d-HKD", "S2e-HKD"]
+    }
+  ],
+
+  "filing_calendar": {
+    "ANNUAL_REVENUE_NOTICE": {
+      "period": "YEAR",
+      "deadline": "31/01 năm sau",
+      "deadline_rule": { "month_offset_from_period_end": 1, "day": 31 },
+      "payment_deadline": null
+    },
+    "QUARTERLY": {
+      "period": "QUARTER",
+      "deadline": "Ngày cuối cùng của tháng đầu quý sau (Q1: 30/04, Q2: 31/07, Q3: 31/10, Q4: 31/01 năm sau)",
+      "deadline_rule": { "month_offset_from_period_end": 1, "day": "LAST_DAY_OF_MONTH" },
+      "payment_deadline": "SAME_AS_FILING"
+    },
+    "MONTHLY": {
+      "period": "MONTH",
+      "deadline": "Ngày 20 tháng sau",
+      "deadline_rule": { "month_offset_from_period_end": 1, "day": 20 },
+      "payment_deadline": "SAME_AS_FILING"
+    },
+    "ANNUAL_SETTLEMENT": {
+      "period": "YEAR",
+      "deadline": "31/03 năm sau",
+      "deadline_rule": { "month_offset_from_period_end": 3, "day": "LAST_DAY_OF_MONTH" },
+      "form": "02/CNKD-TNCN-QTT"
+    },
+    "holiday_shift": "NEXT_WORKING_DAY",
+    "holiday_note": "Hạn trùng thứ Bảy, Chủ nhật hoặc ngày nghỉ lễ thì lùi sang ngày làm việc tiếp theo. Ví dụ: hạn Q3/2026 31/10/2026 (thứ Bảy) -> 02/11/2026; hạn Q4/2026 31/01/2027 (Chủ nhật) -> 01/02/2027.",
+    "reminder_days_before": [7, 3, 1]
+  },
+
+  "mid_year_crossing": {
+    "bracket_basis": "CUMULATIVE_REVENUE_YTD",
+    "start_filing": "Khai theo quý (hoặc tháng nếu > 50 tỷ) từ kỳ có doanh thu lũy kế vượt ngưỡng",
+    "vat_rule": "CUMULATIVE_CATCH_UP",
+    "vat_rule_note": "Tại kỳ vượt 1 tỷ: GTGT phải nộp = GTGT trên toàn bộ doanh thu lũy kế từ đầu năm - GTGT đã khai các kỳ trước (các kỳ trước = 0).",
+    "pit_rule": "CUMULATIVE_CATCH_UP",
+    "pit_rule_note": "TNCN cách tỷ lệ tính trên (doanh thu lũy kế - 1 tỷ) rồi trừ số đã khai; không trừ 1 tỷ lần thứ hai ở kỳ sau.",
+    "cross_3b_rule": "Năm hiện tại: tiếp tục phương pháp đang áp dụng đến hết năm và quyết toán theo khung doanh thu cả năm; năm sau bắt buộc PROFIT_17.",
+    "cross_50b_rule": "Chuyển sang khai tháng từ tháng tiếp theo kỳ vượt; quyết toán năm theo PROFIT_20 trên thu nhập cả năm.",
+    "e_invoice_registration_days": 30,
+    "e_invoice_rule": "Đăng ký hóa đơn điện tử trong 30 ngày kể từ ngày cuối kỳ tính thuế có doanh thu lũy kế vượt 1 tỷ.",
+    "warning_ratios": [0.8, 1.0],
+    "warning_note": "Ứng dụng cảnh báo vàng ở 80% ngưỡng 1 tỷ và cảnh báo đỏ ở 100% (BR-09, UC-15)."
+  },
+
+  "rounding": {
+    "unit_vnd": 1,
+    "mode": "FLOOR",
+    "granularity": "PER_TAX_TYPE_PER_SECTOR_PER_PERIOD",
+    "line_rounding": false,
+    "note": "ADR-017: tính bằng số nguyên/BigInt, cắt phần lẻ xuống đồng một lần cho mỗi sắc thuế, mỗi ngành, mỗi kỳ; không làm tròn từng dòng hóa đơn. Số phải nộp của kỳ = tổng các số đã làm tròn."
+  },
+
+  "returns": {
+    "01/TKN-CNKD": {
+      "name": "Thông báo doanh thu thực tế (hộ không phải nộp thuế)",
+      "used_by": ["B0"],
+      "fields": ["tax_year", "total_revenue", "revenue_by_sector"]
+    },
+    "01/CNKD": {
+      "name": "Tờ khai thuế GTGT và TNCN đối với hộ, cá nhân kinh doanh",
+      "used_by": ["B1", "B2", "B3"],
+      "fields": ["period_type", "period", "revenue_by_sector", "vat_by_sector", "pit_method", "pit_by_sector_or_total", "expense_total", "previously_declared", "payable"],
+      "appendix": "Bảng kê doanh thu theo ngành"
+    },
+    "02/CNKD-TNCN-QTT": {
+      "name": "Tờ khai quyết toán TNCN (phương pháp tính theo thu nhập)",
+      "used_by": ["B1 (PROFIT_15)", "B2", "B3"],
+      "fields": ["tax_year", "revenue", "deductible_expense", "taxable_income", "rate", "pit_annual", "pit_declared", "pit_payable_or_refund"]
+    },
+    "01/BK-STK": {
+      "name": "Thông báo tài khoản ngân hàng, ví điện tử dùng cho kinh doanh",
+      "used_by": ["ALL"],
+      "fields": ["bank_code", "account_no", "account_name"]
+    },
+    "note": "Mã mẫu lấy từ nguồn thứ cấp; một nguồn ghi căn cứ TT 18/2026/TT-BTC, nguồn khác ghi TT khác. App chỉ xuất bản nháp (return-draft), không nộp thật."
+  },
+
+  "ledger_forms": {
+    "S1a-HKD": "Sổ doanh thu bán hàng hóa, dịch vụ (hộ <= 1 tỷ)",
+    "S2a-HKD": "Sổ doanh thu (hộ > 1 tỷ, TNCN theo tỷ lệ)",
+    "S2b-HKD": "Sổ doanh thu (hộ tính TNCN theo thu nhập)",
+    "S2c-HKD": "Sổ chi tiết doanh thu, chi phí",
+    "S2d-HKD": "Sổ chi tiết vật liệu, dụng cụ, hàng hóa",
+    "S2e-HKD": "Sổ chi tiết tiền",
+    "S3a-HKD": "Sổ theo dõi nghĩa vụ thuế khác (ngoài phạm vi DT13)",
+    "retention_years": 5
+  },
+
+  "other_obligations": {
+    "business_license_fee": "NONE_FROM_2026",
+    "business_license_fee_note": "Bãi bỏ lệ phí môn bài từ 01/01/2026 (NQ 198/2025/QH15).",
+    "ecommerce_withholding": "Sàn TMĐT có chức năng thanh toán khấu trừ, nộp thay GTGT và TNCN; doanh thu đã bị khấu trừ không tính thuế lần hai nhưng vẫn cộng vào doanh thu năm để xác định khung (chờ xác minh)."
+  },
+
+  "legal_basis": [
+    { "doc": "Luật Thuế TNCN số 109/2025/QH15", "use": "Phương pháp tỷ lệ/thu nhập, thuế suất 15/17/20%, khóa phương pháp 2 năm", "verified": false },
+    { "doc": "Luật Quản lý thuế (sửa đổi) và văn bản hướng dẫn", "use": "Kỳ khai, hạn nộp, lùi hạn ngày nghỉ", "verified": false },
+    { "doc": "Nghị quyết 198/2025/QH15", "use": "Bỏ thuế khoán, bãi bỏ lệ phí môn bài từ 01/01/2026", "verified": false },
+    { "doc": "Nghị định 68/2026/NĐ-CP (05/03/2026)", "use": "Điều 3 (GTGT), Điều 4 (TNCN), Điều 5 (doanh thu), Điều 6 (chi phí), Điều 8 (kỳ khai, hóa đơn), Điều 12 (xử lý số đã nộp)", "verified": false },
+    { "doc": "Nghị định 141/2026/NĐ-CP (29/04/2026, hiệu lực 01/01/2026)", "use": "Nâng ngưỡng 500 triệu lên 1 tỷ; sửa khoản 5 Điều 8 NĐ 68 về hóa đơn điện tử", "verified": false },
+    { "doc": "Thông tư 18/2026/TT-BTC", "use": "Hồ sơ, mẫu tờ khai 01/CNKD, 01/TKN-CNKD, 02/CNKD-TNCN-QTT, 01/BK-STK", "verified": false },
+    { "doc": "Thông tư 152/2025/TT-BTC", "use": "Mẫu sổ S1a, S2a-S2e, S3a (từ 01/01/2026)", "verified": false }
+  ],
+
+  "decisions": [
+    { "id": "ADR-012", "topic": "Ánh xạ ngành theo sản phẩm (product.sector_code)", "status": "ACCEPTED" },
+    { "id": "ADR-013", "topic": "Backend là nguồn tính thuế duy nhất", "status": "ACCEPTED" },
+    { "id": "ADR-017", "topic": "Làm tròn FLOOR theo sắc thuế, ngành, kỳ", "status": "ACCEPTED" },
+    { "id": "ADR-018", "topic": "Cận trên thuộc khung dưới", "status": "ACCEPTED" },
+    { "id": "ADR-019", "topic": "Chia mức trừ 1 tỷ theo tỷ trọng doanh thu ngành", "status": "PROPOSED" },
+    { "id": "ADR-020", "topic": "Vượt ngưỡng giữa năm: tính lũy kế và trừ số đã khai", "status": "PROPOSED" },
+    { "id": "ADR-021", "topic": "Khôi phục nhóm OTHER, dùng 6 nhóm ngành", "status": "PROPOSED" }
+  ],
+
+  "open_questions": [
+    "Q1: Ngưỡng biên đúng 1 tỷ thuộc khung miễn (ADR-018) – cần giảng viên xác nhận với toàn văn NĐ 141.",
+    "Q2: Vượt 1 tỷ giữa năm có truy thu GTGT các quý trước không (ADR-020 đang giả định có).",
+    "Q3: Quán ăn thuộc PRODUCTION_TRANSPORT (3%/1,5%) hay SERVICE (5%/2%).",
+    "Q4: Mức trừ 1 tỷ khi nhiều ngành chia thế nào (ADR-019 đang giả định theo tỷ trọng).",
+    "Q5: Hộ 1–3 tỷ theo tỷ lệ có quyết toán năm không (đang giả định không).",
+    "Q6: Mã mẫu tờ khai chính thức theo TT 18/2026.",
+    "Q7: Bảng đối chiếu thuế của giảng viên (Gate 3)."
+  ]
+}
