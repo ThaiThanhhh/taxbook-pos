@@ -9,7 +9,7 @@ info:
     Quy uoc chung:
     - Duong dan goc /api/v1, JSON snake_case.
     - Tien la so nguyen VND. Thoi gian ISO 8601 UTC.
-    - Xac thuc Bearer JWT. Cac POST khong phai dong bo gui header Idempotency-Key.
+    - Xac thuc Bearer JWT. Cac POST khong thuoc Auth va dong bo gui header Idempotency-Key.
     - Moi loi tra ve khung ErrorEnvelope.
     - Cac con so thue trong vi du chi de minh hoa dinh dang, khong phai ket qua tinh thue that.
 servers:
@@ -35,7 +35,11 @@ paths:
   /auth/login:
     post:
       tags: [Auth]
-      summary: Dang nhap bang so dien thoai va PIN
+      summary: Kiem tra so dien thoai va PIN 6 so
+      description: |
+        Sai PIN 5 lan se khoa tai khoan trong 5 phut.
+        PIN hop le chi tao OTP challenge, chua cap token.
+        Client tiep tuc xac thuc so dien thoai bang Firebase.
       operationId: login
       security: []
       requestBody:
@@ -46,19 +50,63 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
-          description: Dang nhap thanh cong
+          description: Yeu cau xac thuc OTP
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginChallengeResponse'
+        '401':
+          description: Thong tin dang nhap khong hop le hoac tai khoan bi khoa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /auth/otp/verify:
+    post:
+      tags: [Auth]
+      summary: Xac minh Firebase OTP
+      description: |
+        Client xac thuc SMS OTP bang Firebase SDK.
+        Sau khi xac thuc thanh cong, gui Firebase ID Token
+        cung challenge_id ve backend.
+        Challenge chi duoc su dung mot lan.
+      operationId: verifyFirebaseOtp
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyFirebaseOtpRequest'
+      responses:
+        '200':
+          description: Xac thuc thanh cong va cap token dang nhap
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenResponse'
         '401':
-          $ref: '#/components/responses/Unauthenticated'
+          description: Firebase token hoac OTP challenge khong hop le
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: Dich vu xac thuc Firebase tam thoi khong kha dung
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /auth/refresh:
     post:
       tags: [Auth]
-      summary: Lam moi token
+      summary: Lam moi va xoay vong token
+      description: |
+        Refresh token cu khong duoc tai su dung sau khi xoay vong.
       operationId: refreshToken
       security: []
       requestBody:
@@ -69,13 +117,15 @@ paths:
               $ref: '#/components/schemas/RefreshRequest'
       responses:
         '200':
-          description: Token moi
+          description: Cap token moi
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /products:
     get:
       tags: [Products]
@@ -935,6 +985,7 @@ components:
       example: 90000
     LoginRequest:
       type: object
+      additionalProperties: false
       required: [phone, pin]
       properties:
         phone:
@@ -942,15 +993,56 @@ components:
           pattern: '^0[0-9]{9}$'
         pin:
           type: string
-          pattern: '^[0-9]{4,6}$'
+          pattern: '^[0-9]{6}$'
+          writeOnly: true
         device_id:
           type: string
+          minLength: 1
+          maxLength: 200
+    LoginChallengeResponse:
+      type: object
+      additionalProperties: false
+      required: [otp_required, challenge_id, expires_at, expires_in]
+      properties:
+        otp_required:
+          type: boolean
+          enum: [true]
+        challenge_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+        expires_in:
+          type: integer
+          minimum: 1
+          example: 300
+          description: Thoi gian challenge con hieu luc, tinh bang giay
+    VerifyFirebaseOtpRequest:
+      type: object
+      additionalProperties: false
+      required: [challenge_id, firebase_id_token]
+      properties:
+        challenge_id:
+          type: string
+          format: uuid
+          description: UUID v4 nhan tu API dang nhap
+        firebase_id_token:
+          type: string
+          minLength: 1
+          maxLength: 8192
+          writeOnly: true
+          description: Firebase ID Token sau khi xac thuc SMS OTP
     RefreshRequest:
       type: object
+      additionalProperties: false
       required: [refresh_token]
       properties:
         refresh_token:
           type: string
+          minLength: 1
+          maxLength: 4096
+          writeOnly: true
     TokenResponse:
       type: object
       required: [access_token, refresh_token, expires_in, role, household_id]

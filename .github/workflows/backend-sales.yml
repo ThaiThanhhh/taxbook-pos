@@ -1,0 +1,136 @@
+name: Backend Sales and Inventory
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'config/tax/**'
+      - '.github/workflows/backend-sales.yml'
+
+  push:
+    branches:
+      - 'feature/QDung-backend-sales-invoice'
+    paths:
+      - 'backend/**'
+      - 'config/tax/**'
+      - '.github/workflows/backend-sales.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  sales-invoice-catalog:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+
+        env:
+          POSTGRES_USER: dt13
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: taxbook_sales_test
+
+        ports:
+          - '5432:5432'
+
+        options: >-
+          --health-cmd "pg_isready -U dt13 -d taxbook_sales_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      DATABASE_URL: postgresql://dt13:ci-only-password@127.0.0.1:5432/taxbook_sales_test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-fund
+
+      - name: Prepare PostgreSQL sandbox
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+
+          files=(
+            migrations/001_sales_invoice.sql
+            migrations/002_sales_household.sql
+            migrations/003_invoice_outbox.sql
+            migrations/proposals/ledger-tax-sandbox-guard.sql
+            src/modules/ledger/schema.sql
+            src/modules/tax/schema.sql
+            migrations/006_sales_accounting_config.sql
+            migrations/007_sales_sync_review.sql
+            migrations/008_catalog_products.sql
+            migrations/009_inventory.sql
+            migrations/012_auth.sql
+            migrations/013_auth_firebase.sql
+            migrations/014_auth_registration_households.sql
+          )
+
+          for file in "${files[@]}"; do
+            echo "Applying $file"
+
+            docker exec -i "$POSTGRES_CONTAINER" \
+              psql -U dt13 \
+              -d taxbook_sales_test \
+              -v ON_ERROR_STOP=1 < "$file"
+          done
+
+          docker exec "$POSTGRES_CONTAINER" \
+            psql -U dt13 \
+            -d taxbook_sales_test \
+            -c "\dt public.*"
+
+      - name: Run lint
+        run: npm run lint
+
+      - name: Run Sales Invoice Catalog and Auth tests
+        run: |
+          npm run test:unit -- \
+            src/modules/sales \
+            src/modules/invoice \
+            src/modules/catalog \
+            src/modules/auth \
+            --json --outputFile=sales-test-results.json
+
+          node -e "const r=require('./sales-test-results.json');if(r.numPendingTests>0)throw new Error('Unexpected skipped tests');"
+
+      - name: Build Backend
+        run: npm run build
+
+      - name: Run Reports demo integration against PostgreSQL sandbox
+        run: npm run test:reports:postgres
+
+      - name: Run Auth SQL constraints
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec -i "$POSTGRES_CONTAINER" psql -U dt13 -d taxbook_sales_test -v ON_ERROR_STOP=1 < test/sql/auth-constraints.sql
+          docker exec -i "$POSTGRES_CONTAINER" psql -U dt13 -d taxbook_sales_test -v ON_ERROR_STOP=1 < test/sql/auth-registration-constraints.sql
+
+      - name: Run Auth integration checks
+        run: |
+          set -euo pipefail
+          node test/sql/auth-repository-check.cjs
+          node test/sql/auth-challenge-repository-check.cjs
+          node test/sql/auth-session-repository-check.cjs
+          node test/sql/auth-session-concurrency-check.cjs
+          node test/sql/auth-service-check.cjs
+          node test/sql/auth-http-check.cjs
