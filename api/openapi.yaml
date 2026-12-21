@@ -526,6 +526,98 @@ paths:
                       $ref: '#/components/schemas/TaxPeriod'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /tax/demo/confirm:
+    post:
+      tags: [Tax]
+      summary: Confirm a sandbox-only tax draft using an existing fresh snapshot
+      description: |-
+        Requires TAX_DEMO_ENABLED=true, non-production NODE_ENV, the local
+        taxbook_sales_test database, an ADMIN principal, and an Idempotency-Key.
+        Writes only tax_demo_confirmation and leaves tax_period status unchanged.
+        The sandbox proposal trigger freezes Ledger writes in the demo-confirmed
+        date range. This does not create an official return or approved policy.
+      operationId: confirmTaxDemoPeriod
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [period_id, snapshot_id, parameter_id, bases]
+              properties:
+                period_id: { type: string, format: uuid }
+                snapshot_id: { type: string, format: uuid }
+                parameter_id: { type: string, format: uuid }
+                bases:
+                  type: array
+                  maxItems: 4
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [sector_code, vat_base_vnd, pit_base_vnd]
+                    properties:
+                      sector_code: { type: string }
+                      vat_base_vnd: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                      pit_base_vnd: { type: integer, minimum: 0, maximum: 9007199254740991 }
+      responses:
+        '200':
+          description: Idempotent persisted demo confirmation; not an official filing
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, household_id, period_id, snapshot_id, parameter_id, parameter_version, source_revision, status, confirmed, official, calculation]
+                properties:
+                  id: { type: string, format: uuid }
+                  household_id: { type: string }
+                  period_id: { type: string, format: uuid }
+                  snapshot_id: { type: string, format: uuid }
+                  parameter_id: { type: string, format: uuid }
+                  parameter_version: { type: string }
+                  source_revision: { type: string }
+                  status: { type: string, const: DEMO_CONFIRMED }
+                  confirmed: { type: boolean, const: true }
+                  official: { type: boolean, const: false }
+                  calculation: { type: object }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/PeriodLocked' }
+        '503':
+          description: Local sandbox demo is disabled or unavailable
+  /tax/demo/periods/{period_id}/snapshot:
+    post:
+      tags: [Tax]
+      summary: Persist a draft Ledger snapshot in the local tax sandbox
+      description: |-
+        Requires TAX_DEMO_ENABLED=true, non-production NODE_ENV, the local
+        taxbook_sales_test database and an ADMIN principal. The returned
+        snapshot is internal DRAFT input and is never an official tax result.
+      operationId: prepareTaxDemoSnapshot
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+      responses:
+        '200':
+          description: Persisted draft snapshot with source revision and freshness context
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, household_id, period_id, status, source_revision, official]
+                properties:
+                  id: { type: string, format: uuid }
+                  household_id: { type: string }
+                  period_id: { type: string, format: uuid }
+                  status: { type: string, const: DRAFT }
+                  source_revision: { type: string }
+                  official: { type: boolean, const: false }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/PeriodLocked' }
+        '503':
+          description: Local sandbox demo is disabled or unavailable
   /tax/periods/{period_id}/calculate:
     post:
       tags: [Tax]

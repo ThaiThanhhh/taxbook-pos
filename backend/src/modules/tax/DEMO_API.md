@@ -8,7 +8,11 @@ Enable them only with `TAX_DEMO_ENABLED=true`, a non-production `NODE_ENV`, and 
 - `POST /tax/demo/params` creates a `DRAFT_UNVERIFIED` version; ADMIN only. Approval fields are not accepted by the request schema, and the service always stores `approved_by = NULL`.
 - `POST /tax/demo/calculate` runs the arithmetic engine in DEMO mode. Inputs and rounding are explicit demo assumptions.
 - `POST /tax/demo/confirm-preview` returns `DRAFT_PREVIEW`; it never persists a period or marks a result confirmed.
+- `POST /tax/demo/periods/{period_id}/snapshot` persists the current Ledger inputs and tax parameter fingerprint as an internal draft snapshot.
+- `POST /tax/demo/confirm` persists one `DEMO_CONFIRMED` record for a household and period. It requires a fresh snapshot and the exact unverified parameter version/fingerprint captured by that snapshot. Replays return the same result; changing the request or trying to confirm the period with different inputs is rejected.
 - `POST /tax/demo/threshold-preview` compares supplied revenue against supplied 80%/100% demo boundaries; it creates no alert.
 - `POST /tax/demo/reminder-preview` compares two supplied calendar dates; it does not schedule or send a reminder.
 
-The local database must first be initialized with the repository's sandbox tax schema. Do not run that schema against production. Current BA decisions are still needed for approved rates, thresholds, sector mapping, filing periods, official rounding, and return templates. PDF/XLSX exports and official confirmation therefore remain unavailable; threshold/reminder previews do not replace approved alert rules or reminder schedules.
+The sandbox proposal records are immutable. Once a demo period is confirmed, the local sandbox trigger rejects Ledger inserts, updates, or deletes whose dates fall inside that period. This is a test-only freeze and does not change the official `tax_period` status or represent a legal filing. The corresponding database proposal must only be installed in the disposable local test database.
+
+Current BA decisions are still needed for approved rates, thresholds, sector mapping, filing periods, official rounding, and return templates. No official calculation is enabled. Threshold and reminder previews do not replace approved alert rules or reminder schedules. PDF/XLSX return drafts are not available yet because the group has not supplied an approved return template or output contract; a sandbox-only export must be clearly labeled as synthetic and should not resemble an official filing.

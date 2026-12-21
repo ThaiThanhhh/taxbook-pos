@@ -14,8 +14,9 @@ async function main() {
       }
       await client.query(await readFile(resolve('migrations/proposals/tax-draft-snapshot.sql'), 'utf8'));
       await client.query(await readFile(resolve('migrations/proposals/snapshot-list-index.sql'), 'utf8'));
+      await client.query(await readFile(resolve('migrations/proposals/tax-demo-confirmation.sql'), 'utf8'));
     });
-    console.log('Created Ledger & Tax tables in empty local database. No tax parameters approved or seeded.');
+    console.log('Created Ledger & Tax sandbox tables in empty local database. No tax parameters approved or seeded.');
   } finally { await database.onModuleDestroy(); }
 }
 void main().catch(error => { console.error(error.message); process.exitCode = 1; });

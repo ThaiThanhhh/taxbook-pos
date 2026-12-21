@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Max, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, Min, ValidateNested } from 'class-validator';
 
 export class TaxDemoParameterDto {
   @IsString() version!: string;
@@ -32,4 +32,11 @@ export class TaxDemoThresholdDto {
 export class TaxDemoReminderDto {
   @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) today!: string;
   @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) due_on!: string;
+}
+
+export class TaxDemoConfirmDto {
+  @IsUUID() period_id!: string;
+  @IsUUID() snapshot_id!: string;
+  @IsUUID() parameter_id!: string;
+  @IsArray() @ArrayMaxSize(4) @ValidateNested({ each: true }) @Type(() => TaxDemoBaseDto) bases!: TaxDemoBaseDto[];
 }

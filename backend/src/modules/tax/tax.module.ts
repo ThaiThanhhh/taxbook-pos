@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Module, NotFoundException, Post, Query, ServiceUnavailableException, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Headers, Module, NotFoundException, Param, Post, Query, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import { DraftSnapshotReader } from './draft-snapshot-reader';
 import { TaxPeriodService } from './tax-period.service';
 import { LedgerModule } from '../ledger/ledger.module';
@@ -7,8 +7,8 @@ import type { Principal } from '../../common/http';
 import { IsDateString, IsOptional, Matches } from 'class-validator';
 import { resolve } from 'node:path';
 import { loadParams, selectParams } from './tax-params';
-import { TaxDemoService } from './tax-demo';
-import { TaxDemoCalculationDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoThresholdDto } from './tax-demo.dto';
+import { assertTaxDemoEnvironment, TaxDemoService } from './tax-demo';
+import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoThresholdDto } from './tax-demo.dto';
 
 class TaxParamsQuery {
   @IsOptional() @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) as_of?: string;
@@ -47,6 +47,22 @@ export class TaxController {
   @Post('demo/confirm-preview')
   confirmPreview(@Body() body: TaxDemoCalculationDto) {
     return this.demo.confirmPreview(this.demo.calculate({ ...body.params, status: 'DRAFT_UNVERIFIED' }, body.bases));
+  }
+
+  @Post('demo/confirm')
+  confirmDemoPeriod(
+    @CurrentUser() user: Principal,
+    @Body() body: TaxDemoConfirmDto,
+    @Headers('idempotency-key') idempotencyKey: string,
+  ) {
+    return this.demo.confirmPeriod(user, body, idempotencyKey);
+  }
+
+  @Post('demo/periods/:period_id/snapshot')
+  async prepareDemoSnapshot(@CurrentUser() user: Principal, @Param('period_id') periodId: string) {
+    assertTaxDemoEnvironment();
+    if (user.role !== 'ADMIN') throw new ForbiddenException();
+    return this.periodsService.prepareSnapshot(user.household_id, periodId);
   }
 
   @Post('demo/threshold-preview')

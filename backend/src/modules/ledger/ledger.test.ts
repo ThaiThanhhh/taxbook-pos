@@ -93,6 +93,7 @@ before(async () => {
   const migration = await readFile(resolve('migrations/proposals/tax-draft-snapshot.sql'), 'utf8');
   await database.transaction(client => client.query(migration));
   await database.transaction(async client => client.query(await readFile(resolve('migrations/proposals/snapshot-list-index.sql'),'utf8')));
+  await database.transaction(async client => client.query(await readFile(resolve('migrations/proposals/tax-demo-confirmation.sql'),'utf8')));
   app = await createApp(database);
   await app.listen(0, '127.0.0.1');
   base = `${await app.getUrl()}/api/v1`;
@@ -559,6 +560,42 @@ test('draft snapshot persists and is readable from a new service/connection with
     await assert.rejects(() => restarted.readSnapshot('another-house', loaded.id), (e: any) => e.getStatus?.() === 404);
     await assert.rejects(() => restarted.readSnapshot(household, 'invalid'), (e: any) => e.getStatus?.() === 422);
   } finally { if (freshDb !== database) await freshDb.onModuleDestroy(); }
+});
+
+test('sandbox tax confirmation API checks freshness, stores one demo result and freezes Ledger writes for that date range', async () => {
+  const previous = process.env.TAX_DEMO_ENABLED; const previousUrl = process.env.DATABASE_URL;
+  process.env.TAX_DEMO_ENABLED = 'true';
+  process.env.DATABASE_URL = 'postgresql://127.0.0.1/taxbook_sales_test';
+  try {
+    const household = 'api-tax-demo-confirm'; const periodId = randomUUID(); const parameterId = randomUUID();
+    const parameter = {
+      version: `fixture-${parameterId}`, status: 'DRAFT_UNVERIFIED', effective_from: '2026-01-01', threshold_vnd: 0,
+      vat_base: 'FULL_REVENUE', pit_methods: ['RATIO_REVENUE'], filing_period: 'TO_BE_CONFIRMED',
+      rates: { GOODS_DISTRIBUTION: { vat: 0.01, pit_revenue: 0.005 }, SERVICE: { vat: 0.05, pit_revenue: 0.02 },
+        PRODUCTION_TRANSPORT: { vat: 0.03, pit_revenue: 0.015 }, OTHER: { vat: 0.02, pit_revenue: 0.01 } },
+      legal_basis: ['UNAPPROVED_TEST_FIXTURE'],
+    };
+    await database.query(`INSERT INTO tax_param_set(id,version,effective_from,status,payload)
+      VALUES ($1,$2,$3,'DRAFT_UNVERIFIED',$4::jsonb)`, [parameterId,parameter.version,parameter.effective_from,JSON.stringify(parameter)]);
+    await database.query(`INSERT INTO tax_period(id,household_id,label,start_date,end_date,param_set_id)
+      VALUES ($1,$2,'demo','2026-12-01','2026-12-31',$3)`, [periodId,household,parameterId]);
+    const snapshot = await request(`/tax/demo/periods/${periodId}/snapshot`, { method: 'POST', household, role: 'ADMIN', body: {} });
+    assert.equal(snapshot.status, 201);
+    const key = randomUUID();
+    const body = { period_id: periodId, snapshot_id: snapshot.body.id, parameter_id: parameterId,
+      bases: [{ sector_code: 'SERVICE', vat_base_vnd: 100_000, pit_base_vnd: 100_000 }] };
+    const confirmed = await request('/tax/demo/confirm', { method: 'POST', household, role: 'ADMIN', key, body });
+    assert.equal(confirmed.status, 201);
+    assert.equal(confirmed.body.status, 'DEMO_CONFIRMED');
+    assert.equal(confirmed.body.official, false);
+    assert.equal((await request('/tax/demo/confirm', { method: 'POST', household, role: 'ADMIN', key, body })).body.id, confirmed.body.id);
+    const entry: SalePosting = { sale_id: 'after-demo-confirm', entry_date: '2026-12-20', amount_vnd: 100,
+      sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 100 }] };
+    await assert.rejects(() => app.get(LedgerService).recordSale(household, entry), /Demo-confirmed period is locked/);
+  } finally {
+    if (previous === undefined) delete process.env.TAX_DEMO_ENABLED; else process.env.TAX_DEMO_ENABLED = previous;
+    if (previousUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = previousUrl;
+  }
 });
 
 test('snapshot revision detects equal-total ledger edits and rollback does not advance revision', async () => {

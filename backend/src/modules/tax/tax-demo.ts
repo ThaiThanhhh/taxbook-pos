@@ -1,10 +1,10 @@
-import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Database } from '../../common/database';
 import type { Principal } from '../../common/http';
 import { calculateTax, TaxBases } from './tax-engine';
 import { TaxParams, validateParams } from './tax-params';
-import { date, money } from '../ledger/helpers';
+import { date, hash, lockHousehold, money, uuid } from '../ledger/helpers';
 
 export function assertTaxDemoEnvironment() {
   if (process.env.NODE_ENV === 'production' || process.env.TAX_DEMO_ENABLED !== 'true') {
@@ -74,5 +74,113 @@ export class TaxDemoService {
       state: daysUntilDue < 0 ? 'OVERDUE' : daysUntilDue === 0 ? 'DUE_TODAY' : 'UPCOMING',
       official: false as const, persisted: false as const,
       note: 'Preview only; no filing deadline, reminder schedule, or delivery channel is defined.' };
+  }
+
+  async confirmPeriod(principal: Principal, input: {
+    period_id: string; snapshot_id: string; parameter_id: string; bases: TaxBases[];
+  }, idempotencyKey: string) {
+    assertTaxDemoEnvironment();
+    if (principal.role !== 'ADMIN') throw new ForbiddenException();
+    uuid(input.period_id, 'period_id');
+    uuid(input.snapshot_id, 'snapshot_id');
+    uuid(input.parameter_id, 'parameter_id');
+    uuid(idempotencyKey, 'Idempotency-Key');
+    const requestFingerprint = hash({ household_id: principal.household_id, ...input });
+
+    return this.database.transaction(async client => {
+      await lockHousehold(client, principal.household_id);
+      const prior = await client.query<{ request_fingerprint: string; response: unknown }>(
+        'SELECT request_fingerprint,response FROM tax_demo_confirmation '
+        + 'WHERE household_id=$1 AND idempotency_key=$2 FOR UPDATE',
+        [principal.household_id, idempotencyKey],
+      );
+      if (prior.rows.length) {
+        if (prior.rows[0].request_fingerprint !== requestFingerprint) {
+          throw new ConflictException('Idempotency key reused with different input');
+        }
+        return prior.rows[0].response;
+      }
+      const confirmedPeriod = await client.query<{
+        request_fingerprint: string; response: unknown;
+      }>(
+        'SELECT request_fingerprint,response FROM tax_demo_confirmation '
+        + 'WHERE household_id=$1 AND period_id=$2 FOR UPDATE',
+        [principal.household_id, input.period_id],
+      );
+      if (confirmedPeriod.rows.length) {
+        if (confirmedPeriod.rows[0].request_fingerprint === requestFingerprint) {
+          return confirmedPeriod.rows[0].response;
+        }
+        throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Demo period was already confirmed with different inputs' });
+      }
+
+      const periodResult = await client.query<{ id: string; status: string }>(
+        'SELECT id,status FROM tax_period WHERE household_id=$1 AND id=$2 FOR UPDATE',
+        [principal.household_id, input.period_id],
+      );
+      if (!periodResult.rows.length) throw new NotFoundException('Tax period not found');
+      if (periodResult.rows[0].status !== 'DRAFT') {
+        throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Period is already confirmed' });
+      }
+
+      const snapshotResult = await client.query<{
+        id: string; param_set_id: string | null; param_version: string | null;
+        param_fingerprint: string | null; source_revision: string;
+      }>(
+        `SELECT id,param_set_id,param_version,param_fingerprint,source_revision::text
+         FROM tax_draft_snapshot WHERE household_id=$1 AND period_id=$2 AND id=$3 FOR UPDATE`,
+        [principal.household_id, input.period_id, input.snapshot_id],
+      );
+      if (!snapshotResult.rows.length) throw new NotFoundException('Draft snapshot not found');
+      const snapshot = snapshotResult.rows[0];
+      const currentRevision = await client.query<{ revision: string }>(
+        'SELECT ledger_revision::text AS revision FROM ledger_household_lock WHERE household_id=$1 FOR UPDATE',
+        [principal.household_id],
+      );
+      if (!currentRevision.rows.length || currentRevision.rows[0].revision !== snapshot.source_revision) {
+        throw new ConflictException({ code: 'SNAPSHOT_STALE', message: 'Refresh the draft snapshot before demo confirmation' });
+      }
+
+      const parameterResult = await client.query<{
+        id: string; version: string; status: string; payload: unknown;
+      }>(
+        'SELECT id,version,status,payload FROM tax_param_set WHERE id=$1 FOR SHARE',
+        [input.parameter_id],
+      );
+      if (!parameterResult.rows.length) throw new NotFoundException('Tax parameter set not found');
+      const parameter = parameterResult.rows[0];
+      if (parameter.status !== 'DRAFT_UNVERIFIED') {
+        throw new ForbiddenException('Demo confirmation accepts only unverified parameters');
+      }
+      if (snapshot.param_set_id !== parameter.id) {
+        throw new ConflictException({ code: 'PARAMETER_MISMATCH', message: 'Snapshot uses another parameter set' });
+      }
+      if (snapshot.param_version !== parameter.version) {
+        throw new ConflictException({ code: 'PARAMETER_VERSION_CHANGED', message: 'Parameter version changed after snapshot creation' });
+      }
+      const payload = typeof parameter.payload === 'string'
+        ? JSON.parse(parameter.payload) as Record<string, unknown>
+        : parameter.payload as Record<string, unknown>;
+      if (!snapshot.param_fingerprint || hash(payload) !== snapshot.param_fingerprint) {
+        throw new ConflictException({ code: 'PARAMETER_CHANGED', message: 'Parameter contents changed after snapshot creation' });
+      }
+      const params = validateParams({ ...payload, id: parameter.id, version: parameter.version, status: 'DRAFT_UNVERIFIED' });
+      const calculation = this.calculate(params, input.bases);
+      const response = {
+        id: randomUUID(), household_id: principal.household_id, period_id: input.period_id,
+        snapshot_id: input.snapshot_id, parameter_id: parameter.id, parameter_version: parameter.version,
+        source_revision: snapshot.source_revision, status: 'DEMO_CONFIRMED' as const,
+        confirmed: true as const, official: false as const, calculation,
+      };
+      await client.query(
+        `INSERT INTO tax_demo_confirmation
+          (id,household_id,period_id,snapshot_id,parameter_id,parameter_version,source_revision,
+           idempotency_key,request_fingerprint,response)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [response.id, principal.household_id, input.period_id, input.snapshot_id, parameter.id,
+          parameter.version, snapshot.source_revision, idempotencyKey, requestFingerprint, JSON.stringify(response)],
+      );
+      return response;
+    });
   }
 }
