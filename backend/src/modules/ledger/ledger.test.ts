@@ -8,6 +8,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { INestApplication } from '@nestjs/common';
 import { sign } from 'jsonwebtoken';
 import { Pool, QueryResultRow } from 'pg';
+import { unzipSync } from 'fflate';
 import { createApp } from '../../app';
 import { Database, SqlClient } from '../../common/database';
 import { LedgerService } from './ledger.service';
@@ -93,6 +94,7 @@ before(async () => {
   const migration = await readFile(resolve('migrations/proposals/tax-draft-snapshot.sql'), 'utf8');
   await database.transaction(client => client.query(migration));
   await database.transaction(async client => client.query(await readFile(resolve('migrations/proposals/snapshot-list-index.sql'),'utf8')));
+  await database.transaction(async client => client.query(await readFile(resolve('migrations/proposals/tax-demo-confirmation.sql'),'utf8')));
   app = await createApp(database);
   await app.listen(0, '127.0.0.1');
   base = `${await app.getUrl()}/api/v1`;
@@ -748,6 +750,73 @@ test('draft snapshot persists and is readable from a new service/connection with
     await assert.rejects(() => restarted.readSnapshot('another-house', loaded.id), (e: any) => e.getStatus?.() === 404);
     await assert.rejects(() => restarted.readSnapshot(household, 'invalid'), (e: any) => e.getStatus?.() === 422);
   } finally { if (freshDb !== database) await freshDb.onModuleDestroy(); }
+});
+
+test('sandbox tax confirmation API checks freshness, stores one demo result and freezes Ledger writes for that date range', async () => {
+  const previous = process.env.TAX_DEMO_ENABLED; const previousUrl = process.env.DATABASE_URL;
+  process.env.TAX_DEMO_ENABLED = 'true';
+  process.env.DATABASE_URL = 'postgresql://127.0.0.1/taxbook_sales_test';
+  try {
+    const household = 'api-tax-demo-confirm'; const periodId = randomUUID(); const parameterId = randomUUID();
+    const parameter = {
+      version: `fixture-${parameterId}`, status: 'DRAFT_UNVERIFIED', effective_from: '2026-01-01', threshold_vnd: 0,
+      vat_base: 'FULL_REVENUE', pit_methods: ['RATIO_REVENUE'], filing_period: 'TO_BE_CONFIRMED',
+      rates: { GOODS_DISTRIBUTION: { vat: 0.01, pit_revenue: 0.005 }, SERVICE: { vat: 0.05, pit_revenue: 0.02 },
+        PRODUCTION_TRANSPORT: { vat: 0.03, pit_revenue: 0.015 }, OTHER: { vat: 0.02, pit_revenue: 0.01 } },
+      legal_basis: ['UNAPPROVED_TEST_FIXTURE'],
+    };
+    await database.query(`INSERT INTO tax_param_set(id,version,effective_from,status,payload)
+      VALUES ($1,$2,$3,'DRAFT_UNVERIFIED',$4::jsonb)`, [parameterId,parameter.version,parameter.effective_from,JSON.stringify(parameter)]);
+    await database.query(`INSERT INTO tax_period(id,household_id,label,start_date,end_date,param_set_id)
+      VALUES ($1,$2,'demo','2026-12-01','2026-12-31',$3)`, [periodId,household,parameterId]);
+    const postedId = randomUUID();
+    await database.query(`INSERT INTO ledger_entry(id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
+      VALUES ($1,$2,'CASH','2026-12-10','REVENUE',100,'SALE','pre-confirm')`, [postedId,household]);
+    const snapshot = await request(`/tax/demo/periods/${periodId}/snapshot`, { method: 'POST', household, role: 'ADMIN', body: {} });
+    assert.equal(snapshot.status, 201);
+    const key = randomUUID();
+    const body = { period_id: periodId, snapshot_id: snapshot.body.id, parameter_id: parameterId,
+      bases: [{ sector_code: 'SERVICE', vat_base_vnd: 100_000, pit_base_vnd: 100_000 }] };
+    const confirmed = await request('/tax/demo/confirm', { method: 'POST', household, role: 'ADMIN', key, body });
+    assert.equal(confirmed.status, 201);
+    assert.equal(confirmed.body.status, 'DEMO_CONFIRMED');
+    assert.equal(confirmed.body.official, false);
+    assert.equal((await request('/tax/demo/confirm', { method: 'POST', household, role: 'ADMIN', key, body })).body.id, confirmed.body.id);
+    const pdfResponse = await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token(household, 'ADMIN')}` } });
+    const pdf = Buffer.from(await pdfResponse.arrayBuffer());
+    assert.equal(pdfResponse.status, 200); assert.match(pdfResponse.headers.get('content-type') ?? '', /application\/pdf/);
+    assert.equal(pdf.subarray(0,5).toString(), '%PDF-');
+    const xlsxResponse = await fetch(`${base}/tax/demo/periods/${periodId}/return-draft?format=xlsx`, { headers: { authorization: `Bearer ${token(household, 'ADMIN')}` } });
+    const xlsx = Buffer.from(await xlsxResponse.arrayBuffer());
+    assert.equal(xlsxResponse.status, 200); assert.match(xlsxResponse.headers.get('content-type') ?? '', /spreadsheetml/);
+    assert.equal(xlsx.subarray(0,2).toString(), 'PK');
+    const sheet = Buffer.from(unzipSync(new Uint8Array(xlsx))['xl/worksheets/sheet1.xml']).toString();
+    assert.match(sheet, /DEMO DRAFT - NOT AN OFFICIAL TAX RETURN/);
+    assert.equal((await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token('another-house', 'ADMIN')}` } })).status, 404);
+    assert.equal((await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token(household, 'OWNER')}` } })).status, 403);
+    const alerts = await request('/tax/demo/threshold-alerts', { method: 'POST', household, role: 'ADMIN',
+      body: { parameter_id: parameterId, tax_year: 2026, threshold_vnd: 100 } });
+    assert.equal(alerts.status, 201); assert.equal(alerts.body.items.length, 2);
+    const alertsReplay = await request('/tax/demo/threshold-alerts', { method: 'POST', household, role: 'ADMIN',
+      body: { parameter_id: parameterId, tax_year: 2026, threshold_vnd: 100 } });
+    assert.equal(alertsReplay.body.items.length, 2); assert.equal(alertsReplay.body.items.every((item: any) => item.created_now === false), true);
+    const reminderInput = { parameter_id: parameterId, filing_period: 'MONTH', period_label: '2026-12',
+      due_on: '2027-01-20', days_before: 5, timezone: 'Asia/Ho_Chi_Minh' };
+    const reminder = await request('/tax/demo/reminders', { method: 'POST', household, role: 'ADMIN', body: reminderInput });
+    assert.equal(reminder.status, 201); assert.equal(reminder.body.remind_on, '2027-01-15'); assert.equal(reminder.body.delivered, false);
+    const reminderReplay = await request('/tax/demo/reminders', { method: 'POST', household, role: 'ADMIN', body: reminderInput });
+    assert.equal(reminderReplay.body.id, reminder.body.id); assert.equal(reminderReplay.body.created_now, false);
+    assert.equal((await request('/tax/demo/reminders', { household, role: 'ADMIN' })).body.items.length, 1);
+    assert.equal((await request('/tax/demo/reminders', { household: 'another-house', role: 'ADMIN' })).body.items.length, 0);
+    const entry: SalePosting = { sale_id: 'after-demo-confirm', entry_date: '2026-12-20', amount_vnd: 100,
+      sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 100 }] };
+    await assert.rejects(() => app.get(LedgerService).recordSale(household, entry), /Demo-confirmed period is locked/);
+    await assert.rejects(() => database.query("UPDATE ledger_entry SET note='edit' WHERE id=$1", [postedId]), /Demo-confirmed period is locked/);
+    await assert.rejects(() => database.query('DELETE FROM ledger_entry WHERE id=$1', [postedId]), /Demo-confirmed period is locked/);
+  } finally {
+    if (previous === undefined) delete process.env.TAX_DEMO_ENABLED; else process.env.TAX_DEMO_ENABLED = previous;
+    if (previousUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = previousUrl;
+  }
 });
 
 test('snapshot revision detects equal-total ledger edits and rollback does not advance revision', async () => {
