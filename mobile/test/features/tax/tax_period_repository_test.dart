@@ -122,7 +122,7 @@ void main() {
   });
 
   test(
-    'return draft check accepts binary PDF and falls back offline',
+    'return draft check accepts binary PDF and reports network errors',
     () async {
       adapter.respond = (request) => ResponseBody.fromBytes(
         Uint8List.fromList([1, 2, 3]),
@@ -145,11 +145,14 @@ void main() {
           type: DioExceptionType.connectionError,
         );
       };
-      expect(await repository.checkReturnDraftAvailable('period-q4'), isFalse);
+      await expectLater(
+        repository.checkReturnDraftAvailable('period-q4'),
+        throwsA(isA<TaxPeriodRepositoryException>()),
+      );
     },
   );
 
-  test('remoteTaxPeriodsProvider returns empty on connection error', () async {
+  test('remoteTaxPeriodsProvider preserves connection errors', () async {
     final failingAdapter = _FakeHttpClientAdapter((request) {
       throw DioException(
         requestOptions: request,
@@ -174,38 +177,40 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    expect(await container.read(remoteTaxPeriodsProvider.future), isEmpty);
+    await expectLater(
+      container.read(remoteTaxPeriodsProvider.future),
+      throwsA(isA<DioException>()),
+    );
   });
 
-  test('calculation matches period dates and calls calculate', () async {
+  test('period lookup matches dates without posting blocked calculation', () async {
     final container = ProviderContainer(
       overrides: [apiClientProvider.overrideWithValue(apiClient)],
     );
     addTearDown(container.dispose);
 
     final result = await container.read(
-      remoteTaxPeriodCalculationProvider((
+      remoteTaxPeriodProvider((
         from: DateTime(2026, 10, 1),
         to: DateTime(2026, 12, 31),
-        pitMethod: PitMethodApi.PROFIT_15,
       )).future,
     );
 
     expect(result?.label, '2026-Q4');
     expect(
       adapter.lastRequest?.uri.path,
-      endsWith('/tax/periods/period-q4/calculate'),
+      endsWith('/tax/periods'),
     );
   });
 
-  test('does not recalculate a confirmed period', () async {
+  test('reads a confirmed period without posting a calculation', () async {
     adapter.respond = (request) {
       if (request.uri.path.endsWith('/tax/periods')) {
         return _jsonResponse({
           'items': [_periodJson(status: 'CONFIRMED')],
         });
       }
-      fail('A confirmed tax period must not be recalculated');
+    fail('A period lookup must not post an official calculation');
     };
     final container = ProviderContainer(
       overrides: [apiClientProvider.overrideWithValue(apiClient)],
@@ -213,10 +218,9 @@ void main() {
     addTearDown(container.dispose);
 
     final result = await container.read(
-      remoteTaxPeriodCalculationProvider((
+      remoteTaxPeriodProvider((
         from: DateTime(2026, 10, 1),
         to: DateTime(2026, 12, 31),
-        pitMethod: null,
       )).future,
     );
 
@@ -224,33 +228,25 @@ void main() {
     expect(adapter.lastRequest?.method, 'GET');
   });
 
-  test('uses matched period values when calculate fails offline', () async {
-    adapter.respond = (request) {
-      if (request.uri.path.endsWith('/tax/periods')) {
-        return _jsonResponse({
-          'items': [_periodJson()],
-        });
-      }
-      throw DioException(
-        requestOptions: request,
-        type: DioExceptionType.connectionError,
-      );
-    };
+  test('reads existing draft values without recalculating tax', () async {
+    adapter.respond = (request) => _jsonResponse({
+      'items': [_periodJson()],
+    });
     final container = ProviderContainer(
       overrides: [apiClientProvider.overrideWithValue(apiClient)],
     );
     addTearDown(container.dispose);
 
     final result = await container.read(
-      remoteTaxPeriodCalculationProvider((
+      remoteTaxPeriodProvider((
         from: DateTime(2026, 10, 1),
         to: DateTime(2026, 12, 31),
-        pitMethod: null,
       )).future,
     );
 
     expect(result?.id, 'period-q4');
     expect(result?.totalTaxVnd, 15000000);
+    expect(adapter.lastRequest?.method, 'GET');
   });
 }
 

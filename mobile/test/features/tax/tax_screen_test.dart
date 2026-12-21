@@ -179,10 +179,9 @@ void main() {
         ProviderScope(
           overrides: [
             taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),
-            remoteTaxPeriodCalculationProvider((
+            remoteTaxPeriodProvider((
               from: from,
               to: to,
-              pitMethod: null,
             )).overrideWith((ref) async => period),
             ledgerPageProvider(
               from: from,
@@ -203,7 +202,7 @@ void main() {
       expect(find.text('Đồng bộ từ máy chủ'), findsOneWidget);
       expect(find.text('Kỳ thuế trên máy chủ (Năm 2026)'), findsOneWidget);
       expect(find.text('120.000.000 ₫'), findsOneWidget);
-      expect(find.text('Tính lại từ server'), findsOneWidget);
+      expect(find.text('Làm mới kỳ trên máy chủ'), findsOneWidget);
     },
   );
 }
