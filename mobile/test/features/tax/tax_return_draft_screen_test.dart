@@ -40,10 +40,11 @@ void main() {
       find.text('Chốt kỳ chính thức đang tắt vì quy tắc thuế chưa được BA phê duyệt. Kỳ này chỉ được xem ở chế độ bản nháp.'),
       findsOneWidget,
     );
-    final confirmButton = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Chốt kỳ (chờ BA phê duyệt)'),
-    );
-    expect(confirmButton.onPressed, isNull);
+    final confirmButton = find.text('Chốt kỳ (chờ BA phê duyệt)');
+    expect(confirmButton, findsOneWidget);
+    await tester.tap(confirmButton);
+    await tester.pump();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(find.text('Kiểm tra tờ khai nháp PDF'), findsOneWidget);
   });
 }

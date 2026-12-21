@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -176,17 +177,20 @@ void main() {
       overrides: [apiClientProvider.overrideWithValue(failingClient)],
     );
     addTearDown(container.dispose);
+    final error = Completer<Object>();
     final subscription = container.listen(
       remoteTaxPeriodsProvider,
-      (_, _) {},
+      (_, next) {
+        if (next.hasError && !error.isCompleted) {
+          error.complete(next.error!);
+        }
+      },
       fireImmediately: true,
     );
     addTearDown(subscription.close);
 
-    await expectLater(
-      container.read(remoteTaxPeriodsProvider.future),
-      throwsA(isA<DioException>()),
-    );
+    final caught = await error.future.timeout(const Duration(seconds: 5));
+    expect(caught, isA<DioException>());
   });
 
   test('period lookup matches dates without posting blocked calculation', () async {
