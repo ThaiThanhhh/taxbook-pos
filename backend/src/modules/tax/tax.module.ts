@@ -211,6 +211,9 @@ export class TaxController {
     return this.demo.createThresholdAlerts(user, body);
   }
 
+  @Get('demo/threshold-alerts')
+  listDemoThresholdAlerts(@CurrentUser() user: Principal) { return this.demo.listThresholdAlerts(user); }
+
   @Post('demo/reminders')
   createDemoReminder(@CurrentUser() user: Principal, @Body() body: TaxDemoReminderScheduleDto) {
     return this.demo.createReminder(user, body);
@@ -218,6 +221,11 @@ export class TaxController {
 
   @Get('demo/reminders')
   listDemoReminders(@CurrentUser() user: Principal) { return this.demo.listReminders(user); }
+
+  @Post('demo/reminders/:reminder_id/complete')
+  completeDemoReminder(@CurrentUser() user: Principal, @Param('reminder_id') reminderId: string) {
+    return this.demo.completeReminder(user, reminderId);
+  }
 }
 
 @Controller('admin/tax-param-sets')
