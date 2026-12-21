@@ -158,10 +158,14 @@ test('sandbox annual threshold alerts are deduplicated and reminder schedules re
 
   const reminderInput = { parameter_id: ids.parameter, filing_period: 'QUARTER' as const, period_label: '2026-Q4',
     due_on: '2027-01-30', days_before: 7, days_before_list: [7, 3, 1], timezone: 'Asia/Ho_Chi_Minh' };
-  const scheduled = await service.createReminder({ ...principal, household_id: household }, reminderInput);
+  const scheduled = await service.createReminder({ ...principal, household_id: household }, reminderInput) as {
+    items: Array<{ id: string; days_before: number; remind_on: string }>; delivered: boolean;
+  };
   assert.equal(scheduled.items.length, 3);
   assert.equal(scheduled.items.find(item => item.days_before === 7)?.remind_on, '2027-01-23'); assert.equal(scheduled.delivered, false);
-  const sameSchedule = await service.createReminder({ ...principal, household_id: household }, reminderInput);
+  const sameSchedule = await service.createReminder({ ...principal, household_id: household }, reminderInput) as {
+    items: Array<{ id: string; created_now: boolean }>;
+  };
   assert.equal(sameSchedule.items.length, 3); assert.equal(sameSchedule.items.every(item => !item.created_now), true);
   await assert.rejects(() => service.createReminder({ ...principal, household_id: household },
     { ...reminderInput, due_on: '2027-02-01' }), error => (error as { response?: { code?: string } }).response?.code === 'REMINDER_SCHEDULE_EXISTS');
@@ -173,7 +177,7 @@ test('sandbox annual threshold alerts are deduplicated and reminder schedules re
   const holidaySchedule = await service.createReminder({ ...principal, household_id: household }, {
     ...reminderInput, period_label: '2027-01', due_on: '2027-01-12', days_before: 0, days_before_list: [0],
     holidays: ['2027-01-12', '2027-01-13'], holiday_adjustment: 'NEXT_CONFIGURED_BUSINESS_DAY',
-  });
+  }) as { items: Array<{ remind_on: string }> };
   assert.equal(holidaySchedule.items[0].remind_on, '2027-01-14');
   assert.equal((await service.listReminders({ ...principal, household_id: 'other-alert-house' })).items.length, 0);
 });
