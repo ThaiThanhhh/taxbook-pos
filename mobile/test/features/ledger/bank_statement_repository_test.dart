@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:drift/drift.dart' show Variable;
 import 'package:drift/native.dart';
 import 'package:dt13_pos/core/db/app_database.dart';
 import 'package:dt13_pos/core/constants/app_env.dart';
