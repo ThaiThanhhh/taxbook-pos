@@ -185,6 +185,10 @@ export class TaxDemoService {
         [response.id, principal.household_id, input.period_id, input.snapshot_id, parameter.id,
           parameter.version, snapshot.source_revision, idempotencyKey, requestFingerprint, JSON.stringify(response)],
       );
+      await client.query(`INSERT INTO tax_period_audit(id,household_id,period_id,actor_role,action,details)
+        VALUES ($1,$2,$3,$4,'DEMO_TAX_CONFIRMED',$5::jsonb)`, [randomUUID(), principal.household_id, input.period_id,
+        principal.role, JSON.stringify({ snapshot_id: input.snapshot_id, parameter_id: parameter.id,
+          parameter_version: parameter.version, source_revision: snapshot.source_revision })]);
       return response;
     });
   }
