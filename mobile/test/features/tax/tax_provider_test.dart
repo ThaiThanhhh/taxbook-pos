@@ -84,7 +84,7 @@ void main() {
             category: 'SERVICE',
           ),
         ],
-        hasMore: false,
+        nextCursor: null,
       );
       const expensePage = LedgerPage(
         items: [
@@ -97,7 +97,7 @@ void main() {
             category: 'SERVICE',
           ),
         ],
-        hasMore: false,
+        nextCursor: null,
       );
       final container = ProviderContainer(
         overrides: [
@@ -134,7 +134,7 @@ void main() {
       final year = DateTime.now().year;
       final from = DateTime(year, 1, 1);
       final to = DateTime(year, 12, 31);
-      const page = LedgerPage(items: [], hasMore: true);
+      const page = LedgerPage(items: [], nextCursor: 'test-cursor');
       final container = ProviderContainer(
         overrides: [
           taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),

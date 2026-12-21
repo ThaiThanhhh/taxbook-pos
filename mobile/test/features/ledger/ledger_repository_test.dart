@@ -111,6 +111,15 @@ void main() {
     expect(page.items, hasLength(1));
     expect(page.items.first.amountVnd, 90000);
     expect(page.hasMore, isTrue);
+    expect(page.nextCursor, 'abc');
+  });
+
+  test('sends the returned cursor with the next ledger page request', () async {
+    final (repo, adapter) = _build(
+      (_) => _json({'items': <Object>[], 'next_cursor': null}),
+    );
+    await repo.getLedgerPage(cursor: 'cursor-2');
+    expect(adapter.lastRequest?.queryParameters, containsPair('cursor', 'cursor-2'));
   });
 
   test('next_cursor null nghĩa là hết dữ liệu', () async {
@@ -234,8 +243,8 @@ void main() {
       category: 'Văn phòng phẩm',
     );
 
-    final expenseId = await repo.createOcrExpense(entry);
-    await repo.confirmExpense(expenseId);
+    final expenseId = await repo.createOcrExpense(entry, idempotencyKey: 'create-key');
+    await repo.confirmExpense(expenseId, idempotencyKey: 'confirm-key');
 
     expect(expenseId, 'expense-1');
     expect(adapter.requests, hasLength(2));
@@ -247,5 +256,7 @@ void main() {
       'source': 'OCR',
     });
     expect(adapter.requests[1].path, '/expenses/expense-1/confirm');
+    expect(adapter.requests[0].headers['Idempotency-Key'], 'create-key');
+    expect(adapter.requests[1].headers['Idempotency-Key'], 'confirm-key');
   });
 }

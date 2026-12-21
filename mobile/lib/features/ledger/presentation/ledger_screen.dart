@@ -46,6 +46,16 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
   LedgerBookFilter _selectedFilter = LedgerBookFilter.revenue;
   final ImagePicker _imagePicker = ImagePicker();
   bool _isScanningOcr = false;
+  bool _isLoadingMore = false;
+  bool _paginationStarted = false;
+  String? _nextCursor;
+  final List<LedgerEntry> _additionalEntries = [];
+
+  void _resetPagination() {
+    _paginationStarted = false;
+    _nextCursor = null;
+    _additionalEntries.clear();
+  }
 
   @override
   void initState() {
@@ -63,6 +73,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
 
   void _shiftDate(int days) {
     setState(() {
+      _resetPagination();
       _selectedDate = _selectedDate.add(Duration(days: days));
     });
   }
@@ -76,6 +87,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     );
     if (picked == null || !mounted) return;
     setState(() {
+      _resetPagination();
       _selectedDate = DateTime(picked.year, picked.month, picked.day);
     });
   }
@@ -150,6 +162,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
   }
 
   void _refreshLedger() {
+    _resetPagination();
     ref.invalidate(
       ledgerPageProvider(
         from: _selectedDate,
@@ -162,6 +175,34 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
       ..showSnackBar(
         const SnackBar(content: Text('Đã làm mới dữ liệu sổ thu chi')),
       );
+  }
+
+  Future<void> _loadMore(String? cursor) async {
+    final next = _paginationStarted ? _nextCursor : cursor;
+    if (next == null || _isLoadingMore) return;
+    setState(() => _isLoadingMore = true);
+    try {
+      final page = await ref.read(ledgerRepositoryProvider).getLedgerPage(
+        book: _selectedFilter.code,
+        from: _selectedDate,
+        to: _selectedDate,
+        cursor: next,
+      );
+      if (!mounted) return;
+      setState(() {
+        _additionalEntries.addAll(page.items);
+        _nextCursor = page.nextCursor;
+        _paginationStarted = true;
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể tải thêm sổ: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingMore = false);
+    }
   }
 
   @override
@@ -294,7 +335,10 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                 return ChoiceChip(
                   label: Text(filter.label),
                   selected: _selectedFilter == filter,
-                  onSelected: (_) => setState(() => _selectedFilter = filter),
+                  onSelected: (_) => setState(() {
+                    _resetPagination();
+                    _selectedFilter = filter;
+                  }),
                 );
               },
             ),
@@ -303,7 +347,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           Expanded(
             child: pageAsync.when(
               data: (page) {
-                final entries = page.items;
+                final entries = [...page.items, ..._additionalEntries];
                 if (entries.isEmpty) {
                   return const EmptyState(
                     title: 'Chưa có ghi chép',
@@ -326,7 +370,12 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                     AppSpacing.padding,
                     88,
                   ),
-                  itemCount: entries.length + 1,
+                  itemCount:
+                      entries.length +
+                      1 +
+                      ((_paginationStarted ? _nextCursor : page.nextCursor) != null
+                          ? 1
+                          : 0),
                   separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     if (index == 0) {
@@ -336,11 +385,28 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                         totalIn: totalIn,
                         totalOut: totalOut,
                         netAmount: netAmount,
-                        hasMore: page.hasMore,
+                        hasMore:
+                            (_paginationStarted ? _nextCursor : page.nextCursor) !=
+                            null,
                       );
                     }
-                    final item = entries[index - 1];
-                    return _LedgerItemCard(item: item);
+                    if (index <= entries.length) {
+                      return _LedgerItemCard(item: entries[index - 1]);
+                    }
+                    return Center(
+                      child: TextButton.icon(
+                        onPressed: _isLoadingMore
+                            ? null
+                            : () => _loadMore(page.nextCursor),
+                        icon: _isLoadingMore
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.expand_more),
+                        label: Text(_isLoadingMore ? 'Đang tải...' : 'Tải thêm'),
+                      ),
+                    );
                   },
                 );
               },
@@ -428,7 +494,7 @@ class _LedgerDaySummaryCard extends StatelessWidget {
           if (hasMore) ...[
             const SizedBox(height: 8),
             Text(
-              'Đang hiển thị 50 giao dịch đầu tiên trong ngày.',
+              'Còn giao dịch khác ở phía dưới; chọn “Tải thêm” để xem.',
               style: AppTypography.bodySmall.copyWith(
                 color: AppColors.textSecondary,
               ),
