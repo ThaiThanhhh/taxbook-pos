@@ -50,3 +50,7 @@ jobs:
           npm run demo:ledger
         env:
           TEST_DATABASE_URL: postgresql://dt13:ci-only-password@localhost:5432/ledger_test
+      - name: Benchmark CSV reconciliation and Ledger scales in isolated PostgreSQL schema
+        run: npm run benchmark:ledger
+        env:
+          TEST_DATABASE_URL: postgresql://dt13:ci-only-password@localhost:5432/ledger_test
