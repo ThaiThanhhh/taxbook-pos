@@ -161,10 +161,16 @@ async page => {
   ensure((await act('migration')).result.tests === 3, 'Migration suite not green');
   await view('auto');
   const all = await act('run');
-  ensure(all.result.verified && all.state.events.length === 22, 'Automatic flow incomplete');
+  ensure(all.result.verified && all.state.events.length === 23, 'Automatic flow incomplete');
+  ensure(all.state.reports?.dailyProfit?.profit_vnd === 100000, 'Daily Profit report missing');
+  ensure(all.state.reports?.topProducts?.items?.[0]?.name === 'Sản phẩm demo', 'Top Products report missing');
+  ensure(all.state.reports?.cashflow?.items?.length > 0, 'Cashflow report missing');
   ensure(all.state.tax_demo.confirmation?.official === false, 'Tax demo was marked official');
   ensure(all.state.tax_demo.alerts?.items.every(item => item.delivered === false), 'A demo alert was sent');
   ensure(all.state.tax_demo.reminders?.items.every(item => item.delivered === false), 'A demo reminder was sent');
+  await view('reports');
+  await page.getByText('Sản phẩm demo').waitFor();
+  await page.getByRole('table', { name: 'Dòng tiền' }).waitFor();
   await view('tax');
   await page.getByText('Tax API sandbox · không chính thức').waitFor();
   const [pdf] = await Promise.all([
