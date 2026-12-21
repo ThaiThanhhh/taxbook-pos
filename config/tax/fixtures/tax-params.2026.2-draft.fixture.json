@@ -1,0 +1,74 @@
+{
+  "schema_version": 2,
+  "version": "2026.2-draft",
+  "status": "DRAFT_UNVERIFIED",
+  "effective_from": "2026-01-01",
+  "effective_to": null,
+  "annual_exemption_threshold_vnd": 1000000000,
+  "industry_groups": {
+    "GOODS_DISTRIBUTION": { "vat_rate": 0.01, "pit_ratio": 0.005 },
+    "SERVICE": { "vat_rate": 0.05, "pit_ratio": 0.02 },
+    "PRODUCTION_TRANSPORT": { "vat_rate": 0.03, "pit_ratio": 0.015 },
+    "RENTAL_AGENT": { "vat_rate": null, "pit_ratio": 0.05 },
+    "DIGITAL_CONTENT": { "vat_rate": null, "pit_ratio": 0.05 },
+    "OTHER": { "vat_rate": 0.02, "pit_ratio": 0.01 }
+  },
+  "activity_codes": {
+    "PROPERTY_RENTAL": { "industry_group": "RENTAL_AGENT" },
+    "INSURANCE_AGENT": { "industry_group": "RENTAL_AGENT" },
+    "LOTTERY_AGENT": { "industry_group": "RENTAL_AGENT" },
+    "MULTILEVEL_AGENT": { "industry_group": "RENTAL_AGENT" },
+    "DIGITAL_CONTENT_GENERAL": { "industry_group": "DIGITAL_CONTENT" }
+  },
+  "brackets": [
+    {
+      "code": "B0", "revenue_min_vnd": 0, "revenue_min_inclusive": true,
+      "revenue_max_vnd": 1000000000, "revenue_max_inclusive": true,
+      "vat_formula": { "method": "NONE" }, "pit_formula": { "method": "NONE" },
+      "filing_period": "YEARLY_BY_31_JAN", "annual_settlement": "NONE"
+    },
+    {
+      "code": "B1", "revenue_min_vnd": 1000000000, "revenue_min_inclusive": false,
+      "revenue_max_vnd": 3000000000, "revenue_max_inclusive": true,
+      "vat_formula": { "method": "REVENUE_TIMES_ACTIVITY_RATE", "base": "FULL_REVENUE" },
+      "pit_formula": {
+        "method": "CHOICE",
+        "alternatives": ["EXCESS_REVENUE_TIMES_ACTIVITY_RATIO", "PROFIT_TIMES_RATE"]
+      },
+      "filing_period": "QUARTERLY_END_OF_NEXT_MONTH", "annual_settlement": "PROFIT_METHOD_ONLY"
+    },
+    {
+      "code": "B2", "revenue_min_vnd": 3000000000, "revenue_min_inclusive": false,
+      "revenue_max_vnd": 50000000000, "revenue_max_inclusive": true,
+      "vat_formula": { "method": "REVENUE_TIMES_ACTIVITY_RATE", "base": "FULL_REVENUE" },
+      "pit_formula": { "method": "PROFIT_TIMES_RATE", "rate": 0.17 },
+      "filing_period": "QUARTERLY", "annual_settlement": "REQUIRED"
+    },
+    {
+      "code": "B3", "revenue_min_vnd": 50000000000, "revenue_min_inclusive": false,
+      "revenue_max_vnd": null, "revenue_max_inclusive": false,
+      "vat_formula": { "method": "REVENUE_TIMES_ACTIVITY_RATE", "base": "FULL_REVENUE" },
+      "pit_formula": { "method": "PROFIT_TIMES_RATE", "rate": 0.20 },
+      "filing_period": "MONTHLY_BY_20TH", "annual_settlement": "REQUIRED"
+    }
+  ],
+  "legal_basis": [
+    "NQ 198/2025/QH15",
+    "ND 68/2026/ND-CP (citation copied from BA draft; full text not verified)",
+    "ND 141/2026/ND-CP (citation copied from BA draft; full text not verified)",
+    "TT 18/2026/TT-BTC (citation copied from BA draft; full text not verified)",
+    "TT 152/2025/TT-BTC (citation copied from BA draft; full text not verified)"
+  ],
+  "fixture_context": {
+    "source_document": "docs/tax-rules/tax-rules.md v1.1 (Ngoc Thai, DRAFT_UNVERIFIED), config/tax/tax-params.v1-draft.json and docs/test-plan/tax-test-vectors.csv TV-01..TV-06",
+    "verified": false,
+    "assumptions": [
+      "No BA v2.0 or 2026.2 JSON was present on fetched refs; this is an isolated technical fixture, not an approved parameter file.",
+      "B0 is interpreted as revenue <= 1,000,000,000 VND; B1 is > 1,000,000,000 and <= 3,000,000,000; B2 is > 3,000,000,000 and <= 50,000,000,000; B3 is > 50,000,000,000.",
+      "The special activity codes PROPERTY_RENTAL, INSURANCE_AGENT, LOTTERY_AGENT and MULTILEVEL_AGENT are a technical mapping from labels in the BA draft; exact activity-code names and tax treatment need BA confirmation.",
+      "The 15 percent profit option for B1 and the group rates are copied from the BA draft; they are unverified and are not enabled as official calculations.",
+      "VAT null for RENTAL_AGENT and DIGITAL_CONTENT means unspecified in the BA draft, not a confirmed zero rate.",
+      "The effective start date is copied from the BA draft; effective_end is open because the BA draft does not provide a replacement date."
+    ]
+  }
+}
