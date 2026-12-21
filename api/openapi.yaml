@@ -865,6 +865,33 @@ paths:
         '503':
           description: Local sandbox demo is disabled or unavailable
   /tax/demo/threshold-alerts:
+    get:
+      tags: [Tax]
+      summary: List sandbox revenue threshold alerts for the current household
+      operationId: listTaxDemoThresholdAlerts
+      responses:
+        '200':
+          description: Household-scoped draft alert state; no notification was delivered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, alert_level, status, revenue_vnd, threshold_vnd, official, delivered]
+                      properties:
+                        id: { type: string, format: uuid }
+                        alert_level: { type: string }
+                        status: { type: string, enum: [OPEN, CLOSED] }
+                        revenue_vnd: { type: string }
+                        threshold_vnd: { type: string }
+                        official: { type: boolean, enum: [false] }
+                        delivered: { type: boolean, enum: [false] }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Tax]
       summary: Calculate and persist sandbox threshold alert previews
@@ -897,6 +924,8 @@ paths:
                   description: Optional annual revenue boundaries from the selected draft parameter set.
                   uniqueItems: true
                   items: { type: integer, minimum: 1, maximum: 9007199254740991 }
+                household_established_on: { type: string, format: date }
+                new_household_grace_days: { type: integer, minimum: 0, maximum: 366 }
       responses:
         '201':
           description: Deduplicated synthetic threshold alerts
@@ -912,7 +941,16 @@ paths:
                   threshold_vnd: { type: integer }
                   official: { type: boolean, enum: [false] }
                   delivered: { type: boolean, enum: [false] }
-                  items: { type: array, items: { type: object } }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        alert_level: { type: string }
+                        status: { type: string, enum: [OPEN, CLOSED] }
+                        delivered: { type: boolean, enum: [false] }
+                        official: { type: boolean, enum: [false] }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /tax/demo/reminders:
@@ -929,7 +967,21 @@ paths:
                 type: object
                 required: [items]
                 properties:
-                  items: { type: array, items: { type: object } }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, filing_period, period_label, due_on, remind_on, days_before, status, official, delivered]
+                      properties:
+                        id: { type: string, format: uuid }
+                        filing_period: { type: string, enum: [MONTH, QUARTER, YEAR] }
+                        period_label: { type: string }
+                        due_on: { type: string, format: date }
+                        remind_on: { type: string, format: date }
+                        days_before: { type: integer }
+                        status: { type: string, enum: [OPEN, COMPLETED] }
+                        official: { type: boolean, enum: [false] }
+                        delivered: { type: boolean, enum: [false] }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Tax]
@@ -943,7 +995,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [parameter_id, filing_period, period_label, due_on, days_before, timezone]
+              required: [parameter_id, filing_period, period_label, due_on, timezone]
               properties:
                 parameter_id: { type: string, format: uuid }
                 filing_period: { type: string, enum: [MONTH, QUARTER, YEAR] }
@@ -979,19 +1031,26 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [id, household_id, filing_period, period_label, due_on, remind_on, days_before, timezone, official, delivered]
+                required: [household_id, filing_period, period_label, parameter_version, official, delivered, items]
                 properties:
-                  id: { type: string, format: uuid }
                   household_id: { type: string }
-                  filing_period: { type: string }
+                  filing_period: { type: string, enum: [MONTH, QUARTER, YEAR] }
                   period_label: { type: string }
-                  due_on: { type: string, format: date }
-                  remind_on: { type: string, format: date }
-                  days_before: { type: integer }
-                  timezone: { type: string }
+                  parameter_version: { type: string }
                   official: { type: boolean, enum: [false] }
                   delivered: { type: boolean, enum: [false] }
-                  status: { type: string, enum: [OPEN, COMPLETED] }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, due_on, remind_on, days_before, status]
+                      properties:
+                        id: { type: string, format: uuid }
+                        due_on: { type: string, format: date }
+                        remind_on: { type: string, format: date }
+                        days_before: { type: integer }
+                        status: { type: string, enum: [OPEN, COMPLETED] }
+                        created_now: { type: boolean }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
