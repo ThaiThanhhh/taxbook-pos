@@ -8,7 +8,7 @@ export const TAX_PARAMETER_SCHEMA_V2 = {
   required: [
     'schema_version', 'version', 'status', 'effective_from', 'effective_to',
     'annual_exemption_threshold_vnd', 'industry_groups', 'activity_codes',
-    'brackets', 'legal_basis',
+    'brackets', 'legal_basis', 'calculation_policy',
   ],
   oneOf: [
     { properties: { status: { const: 'DRAFT_UNVERIFIED' } }, required: ['status'] },
@@ -50,6 +50,35 @@ export const TAX_PARAMETER_SCHEMA_V2 = {
     },
     brackets: { type: 'array', minItems: 4, maxItems: 4, items: { $ref: '#/$defs/bracket' } },
     legal_basis: { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 } },
+    calculation_policy: {
+      type: 'object', additionalProperties: false,
+      required: [
+        'status', 'rounding', 'threshold_transition', 'threshold_allocation',
+        'unallocated_revenue', 'unallocated_expense', 'revenue_adjustments',
+        'negative_profit', 'negative_revenue', 'null_vat', 'deductible_expense',
+      ],
+      properties: {
+        status: { const: 'DRAFT_UNVERIFIED' },
+        rounding: { enum: ['FLOOR', 'HALF_UP'] },
+        threshold_transition: { enum: ['RECOMPUTE_YTD_SUBTRACT_DECLARED', 'CURRENT_PERIOD_ONLY'] },
+        threshold_allocation: { enum: ['PRO_RATA_NET_REVENUE', 'LOWEST_ACTIVITY_CODE_FIRST', 'REJECT_MULTI_ACTIVITY'] },
+        unallocated_revenue: { enum: ['PRO_RATA_GROSS_CLASSIFIED', 'MAP_TO_OTHER', 'REJECT'] },
+        unallocated_expense: { enum: ['PRO_RATA_NET_REVENUE', 'MAP_TO_OTHER', 'REJECT'] },
+        revenue_adjustments: { enum: ['SUBTRACT_FROM_YTD', 'CURRENT_PERIOD_ONLY'] },
+        negative_profit: { enum: ['FLOOR_ZERO', 'CARRY_FORWARD_WITHIN_ACTIVITY'] },
+        negative_revenue: { enum: ['FLOOR_ZERO', 'REPORT_CREDIT'] },
+        null_vat: { enum: ['REJECT', 'REPORT_UNSPECIFIED'] },
+        deductible_expense: {
+          type: 'object', additionalProperties: false,
+          required: ['require_business_related', 'require_documentation', 'non_cash_threshold_vnd'],
+          properties: {
+            require_business_related: { type: 'boolean' },
+            require_documentation: { type: 'boolean' },
+            non_cash_threshold_vnd: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+          },
+        },
+      },
+    },
     fixture_context: {
       type: 'object', additionalProperties: false, required: ['source_document', 'verified', 'assumptions'],
       properties: {

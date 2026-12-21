@@ -54,6 +54,23 @@
       "filing_period": "MONTHLY_BY_20TH", "annual_settlement": "REQUIRED"
     }
   ],
+  "calculation_policy": {
+    "status": "DRAFT_UNVERIFIED",
+    "rounding": "HALF_UP",
+    "threshold_transition": "RECOMPUTE_YTD_SUBTRACT_DECLARED",
+    "threshold_allocation": "PRO_RATA_NET_REVENUE",
+    "unallocated_revenue": "PRO_RATA_GROSS_CLASSIFIED",
+    "unallocated_expense": "PRO_RATA_NET_REVENUE",
+    "revenue_adjustments": "SUBTRACT_FROM_YTD",
+    "negative_profit": "CARRY_FORWARD_WITHIN_ACTIVITY",
+    "negative_revenue": "FLOOR_ZERO",
+    "null_vat": "REJECT",
+    "deductible_expense": {
+      "require_business_related": true,
+      "require_documentation": true,
+      "non_cash_threshold_vnd": 5000000
+    }
+  },
   "legal_basis": [
     "NQ 198/2025/QH15",
     "ND 68/2026/ND-CP (citation copied from BA draft; full text not verified)",
@@ -70,6 +87,8 @@
       "The special activity codes PROPERTY_RENTAL, INSURANCE_AGENT, LOTTERY_AGENT and MULTILEVEL_AGENT are a technical mapping from labels in the BA draft; exact activity-code names and tax treatment need BA confirmation.",
       "The 15 percent profit option for B1 and the group rates are copied from the BA draft; they are unverified and are not enabled as official calculations.",
       "VAT null for RENTAL_AGENT and DIGITAL_CONTENT means unspecified in the BA draft, not a confirmed zero rate.",
+      "Allocation among activities, unassigned transactions, refunds, threshold transitions, expense eligibility, loss carry-forward and rounding are draft-selectable engineering policies because the BA draft leaves them unresolved.",
+      "Fixture defaults recompute year-to-date liability and subtract declared tax; split the exemption threshold pro rata; allocate unassigned flows pro rata; carry losses within an activity; and use HALF_UP rounding. These are test assumptions only.",
       "The effective start date is copied from the BA draft; effective_end is open because the BA draft does not provide a replacement date."
     ]
   }
