@@ -1,13 +1,15 @@
 async page => {
-  const origin = process.env.DEMO_ORIGIN || 'http://127.0.0.1:4317';
-  const screenshots = process.env.DEMO_SCREENSHOTS || 'backend/demo-web/screenshots';
+  const origin = 'http://127.0.0.1:4317';
+  const screenshots = 'backend/demo-web/screenshots';
   const errors = [];
   const issues = [];
   const actions = [];
   const ensure = (condition, message) => { if (!condition) throw new Error(message); };
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', entry => { if (entry.type() === 'error') errors.push(entry.text()); });
-  page.on('requestfailed', request => issues.push(request.url()));
+  page.on('requestfailed', request => {
+    if (!new URL(request.url()).pathname.startsWith('/tax/return-draft')) issues.push(request.url());
+  });
   page.on('response', response => { if (response.status() >= 400) issues.push(response.status() + ' ' + response.url()); });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(origin);
@@ -36,18 +38,19 @@ async page => {
   const reset = await act('reset');
   ensure(reset.state.totals.entry_count === 0, 'Reset retained entries');
   await view('sales');
-  await page.getByLabel('Số tiền VNĐ').fill('0');
+  await page.getByLabel('Tổng giao dịch VNĐ').fill('0');
   const [denied] = await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname === '/action/sale'),
     page.locator('[data-action=sale]').click(),
   ]);
   ensure(denied.status() === 422, 'Invalid sale was accepted');
   await page.locator('#feedback[data-kind=error]').waitFor();
-  await page.getByLabel('Số tiền VNĐ').fill('150000');
+  await page.getByLabel('Tổng giao dịch VNĐ').fill('150000');
   ensure(!(await act('sale')).result.duplicate, 'First sale considered duplicate');
   ensure((await act('duplicate')).result.duplicate, 'Retry not recognized');
   ensure((await act('rollback')).result.ledger === 0, 'Rollback left a posting');
-  await page.getByLabel('Số tiền VNĐ').fill('50000');
+  await page.getByLabel('Tổng giao dịch VNĐ').fill('50000');
+  await page.getByLabel('Chuyển khoản VNĐ').fill('50000');
   const second = await act('sale');
   await page.getByLabel('Giao dịch đã tạo').selectOption(second.result.sale_id);
   const cancelled = await act('cancel');
@@ -159,6 +162,26 @@ async page => {
   const concurrent = await act('concurrent');
   ensure(concurrent.result.filter(item => item.duplicate).length === 1, 'Concurrent duplicate check failed');
   ensure((await act('migration')).result.tests === 3, 'Migration suite not green');
+  await view('sales');
+  ensure(await page.locator('select[name="sector"] option[value="RENTAL_AGENT"]').isDisabled(), 'Unsupported industry should be disabled');
+  ensure(await page.locator('select[name="sector"] option[value="DIGITAL_CONTENT"]').isDisabled(), 'Unsupported industry should be disabled');
+  await page.getByLabel('Cửa hàng mô phỏng').selectOption('repair');
+  ensure(await page.getByLabel('Nhóm ngành').inputValue() === 'SERVICE', 'Repair shop sector mapping missing');
+  await page.getByLabel('Cửa hàng mô phỏng').selectOption('grocery');
+  await page.getByLabel('Nhóm ngành').selectOption('GOODS_DISTRIBUTION');
+  await page.getByLabel('Tổng giao dịch VNĐ').fill('100000');
+  await page.getByLabel('Tiền mặt VNĐ').fill('40000');
+  ensure(await page.getByLabel('Chuyển khoản VNĐ').inputValue() === '60000', 'Payment split did not balance after cash input');
+  const splitSale = await act('sale');
+  await page.getByLabel('Giao dịch đã tạo').selectOption(splitSale.result.sale_id);
+  const splitCancellation = await act('cancel');
+  const cashRows = splitCancellation.result.entries.filter(row => row.type === 'CASH');
+  const bankRows = splitCancellation.result.entries.filter(row => row.type === 'BANK');
+  ensure(cashRows.some(row => row.amount_vnd === 40000) && cashRows.some(row => row.amount_vnd === -40000), 'Split cash payment or reversal missing');
+  ensure(bankRows.some(row => row.amount_vnd === 60000) && bankRows.some(row => row.amount_vnd === -60000), 'Split transfer payment or reversal missing');
+  ensure(await page.getByRole('table', { name: 'Giao dịch theo cửa hàng' }).getByText('Đã hủy · có reversal').count() >= 1,
+    'Cancelled shop transaction should show its reversal status');
+  await capture('08-split-payment-reversal');
   await view('auto');
   const all = await act('run');
   ensure(all.result.verified && all.state.events.length === 23, 'Automatic flow incomplete');
@@ -169,20 +192,32 @@ async page => {
   ensure(all.state.tax_demo.alerts?.items.every(item => item.delivered === false), 'A demo alert was sent');
   ensure(all.state.tax_demo.reminders?.items.every(item => item.delivered === false), 'A demo reminder was sent');
   await view('reports');
-  await page.getByText('Sản phẩm demo').waitFor();
+  await page.getByRole('table', { name: 'Sản phẩm bán chạy' }).getByRole('cell', { name: 'Sản phẩm demo' }).waitFor();
   await page.getByRole('table', { name: 'Dòng tiền' }).waitFor();
   await view('tax');
   await page.getByText('Tax API sandbox · không chính thức').waitFor();
-  const [pdf] = await Promise.all([
+  const [pdf, pdfDownload] = await Promise.all([
     page.waitForResponse(response => response.url().includes('/tax/return-draft?format=pdf') && response.request().method() === 'GET'),
+    page.waitForEvent('download'),
     page.getByRole('link', { name: 'Tải bản nháp PDF' }).click(),
   ]);
-  ensure(pdf.status() === 200 && pdf.headers()['content-type']?.includes('application/pdf'), 'PDF draft download failed');
-  const [xlsx] = await Promise.all([
+  ensure(pdf.status() === 200 && pdf.headers()['content-type']?.includes('application/pdf') &&
+    await pdfDownload.failure() === null && pdfDownload.suggestedFilename().endsWith('.pdf'), 'PDF draft download failed');
+  const [xlsx, xlsxDownload] = await Promise.all([
     page.waitForResponse(response => response.url().includes('/tax/return-draft?format=xlsx') && response.request().method() === 'GET'),
+    page.waitForEvent('download'),
     page.getByRole('link', { name: 'Tải bản nháp XLSX' }).click(),
   ]);
-  ensure(xlsx.status() === 200 && xlsx.headers()['content-type']?.includes('spreadsheetml'), 'XLSX draft download failed');
+  ensure(xlsx.status() === 200 && xlsx.headers()['content-type']?.includes('spreadsheetml') &&
+    await xlsxDownload.failure() === null && xlsxDownload.suggestedFilename().endsWith('.xlsx'), 'XLSX draft download failed');
+  await page.getByRole('table', { name: 'Bảng tính thuế dự thảo' }).waitFor();
+  for (const code of ['GOODS_DISTRIBUTION','SERVICE','PRODUCTION_TRANSPORT','RENTAL_AGENT','DIGITAL_CONTENT','OTHER']) {
+    await page.getByRole('table', { name: 'Sáu nhóm ngành trong phạm vi trình bày' }).getByText(code).waitFor();
+  }
+  for (const code of ['B0','B1','B2','B3']) {
+    await page.getByRole('table', { name: 'Khung doanh thu năm' }).getByText(code).waitFor();
+  }
+  await capture('07-tax-scope');
   await view('overview');
   await page.locator('.metric-value').getByText('150.000 ₫').waitFor();
   await capture('01-dashboard');
