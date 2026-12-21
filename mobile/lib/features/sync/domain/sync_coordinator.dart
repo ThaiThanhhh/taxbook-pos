@@ -33,14 +33,16 @@ final class SyncCoordinator {
     required this._network,
     required this._clock,
     required this._saveRequests,
+    Future<void> Function()? replayAuxiliary,
     this._onError,
-  });
+  }) : _replayAuxiliary = replayAuxiliary;
 
   final OutboxWorker _worker;
   final OutboxStore _store;
   final NetworkStatus _network;
   final Clock _clock;
   final Stream<void> _saveRequests;
+  final Future<void> Function()? _replayAuxiliary;
   final SyncErrorHandler? _onError;
 
   final List<StreamSubscription<Object?>> _subs = [];
@@ -112,6 +114,8 @@ final class SyncCoordinator {
       do {
         _again = false;
         runCount++;
+        final replayAuxiliary = _replayAuxiliary;
+        if (replayAuxiliary != null) await _guard<void>(replayAuxiliary);
         await _guard(_worker.run);
       } while (_again && !_disposed && _network.isOnline);
     } finally {
