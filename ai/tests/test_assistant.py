@@ -246,3 +246,22 @@ def test_parse_scope(q, frm, to):
 ])
 def test_detect_intent(q, intent):
     assert detect_intent(q) == intent
+
+@pytest.mark.parametrize("q", [
+    "Hôm nay lãi bao nhiêu?", "Tháng 12 lãi bao nhiêu?", "Doanh thu ngày 9/11/2026 là bao nhiêu?",
+    "Món nào bán chạy ngày 9/11/2026?", "Dòng tiền tháng 12 thế nào?", "Thuế tháng 3/2026 bao nhiêu?",
+    "Thuế tạm tính kỳ này là bao nhiêu?", "Luật đất đai quy định gì về sổ đỏ?", "Khi nào hết hạn nộp thuế?",
+    "Nếu doanh thu 1,5 tỷ thì nộp bao nhiêu thuế?",
+])
+def test_answered_va_no_data_luon_kem_nguon(q):
+    data = ask(q)
+    assert data["status"] in ("ANSWERED", "NO_DATA")
+    assert data["sources"], f"Thiếu nguồn: {q}"
+
+
+@pytest.mark.parametrize("q", ["Hôm nay trời mưa không?", "Quán bên cạnh lãi bao nhiêu?", "Kể chuyện cười đi"])
+def test_ngoai_pham_vi_tu_choi_va_goi_y(q):
+    data = ask(q)
+    assert data["status"] == "OUT_OF_SCOPE"
+    assert data["sources"] == []          # không dùng số liệu nào
+    assert data["suggested_questions"]    # gợi ý hỏi lại đúng chủ đề
