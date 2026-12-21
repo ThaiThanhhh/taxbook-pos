@@ -50,4 +50,3 @@ final class SeedIfEmptyCatalog implements ProductCatalog {
     return repository.listForSale();
   }
 }
-
