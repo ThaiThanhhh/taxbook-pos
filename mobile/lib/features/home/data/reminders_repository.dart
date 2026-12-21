@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/core/network/network_providers.dart';
@@ -12,11 +14,14 @@ class RemoteRemindersRepository implements RemindersRepository {
   const RemoteRemindersRepository(this._api);
 
   final ApiClient _api;
+  static const Duration _requestTimeout = Duration(seconds: 3);
 
   @override
   Future<ReminderListResult> listReminders() async {
     try {
-      final response = await _api.get<Map<String, dynamic>>('/reminders');
+      final response = await _api
+          .get<Map<String, dynamic>>('/reminders')
+          .timeout(_requestTimeout);
       final data = response.data;
       if (data == null || data['items'] is! List) {
         throw const FormatException(
@@ -32,6 +37,8 @@ class RemoteRemindersRepository implements RemindersRepository {
           })
           .toList(growable: false);
       return ReminderListResult(items: items, isOfflineFallback: false);
+    } on TimeoutException {
+      return const ReminderListResult(items: [], isOfflineFallback: true);
     } on DioException catch (error) {
       if (!_isUnavailable(error)) rethrow;
       return const ReminderListResult(items: [], isOfflineFallback: true);

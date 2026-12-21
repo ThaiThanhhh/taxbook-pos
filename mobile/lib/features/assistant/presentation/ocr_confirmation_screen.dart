@@ -11,6 +11,7 @@ import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:uuid/uuid.dart';
 
 const _expenseCategories = [
   'Văn phòng phẩm',
@@ -42,7 +43,11 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
   late final TextEditingController taxCodeController;
   late final TextEditingController invoiceDateController;
   late final TextEditingController totalAmountController;
+  static const Uuid _uuid = Uuid();
   String? _pendingExpenseId;
+  String? _createIdempotencyKey;
+  String? _createPayloadFingerprint;
+  String? _confirmIdempotencyKey;
 
   @override
   void initState() {
@@ -149,7 +154,10 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
                       ),
                       if (widget.initialData.needUserConfirmation) ...[
                         const SizedBox(height: 8),
-                        const _ConfirmationNotice(),
+                        _ConfirmationNotice(
+                          isEmptyDraft:
+                              !hasTaxCode && !hasValidDate && !hasValidAmount,
+                        ),
                       ],
                       const SizedBox(height: 12),
                       TextFormField(
@@ -389,18 +397,33 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
       return;
     }
 
+    final payloadFingerprint =
+        '${entry.entryDate}|${entry.amountVnd}|${entry.category ?? ''}|${entry.note ?? ''}';
+
     ref.read(formProvider.notifier).setSubmitting(true);
     try {
       final repository = ref.read(ledgerRepositoryProvider);
       if (_pendingExpenseId == null) {
-        final expenseId = await repository.createOcrExpense(entry);
+        if (_createIdempotencyKey == null ||
+            _createPayloadFingerprint != payloadFingerprint) {
+          _createIdempotencyKey = _uuid.v4();
+          _createPayloadFingerprint = payloadFingerprint;
+        }
+        final expenseId = await repository.createOcrExpense(
+          entry,
+          idempotencyKey: _createIdempotencyKey,
+        );
         if (mounted) {
           setState(() => _pendingExpenseId = expenseId);
         } else {
           _pendingExpenseId = expenseId;
         }
       }
-      await repository.confirmExpense(_pendingExpenseId!);
+      _confirmIdempotencyKey ??= _uuid.v4();
+      await repository.confirmExpense(
+        _pendingExpenseId!,
+        idempotencyKey: _confirmIdempotencyKey,
+      );
 
       final entryDate = DateTime.parse(entry.entryDate);
       ref.invalidate(
@@ -511,21 +534,48 @@ class _FieldStatusBadge extends StatelessWidget {
 }
 
 class _ConfirmationNotice extends StatelessWidget {
-  const _ConfirmationNotice();
+  const _ConfirmationNotice({this.isEmptyDraft = false});
+
+  final bool isEmptyDraft;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Theme.of(context).colorScheme.tertiaryContainer,
+      color: AppColors.primaryContainer,
       borderRadius: BorderRadius.circular(8),
-      child: const Padding(
-        padding: EdgeInsets.all(12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.info_outline),
-            SizedBox(width: 8),
+            const Icon(
+              Icons.info_outline,
+              color: AppColors.onPrimaryContainer,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
             Expanded(
-              child: Text('Vui lòng kiểm tra lại thông tin AI đã nhận diện.'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Vui lòng kiểm tra lại thông tin AI đã nhận diện.',
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: AppColors.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (isEmptyDraft) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Khi ngoại tuyến hoặc chưa kết nối máy chủ AI OCR, bạn có thể xem ảnh hóa đơn và nhập tay để xác nhận ghi sổ.',
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.onPrimaryContainer,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ],
         ),

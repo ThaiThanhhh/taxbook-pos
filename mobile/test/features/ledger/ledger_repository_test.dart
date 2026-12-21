@@ -110,7 +110,28 @@ void main() {
 
     expect(page.items, hasLength(1));
     expect(page.items.first.amountVnd, 90000);
+    expect(page.nextCursor, 'abc');
     expect(page.hasMore, isTrue);
+  });
+
+  test('gửi cursor khi tải trang tiếp theo', () async {
+    final (repo, adapter) = _build(
+      (_) => _json({
+        'items': [entryJson],
+        'next_cursor': null,
+      }),
+    );
+
+    final page = await repo.getLedgerPage(
+      book: 'REVENUE',
+      from: DateTime(2026, 11, 5),
+      to: DateTime(2026, 11, 5),
+      cursor: 'cursor-page-2',
+    );
+
+    expect(adapter.lastRequest?.queryParameters['cursor'], 'cursor-page-2');
+    expect(page.nextCursor, isNull);
+    expect(page.hasMore, isFalse);
   });
 
   test('next_cursor null nghĩa là hết dữ liệu', () async {
@@ -234,12 +255,16 @@ void main() {
       category: 'Văn phòng phẩm',
     );
 
-    final expenseId = await repo.createOcrExpense(entry);
-    await repo.confirmExpense(expenseId);
+    final expenseId = await repo.createOcrExpense(
+      entry,
+      idempotencyKey: 'create-key-1',
+    );
+    await repo.confirmExpense(expenseId, idempotencyKey: 'confirm-key-1');
 
     expect(expenseId, 'expense-1');
     expect(adapter.requests, hasLength(2));
     expect(adapter.requests[0].path, '/expenses');
+    expect(adapter.requests[0].headers['Idempotency-Key'], 'create-key-1');
     expect(adapter.requests[0].data, {
       'date': '2026-11-05',
       'amount_vnd': 150000,
@@ -247,5 +272,82 @@ void main() {
       'source': 'OCR',
     });
     expect(adapter.requests[1].path, '/expenses/expense-1/confirm');
+    expect(adapter.requests[1].headers['Idempotency-Key'], 'confirm-key-1');
+  });
+
+  test('tự sinh Idempotency-Key dạng UUID nếu caller không truyền', () async {
+    final (repo, adapter) = _build(
+      (options) => options.path == '/expenses'
+          ? _json({'id': 'expense-1'}, status: 201)
+          : _json({'id': 'expense-1', 'confirmed': true}),
+    );
+    const entry = LedgerEntry(
+      id: 'ocr-entry',
+      book: 'EXPENSE',
+      entryDate: '2026-11-05',
+      type: 'EXPENSE',
+      amountVnd: 150000,
+      refType: 'EXPENSE',
+      category: 'Văn phòng phẩm',
+    );
+
+    await repo.createOcrExpense(entry);
+    await repo.confirmExpense('expense-1');
+
+    final createKey = adapter.requests[0].headers['Idempotency-Key'] as String?;
+    final confirmKey =
+        adapter.requests[1].headers['Idempotency-Key'] as String?;
+    expect(createKey, isNotNull);
+    expect(createKey, isNotEmpty);
+    expect(confirmKey, isNotNull);
+    expect(confirmKey, isNotEmpty);
+    expect(createKey, isNot(confirmKey));
+  });
+
+  test('409 PERIOD_LOCKED đổi thành lỗi kỳ kế toán đã khóa', () async {
+    final (repo, _) = _build(
+      (_) => _json({
+        'error': {'code': 'PERIOD_LOCKED', 'message': 'locked'},
+      }, status: 409),
+    );
+    const entry = LedgerEntry(
+      id: 'ocr-entry',
+      book: 'EXPENSE',
+      entryDate: '2026-11-05',
+      type: 'EXPENSE',
+      amountVnd: 150000,
+      refType: 'EXPENSE',
+      category: 'Văn phòng phẩm',
+    );
+
+    await expectLater(
+      repo.createOcrExpense(entry),
+      throwsA(
+        isA<LedgerException>().having(
+          (e) => e.kind,
+          'kind',
+          LedgerErrorKind.periodLocked,
+        ),
+      ),
+    );
+  });
+
+  test('422 đổi thành lỗi dữ liệu không hợp lệ', () async {
+    final (repo, _) = _build(
+      (_) => _json({
+        'error': {'code': 'VALIDATION_FAILED', 'message': 'invalid'},
+      }, status: 422),
+    );
+
+    await expectLater(
+      repo.confirmExpense('expense-1'),
+      throwsA(
+        isA<LedgerException>().having(
+          (e) => e.kind,
+          'kind',
+          LedgerErrorKind.validationFailed,
+        ),
+      ),
+    );
   });
 }
