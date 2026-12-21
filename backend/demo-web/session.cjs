@@ -39,6 +39,7 @@ async function openSession() {
     await fixture.pool.query(await readFile(resolve(__dirname, '../migrations/proposals/tax-demo-confirmation.sql'), 'utf8'));
     process.env.DATABASE_URL = fixture.connectionString;
     process.env.TAX_DEMO_ENABLED = 'true';
+    process.env.REPORTS_MODE = 'DEMO';
     const secret = randomUUID() + randomUUID();
     process.env.JWT_SECRET = secret;
     process.env.JWT_ISSUER = 'taxbook-pos';
@@ -61,6 +62,7 @@ async function openSession() {
     const sales = new Map();
     const periodB = randomUUID();
     let snapshotB, expense, ocr, snapshotId, matchedLine;
+    let reportsResult = null;
     const events = [];
     await db.query('CREATE TABLE fake_sale(household_id text,id text,status text,PRIMARY KEY(household_id,id))');
     await db.query(`CREATE TABLE demo_household (
@@ -71,6 +73,25 @@ async function openSession() {
     )`);
     await db.query("INSERT INTO demo_household(id,name,normalized_name) VALUES ($1,'Hộ A','hộ a'),($2,'Hộ B','hộ b')", [A,B]);
     await db.query("INSERT INTO tax_period(id,household_id,label,start_date,end_date) VALUES ($1,$2,'2026-10',$3,$4),($5,$6,'2026-10',$3,$4)", [period,A,range.from,range.to,periodB,B]);
+    await db.query(`CREATE TABLE IF NOT EXISTS products (
+      id text PRIMARY KEY, household_id text NOT NULL, name text NOT NULL, unit text NOT NULL,
+      price_vnd bigint NOT NULL, sector_code text NOT NULL
+    )`);
+    await db.query(`CREATE TABLE IF NOT EXISTS sales (
+      id text PRIMARY KEY, household_id text NOT NULL, client_op_id text NOT NULL, device_id text NOT NULL,
+      local_seq integer NOT NULL, total_vnd bigint NOT NULL, discount_vnd bigint NOT NULL DEFAULT 0,
+      status text NOT NULL, client_created_at timestamptz NOT NULL
+    )`);
+    await db.query(`CREATE TABLE IF NOT EXISTS sale_items (
+      id text PRIMARY KEY, sale_id text NOT NULL, line_no integer NOT NULL, product_id text NOT NULL,
+      qty integer NOT NULL, unit_price_vnd bigint NOT NULL,
+      line_total_vnd bigint GENERATED ALWAYS AS (qty::bigint * unit_price_vnd) STORED
+    )`);
+    const reportProductId = 'demo-report-product';
+    const reportSaleId = 'demo-report-sale';
+    await db.query("INSERT INTO products(id,household_id,name,unit,price_vnd,sector_code) VALUES ($1,$2,'Sản phẩm demo','cái',50000,'GOODS_DISTRIBUTION')", [reportProductId,A]);
+    await db.query("INSERT INTO sales(id,household_id,client_op_id,device_id,local_seq,total_vnd,discount_vnd,status,client_created_at) VALUES ($1,$2,$3,$4,1,150000,0,'SYNCED','2026-10-30T03:00:00Z')", [reportSaleId,A,'demo-report-op','demo-report-device']);
+    await db.query("INSERT INTO sale_items(id,sale_id,line_no,product_id,qty,unit_price_vnd) VALUES ($1,$2,1,$3,3,50000)", ['demo-report-item',reportSaleId,reportProductId]);
 
     function authorization(household, role) {
       return 'Bearer ' + sign({ household_id: household, role }, secret,
@@ -288,6 +309,19 @@ async function openSession() {
         taxReminders = await request('/tax/demo/reminders', { role: 'ADMIN' });
         return taxReminders;
       },
+      async reports() {
+        const [dailyProfit, topProducts, cashflow] = await Promise.all([
+          request('/reports/daily-profit?date=' + date),
+          request('/reports/top-products?from=' + range.from + '&to=' + range.to + '&limit=5'),
+          request('/reports/cashflow?from=' + range.from + '&to=' + range.to),
+        ]);
+        assert.equal(dailyProfit.revenue_vnd, 150000);
+        assert.equal(dailyProfit.expense_vnd, 50000);
+        assert.equal(topProducts.items[0]?.product_id, reportProductId);
+        assert.equal(topProducts.items[0]?.revenue_vnd, 150000);
+        reportsResult = { dailyProfit, topProducts, cashflow, fixture: 'DEMO-only Sales/Catalog rows' };
+        return reportsResult;
+      },
       async isolation() {
         await prepareOther();
         const other = await summary.range(B, range);
@@ -404,6 +438,7 @@ async function openSession() {
       return { ledger: entries.items, totals, day, month, bank: bank.items, snapshot, household,
         household_name: householdInfo.name, households: householdList,
         tax_demo: household === A ? { parameter: taxParameter, confirmation: taxConfirmation, alerts: taxAlerts, reminders: taxReminders } : null,
+        reports: household === A ? reportsResult : null,
         sales: household === A ? [...sales].map(([id, value]) => ({ id, amount_vnd: value.amount_vnd, cancelled: value.cancelled })) : [],
         ocrEntries: household === A ? [...ocrEntries.values()] : [], expense: household === A ? expense : null, ocr: household === A ? ocr : null, matchedLine: household === A ? matchedLine : null, events: household === A ? events.slice(-100) : [] };
     }
@@ -434,7 +469,7 @@ async function openSession() {
     }
     async function run() {
       for (const action of ['sale','duplicate','rollback','expense','ocr','confirm','cancel','import','match',
-        'snapshot','reload','edit','check','isolation','security','concurrent','locked','migration','taxconfirm','taxalerts','taxreminder']) {
+        'snapshot','reload','edit','check','isolation','security','concurrent','locked','migration','taxconfirm','taxalerts','taxreminder','reports']) {
         if (action === 'snapshot') events.push({ action: 'summary', result: await summary.range(A, range) });
         await act(action, { fixture: true });
       }
