@@ -75,6 +75,10 @@ test('sandbox confirm persists once, exact replay is stable, and a different pay
   assert.equal((first as { confirmed: boolean }).confirmed, true);
   assert.equal((first as { official: boolean }).official, false);
   assert.equal((await database.query('SELECT count(*)::int AS n FROM tax_demo_confirmation')).rows[0].n, 1);
+  const audit = await database.query<{ action: string; details: { snapshot_id: string } }>(
+    "SELECT action,details FROM tax_period_audit WHERE period_id=$1 AND action='DEMO_TAX_CONFIRMED'", [ids.period]);
+  assert.equal(audit.rows.length, 1);
+  assert.equal(audit.rows[0].details.snapshot_id, snapshot.id);
   await assert.rejects(() => service.confirmPeriod(principal, { ...input, bases: [{ ...bases[0], vat_base_vnd: 200_000 }] }, key),
     /Idempotency key reused with different input/);
 });
