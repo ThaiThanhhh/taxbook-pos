@@ -11,7 +11,7 @@ import { assertTaxDemoEnvironment, TaxDemoService } from './tax-demo';
 import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoReminderScheduleDto, TaxDemoThresholdAlertsDto, TaxDemoThresholdDto, TaxParameterAdminDto, TaxPeriodCalculateDto, TaxPeriodCreateDto, TaxPeriodPinParameterDto } from './tax-demo.dto';
 import { TaxParameterAdminService } from './tax-parameter-admin.service';
 import { calculateDraftTaxV2 } from './tax-engine-v2';
-import { buildTaxDemoPdf, buildTaxDemoXlsx } from './tax-demo-return';
+import { buildTaxDemoCsv, buildTaxDemoPdf, buildTaxDemoXlsx } from './tax-demo-return';
 
 class TaxParamsQuery {
   @IsOptional() @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) as_of?: string;
@@ -182,7 +182,12 @@ export class TaxController {
         disposition: `attachment; filename="tax-return-demo-${periodId}.xlsx"`,
       });
     }
-    throw new BadRequestException('format must be pdf or xlsx');
+    if (format === 'csv') {
+      return new StreamableFile(buildTaxDemoCsv(data), {
+        type: 'text/csv; charset=utf-8', disposition: `attachment; filename="tax-return-demo-${periodId}.csv"`,
+      });
+    }
+    throw new BadRequestException('format must be pdf, xlsx, or csv');
   }
 
   @Get('periods/:period_id/return-draft')
