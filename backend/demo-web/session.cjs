@@ -142,21 +142,25 @@ async function openSession() {
       if (!condition) throw Object.assign(new Error(message), { status: 409 });
     }
     const actions = {
-      async sale({ amount, fixture = false } = {}) {
+      async sale({ amount, sector = input.sector_code, cash = 0, transfer, profile = 'grocery', fixture = false } = {}) {
         const amount_vnd = amount ?? 150000;
         if (!Number.isSafeInteger(amount_vnd) || amount_vnd < 1) {
           throw Object.assign(new Error('Enter a positive integer VND amount.'), { status: 422 });
         }
-        const posting = { ...input, sale_id: fixture ? input.sale_id : randomUUID(), amount_vnd,
-          payments: payment('QR_TRANSFER', amount_vnd) };
+        const qr = transfer ?? amount_vnd - cash;
+        if (!Number.isSafeInteger(cash) || cash < 0 || !Number.isSafeInteger(qr) || qr < 0 || cash + qr !== amount_vnd) {
+          throw Object.assign(new Error('Tiền mặt và chuyển khoản phải là số nguyên không âm, tổng đúng bằng số tiền giao dịch.'), { status: 422 });
+        }
+        const payments = [...(cash ? payment('CASH', cash) : []), ...(qr ? payment('QR_TRANSFER', qr) : [])];
+        const posting = { ...input, sector_code: sector, sale_id: fixture ? input.sale_id : randomUUID(), amount_vnd, payments };
         const result = await postSale(A, posting);
-        sales.set(posting.sale_id, { ...posting, cancelled: false });
+        sales.set(posting.sale_id, { ...posting, profile, cancelled: false });
         return { ...result, sale_id: posting.sale_id, amount_vnd };
       },
       async duplicate({ id } = {}) {
         const sale = sales.get(id ?? [...sales.keys()].at(-1));
         requireStep(sale, 'Select a demo sale first.');
-        const { cancelled, ...posting } = sale;
+        const { cancelled, profile: _profile, ...posting } = sale;
         const before = await summary.range(A, range);
         const result = await postSale(A, posting);
         const after = await summary.range(A, range);
@@ -174,7 +178,7 @@ async function openSession() {
         if (fixture) {
           const posting = { ...input, sale_id: 'cancel-sale', amount_vnd: 50000, payments: payment('CASH', 50000) };
           await postSale(A, posting);
-          sales.set(posting.sale_id, { ...posting, cancelled: false });
+          sales.set(posting.sale_id, { ...posting, profile: 'grocery', cancelled: false });
           id = posting.sale_id;
         }
         const sale = sales.get(id);
@@ -439,7 +443,8 @@ async function openSession() {
         household_name: householdInfo.name, households: householdList,
         tax_demo: household === A ? { parameter: taxParameter, confirmation: taxConfirmation, alerts: taxAlerts, reminders: taxReminders } : null,
         reports: household === A ? reportsResult : null,
-        sales: household === A ? [...sales].map(([id, value]) => ({ id, amount_vnd: value.amount_vnd, cancelled: value.cancelled })) : [],
+        sales: household === A ? [...sales].map(([id, value]) => ({ id, amount_vnd: value.amount_vnd,
+          sector_code: value.sector_code, payments: value.payments, profile: value.profile, cancelled: value.cancelled })) : [],
         ocrEntries: household === A ? [...ocrEntries.values()] : [], expense: household === A ? expense : null, ocr: household === A ? ocr : null, matchedLine: household === A ? matchedLine : null, events: household === A ? events.slice(-100) : [] };
     }
     const taxConfirmationKey = randomUUID();

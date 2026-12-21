@@ -163,6 +163,15 @@ function details(title, pairs) {
 }
 
 const ledgerType = { REVENUE: 'Doanh thu', EXPENSE: 'Chi phí', BANK: 'Ngân hàng', CASH: 'Tiền mặt' };
+const demoIndustries = [
+  ['GOODS_DISTRIBUTION', 'Phân phối hàng hóa', true],
+  ['SERVICE', 'Dịch vụ', true],
+  ['PRODUCTION_TRANSPORT', 'Sản xuất, vận tải', true],
+  ['RENTAL_AGENT', 'Cho thuê, đại lý', false],
+  ['DIGITAL_CONTENT', 'Nội dung số', false],
+  ['OTHER', 'Ngành khác', true],
+];
+const demoShopNames = { grocery: 'Tạp hóa Hoa Mai', rice: 'Quán cơm Bếp Nhà', repair: 'Tiệm sửa xe Minh Phát' };
 const numeric = number => element('div', money(number), 'numeric');
 const tag = (label, tone = '') => element('span', label, `tag ${tone}`);
 
@@ -236,7 +245,21 @@ function taxDemoCard(demo) {
   panel.append(table('Reminder demo', ['Kỳ', 'Hạn', 'Nhắc từ ngày', 'Múi giờ', 'Đã gửi'], items(demo?.reminders).map(row => [
     row.period_label, row.due_on, row.remind_on, row.timezone, String(row.delivered),
   ]), 'Chưa tạo lịch nhắc fixture.'));
+  panel.append(table('Bảng tính thuế dự thảo', ['Ngành', 'Thuế GTGT', 'Thuế TNCN', 'Chế độ'],
+    items(demo?.confirmation?.calculation?.lines).map(line => [line.sector_code, money(line.vat_vnd), money(line.pit_vnd), 'DEMO · official=false']),
+    'Chạy “Xác nhận kỳ demo” để gọi API sandbox và tạo bảng tính minh họa. Dữ liệu này không phải kết quả khai thuế.'));
   return panel;
+}
+
+function taxCoverageCard() {
+  const industryRows = demoIndustries.map(([code, name, supported]) => {
+    const status = tag(supported ? 'API demo hiện hỗ trợ' : 'API chưa hỗ trợ', supported ? 'success' : 'warning');
+    return [element('code', code), name, status];
+  });
+  const industries = table('Sáu nhóm ngành trong phạm vi trình bày', ['Mã ngành', 'Tên nhóm', 'Trạng thái'], industryRows);
+  const bands = table('Khung doanh thu năm', ['Mã khung', 'Trạng thái'], ['B0','B1','B2','B3'].map(code => [element('code', code), 'Chưa có ngưỡng được cấu hình trong API sandbox này']));
+  const note = element('p', 'PR #83 hiện cấu hình 4 mã ngành demo, không chứa ngưỡng doanh thu đã duyệt; hai ngành cho thuê/đại lý và nội dung số chưa được Ledger API chấp nhận. Không suy ra thuế cho các phần này.', 'muted');
+  return card('Phạm vi cấu hình thuế demo', industries, bands, note);
 }
 
 function control(name, label, type, initial, choices = []) {
@@ -244,9 +267,10 @@ function control(name, label, type, initial, choices = []) {
   const input = element(type === 'select' ? 'select' : 'input');
   input.name = name;
   if (type === 'select') {
-    for (const [key, text] of choices) {
+    for (const [key, text, disabled] of choices) {
       const option = element('option', text);
       option.value = key;
+      option.disabled = Boolean(disabled);
       input.append(option);
     }
   } else input.type = type;
@@ -410,7 +434,8 @@ async function trigger(action) {
   const form = $('demo-input');
   const input = form ? Object.fromEntries(new FormData(form)) : {};
   let body = {};
-  if (action === 'sale') body = { amount: Number(input.amount) };
+  if (action === 'sale') body = { amount: Number(input.amount), sector: input.sector,
+    cash: Number(input.cash), transfer: Number(input.transfer), profile: input.profile };
   if (['duplicate','cancel','match','unmatch','confirm'].includes(action)) body = { id: input.selection || undefined };
   if (action === 'unmatch') body.unmatch = true;
   if (action === 'expense') body = { input: { ...input, amount_vnd: Number(input.amount_vnd) } };
@@ -453,9 +478,31 @@ function render() {
   const summary = rangeState ?? state;
   const panels = {
     overview: () => overview(totals, ledger),
-    sales: () => [inputForm('Giao dịch mẫu', control('amount','Số tiền VNĐ','number',150000),
-      control('selection','Giao dịch đã tạo','select',state?.sales?.at(-1)?.id ?? '',
-        [['','Chọn giao dịch'], ...(state?.sales ?? []).map(row => [row.id, money(row.amount_vnd) + (row.cancelled ? ' · Đã hủy' : '') + ' · ' + row.id.slice(0,8)])])), ledgerTable('Bút toán bán hàng và đảo giao dịch', ledger.filter(row => /SALE|REVERSAL/.test(row.ref_type) || /SALE|REVERSAL/.test(row.type)))],
+    sales: () => {
+      const form = inputForm('Nhập giao dịch sandbox',
+        control('profile','Cửa hàng mô phỏng','select','grocery', [['grocery','Tạp hóa Hoa Mai'],['rice','Quán cơm Bếp Nhà'],['repair','Tiệm sửa xe Minh Phát']]),
+        control('sector','Nhóm ngành','select','GOODS_DISTRIBUTION', demoIndustries.map(([code,name,supported]) => [code, `${name}${supported ? '' : ' · API chưa hỗ trợ'}`, !supported])),
+        control('amount','Tổng giao dịch VNĐ','number',150000), control('cash','Tiền mặt VNĐ','number',0),
+        control('transfer','Chuyển khoản VNĐ','number',150000),
+        control('selection','Giao dịch đã tạo','select',state?.sales?.at(-1)?.id ?? '',
+          [['','Chọn giao dịch'], ...(state?.sales ?? []).map(row => [row.id, money(row.amount_vnd) + (row.cancelled ? ' · Đã hủy' : '') + ' · ' + row.id.slice(0,8)])]));
+      const profile = form.querySelector('[name="profile"]');
+      const sector = form.querySelector('[name="sector"]');
+      profile.addEventListener('change', () => { sector.value = profile.value === 'grocery' ? 'GOODS_DISTRIBUTION' : 'SERVICE'; });
+      const amount = form.querySelector('[name="amount"]');
+      const cash = form.querySelector('[name="cash"]');
+      const transfer = form.querySelector('[name="transfer"]');
+      const rebalance = () => { transfer.value = String(Math.max(0, Number(amount.value) - Number(cash.value))); };
+      amount.addEventListener('input', rebalance);
+      cash.addEventListener('input', rebalance);
+      const salesRows = items(state?.sales).map(sale => [demoShopNames[sale.profile] ?? sale.profile, sale.sector_code,
+        money(sale.amount_vnd), money(sale.payments.filter(payment => payment.method === 'CASH').reduce((sum, payment) => sum + payment.amount_vnd, 0)),
+        money(sale.payments.filter(payment => payment.method !== 'CASH').reduce((sum, payment) => sum + payment.amount_vnd, 0)),
+        sale.cancelled ? tag('Đã hủy · có reversal', 'warning') : tag('Đã ghi sổ', 'success')]);
+      return [form, card('Dữ liệu cửa hàng demo', element('p', 'Tạp hóa Hoa Mai: phân phối hàng hóa · Quán cơm Bếp Nhà: dịch vụ · Tiệm sửa xe Minh Phát: dịch vụ. Có thể ghi nhiều giao dịch ở các nhóm ngành được hỗ trợ và chia một giao dịch giữa tiền mặt/chuyển khoản. Dữ liệu chỉ ở PostgreSQL sandbox.')),
+        table('Giao dịch theo cửa hàng', ['Cửa hàng', 'Ngành', 'Tổng', 'Tiền mặt', 'Chuyển khoản', 'Trạng thái'], salesRows),
+        ledgerTable('Bút toán bán hàng, thanh toán và reversal', ledger.filter(row => /SALE|REVERSAL/.test(row.ref_type) || /SALE|REVERSAL/.test(row.type)))];
+    },
     ledger: () => [card('Hộ kinh doanh', householdChooser()), ledgerFilters(), ledgerTable('Bảng bút toán', filteredLedger ?? ledger)],
     expense: () => [inputForm('Thông tin chi phí', control('amount_vnd','Số tiền VNĐ','number',20000),
       control('date','Ngày chi','date','2026-10-30'), control('category','Danh mục','text','supplies'),
@@ -476,7 +523,7 @@ function render() {
       table('Lợi nhuận ngày', ['Ngày', 'Doanh thu', 'Chi phí', 'Lợi nhuận'], state?.reports ? [[state.reports.dailyProfit.date, money(state.reports.dailyProfit.revenue_vnd), money(state.reports.dailyProfit.expense_vnd), money(state.reports.dailyProfit.profit_vnd)]] : []),
       table('Sản phẩm bán chạy', ['Sản phẩm', 'Số lượng', 'Doanh thu'], items(state?.reports?.topProducts).map(row => [row.name, value(row.qty), money(row.revenue_vnd)])),
       table('Dòng tiền', ['Ngày', 'Tiền vào', 'Tiền ra'], items(state?.reports?.cashflow).map(row => [row.date, money(row.inflow_vnd), money(row.outflow_vnd)]))],
-    tax: () => [card('Hộ kinh doanh', householdChooser()), snapshotCard(state?.snapshot), taxDemoCard(state?.tax_demo)],
+    tax: () => [card('Hộ kinh doanh', householdChooser()), snapshotCard(state?.snapshot), taxDemoCard(state?.tax_demo), taxCoverageCard()],
     security: () => [card('Hộ kinh doanh', householdChooser()), ...acceptancePanel(), eventTable('Kiểm tra đã chạy', events.filter(event => ['security', 'isolation', 'concurrent', 'rollback', 'locked', 'migration'].includes(event.action)))],
     auto: () => [eventTable('Nhật ký chạy demo', events)],
   };
