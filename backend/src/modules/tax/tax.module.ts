@@ -1,4 +1,4 @@
-import { Controller, Get, Module, NotFoundException, Query, ServiceUnavailableException, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Module, NotFoundException, Post, Query, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import { DraftSnapshotReader } from './draft-snapshot-reader';
 import { TaxPeriodService } from './tax-period.service';
 import { LedgerModule } from '../ledger/ledger.module';
@@ -7,6 +7,9 @@ import type { Principal } from '../../common/http';
 import { IsDateString, IsOptional, Matches } from 'class-validator';
 import { resolve } from 'node:path';
 import { loadParams, selectParams } from './tax-params';
+import { TaxDemoService } from './tax-demo';
+import type { TaxBases } from './tax-engine';
+import type { TaxParams } from './tax-params';
 
 class TaxParamsQuery {
   @IsOptional() @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) as_of?: string;
@@ -15,7 +18,7 @@ class TaxParamsQuery {
 @Controller('tax')
 @UseGuards(LedgerAuthGuard)
 export class TaxController {
-  constructor(private readonly periodsService: TaxPeriodService) {}
+  constructor(private readonly periodsService: TaxPeriodService, private readonly demo: TaxDemoService) {}
 
   @Get('periods')
   async periods(@CurrentUser() user: Principal) {
@@ -30,7 +33,23 @@ export class TaxController {
     if (!selected) throw new NotFoundException('No approved tax parameters effective on this date');
     return selected;
   }
+
+  @Get('demo/params')
+  demoParams(@CurrentUser() user: Principal) { return this.demo.listDrafts(user); }
+
+  @Post('demo/params')
+  createDemoParams(@CurrentUser() user: Principal, @Body() body: unknown) { return this.demo.createDraft(user, body); }
+
+  @Post('demo/calculate')
+  calculateDemo(@Body() body: { params: TaxParams; bases: TaxBases[] }) {
+    return this.demo.calculate(body.params, body.bases);
+  }
+
+  @Post('demo/confirm-preview')
+  confirmPreview(@Body() body: { params: TaxParams; bases: TaxBases[] }) {
+    return this.demo.confirmPreview(this.demo.calculate(body.params, body.bases));
+  }
 }
 
-@Module({ imports: [LedgerModule], controllers: [TaxController], providers: [LedgerAuthGuard, TaxPeriodService, DraftSnapshotReader], exports: [TaxPeriodService] })
+@Module({ imports: [LedgerModule], controllers: [TaxController], providers: [LedgerAuthGuard, TaxPeriodService, DraftSnapshotReader, TaxDemoService], exports: [TaxPeriodService] })
 export class TaxModule {}
