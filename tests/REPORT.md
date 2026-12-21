@@ -3,7 +3,7 @@
 Người lập: Tấn Tài (QA/DevOps) · Cập nhật: 07/12/2026 · Theo TEST_PLAN v0.1 · Bảng test case chi tiết: Test_case_DT13_QA.xlsx
 
 ## 1. Tóm tắt
-- Có **37 test case**, đã chạy và **đạt 17**, **5 chờ backend** (test đồng bộ POST /sync/sales, tự bỏ qua khi chưa có backend), **15 chưa chạy** (cần phần của nhóm khác). Chưa có test nào thất bại.
+- Có **52 test case**, đã chạy và **đạt 33**, **5 chờ backend** (test đồng bộ POST /sync/sales, tự bỏ qua khi chưa có backend), **14 chưa chạy** (cần phần của nhóm khác). Chưa có test nào thất bại.
 - Đã chạy **8 test nghiệm thu trên backend Ledger/Tax thật** (chạy cục bộ với Postgres, cả 8 đạt). Các test còn lại chạy trên hàm tính độc lập, máy chủ giả và mock.
 - Test của backend (do nhóm viết): 40 test, 39 đạt, 1 bỏ qua vì cần Postgres. npm audit: 26 lỗ hổng, **tất cả nằm ở gói dev**, phần chạy thật (runtime) là 0.
 - Dữ liệu giả lập đạt yêu cầu đề: 50 hộ, 5 nhóm ngành, 20.000 giao dịch.
@@ -42,8 +42,8 @@ Sinh bằng tools/seed/sinh_du_lieu.py, SEED=2026 (cố định). Không dùng d
 |---|---|---|---|
 | 1 | Họp 06/12 đã chốt 5 nhóm ngành và bỏ OTHER, nhưng config/tax/tax-params.v0.json trên main vẫn còn OTHER và chỉ có tỷ lệ cho 3 nhóm. Tỷ lệ RENTAL_AGENT và DIGITAL_CONTENT nằm trong tax-params.v1-draft.json, chưa vào config/tax | Hàm tính thuế báo lỗi nếu gặp 2 nhóm này; dữ liệu giả đang dùng cả 5 nhóm | Hoài Bảo (hạn 09/12) |
 | 2 | tax-rules.md ghi ánh xạ ngành cho 3 hộ khảo sát là "phỏng đoán, cần xác nhận". Họp 06/12: "Ăn uống" tạm là PRODUCTION_TRANSPORT | Nhóm ngành của sửa xe chưa xác nhận hẳn | Thái |
-| 3 | Quy tắc làm tròn đã chốt (ADR-017): cắt phần lẻ xuống đồng, một lần cho mỗi sắc thuế, nhóm ngành và kỳ; không làm tròn từng dòng | Hàm đối chiếu đã khớp quy tắc; test làm tròn đã viết (nhánh chờ merge), chạy trên API thật khi có calculate | Đã chốt |
-| 4 | Mốc biên đã chốt (ADR-018): cận trên thuộc khung dưới (≤ 1 tỷ miễn; > 1–3 tỷ; > 3–50 tỷ; > 50 tỷ) | Test biên 1/3/50 tỷ đã viết (chờ merge); chạy trên API thật khi có calculate | Đã chốt |
+| 3 | Quy tắc làm tròn đã chốt (ADR-017): cắt phần lẻ xuống đồng, một lần cho mỗi sắc thuế, nhóm ngành và kỳ; không làm tròn từng dòng | Hàm đối chiếu đã khớp quy tắc; test làm tròn đã viết (đã merge), chạy trên API thật khi có calculate | Đã chốt |
+| 4 | Mốc biên đã chốt (ADR-018): cận trên thuộc khung dưới (≤ 1 tỷ miễn; > 1–3 tỷ; > 3–50 tỷ; > 50 tỷ) | Test biên 1/3/50 tỷ đã viết (đã merge); chạy trên API thật khi có calculate | Đã chốt |
 | 5 | Tham số thuế đang DRAFT_UNVERIFIED | Chưa dùng làm bảng đối chiếu chính thức | Thái |
 | 6 | File tax-test-vectors.csv không phải UTF-8 (chữ có dấu bị lỗi) | Test đã đọc dự phòng bằng cp1252, chỉ đọc các cột số | Thái |
 | 7 | POST /sync/sales đã vào main (PR #27) nhưng chỉ chạy trên database tên taxbook_sales_test ở máy local, cần thêm bảng Sales và bảng cấu hình ngành theo từng hộ (sales_accounting_config); backend kiểm tra client_op_id phải là UUID | Test đồng bộ và test tải trên backend thật cần dựng database này trước | Tài (đang dựng) |
@@ -100,3 +100,48 @@ Sinh bằng tools/seed/sinh_du_lieu.py, SEED=2026 (cố định). Không dùng d
 - 7 file .pyc đang nằm trong ai/ (issue #9, người xử lý: Thành).
 - Test biên 1/3/50 tỷ chưa chạy được trên API thật vì chưa có POST /tax/periods/{id}/calculate trên main (đang có nhánh feat/tax-remote-calculate).
 - Nhóm AI áp ngưỡng miễn thuế 200 triệu (PR #51), trong khi quyết định nhóm là miễn thuế khi doanh thu không quá 1 tỷ; cần chốt.
+
+## Cập nhật ngày 20/12/2026
+
+Kiểm tra lại trên `main` (99a8692, sau PR #66 merge `integration/mobile`).
+
+- Quét bí mật: 629 file, 0 cảnh báo. `tests/security/quet_bi_mat.py` đã được Gia Bảo sửa (fe9a5e3, 13/12): thêm giá trị `fake-` và bỏ qua tham số Dart có tên. Hạn chế đã biết: danh sách cho phép áp theo cả dòng, nên dòng có `fake-`, `test`, `demo` bị bỏ qua hoàn toàn.
+- Test thuế biên (1 tỷ, 3 tỷ, 50 tỷ) và làm tròn: 9/9 OK ở mức hàm đối chiếu. Đã thêm TC-TAX-011 đến TC-TAX-019 vào file Excel.
+- Chưa chạy test thuế qua API thật: `POST /tax/periods/{id}/calculate` chưa đăng ký có chủ đích và trả 404 (khẳng định trong `backend/src/modules/ledger/ledger.test.ts`, ghi trong `backend/docs/handoff/REQUIREMENTS_STATUS.md` và `backend/INTEGRATION_STATUS.md`). Lý do: cấu hình thuế còn `DRAFT_UNVERIFIED`, chờ BA duyệt tham số và chính sách API. `openapi.yaml` có định nghĩa endpoint này nên đây là chênh lệch đã được backend ghi nhận.
+- Số hóa đơn liên tục vẫn chưa kiểm tra được: backend chưa trả `invoice_no`. Nhánh `feature/QDung-backend-sales-invoice` hiện chỉ có phần đăng nhập và đăng ký, chưa thấy ai làm số hóa đơn. Cần nhóm quyết định người phụ trách.
+- Ngưỡng miễn thuế: mobile dùng 1.000.000.000; kho luật bên AI không còn chứa số ngưỡng, nên hết mâu thuẫn với con số 200 triệu (số này chỉ còn là dữ liệu mẫu trong `backend/src/modules/tax/tax.test.ts`).
+- File `.pyc` trong `ai/`: còn 5 file đang được git theo dõi (trước đó 7).
+- Excel: 46 test case, 26 Đạt, 5 Chờ backend, 15 Chưa chạy, 0 Không đạt.
+
+## Đối chiếu hằng số thuế giữa hàm đối chiếu, mobile và backend (20/12/2026)
+
+Test mới `tests/tax/test_doi_chieu_hang_so.py` đọc trực tiếp mã nguồn của ba nơi (không cần backend, không cần Flutter): hàm đối chiếu `tests/tax/tinh_thue.py`, mobile (`tax_params.dart`, `tax_engine.dart`) và backend (`config/tax/*.json`, `tax-params.ts`).
+
+Khớp nhau:
+- Ngưỡng 1 tỷ, 3 tỷ, 50 tỷ và mức thuế lợi nhuận 15%, 17%, 20% giữa hàm đối chiếu và mobile.
+- Ngưỡng miễn thuế 1 tỷ trong config backend.
+- Tỷ lệ GTGT và TNCN của 3 ngành chung (GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT) giữa cả ba nơi.
+
+Lệch (đã ghi nhận bằng một test `expectedFailure`, CI vẫn xanh):
+- Bộ ngành không giống nhau. Mobile có 5 ngành (thêm RENTAL_AGENT, DIGITAL_CONTENT). Hàm đối chiếu có 3 ngành. Config backend và hằng `sectors` trong `backend/src/modules/tax/tax-params.ts` có 4 ngành, gồm OTHER (nhóm đã quyết bỏ) và thiếu 2 ngành mới.
+- `validateParams` của backend bắt buộc có tỷ lệ cho OTHER, nên khi bỏ OTHER khỏi config, backend sẽ báo "Invalid rates for OTHER"; còn hộ thuộc RENTAL_AGENT hoặc DIGITAL_CONTENT sẽ bị báo "Unknown sector".
+- Tỷ lệ của RENTAL_AGENT (GTGT 5%, TNCN 5%) và DIGITAL_CONTENT (GTGT 5%, TNCN 2%) hiện chỉ có trong mobile, chưa có trong config backend; cần nguồn xác nhận.
+
+Ghi chú thêm:
+- `calculateTax` của backend chỉ có cách tính theo doanh thu, không có mốc 1/3/50 tỷ và không có phương pháp theo lợi nhuận; các mốc nằm ở mobile. Vì vậy test biên qua API chỉ áp dụng được nếu backend bổ sung mốc.
+- Test thuế của mobile có các ca 1 tỷ + 1 đồng, 3 tỷ, 50 tỷ, 50 tỷ + 1 đồng, nhưng khi tìm theo số không thấy ca 3 tỷ + 1 đồng (mốc chuyển từ 15% sang 17%).
+- Câu hỏi mở trong config: GTGT tính trên toàn bộ doanh thu hay chỉ phần vượt ngưỡng. Mobile và hàm đối chiếu đang tính trên toàn bộ doanh thu.
+- Mobile đọc tỷ lệ từ JSON theo quy ước "nhỏ hơn 1 là phân số, từ 1 trở lên là phần trăm": giá trị 0.5 ghi theo phần trăm sẽ bị hiểu thành 50%. Mức độ thấp vì config hiện dùng phân số.
+
+## Kết quả test nghiệm thu sổ cái trên backend thật (20/12/2026)
+
+Chạy `python tests/acceptance/test_nghiem_thu_ledger.py` trên backend thật (Postgres `taxbook_sales_test`, hai hộ ho-a và ho-b): **8 OK, 0 SKIP, 0 FAIL**.
+
+- Chi phí gửi lại cùng `Idempotency-Key` không trùng, cùng key khác nội dung bị từ chối (UAT-07).
+- Thiếu `Idempotency-Key` và số tiền không phải số nguyên đều trả 422; không có token trả 401.
+- Hộ khác không xem được sổ cái và không xác nhận được khoản của hộ A (UAT-15).
+- Tham số thuế chưa duyệt trả 404 hoặc bảng thuế.
+
+Đã ghi vào Excel: TC-SEC-001 chuyển sang Đạt; thêm TC-LED-005, TC-LED-006, TC-API-002, TC-API-003, TC-SEC-002, TC-TAX-020. Tổng: 52 test case, 33 Đạt, 5 Chờ backend, 14 Chưa chạy, 0 Không đạt.
+
+Vẫn chưa có bằng chứng cho: hủy đơn và cân bằng sổ cái (TC-LED-001), ngày ghi sổ khi đồng bộ trễ (TC-LED-002, đã biết ngày ghi sổ đang theo ngày server nhận), lãi đổi đúng sau khi nhập chi phí (TC-LED-003), đối soát sao kê (TC-LED-004), kỳ thuế bị khóa (TC-TAX-008).

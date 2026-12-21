@@ -115,10 +115,7 @@ void main() {
     final container = await _pump(tester, dao);
 
     // Có hàng trong giỏ → nút enabled.
-    expect(
-      tester.widget<SecondaryButton>(_cashButton).onPressed,
-      isNotNull,
-    );
+    expect(tester.widget<SecondaryButton>(_cashButton).onPressed, isNotNull);
     expect(tester.getSize(_cashButton).height, AppSpacing.buttonHeightLarge);
 
     await tester.tap(_cashButton);
@@ -130,10 +127,7 @@ void main() {
     expect(find.text('Đã lưu đơn A1-261113-0001'), findsOneWidget);
 
     // Sau khi lưu, giỏ rỗng → nút disabled.
-    expect(
-      tester.widget<SecondaryButton>(_cashButton).onPressed,
-      isNull,
-    );
+    expect(tester.widget<SecondaryButton>(_cashButton).onPressed, isNull);
   });
 
   testWidgets('f08_button_double_tap_one_transaction', (tester) async {
@@ -171,10 +165,7 @@ void main() {
 
     expect(find.text(CashExactButton.failedMessage), findsOneWidget);
     expect(container.read(cartProvider).lines, hasLength(1));
-    expect(
-      tester.widget<SecondaryButton>(_cashButton).onPressed,
-      isNotNull,
-    );
+    expect(tester.widget<SecondaryButton>(_cashButton).onPressed, isNotNull);
 
     dao.failOnOrder = false;
     await tester.tap(_cashButton);

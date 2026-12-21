@@ -1,0 +1,130 @@
+import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
+
+class OcrInvoiceResult {
+  const OcrInvoiceResult({
+    required this.filename,
+    required this.needUserConfirmation,
+    this.taxCode,
+    this.invoiceDate,
+    this.totalAmount,
+    this.suggestedCategory,
+    this.confidence,
+  });
+
+  factory OcrInvoiceResult.fromJson(
+    Map<String, dynamic> json, {
+    String fallbackFilename = 'hoa_don.jpg',
+  }) {
+    final filename = (json['filename'] as String?) ?? fallbackFilename;
+
+    // Hỗ trợ định dạng chuẩn api/openapi.yaml: { status, draft: { date, amount_vnd, category, vendor }, confidence }
+    final draft = json['draft'];
+    if (draft is Map<String, dynamic>) {
+      final status = json['status'] as String? ?? 'DRAFT';
+      final rawDate = draft['date'] as String?;
+      return OcrInvoiceResult(
+        filename: filename,
+        taxCode: draft['vendor'] as String?,
+        invoiceDate: _normalizeDateToDisplay(rawDate),
+        totalAmount: (draft['amount_vnd'] as num?)?.toDouble(),
+        suggestedCategory: draft['category'] as String?,
+        confidence: (json['confidence'] as num?)?.toDouble(),
+        needUserConfirmation: status == 'LOW_QUALITY' || true,
+      );
+    }
+
+    // Hỗ trợ định dạng AI service: { filename, extracted_data: { tax_code, invoice_date, total_amount, need_user_confirmation } }
+    final extractedData =
+        json['extracted_data'] as Map<String, dynamic>? ?? const {};
+
+    return OcrInvoiceResult(
+      filename: filename,
+      taxCode:
+          (extractedData['tax_code'] ?? extractedData['seller_vat_code'])
+              as String?,
+      invoiceDate: _normalizeDateToDisplay(
+        extractedData['invoice_date'] as String?,
+      ),
+      totalAmount: (extractedData['total_amount'] as num?)?.toDouble(),
+      suggestedCategory: extractedData['category'] as String?,
+      confidence: (json['confidence'] as num?)?.toDouble(),
+      needUserConfirmation:
+          extractedData['need_user_confirmation'] as bool? ?? true,
+    );
+  }
+
+  static String? _normalizeDateToDisplay(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final trimmed = raw.trim();
+    // Chuyển YYYY-MM-DD (ISO từ openapi.yaml) sang DD/MM/YYYY cho form UI
+    final isoMatch = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(trimmed);
+    if (isoMatch != null) {
+      return '${isoMatch.group(3)}/${isoMatch.group(2)}/${isoMatch.group(1)}';
+    }
+    return trimmed;
+  }
+
+  final String filename;
+  final String? taxCode;
+  final String? invoiceDate;
+  final double? totalAmount;
+  final String? suggestedCategory;
+  final double? confidence;
+  final bool needUserConfirmation;
+
+  LedgerEntry toLedgerEntry({required String category, String? customNote}) {
+    final amount = totalAmount;
+    if (amount == null) {
+      throw StateError('Không thể tạo bút toán khi chưa có tổng tiền hóa đơn.');
+    }
+
+    final noteParts = [taxCode, customNote]
+        .whereType<String>()
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .toList();
+
+    return LedgerEntry(
+      id: 'ocr-${DateTime.now().microsecondsSinceEpoch}',
+      book: 'EXPENSE',
+      entryDate: _toEntryDate(),
+      type: 'EXPENSE',
+      amountVnd: amount.toInt(),
+      refType: 'EXPENSE',
+      category: category,
+      note: noteParts.isEmpty ? null : noteParts.join(' • '),
+    );
+  }
+
+  String _toEntryDate() {
+    final date = invoiceDate;
+    if (date == null) {
+      return _formatDate(DateTime.now());
+    }
+
+    final parts = date.split('/');
+    if (parts.length != 3) {
+      throw FormatException('Ngày hóa đơn phải có định dạng DD/MM/YYYY.', date);
+    }
+
+    final day = int.tryParse(parts[0]);
+    final month = int.tryParse(parts[1]);
+    final year = int.tryParse(parts[2]);
+    if (day == null || month == null || year == null) {
+      throw FormatException('Ngày hóa đơn không hợp lệ.', date);
+    }
+
+    final parsed = DateTime(year, month, day);
+    if (parsed.year != year || parsed.month != month || parsed.day != day) {
+      throw FormatException('Ngày hóa đơn không hợp lệ.', date);
+    }
+    return _formatDate(parsed);
+  }
+
+  String _formatDate(DateTime date) {
+    final year = date.year.toString().padLeft(4, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '$year-$month-$day';
+  }
+}
