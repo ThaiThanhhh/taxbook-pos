@@ -192,6 +192,30 @@ test('stable cursor pagination is scoped to household and filters', async () => 
   assert.equal((await request(`/ledger?cursor=${first.body.next_cursor}`, { household: 'house-b' })).status, 422);
 });
 
+test('Ledger filters by entry type and performs literal case-insensitive search with cursor scope', async () => {
+  const household = 'ledger-search-house';
+  const sales = app.get(LedgerService);
+  for (const saleId of ['sale-alpha', 'sale-alpine']) await sales.recordSale(household, {
+    sale_id: saleId, entry_date: '2026-10-20', amount_vnd: 100,
+    sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 100 }],
+  });
+  await sales.createExpense(household, randomUUID(), { date: '2026-10-21', amount_vnd: 50, category: 'Office supplies' });
+
+  const revenue = await request('/ledger?type=REVENUE&search=ALPHA', { household });
+  assert.equal(revenue.status, 200); assert.equal(revenue.body.items.length, 1);
+  assert.equal(revenue.body.items[0].ref_id, 'sale-alpha');
+  const expense = await request('/ledger?type=EXPENSE&search=OFFICE', { household });
+  assert.equal(expense.body.items.length, 1); assert.equal(expense.body.items[0].category, 'Office supplies');
+  const cashPage = await request('/ledger?type=CASH&search=sale-al&limit=1', { household });
+  assert.equal(cashPage.body.items.length, 1); assert.ok(cashPage.body.next_cursor);
+  const nextCashPage = await request(`/ledger?type=CASH&search=sale-al&limit=1&cursor=${cashPage.body.next_cursor}`, { household });
+  assert.equal(nextCashPage.body.items.length, 1); assert.equal(nextCashPage.body.next_cursor, null);
+  assert.equal((await request(`/ledger?type=CASH&search=alpha&limit=1&cursor=${cashPage.body.next_cursor}`, { household })).status, 422);
+  assert.equal((await request('/ledger?type=UNKNOWN', { household })).status, 422);
+  assert.equal((await request(`/ledger?search=${'x'.repeat(201)}`, { household })).status, 422);
+  assert.deepEqual((await request('/ledger?search=sale-alpha', { household: 'other-ledger-search-house' })).body.items, []);
+});
+
 test('accepted sale integration records original sale date and rejects changed retries', async () => {
   const service = app.get(LedgerService);
   const sale = { sale_id: 'sale-01', entry_date: '2026-10-20', amount_vnd: 90000, sector_code: 'GOODS_DISTRIBUTION',
