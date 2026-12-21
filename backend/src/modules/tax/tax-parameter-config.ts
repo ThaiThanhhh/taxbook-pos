@@ -13,6 +13,23 @@ export type IndustryGroup = typeof INDUSTRY_GROUPS[number];
 export type TaxParameterStatus = 'DRAFT_UNVERIFIED' | 'APPROVED';
 
 export interface ActivityRate { vat_rate: number | null; pit_ratio: number }
+export interface TaxCalculationPolicy {
+  status: 'DRAFT_UNVERIFIED';
+  rounding: 'FLOOR' | 'HALF_UP';
+  threshold_transition: 'RECOMPUTE_YTD_SUBTRACT_DECLARED' | 'CURRENT_PERIOD_ONLY';
+  threshold_allocation: 'PRO_RATA_NET_REVENUE' | 'LOWEST_ACTIVITY_CODE_FIRST' | 'REJECT_MULTI_ACTIVITY';
+  unallocated_revenue: 'PRO_RATA_GROSS_CLASSIFIED' | 'MAP_TO_OTHER' | 'REJECT';
+  unallocated_expense: 'PRO_RATA_NET_REVENUE' | 'MAP_TO_OTHER' | 'REJECT';
+  revenue_adjustments: 'SUBTRACT_FROM_YTD' | 'CURRENT_PERIOD_ONLY';
+  negative_profit: 'FLOOR_ZERO' | 'CARRY_FORWARD_WITHIN_ACTIVITY';
+  negative_revenue: 'FLOOR_ZERO' | 'REPORT_CREDIT';
+  null_vat: 'REJECT' | 'REPORT_UNSPECIFIED';
+  deductible_expense: {
+    require_business_related: boolean;
+    require_documentation: boolean;
+    non_cash_threshold_vnd: number;
+  };
+}
 export interface V2TaxParameter {
   source_schema_version: 2;
   legacy: false;
@@ -26,6 +43,7 @@ export interface V2TaxParameter {
   industry_groups: Readonly<Record<IndustryGroup, ActivityRate>>;
   activity_codes: Readonly<Record<string, { industry_group: IndustryGroup }>>;
   brackets: readonly Readonly<Record<string, unknown>>[];
+  calculation_policy: Readonly<TaxCalculationPolicy>;
   legal_basis: readonly string[];
   fixture_context?: Readonly<Record<string, unknown>>;
   raw: Readonly<Record<string, unknown>>;
