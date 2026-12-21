@@ -144,6 +144,10 @@ bám BR/SRS do Ngọc Thái xác nhận; không dùng engine số học như eng
 
 ## Kiểm thử và bàn giao
 
+Xem [API_HANDOFF.md](API_HANDOFF.md) để biết route HTTP hiện có, xác thực, cursor,
+idempotency, mã lỗi, ví dụ cURL và ranh giới giữa API đã triển khai với hợp đồng
+OpenAPI còn chờ owner/BA xác nhận.
+
 ```powershell
 npm test
 npm audit --omit=dev --audit-level=moderate

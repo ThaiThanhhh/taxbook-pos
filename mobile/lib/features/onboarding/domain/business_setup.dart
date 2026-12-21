@@ -79,6 +79,14 @@ enum Industry {
   }
 }
 
+/// Chế độ mở luồng M-11 → M-13.
+///
+/// - [onboarding]: lần đầu thiết lập hộ; hoàn tất gọi `completeHouseholdSetup`
+///   và về Trang chủ.
+/// - [edit]: chủ hộ mở lại để sửa ngành / phương pháp thuế; hoàn tất chỉ lưu,
+///   không đổi cờ đã thiết lập, quay về nơi gọi (Tùy chỉnh).
+enum BusinessSetupMode { onboarding, edit }
+
 /// Thông tin hộ kinh doanh thu thập ở các bước onboarding M-11 → M-12.
 class BusinessSetup {
   const BusinessSetup({

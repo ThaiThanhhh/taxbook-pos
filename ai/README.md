@@ -20,6 +20,9 @@ Dịch vụ FastAPI cho hai chức năng AI trong tài liệu UI/UX:
   tham số thuế (`GET /tax/periods`, `GET /tax/params`). Không gán cứng ngưỡng hay tỷ lệ trong code.
   Câu "nếu doanh thu X thì thuế bao nhiêu" không được tự tính, chỉ đưa tham số và trỏ tới M-71.
   Câu trả lời dùng tham số `DRAFT_UNVERIFIED` có `tax_unverified: true` và lời nhắc "tạm tính, chưa xác minh".
+- Xác nhận phạm vi thuế: AI không tự tính tiền thuế; `_h_tax_amount` đọc `vat_vnd`/`pit_vnd`
+  từ kết quả kỳ backend (`/tax/periods`) và `_h_tax_*` đọc ngưỡng/tỷ lệ từ `/tax/params`.
+  Bộ tham số `mock_backend.json` là dữ liệu mô phỏng và không phải nguồn luật/cấu hình chính thức.
 - **Chỉ dữ liệu của hộ mình (NFR-04, NT-03).** Không nhận `household_id` từ client. Dịch vụ chuyển
   tiếp nguyên token `Authorization` sang backend; backend tự giới hạn theo hộ và vai trò
   (STAFF bị 403 theo ma trận 1.4.3, AI trả lại 403). Hỏi về hộ khác → từ chối lịch sự.

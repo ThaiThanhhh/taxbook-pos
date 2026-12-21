@@ -1,0 +1,101 @@
+import 'package:flutter/foundation.dart';
+
+@immutable
+class BankLine {
+  const BankLine({
+    required this.id,
+    required this.date,
+    required this.amountVnd,
+    required this.description,
+    required this.status,
+    this.suggestedEntryTitle,
+    this.isAutoMatched = false,
+    this.suggestedLedgerId,
+    this.matchedLedgerId,
+  });
+
+  factory BankLine.fromJson(Map<String, dynamic> json) {
+    final status = json['status'];
+    if (status != 'MATCHED' && status != 'UNMATCHED') {
+      throw const FormatException('Trạng thái sao kê không hợp lệ.');
+    }
+    final date = json['txn_date'] ?? json['date'];
+    final amount = json['amount_vnd'];
+    if (json['id'] is! String || date is! String || amount is! num) {
+      throw const FormatException('Dữ liệu dòng sao kê không hợp lệ.');
+    }
+
+    final suggestedLedgerId = json['suggested_ledger_id'] as String?;
+    final matchedLedgerId = json['matched_ledger_id'] as String?;
+    return BankLine(
+      id: json['id'] as String,
+      date: date,
+      amountVnd: amount.toInt(),
+      description: json['description'] as String? ?? '',
+      status: status as String,
+      suggestedEntryTitle:
+          json['suggested_entry_title'] as String? ??
+          (suggestedLedgerId == null ? null : 'Bút toán gợi ý'),
+      isAutoMatched:
+          json['is_auto_matched'] as bool? ??
+          (status == 'MATCHED' && matchedLedgerId != null),
+      suggestedLedgerId: suggestedLedgerId,
+      matchedLedgerId: matchedLedgerId,
+    );
+  }
+
+  final String id;
+  final String date;
+  final int amountVnd;
+  final String description;
+  final String status;
+  final String? suggestedEntryTitle;
+  final bool isAutoMatched;
+  final String? suggestedLedgerId;
+  final String? matchedLedgerId;
+
+  BankLine copyWith({
+    String? status,
+    bool? isAutoMatched,
+    String? matchedLedgerId,
+    bool clearMatchedLedgerId = false,
+  }) {
+    return BankLine(
+      id: id,
+      date: date,
+      amountVnd: amountVnd,
+      description: description,
+      status: status ?? this.status,
+      suggestedEntryTitle: suggestedEntryTitle,
+      isAutoMatched: isAutoMatched ?? this.isAutoMatched,
+      suggestedLedgerId: suggestedLedgerId,
+      matchedLedgerId: clearMatchedLedgerId
+          ? null
+          : matchedLedgerId ?? this.matchedLedgerId,
+    );
+  }
+}
+
+@immutable
+class BankImportResult {
+  const BankImportResult({
+    required this.importedCount,
+    required this.errorCount,
+    required this.isOfflineFallback,
+  });
+
+  final int importedCount;
+  final int errorCount;
+  final bool isOfflineFallback;
+}
+
+@immutable
+class BankStatementMatchResult {
+  const BankStatementMatchResult({
+    required this.items,
+    required this.isOfflineFallback,
+  });
+
+  final List<BankLine> items;
+  final bool isOfflineFallback;
+}

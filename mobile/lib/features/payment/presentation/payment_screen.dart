@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:dt13_pos/core/ports/checkout_port.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
@@ -10,12 +13,10 @@ import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
 import 'package:dt13_pos/features/payment/domain/cash_change.dart';
-import 'package:dt13_pos/features/payment/domain/transfer_payload.dart';
 import 'package:dt13_pos/features/settings/data/bank_settings_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 /// Màn thanh toán (F09 + F10): chọn Tiền mặt hoặc Chuyển khoản.
 ///
@@ -34,8 +35,10 @@ class PaymentScreen extends ConsumerStatefulWidget {
   static const String dueLabel = 'Phải thu';
   static const String changeLabel = 'Tiền thối';
   static const String shortPrefix = 'Còn thiếu';
-  static const String noAccountMessage = 'Chưa có số tài khoản. Vào Tùy chỉnh.';
-  static const String pendingAddInfo = 'Nội dung sẽ là số phiếu sau khi lưu';
+  static const String noAccountMessage =
+      'Chưa có ảnh QR ngân hàng. Vào Tùy chỉnh để tải ảnh QR của chủ hộ.';
+  static const String qrHint =
+      'Khách quét ảnh QR của quán. Khi tiền về, bấm Đã nhận tiền.';
 
   static const Key tenderFieldKey = ValueKey('payment-tender-field');
   static const Key confirmButtonKey = ValueKey('payment-confirm-btn');
@@ -343,18 +346,8 @@ class _QrPanel extends ConsumerWidget {
         ),
       ),
       data: (settings) {
-        // Nội dung chuyển khoản: số phiếu chưa có trước SaveOrder.
-        const addInfo = PaymentScreen.pendingAddInfo;
-
-        final payload = transferPayloadText(
-          bankBin: settings.bankBin,
-          accountNumber: settings.accountNumber,
-          accountName: settings.accountName,
-          amountVnd: dueVnd,
-          addInfo: addInfo,
-        );
-
-        if (payload == null) {
+        final bytes = _decodeQr(settings.qrImageBase64);
+        if (bytes == null) {
           return const Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -365,6 +358,12 @@ class _QrPanel extends ConsumerWidget {
                 style: AppTypography.bodyLarge,
                 textAlign: TextAlign.center,
               ),
+              SizedBox(height: 24),
+              PrimaryButton(
+                key: PaymentScreen.confirmButtonKey,
+                label: PaymentScreen.confirmLabel,
+                size: AppButtonSize.large,
+              ),
             ],
           );
         }
@@ -372,7 +371,6 @@ class _QrPanel extends ConsumerWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Số tiền
             Row(
               children: [
                 const Text(
@@ -386,30 +384,33 @@ class _QrPanel extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.padding),
-
-            // QR từ chuỗi payload — không render nếu không có payload
             Center(
-              child: QrImageView(
+              child: Container(
                 key: PaymentScreen.qrViewKey,
-                data: payload,
-                version: QrVersions.auto,
-                size: 220,
-                semanticsLabel:
-                    'Mã QR chuyển khoản ${MoneyFormat.format(dueVnd)}',
+                width: 220,
+                height: 220,
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: const BorderRadius.all(
+                    Radius.circular(AppSpacing.radius),
+                  ),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppSpacing.radius - 2),
+                  child: Image.memory(bytes, fit: BoxFit.contain),
+                ),
               ),
             ),
             const SizedBox(height: AppSpacing.padding / 2),
-
-            // Nội dung chuyển khoản (placeholder trước khi lưu)
             Text(
-              addInfo,
+              PaymentScreen.qrHint,
               style: AppTypography.bodyLarge.copyWith(
                 color: AppColors.textSecondary,
               ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
-
             PrimaryButton(
               key: PaymentScreen.confirmButtonKey,
               label: PaymentScreen.confirmLabel,
@@ -421,6 +422,18 @@ class _QrPanel extends ConsumerWidget {
         );
       },
     );
+  }
+
+  /// Ảnh QR chủ hộ đã tải. Null khi chưa có hoặc không giải mã được.
+  Uint8List? _decodeQr(String qrImageBase64) {
+    if (qrImageBase64.trim().isEmpty) return null;
+    try {
+      final bytes = base64Decode(qrImageBase64);
+      if (bytes.isEmpty) return null;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
   }
 }
 
