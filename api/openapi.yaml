@@ -126,6 +126,97 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /auth/register/start:
+    post:
+      tags: [Auth]
+      summary: Khoi tao dang ky tai khoan
+      description: |
+        Tao OTP challenge dang ky co hieu luc trong 5 phut.
+        Client tiep tuc xac thuc so dien thoai bang Firebase.
+        Chua tao tai khoan va chua cap token.
+      operationId: startRegistration
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartRegistrationRequest'
+      responses:
+        '200':
+          description: Tao challenge thanh cong
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationChallengeResponse'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: Vuot gioi han yeu cau dang ky
+          headers:
+            Retry-After:
+              description: So giay can cho truoc khi thu lai
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Xac minh OTP va dang ky chu ho kinh doanh
+      description: |
+        Client gui Firebase ID Token va challenge dang ky.
+        Backend xac minh so dien thoai, tao tai khoan OWNER,
+        ho kinh doanh va phien dang nhap trong transaction.
+        Challenge chi duoc su dung mot lan.
+      operationId: registerAccount
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Dang ky thanh cong
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationTokenResponse'
+        '401':
+          description: Challenge hoac Firebase ID Token khong hop le
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: So dien thoai da duoc dang ky
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: Firebase tam thoi khong kha dung
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /products:
     get:
       tags: [Products]
@@ -964,6 +1055,7 @@ components:
                 - CONFLICT
                 - PERIOD_LOCKED
                 - VALIDATION_FAILED
+                - RATE_LIMITED
                 - PROVIDER_UNAVAILABLE
             message:
               type: string
@@ -1033,6 +1125,102 @@ components:
           maxLength: 8192
           writeOnly: true
           description: Firebase ID Token sau khi xac thuc SMS OTP
+    StartRegistrationRequest:
+      type: object
+      additionalProperties: false
+      required: [phone]
+      properties:
+        phone:
+          type: string
+          pattern: '^0[0-9]{9}$'
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: '\S'
+    RegistrationChallengeResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - otp_required
+        - challenge_id
+        - expires_at
+        - expires_in
+        - resend_after_seconds
+      properties:
+        otp_required:
+          type: boolean
+          enum: [true]
+        challenge_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+        expires_in:
+          type: integer
+          minimum: 1
+          example: 300
+        resend_after_seconds:
+          type: integer
+          minimum: 1
+          example: 30
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - phone
+        - full_name
+        - pin
+        - accepted_terms_at
+        - challenge_id
+        - firebase_id_token
+      properties:
+        phone:
+          type: string
+          pattern: '^0[0-9]{9}$'
+        full_name:
+          type: string
+          minLength: 2
+          maxLength: 60
+          description: Ho ten sau khi chuan hoa khoang trang
+        pin:
+          type: string
+          pattern: '^[0-9]{6}$'
+          writeOnly: true
+        tax_code:
+          type: string
+          pattern: '^([0-9]{10}|[0-9]{13})$'
+        accepted_terms_at:
+          type: string
+          format: date-time
+          description: Thoi diem chap nhan dieu khoan theo UTC
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$'
+        challenge_id:
+          type: string
+          format: uuid
+          description: UUID v4 tu API khoi tao dang ky
+        firebase_id_token:
+          type: string
+          minLength: 1
+          maxLength: 8192
+          writeOnly: true
+          description: Firebase ID Token sau khi xac minh SMS OTP
+    RegistrationTokenResponse:
+      allOf:
+        - $ref: '#/components/schemas/TokenResponse'
+        - type: object
+          required: [account_id, onboarding_required]
+          properties:
+            account_id:
+              type: string
+              format: uuid
+            role:
+              type: string
+              enum: [OWNER]
+            onboarding_required:
+              type: boolean
+              enum: [true]
     RefreshRequest:
       type: object
       additionalProperties: false
