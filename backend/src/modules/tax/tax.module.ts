@@ -8,8 +8,7 @@ import { IsDateString, IsOptional, Matches } from 'class-validator';
 import { resolve } from 'node:path';
 import { loadParams, selectParams } from './tax-params';
 import { TaxDemoService } from './tax-demo';
-import type { TaxBases } from './tax-engine';
-import type { TaxParams } from './tax-params';
+import { TaxDemoCalculationDto, TaxDemoParameterDto } from './tax-demo.dto';
 
 class TaxParamsQuery {
   @IsOptional() @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) as_of?: string;
@@ -38,16 +37,16 @@ export class TaxController {
   demoParams(@CurrentUser() user: Principal) { return this.demo.listDrafts(user); }
 
   @Post('demo/params')
-  createDemoParams(@CurrentUser() user: Principal, @Body() body: unknown) { return this.demo.createDraft(user, body); }
+  createDemoParams(@CurrentUser() user: Principal, @Body() body: TaxDemoParameterDto) { return this.demo.createDraft(user, body); }
 
   @Post('demo/calculate')
-  calculateDemo(@Body() body: { params: TaxParams; bases: TaxBases[] }) {
-    return this.demo.calculate(body.params, body.bases);
+  calculateDemo(@Body() body: TaxDemoCalculationDto) {
+    return this.demo.calculate({ ...body.params, status: 'DRAFT_UNVERIFIED' }, body.bases);
   }
 
   @Post('demo/confirm-preview')
-  confirmPreview(@Body() body: { params: TaxParams; bases: TaxBases[] }) {
-    return this.demo.confirmPreview(this.demo.calculate(body.params, body.bases));
+  confirmPreview(@Body() body: TaxDemoCalculationDto) {
+    return this.demo.confirmPreview(this.demo.calculate({ ...body.params, status: 'DRAFT_UNVERIFIED' }, body.bases));
   }
 }
 

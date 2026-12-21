@@ -24,7 +24,7 @@ export class TaxDemoService {
   async createDraft(principal: Principal, raw: unknown) {
     assertTaxDemoEnvironment();
     if (principal.role !== 'ADMIN') throw new ForbiddenException();
-    const params = validateParams({ ...(raw as Record<string, unknown>), status: 'DRAFT_UNVERIFIED', approved_by: undefined });
+    const params = validateParams({ ...(raw as Record<string, unknown>), id: undefined, status: 'DRAFT_UNVERIFIED', approved_by: undefined });
     const id = randomUUID();
     await this.database.query(`INSERT INTO tax_param_set(id,version,effective_from,effective_to,status,approved_by,payload)
       VALUES ($1,$2,$3,$4,'DRAFT_UNVERIFIED',NULL,$5::jsonb)`,
