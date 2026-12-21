@@ -1,4 +1,3 @@
-import 'package:dt13_pos/core/widgets/primary_button.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
 import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
@@ -41,8 +40,8 @@ void main() {
       find.text('Chốt kỳ chính thức đang tắt vì quy tắc thuế chưa được BA phê duyệt. Kỳ này chỉ được xem ở chế độ bản nháp.'),
       findsOneWidget,
     );
-    final confirmButton = tester.widget<PrimaryButton>(
-      find.widgetWithText(PrimaryButton, 'Chốt kỳ (chờ BA phê duyệt)'),
+    final confirmButton = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Chốt kỳ (chờ BA phê duyệt)'),
     );
     expect(confirmButton.onPressed, isNull);
     expect(find.text('Kiểm tra tờ khai nháp PDF'), findsOneWidget);

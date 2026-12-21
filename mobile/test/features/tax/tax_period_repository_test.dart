@@ -176,6 +176,12 @@ void main() {
       overrides: [apiClientProvider.overrideWithValue(failingClient)],
     );
     addTearDown(container.dispose);
+    final subscription = container.listen(
+      remoteTaxPeriodsProvider,
+      (_, _) {},
+      fireImmediately: true,
+    );
+    addTearDown(subscription.close);
 
     await expectLater(
       container.read(remoteTaxPeriodsProvider.future),
