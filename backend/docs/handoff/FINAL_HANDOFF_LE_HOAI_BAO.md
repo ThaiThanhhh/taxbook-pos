@@ -1,9 +1,9 @@
 # Bàn giao cuối — Lê Hoài Bảo · Ledger & Tax
 
-**Chốt kiểm tra:** 21/12/2026 · **Tài khoản GitHub:** `052205001004`  
-**Repository:** [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)  
-**PR demo:** [#83 — feat(demo): add Ledger & Tax mentor web demo](https://github.com/ThaiThanhhh/taxbook-pos/pull/83)  
-**Main đã fetch:** `d457a2cf15ee5085e2779caa6e982d3d20c42338`  
+**Chốt kiểm tra:** 21/12/2026 · **Tài khoản GitHub:** `052205001004`
+**Repository:** [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)
+**PR demo:** [#83 — feat(demo): add Ledger & Tax mentor web demo](https://github.com/ThaiThanhhh/taxbook-pos/pull/83)
+**Main đã fetch:** `d457a2cf15ee5085e2779caa6e982d3d20c42338`
 **CI main:** [CI run 50776297431](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50776297431) — success.
 
 ## Kết luận
