@@ -156,9 +156,12 @@ void main() {
     await tester.tap(find.text('Văn phòng phẩm').last);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Xác nhận & Ghi sổ chi phí'));
+    final submit = find.text('Xác nhận & Ghi sổ chi phí');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Xác nhận & Ghi sổ chi phí'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
     await tester.pumpAndSettle();
 
     expect(repository.createKeys, hasLength(2));
