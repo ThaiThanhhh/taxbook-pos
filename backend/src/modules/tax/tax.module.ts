@@ -219,6 +219,14 @@ export class TaxController {
     return this.demo.createReminder(user, body);
   }
 
+  @Post('demo/reminders/schedule')
+  createDemoReminderSchedule(@CurrentUser() user: Principal, @Body() body: TaxDemoReminderScheduleDto) {
+    if (!Array.isArray(body.days_before_list) || body.days_before_list.length === 0) {
+      throw new BadRequestException('days_before_list is required for batch reminder scheduling');
+    }
+    return this.demo.createReminder(user, body);
+  }
+
   @Get('demo/reminders')
   listDemoReminders(@CurrentUser() user: Principal) { return this.demo.listReminders(user); }
 

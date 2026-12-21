@@ -769,10 +769,18 @@ test('sandbox tax confirmation API checks freshness, stores one demo result and 
     const reminderInput = { parameter_id: parameterId, filing_period: 'MONTH', period_label: '2026-12',
       due_on: '2027-01-20', days_before: 5, timezone: 'Asia/Ho_Chi_Minh' };
     const reminder = await request('/tax/demo/reminders', { method: 'POST', household, role: 'ADMIN', body: reminderInput });
-    assert.equal(reminder.status, 201); assert.equal(reminder.body.items[0].remind_on, '2027-01-15'); assert.equal(reminder.body.delivered, false);
+    assert.equal(reminder.status, 201); assert.equal(reminder.body.remind_on, '2027-01-15'); assert.equal(reminder.body.delivered, false);
     const reminderReplay = await request('/tax/demo/reminders', { method: 'POST', household, role: 'ADMIN', body: reminderInput });
-    assert.equal(reminderReplay.body.items[0].id, reminder.body.items[0].id); assert.equal(reminderReplay.body.items[0].created_now, false);
-    assert.equal((await request('/tax/demo/reminders', { household, role: 'ADMIN' })).body.items.length, 1);
+    assert.equal(reminderReplay.body.id, reminder.body.id); assert.equal(reminderReplay.body.created_now, false);
+    const batch = await request('/tax/demo/reminders/schedule', { method: 'POST', household, role: 'ADMIN', body: {
+      parameter_id: parameterId, filing_period: 'YEAR', period_label: '2026', due_on: '2027-01-31',
+      days_before_list: [7, 3, 1], timezone: 'Asia/Ho_Chi_Minh', holidays: ['2027-01-24'],
+      holiday_adjustment: 'NEXT_CONFIGURED_BUSINESS_DAY',
+    } });
+    assert.equal(batch.status, 201); assert.equal(batch.body.items.length, 3);
+    const completed = await request(`/tax/demo/reminders/${batch.body.items[0].id}/complete`, { method: 'POST', household, role: 'ADMIN' });
+    assert.equal(completed.body.status, 'COMPLETED'); assert.equal(completed.body.delivered, false);
+    assert.equal((await request('/tax/demo/reminders', { household, role: 'ADMIN' })).body.items.length, 4);
     assert.equal((await request('/tax/demo/reminders', { household: 'another-house', role: 'ADMIN' })).body.items.length, 0);
     const entry: SalePosting = { sale_id: 'after-demo-confirm', entry_date: '2026-12-20', amount_vnd: 100,
       sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 100 }] };

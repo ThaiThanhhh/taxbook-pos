@@ -463,8 +463,10 @@ export class TaxDemoService {
         schedules.push({ id: inserted.rows[0].id, due_on: input.due_on, remind_on: reminderDay, days_before: daysBefore,
           timezone: input.timezone, status: 'OPEN', created_now: true });
       }
-      return { household_id: principal.household_id, filing_period: input.filing_period, period_label: input.period_label,
-        parameter_version: parameter.rows[0].version, official: false, delivered: false, items: schedules };
+      const common = { household_id: principal.household_id, filing_period: input.filing_period, period_label: input.period_label,
+        parameter_version: parameter.rows[0].version, official: false as const, delivered: false as const };
+      if (input.days_before_list === undefined) return { ...schedules[0], ...common };
+      return { ...common, items: schedules };
     });
   }
 
