@@ -36,6 +36,9 @@ export function validateV2TaxParameterSemantics(parameter: V2TaxParameter): void
     if (pit.method === 'CHOICE' && (pit.threshold_ref !== 'annual_exemption_threshold_vnd' || pit.rate_ref !== 'industry_groups.pit_ratio')) {
       throw new Error(`PIT formula references missing for ${String(bracket.code)}`);
     }
+    if (pit.method === 'CHOICE' && (typeof pit.profit_rate !== 'number' || pit.profit_rate < 0 || pit.profit_rate > 1)) {
+      throw new Error(`PIT profit rate missing for ${String(bracket.code)}`);
+    }
   }
 }
 
