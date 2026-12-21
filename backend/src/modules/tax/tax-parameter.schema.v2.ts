@@ -10,10 +10,17 @@ export const TAX_PARAMETER_SCHEMA_V2 = {
     'annual_exemption_threshold_vnd', 'industry_groups', 'activity_codes',
     'brackets', 'legal_basis',
   ],
-  allOf: [{
-    if: { properties: { status: { const: 'APPROVED' } }, required: ['status'] },
-    then: { properties: { id: { type: 'string', minLength: 1 }, approved_by: { type: 'string', minLength: 1 } }, required: ['id', 'approved_by'] },
-  }],
+  oneOf: [
+    { properties: { status: { const: 'DRAFT_UNVERIFIED' } }, required: ['status'] },
+    {
+      properties: {
+        status: { const: 'APPROVED' },
+        id: { type: 'string', minLength: 1 },
+        approved_by: { type: 'string', minLength: 1 },
+      },
+      required: ['status', 'id', 'approved_by'],
+    },
+  ],
   properties: {
     schema_version: { const: 2 },
     id: { type: 'string', minLength: 1 },
