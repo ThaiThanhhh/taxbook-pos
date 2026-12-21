@@ -511,6 +511,9 @@ paths:
       tags: [Tax]
       summary: Danh sach ky thue
       operationId: listTaxPeriods
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: Cac ky thue cua ho
@@ -524,8 +527,76 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/TaxPeriod'
+                  next_cursor:
+                    type: string
+                    nullable: true
         '403':
           $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Tax]
+      summary: Tao ky thue dang nhap cho ho hien tai
+      operationId: createTaxPeriod
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaxPeriodCreateRequest'
+      responses:
+        '201':
+          description: Ky thue moi o trang thai DRAFT
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/TaxPeriod'
+                  - type: object
+                    required: [household_id, official]
+                    properties:
+                      household_id: { type: string }
+                      official: { type: boolean, enum: [false] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /tax/periods/{period_id}:
+    get:
+      tags: [Tax]
+      summary: Chi tiet ky thue thuoc household hien tai
+      operationId: getTaxPeriod
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+      responses:
+        '200':
+          description: Ky thue
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaxPeriod' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tax/periods/{period_id}/audit:
+    get:
+      tags: [Tax]
+      summary: Lich su thao tac cua ky thue trong household hien tai
+      operationId: getTaxPeriodAudit
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+      responses:
+        '200':
+          description: Audit events theo thu tu tao
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/TaxPeriodAuditEvent' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /tax/demo/confirm:
     post:
       tags: [Tax]
@@ -618,6 +689,39 @@ paths:
         '409': { $ref: '#/components/responses/PeriodLocked' }
         '503':
           description: Local sandbox demo is disabled or unavailable
+  /tax/demo/snapshots/{snapshot_id}:
+    get:
+      tags: [Tax]
+      summary: Doc snapshot draft va kiem tra freshness tren Ledger hien tai
+      operationId: getTaxDemoSnapshotFreshness
+      description: Sandbox-only. Snapshot stale is returned with stable reasons and cannot be used for sandbox confirmation.
+      parameters:
+        - name: snapshot_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Snapshot and current freshness state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, household_id, period_id, status, official, stale, stale_reasons, current_source_revision]
+                properties:
+                  id: { type: string, format: uuid }
+                  household_id: { type: string }
+                  period_id: { type: string, format: uuid }
+                  status: { type: string, enum: [DRAFT] }
+                  official: { type: boolean, enum: [false] }
+                  stale: { type: boolean }
+                  stale_reasons:
+                    type: array
+                    items: { type: string, enum: [LEDGER_REVISION_CHANGED, PERIOD_NOT_DRAFT, PERIOD_RANGE_CHANGED, PARAM_CONTEXT_CHANGED] }
+                  current_source_revision: { type: string }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { description: Local sandbox demo is disabled or unavailable }
   /tax/demo/periods/{period_id}/return-draft:
     get:
       tags: [Tax]
@@ -1645,6 +1749,23 @@ components:
     TaxPeriodStatus:
       type: string
       enum: [DRAFT, CONFIRMED]
+    TaxPeriodCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [label, start_date, end_date]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 64 }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+    TaxPeriodAuditEvent:
+      type: object
+      required: [id, action, actor_role, details, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        action: { type: string }
+        actor_role: { $ref: '#/components/schemas/Role' }
+        details: { type: object, additionalProperties: true }
+        created_at: { type: string, format: date-time }
     TaxPeriod:
       type: object
       required: [id, label, start_date, end_date, status]
