@@ -6,6 +6,7 @@ const icons = {
   ocr: 'M8 4H4v4m12-4h4v4m0 8v4h-4M4 16v4h4m0-11h8m-8 4h8m-8 4h5',
   bank: 'M3 9l9-5 9 5v2H3zM5 19h14M7 12v5m5-5v5m5-5v5',
   summary: 'M4 4v16h16M8 16v-4m5 4V8m5 8V5',
+  reports: 'M4 5h16M4 12h16M4 19h16M8 3v18m8-18v18',
   tax: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7',
   security: 'M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6zM9 12l2 2 4-4',
   auto: 'M8 5l11 7-11 7z',
@@ -19,6 +20,7 @@ const views = {
   ocr: { title: 'Xác nhận OCR', subtitle: 'Dữ liệu OCR mẫu 30.000 VNĐ chỉ vào sổ sau khi xác nhận.', actions: ['ocr', 'confirm'] },
   bank: { title: 'Đối soát ngân hàng', subtitle: 'Nhập demo-bank.csv rồi xác nhận gợi ý có số tiền và ngày phù hợp.', actions: ['import', 'upload', 'match', 'unmatch', 'locked'] },
   summary: { title: 'Tổng hợp theo kỳ', subtitle: 'Doanh thu và chi phí từ bút toán đã ghi. Không cộng lại CASH/BANK.', actions: [] },
+  reports: { title: 'Báo cáo hoạt động', subtitle: 'Daily Profit, Top Products và Cashflow qua backend demo.', actions: ['reports'] },
   tax: { title: 'Snapshot kỳ thuế', subtitle: 'Fixture thử nghiệm tháng 10/2026. Không phải kết quả khai thuế chính thức.', actions: ['snapshot', 'reload', 'edit', 'check', 'taxconfirm', 'taxalerts', 'taxreminder'] },
   security: { title: 'Bảo mật và kiểm thử', subtitle: 'JWT, phạm vi hộ kinh doanh, transaction và migration', actions: ['security', 'isolation', 'concurrent', 'rollback', 'locked', 'migration'] },
   auto: { title: 'Kịch bản tự động', subtitle: 'Chạy các bước trên schema sạch và xem kết quả thực tế.', actions: ['run', 'reset'] },
@@ -31,7 +33,7 @@ const labels = {
   check: 'Kiểm tra snapshot', isolation: 'Kiểm tra cách ly dữ liệu', concurrent: 'Thử ghi đồng thời',
   locked: 'Thử kỳ đã khóa', security: 'Chạy kiểm tra bảo mật', migration: 'Kiểm tra migration',
   run: 'Chạy toàn bộ demo', reset: 'Khôi phục dữ liệu demo',
-  taxconfirm: 'Xác nhận kỳ demo', taxalerts: 'Tạo cảnh báo demo', taxreminder: 'Tạo nhắc hạn demo',
+  taxconfirm: 'Xác nhận kỳ demo', taxalerts: 'Tạo cảnh báo demo', taxreminder: 'Tạo nhắc hạn demo', reports: 'Tải báo cáo từ backend',
 };
 
 const $ = id => document.getElementById(id);
@@ -470,6 +472,10 @@ function render() {
     summary: () => [filters(), metrics(summary?.totals), chart(summary?.totals),
       ...(summaryMode !== 'month' ? [summaryTable('Theo ngày', summary?.day)] : []),
       ...(summaryMode !== 'day' ? [summaryTable('Theo tháng', summary?.month)] : [])],
+    reports: () => [card('Phạm vi demo', element('p', 'Ba endpoint sandbox đọc Ledger và fixture Sales/Catalog trong PostgreSQL rehearsal schema. Đây không phải báo cáo kế toán chính thức.')),
+      table('Lợi nhuận ngày', ['Ngày', 'Doanh thu', 'Chi phí', 'Lợi nhuận'], state?.reports ? [[state.reports.dailyProfit.date, money(state.reports.dailyProfit.revenue_vnd), money(state.reports.dailyProfit.expense_vnd), money(state.reports.dailyProfit.profit_vnd)]] : []),
+      table('Sản phẩm bán chạy', ['Sản phẩm', 'Số lượng', 'Doanh thu'], items(state?.reports?.topProducts).map(row => [row.name, value(row.qty), money(row.revenue_vnd)])),
+      table('Dòng tiền', ['Ngày', 'Tiền vào', 'Tiền ra'], items(state?.reports?.cashflow).map(row => [row.date, money(row.inflow_vnd), money(row.outflow_vnd)]))],
     tax: () => [card('Hộ kinh doanh', householdChooser()), snapshotCard(state?.snapshot), taxDemoCard(state?.tax_demo)],
     security: () => [card('Hộ kinh doanh', householdChooser()), ...acceptancePanel(), eventTable('Kiểm tra đã chạy', events.filter(event => ['security', 'isolation', 'concurrent', 'rollback', 'locked', 'migration'].includes(event.action)))],
     auto: () => [eventTable('Nhật ký chạy demo', events)],
