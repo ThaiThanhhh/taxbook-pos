@@ -80,7 +80,7 @@ Không có endpoint calculate/confirm thuế chính thức, API hoàn tiền m�
 | #77 | OPEN Draft | Tax demo workflow, CI xanh; base #75. Đây là base của #83. |
 | #78 | OPEN Draft | Mobile Issue #72 proposal; Flutter full suite lỗi 21 Auth golden tests ở base lẫn proposal. |
 | #82 | OPEN non-draft | Mobile issue #72 follow-up; targeted CI xanh, chưa có approval/merge. Cùng issue với #78. |
-| #83 | OPEN Draft | Đã push HEAD `12a8e6a5451700af89b013c00b439d37844ea86e`. CI/OpenAPI run [50923574243](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50923574243) xanh; backend run [50923574422](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50923574422) đang chạy ở lần đọc này. Base #77, không phải main; không có review/comment/approval. |
+| #83 | OPEN Draft | HEAD `234c5ad8bf86da67a6ecc0930f91253626f81983`; CI run [50924524756](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924524756) và backend run [50924524752](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924524752) SUCCESS, gồm PostgreSQL, migration rehearsal, demo hai lượt, production audit và OpenAPI. Base #77, không phải main; chưa có review/comment/approval. |
 | #87 → #88 → #89 | OPEN Draft | Draft return PDF/XLSX/CSV → alerts/reminders contract → implementation; checks hiện xanh, stacked dependency chain. PR83 chỉ có PDF/XLSX sandbox cũ. |
 | #90 → #91 | OPEN Draft | Ledger filter contract/implementation; checks xanh. Chưa tích hợp vào PR83. |
 | #92 | OPEN Draft, base main | Backend/OpenAPI pass; Sales test và Flutter base/proposal fail. Không dùng PR92 làm bằng chứng CI xanh cho demo. |
@@ -93,6 +93,8 @@ Git author được xác minh: `Lê Hoài Bảo <lehoaibao.090105@gmail.com>`. G
 - [2081371eb8d9049f724035541e7441fe9468cef1](https://github.com/ThaiThanhhh/taxbook-pos/commit/2081371eb8d9049f724035541e7441fe9468cef1) — Chrome E2E và ảnh nghiệm thu.
 - [d44de8a6631c652bc47223133293c45027f2c277](https://github.com/ThaiThanhhh/taxbook-pos/commit/d44de8a6631c652bc47223133293c45027f2c277) — báo cáo handoff ban đầu.
 - [12a8e6a5451700af89b013c00b439d37844ea86e](https://github.com/ThaiThanhhh/taxbook-pos/commit/12a8e6a5451700af89b013c00b439d37844ea86e) — chỉnh format tài liệu.
+- [a20efa010c0ba8e96e847c230e063eea6153b0aa](https://github.com/ThaiThanhhh/taxbook-pos/commit/a20efa010c0ba8e96e847c230e063eea6153b0aa) — cập nhật SHA/CI trong handoff.
+- [234c5ad8bf86da67a6ecc0930f91253626f81983](https://github.com/ThaiThanhhh/taxbook-pos/commit/234c5ad8bf86da67a6ecc0930f91253626f81983) — kiểm tra UI so với payload report/tax API.
 
 ## Hướng dẫn chạy demo
 
