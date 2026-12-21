@@ -1,5 +1,29 @@
 # Kết quả kiểm thử thực tế
 
+## Tái kiểm tra PR #83 — 21/12/2026
+
+Nhánh `codex/v10-web-demo`; demo chạy với backend NestJS và PostgreSQL sandbox riêng
+(`taxbook_sales_test`, loopback port 55439). Browser dùng Chrome qua Playwright CLI.
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| Build / lint | PASS / PASS; còn warning `deviceId` chưa dùng trong test Sales có sẵn. |
+| `npm test` | Jest 101 PASS / 25 SKIP; Ledger/Tax node tests 61/61 PASS; Reports unit/property 4 PASS / 1 SKIP khi chạy trên DB tạm không có tên được chấp nhận bởi sandbox guard. |
+| Reports PostgreSQL | 1/1 PASS sau khi bootstrap schema Ledger/Tax và tạo Sales/Catalog test fixtures trong cluster demo riêng. |
+| Migration rehearsal PostgreSQL | 3/3 PASS, gồm 12 migration, order/replay/checksum, rollback và legacy upgrade. |
+| Ledger demo CLI | PASS; 150.000 VND revenue, 50.000 VND expense, 5 entries, revision 8→9. |
+| Chrome E2E | PASS, acceptance 11/11; split-payment 40.000 CASH + 60.000 transfer và reversal; Tax/Reports/alerts/reminders; PDF và XLSX downloads hoàn tất. |
+| Production dependency audit | 0 vulnerabilities. |
+| Full dependency audit | 11 dev/tooling advisories (1 low, 10 moderate). `npm audit fix --dry-run` đề xuất thay đổi rộng và chưa xử lý hết advisories; không apply. |
+| `npm ci --no-fund` | PASS; 827 packages installed from existing lockfile; npm reported the same 11 development advisories. |
+
+Browser artifacts: [dashboard](../screenshots/01-dashboard.png), [CSV](../screenshots/02-bank.png),
+[snapshot fresh](../screenshots/03-snapshot-fresh.png), [snapshot stale](../screenshots/04-snapshot-stale.png),
+[acceptance 11/11](../screenshots/06-acceptance.png), [industry/tax scope](../screenshots/07-tax-scope.png),
+[split payment/reversal](../screenshots/08-split-payment-reversal.png). Test kỳ vọng đúng một HTTP 422 khi nhập sale 0 VND; browser run không có lỗi ngoài trường hợp dự kiến.
+
+Thay đổi demo trong lượt này chỉ dùng contract/backend sandbox đã có; không thêm luật thuế. Bảng trình bày sáu ngành/B0–B3 ghi rõ backend hiện chỉ hỗ trợ bốn ngành và chưa có ngưỡng configured cho B0–B3. CI của PR #83 hiện có trên SHA cũ `f25b7b2`; kết quả GitHub Actions cho SHA cập nhật phải chờ sau push.
+
 ## Tái kiểm tra ngày 13/12/2026 — nhánh demo cá nhân
 
 Nhánh `codex/ledger-tax-mentor-demo`, HEAD `c6a5cd6`. Chạy

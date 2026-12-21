@@ -42,6 +42,13 @@ Trang **Snapshot kỳ thuế** cũng gọi Tax API sandbox thật: dùng paramet
 Nút PDF/XLSX tải file do backend tạo. Tất cả đều `official=false`; không gửi thông báo.
 Cluster local dùng đúng tên DB `taxbook_sales_test` theo guard của Tax sandbox.
 
+Trang **Doanh thu bán hàng** nhận giao dịch qua Ledger API backend. Chọn Tạp hóa Hoa Mai,
+Quán cơm Bếp Nhà hoặc Tiệm sửa xe Minh Phát; giao dịch hỗ trợ chọn một trong bốn mã ngành
+được API nhận và chia tổng tiền giữa tiền mặt/chuyển khoản. Hai mã `RENTAL_AGENT` và
+`DIGITAL_CONTENT` bị vô hiệu hóa do Ledger API hiện chưa hỗ trợ. Màn thuế liệt kê sáu nhóm
+ngành và B0–B3 để trình bày phạm vi, nhưng không tính thuế cho các cấu hình thiếu.
+Reversal hiện là hủy toàn phần; hoàn tiền một phần chưa nằm trong API sandbox demo.
+
 - [3 phút](docs/DEMO-SCRIPT-3MIN.md) · [5 phút](docs/DEMO-SCRIPT-5MIN.md) · [10 phút](docs/DEMO-SCRIPT-10MIN.md)
 - [Câu hỏi mentor](docs/MENTOR-QA.md) · [Phạm vi và PR](docs/FUNCTIONAL-SCOPE.md)
 - [Checklist nghiệm thu](docs/ACCEPTANCE-CHECKLIST.md) · [Kết quả test](docs/TEST-REPORT.md) · [Kiểm tra bảo mật](docs/SECURITY-REVIEW.md)
