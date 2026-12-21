@@ -2,16 +2,21 @@
 export const TAX_PARAMETER_SCHEMA_V2 = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   $id: 'https://taxbook.local/schemas/tax-parameter-v2.json',
-  title: 'TaxBook draft tax parameter v2',
+  title: 'TaxBook tax parameter v2',
   type: 'object',
   additionalProperties: false,
   required: [
     'schema_version', 'version', 'status', 'effective_from', 'effective_to',
     'annual_exemption_threshold_vnd', 'industry_groups', 'activity_codes',
-    'brackets', 'legal_basis', 'fixture_context',
+    'brackets', 'legal_basis',
   ],
+  allOf: [{
+    if: { properties: { status: { const: 'APPROVED' } }, required: ['status'] },
+    then: { properties: { id: { type: 'string', minLength: 1 }, approved_by: { type: 'string', minLength: 1 } }, required: ['id', 'approved_by'] },
+  }],
   properties: {
     schema_version: { const: 2 },
+    id: { type: 'string', minLength: 1 },
     version: { type: 'string', minLength: 1 },
     status: { enum: ['DRAFT_UNVERIFIED', 'APPROVED'] },
     approved_by: { type: 'string', minLength: 1 },
@@ -42,7 +47,7 @@ export const TAX_PARAMETER_SCHEMA_V2 = {
       type: 'object', additionalProperties: false, required: ['source_document', 'verified', 'assumptions'],
       properties: {
         source_document: { type: 'string', minLength: 1 },
-        verified: { const: false },
+        verified: { type: 'boolean' },
         assumptions: { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 } },
       },
     },
