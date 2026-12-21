@@ -216,6 +216,9 @@ export class TaxController {
 
   @Post('demo/reminders')
   createDemoReminder(@CurrentUser() user: Principal, @Body() body: TaxDemoReminderScheduleDto) {
+    if (body.days_before === undefined || body.days_before_list !== undefined) {
+      throw new BadRequestException('days_before is required for a single reminder; use the schedule endpoint for a list');
+    }
     return this.demo.createReminder(user, body);
   }
 
