@@ -150,7 +150,7 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Bắt đầu sử dụng ĐT13 POS',
+                'Bắt đầu sử dụng POS',
                 style: AppTypography.headlineSmall,
               ),
               const SizedBox(height: 8),
@@ -344,7 +344,15 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
           .read(businessProfileNotifierProvider.notifier)
           .saveBusinessProfile(profile);
       await ref.read(onboardingRepositoryProvider).setOnboardingCompleted(true);
-      if (mounted) context.go(AppRoutes.sales);
+      if (mounted) {
+        // Mở từ Truy cập nhanh / Tùy chỉnh → quay lại màn trước.
+        // Mở lần đầu (onboarding, không có màn trước) → về Trang chủ.
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go(AppRoutes.home);
+        }
+      }
     } on Exception {
       if (mounted) {
         setState(() {

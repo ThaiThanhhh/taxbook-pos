@@ -6,6 +6,7 @@ import 'package:dt13_pos/core/widgets/app_text_field.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/auth/presentation/utils/register_validators.dart';
+import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
 import 'package:dt13_pos/features/settings/data/shop_profile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -71,16 +72,33 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (!_canSave) return;
     setState(() => _saving = true);
     final current = ref.read(shopProfileProvider).value ?? const ShopProfile();
+    final newShopName = _shopCtrl.text.trim();
     await ref
         .read(shopProfileProvider.notifier)
         .save(
           current.copyWith(
             ownerName: _ownerCtrl.text.trim(),
-            shopName: _shopCtrl.text.trim(),
+            shopName: newShopName,
             address: _addressCtrl.text.trim(),
             taxCode: _taxCtrl.text.trim(),
           ),
         );
+    // Đồng bộ tên quán về nguồn dùng chung (dashboard/thuế đọc từ đây) để
+    // hai màn không lệch nhau. Các trường khác của BusinessProfile giữ nguyên.
+    // Dùng .value (cached) để không block UI; nếu provider chưa load → bỏ qua.
+    final biz = ref.read(businessProfileNotifierProvider).value;
+    if (biz != null && biz.businessName != newShopName) {
+      await ref
+          .read(businessProfileNotifierProvider.notifier)
+          .saveBusinessProfile(
+            biz.copyWith(
+              businessName: newShopName,
+              address: _addressCtrl.text.trim().isEmpty
+                  ? null
+                  : _addressCtrl.text.trim(),
+            ),
+          );
+    }
     if (!mounted) return;
     setState(() => _saving = false);
     ScaffoldMessenger.of(context)
@@ -94,6 +112,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final phone = ref.watch(
       authControllerProvider.select((a) => a.value?.user?.phone ?? ''),
     );
+    // Pre-load businessProfileNotifier để _save() có thể đọc .value đồng bộ.
+    ref.watch(businessProfileNotifierProvider);
     profileAsync.whenData(_populate);
 
     return Scaffold(

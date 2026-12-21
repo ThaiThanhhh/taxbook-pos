@@ -32,7 +32,8 @@ void main() {
     expect(repository.isCompleted, isFalse);
   });
 
-  testWidgets('Lưu hồ sơ hợp lệ và chuyển sang màn hình bán hàng', (
+  // Khi mở từ onboarding (không có màn trước), canPop = false → go(home).
+  testWidgets('Lưu hồ sơ hợp lệ từ onboarding → chuyển về Trang chủ', (
     tester,
   ) async {
     final repository = _MemoryOnboardingRepository();
@@ -55,7 +56,8 @@ void main() {
       findsNothing,
     );
     expect(repository.isCompleted, isTrue);
-    expect(find.text('Bán hàng'), findsOneWidget);
+    // canPop = false (vào thẳng /onboarding) → go(home)
+    expect(find.text('Trang chủ'), findsOneWidget);
   });
 }
 
@@ -73,6 +75,10 @@ GoRouter _testRouter() {
       GoRoute(
         path: '/onboarding',
         builder: (_, _) => const BusinessSetupScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.home,
+        builder: (_, _) => const Scaffold(body: Text('Trang chủ')),
       ),
       GoRoute(
         path: AppRoutes.sales,

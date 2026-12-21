@@ -189,8 +189,14 @@ GoRouter appRouter(Ref ref) {
       ),
       // Sửa khai báo hộ sau khi đã thiết lập: không nằm trong /onboarding*
       // nên auth_redirect không đẩy tài khoản đã setup về Trang chủ.
+      // Chỉ chủ hộ (isOwner) mới được vào; nhân viên bị redirect về /home.
       GoRoute(
         path: AppRoutes.businessSetup,
+        redirect: (context, state) {
+          final authState = ref.read(authControllerProvider);
+          final isOwner = authState.value?.user?.isOwner ?? true;
+          return isOwner ? null : AppRoutes.home;
+        },
         builder: (_, _) => const BusinessSetupScreen(),
       ),
       GoRoute(
