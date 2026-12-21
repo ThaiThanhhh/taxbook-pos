@@ -5,7 +5,7 @@
 **PR demo:** [#83 — feat(demo): add Ledger & Tax mentor web demo](https://github.com/ThaiThanhhh/taxbook-pos/pull/83)
 **Main đã fetch:** `d457a2cf15ee5085e2779caa6e982d3d20c42338`
 **CI main:** [CI run 50776297431](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50776297431) — success.
-**PR #83 HEAD đã fetch:** `c7c8ff7a86b82e001f0b72abd33611129268e864`; backend, CI và OpenAPI đều SUCCESS.
+**PR #83 source HEAD đã kiểm thử:** `c7c8ff7a86b82e001f0b72abd33611129268e864`; backend, CI và OpenAPI đều SUCCESS. Sau đó chỉ cập nhật tài liệu handoff ở commit `e73ebee87f0f6249bfce69366cc87caf4119f876`.
 
 ## Kết luận
 
@@ -81,7 +81,7 @@ Không có endpoint calculate/confirm thuế chính thức, API hoàn tiền m�
 | #77 | OPEN Draft | Tax demo workflow, CI xanh; base #75. Đây là base của #83. |
 | #78 | OPEN Draft | Mobile Issue #72 proposal; Flutter full suite lỗi 21 Auth golden tests ở base lẫn proposal. |
 | #82 | OPEN non-draft | Mobile issue #72 follow-up; targeted CI xanh, chưa có approval/merge. Cùng issue với #78. |
-| #83 | OPEN Draft | HEAD `c7c8ff7a86b82e001f0b72abd33611129268e864`; [CI 50924946582](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924946582) và [Backend 50924946577](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924946577) SUCCESS, gồm PostgreSQL, migration rehearsal, demo hai lượt, production audit và OpenAPI. Base #77, không phải main; chưa có review/comment/approval. |
+| #83 | OPEN Draft | Source HEAD `c7c8ff7a86b82e001f0b72abd33611129268e864` đã xanh: [CI 50924946582](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924946582), [Backend 50924946577](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924946577). Commit tiếp theo `e73ebee` chỉ sửa handoff; checks cho commit tài liệu đang chạy. Base #77, không phải main; chưa có review/comment/approval. |
 | #84 → #85 → #86 | OPEN Draft | Contract Tax → lifecycle implementation → return-export contract; checks xanh. Các PR đang chờ review; #83 chỉ trình diễn sandbox API hiện có và không thay thế chuỗi này. |
 | #87 → #88 → #89 | OPEN Draft | Draft return PDF/XLSX/CSV → alerts/reminders contract → implementation; checks hiện xanh, stacked dependency chain. PR83 chỉ có PDF/XLSX sandbox cũ. |
 | #90 → #91 | OPEN Draft | Ledger filter contract/implementation; checks xanh. Chưa tích hợp vào PR83. |
