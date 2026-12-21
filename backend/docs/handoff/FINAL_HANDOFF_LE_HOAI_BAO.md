@@ -5,12 +5,13 @@
 **PR demo:** [#83 — feat(demo): add Ledger & Tax mentor web demo](https://github.com/ThaiThanhhh/taxbook-pos/pull/83)
 **Main đã fetch:** `d457a2cf15ee5085e2779caa6e982d3d20c42338`
 **CI main:** [CI run 50776297431](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50776297431) — success.
+**PR #83 HEAD đã fetch:** `c7c8ff7a86b82e001f0b72abd33611129268e864`; backend, CI và OpenAPI đều SUCCESS.
 
 ## Kết luận
 
 Nền Ledger, migration rehearsal, snapshot và demo sandbox có bằng chứng kiểm thử tự động; PR #5, #6, #71 và #74 đã merge. Demo PR #83 được mở rộng trên nhánh riêng, dùng HTTP API NestJS và PostgreSQL test thật cho Ledger, Tax sandbox và Reports. Browser E2E cuối cùng PASS, xác minh split-payment/reversal, 11/11 acceptance checks và tải file PDF/XLSX.
 
-Chưa thể kết luận toàn bộ phạm vi Ledger & Tax đã xong 100%. Tax chính thức và nhiều tích hợp liên nhóm còn phụ thuộc policy BA, Sales/Auth thật, các PR đang mở và review của con người. PR #83 vẫn Draft, base là `codex/v8-tax-demo` (HEAD `68884d65`), chưa base trực tiếp lên main; không có review/approval hoặc comment mới tại lần kiểm tra. Không merge và không tuyên bố nghiệm thu thay reviewer.
+Chưa thể kết luận toàn bộ phạm vi Ledger & Tax đã xong 100%. Tax chính thức và nhiều tích hợp liên nhóm còn phụ thuộc policy BA, Sales/Auth thật, các PR đang mở và review của con người. PR #83 vẫn Draft, base là `codex/v8-tax-demo` (HEAD `68884d65`), chưa base trực tiếp lên main; không có review/approval hoặc comment tại lần kiểm tra. Giữ Draft do PR còn phụ thuộc #77 và diff lớn hơn khuyến nghị review nhỏ của CONTRIBUTING. Không merge và không tuyên bố nghiệm thu thay reviewer.
 
 ## Ma trận yêu cầu và trạng thái
 
@@ -34,7 +35,7 @@ Chưa thể kết luận toàn bộ phạm vi Ledger & Tax đã xong 100%. Tax c
 | Tích hợp Sales, Auth/Household và Mobile | WAITING_TEAM_INTEGRATION | Sales thật, quyền thành viên production, outbox/mobile retry và nghiệm thu xuyên ứng dụng không được Web Demo giả lập thay thế. Xem dependency bên dưới. |
 | Migration production | BLOCKED_TEAM_DB_REVIEW | Rehearsal PostgreSQL sạch/upgrade đạt; chưa có numbering, rollout, backup/restore và migration production được DBA/nhóm duyệt. |
 
-Đối chiếu nguồn: [SRS index](../../../docs/srs/README.md), [OpenAPI](../../../api/openapi.yaml), [CONTRIBUTING](../../../CONTRIBUTING.md), [acceptance evidence](ACCEPTANCE.md), [requirement history](REQUIREMENTS_STATUS.md). Không tìm thấy một thư mục ADR chuẩn trong checkout PR #83; các quyết định chưa có policy được giữ ở chế độ demo/draft.
+Đối chiếu nguồn: [SRS index](../../../docs/srs/README.md), [OpenAPI](../../../api/openapi.yaml), [CONTRIBUTING](../../../CONTRIBUTING.md), [acceptance evidence](ACCEPTANCE.md), [requirement history](REQUIREMENTS_STATUS.md). Trên nhánh BA mới nhất `ngoc-thai/BA-lead` (`e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9`) có SRS v1, ADR, tax rules v2.0, `tax/tax-params.v1.json` schema 2/version `2026.2-draft` và TV-01…TV-17. Tài liệu/config đều ghi `DRAFT_UNVERIFIED`; chưa được dùng như policy pháp lý đã duyệt. Các ADR hiện ở trạng thái đề xuất/chờ chốt.
 
 ## API và dữ liệu
 
@@ -80,14 +81,18 @@ Không có endpoint calculate/confirm thuế chính thức, API hoàn tiền m�
 | #77 | OPEN Draft | Tax demo workflow, CI xanh; base #75. Đây là base của #83. |
 | #78 | OPEN Draft | Mobile Issue #72 proposal; Flutter full suite lỗi 21 Auth golden tests ở base lẫn proposal. |
 | #82 | OPEN non-draft | Mobile issue #72 follow-up; targeted CI xanh, chưa có approval/merge. Cùng issue với #78. |
-| #83 | OPEN Draft | Code HEAD `234c5ad8bf86da67a6ecc0930f91253626f81983` đã xanh trên CI run [50924524756](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924524756) và backend run [50924524752](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924524752), gồm PostgreSQL, migration rehearsal, demo hai lượt, production audit và OpenAPI. Sau đó chỉ có cập nhật tài liệu handoff; workflow không chạy lại cho thay đổi docs-only. Base #77, không phải main; chưa có review/comment/approval. |
+| #83 | OPEN Draft | HEAD `c7c8ff7a86b82e001f0b72abd33611129268e864`; [CI 50924946582](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924946582) và [Backend 50924946577](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924946577) SUCCESS, gồm PostgreSQL, migration rehearsal, demo hai lượt, production audit và OpenAPI. Base #77, không phải main; chưa có review/comment/approval. |
+| #84 → #85 → #86 | OPEN Draft | Contract Tax → lifecycle implementation → return-export contract; checks xanh. Các PR đang chờ review; #83 chỉ trình diễn sandbox API hiện có và không thay thế chuỗi này. |
 | #87 → #88 → #89 | OPEN Draft | Draft return PDF/XLSX/CSV → alerts/reminders contract → implementation; checks hiện xanh, stacked dependency chain. PR83 chỉ có PDF/XLSX sandbox cũ. |
 | #90 → #91 | OPEN Draft | Ledger filter contract/implementation; checks xanh. Chưa tích hợp vào PR83. |
 | #92 | OPEN Draft, base main | Backend/OpenAPI pass; Sales test và Flutter base/proposal fail. Không dùng PR92 làm bằng chứng CI xanh cho demo. |
+| #58 / #81 | OPEN Draft / OPEN non-draft | #58 Sales offline/lock của Dũng có CI xanh; #81 Mobile UI có targeted CI xanh. Không sửa hoặc thay thế phần của chủ sở hữu. |
+
+PR #76 và #83 cùng chứa các file Reports backend; so sánh nội dung module cho thấy source `backend/src/modules/reports/*` hiện giống nhau. #76 còn có workflow Sales/Catalog riêng, #83 có UI/browser demo. Trước khi merge cần chọn một nguồn module Reports hoặc retarget/rebase để tránh đưa cùng code hai lần; không tạo thêm PR Reports.
 
 CI main mới nhất khi kiểm tra: [run 50776297431](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50776297431) SUCCESS trên main SHA `d457a2c`. PR #83 chưa có reviewer, comment hoặc approval. Theo CONTRIBUTING, PR cần ít nhất một review, CI xanh; PR lớn hơn khuyến nghị 400 dòng nên cần reviewer xác nhận phạm vi/chunking. Giữ PR #83 Draft và không merge.
 
-Git author được xác minh: `Lê Hoài Bảo <lehoaibao.090105@gmail.com>`. Git ghi nhận 229 commit objects reachable từ refs đã fetch với đúng author name/email trước các checkpoint demo mới; đó là lịch sử refs toàn repo, không phải 229 commit riêng của PR #83 hoặc 229 commit đã merge. Xem [commit list của GitHub author](https://github.com/ThaiThanhhh/taxbook-pos/commits?author=052205001004). Checkpoint demo đã tạo trước cập nhật này:
+Git author được xác minh: `Lê Hoài Bảo <lehoaibao.090105@gmail.com>`. Trên refs hiện fetch, Git đếm 255 commit objects có email author này trên tất cả refs; `origin/main` chứa 40; phạm vi PR #83 từ base hiện tại có 42 commit, và cả 42 đều có author `lehoaibao.090105@gmail.com`. Đây là số liệu commit Git (không phải số lượng dòng code hay số PR đã merge). Xem [42 commit của PR #83](https://github.com/ThaiThanhhh/taxbook-pos/pull/83/commits) và [commit list của GitHub author](https://github.com/ThaiThanhhh/taxbook-pos/commits?author=052205001004). Các checkpoint demo gần nhất:
 
 - [52dd9d1c46d4f7e98560b28315947442ad419e9c](https://github.com/ThaiThanhhh/taxbook-pos/commit/52dd9d1c46d4f7e98560b28315947442ad419e9c) — input split-payment và hiển thị tax scope.
 - [2081371eb8d9049f724035541e7441fe9468cef1](https://github.com/ThaiThanhhh/taxbook-pos/commit/2081371eb8d9049f724035541e7441fe9468cef1) — Chrome E2E và ảnh nghiệm thu.
@@ -95,6 +100,7 @@ Git author được xác minh: `Lê Hoài Bảo <lehoaibao.090105@gmail.com>`. G
 - [12a8e6a5451700af89b013c00b439d37844ea86e](https://github.com/ThaiThanhhh/taxbook-pos/commit/12a8e6a5451700af89b013c00b439d37844ea86e) — chỉnh format tài liệu.
 - [a20efa010c0ba8e96e847c230e063eea6153b0aa](https://github.com/ThaiThanhhh/taxbook-pos/commit/a20efa010c0ba8e96e847c230e063eea6153b0aa) — cập nhật SHA/CI trong handoff.
 - [234c5ad8bf86da67a6ecc0930f91253626f81983](https://github.com/ThaiThanhhh/taxbook-pos/commit/234c5ad8bf86da67a6ecc0930f91253626f81983) — kiểm tra UI so với payload report/tax API.
+- [328c1ab06f242ad4d9bdff8fe8196e8fefeb9ba6](https://github.com/ThaiThanhhh/taxbook-pos/commit/328c1ab06f242ad4d9bdff8fe8196e8fefeb9ba6) và [c7c8ff7a86b82e001f0b72abd33611129268e864](https://github.com/ThaiThanhhh/taxbook-pos/commit/c7c8ff7a86b82e001f0b72abd33611129268e864) — chốt SHA/CI và làm rõ revision code đã kiểm thử.
 
 ## Hướng dẫn chạy demo
 
