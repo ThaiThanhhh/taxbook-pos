@@ -14,6 +14,9 @@ body { margin: 0; min-height: 100vh; display: grid; grid-template-columns: 248px
 button, input { font: inherit; }
 a { color: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
+a.button { display: inline-flex; min-height: 42px; align-items: center; padding: .57rem .82rem; border: 1px solid var(--line); border-radius: 8px; background: white; color: #203149; font-size: .93rem; font-weight: 620; text-decoration: none; }
+a.button:hover { border-color: #9cafc2; background: #f8fbfe; }
+a.button[aria-disabled='true'] { opacity: .57; pointer-events: none; }
 :focus-visible { outline: 3px solid #2ca58a; outline-offset: 3px; }
 .skip { position: fixed; z-index: 2; left: .75rem; top: .75rem; transform: translateY(-200%); background: white; padding: .5rem .75rem; }
 .skip:focus { transform: translateY(0); }

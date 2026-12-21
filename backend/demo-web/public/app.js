@@ -19,7 +19,7 @@ const views = {
   ocr: { title: 'Xác nhận OCR', subtitle: 'Dữ liệu OCR mẫu 30.000 VNĐ chỉ vào sổ sau khi xác nhận.', actions: ['ocr', 'confirm'] },
   bank: { title: 'Đối soát ngân hàng', subtitle: 'Nhập demo-bank.csv rồi xác nhận gợi ý có số tiền và ngày phù hợp.', actions: ['import', 'upload', 'match', 'unmatch', 'locked'] },
   summary: { title: 'Tổng hợp theo kỳ', subtitle: 'Doanh thu và chi phí từ bút toán đã ghi. Không cộng lại CASH/BANK.', actions: [] },
-  tax: { title: 'Snapshot kỳ thuế', subtitle: 'Dữ liệu đầu vào DRAFT cho kỳ tháng 10/2026. Chưa tính nghĩa vụ thuế.', actions: ['snapshot', 'reload', 'edit', 'check'] },
+  tax: { title: 'Snapshot kỳ thuế', subtitle: 'Fixture thử nghiệm tháng 10/2026. Không phải kết quả khai thuế chính thức.', actions: ['snapshot', 'reload', 'edit', 'check', 'taxconfirm', 'taxalerts', 'taxreminder'] },
   security: { title: 'Bảo mật và kiểm thử', subtitle: 'JWT, phạm vi hộ kinh doanh, transaction và migration', actions: ['security', 'isolation', 'concurrent', 'rollback', 'locked', 'migration'] },
   auto: { title: 'Kịch bản tự động', subtitle: 'Chạy các bước trên schema sạch và xem kết quả thực tế.', actions: ['run', 'reset'] },
 };
@@ -31,6 +31,7 @@ const labels = {
   check: 'Kiểm tra snapshot', isolation: 'Kiểm tra cách ly dữ liệu', concurrent: 'Thử ghi đồng thời',
   locked: 'Thử kỳ đã khóa', security: 'Chạy kiểm tra bảo mật', migration: 'Kiểm tra migration',
   run: 'Chạy toàn bộ demo', reset: 'Khôi phục dữ liệu demo',
+  taxconfirm: 'Xác nhận kỳ demo', taxalerts: 'Tạo cảnh báo demo', taxreminder: 'Tạo nhắc hạn demo',
 };
 
 const $ = id => document.getElementById(id);
@@ -207,6 +208,33 @@ function snapshotCard(snapshot) {
     ['Doanh thu snapshot', money(snapshot.totals?.revenue_vnd)], ['Chi phí snapshot', money(snapshot.totals?.expense_vnd)],
     ['Kết quả thuế', snapshot.tax_result == null ? 'Chưa tính' : JSON.stringify(snapshot.tax_result)],
   ]);
+}
+
+function taxDemoCard(demo) {
+  const panel = card('Tax API sandbox · không chính thức',
+    element('p', 'Tham số fixture chưa được BA duyệt. Xác nhận, cảnh báo và reminder chỉ lưu bản demo; không gửi thông báo.', 'muted'));
+  panel.append(details('Kết quả Tax demo', [
+    ['Parameter version', demo?.parameter?.version ?? 'Chưa tạo'],
+    ['Confirmation', demo?.confirmation?.status ?? 'Chưa xác nhận'],
+    ['Official', String(demo?.confirmation?.official ?? false)],
+    ['Tax demo result', demo?.confirmation?.calculation ? JSON.stringify(demo.confirmation.calculation) : 'Chưa có'],
+  ]));
+  const links = element('div', null, 'actions');
+  for (const format of ['pdf','xlsx']) {
+    const link = element('a', `Tải bản nháp ${format.toUpperCase()}`);
+    link.href = `/tax/return-draft?format=${format}&household=${encodeURIComponent(household)}`;
+    link.className = 'button';
+    if (!demo?.confirmation) link.setAttribute('aria-disabled', 'true');
+    links.append(link);
+  }
+  panel.append(links);
+  panel.append(table('Cảnh báo ngưỡng demo', ['Mức', 'Doanh thu', 'Ngưỡng', 'Đã gửi'], items(demo?.alerts).map(row => [
+    row.alert_level, money(Number(row.revenue_vnd)), money(Number(row.threshold_vnd)), String(row.delivered),
+  ]), 'Chưa tạo cảnh báo fixture.'));
+  panel.append(table('Reminder demo', ['Kỳ', 'Hạn', 'Nhắc từ ngày', 'Múi giờ', 'Đã gửi'], items(demo?.reminders).map(row => [
+    row.period_label, row.due_on, row.remind_on, row.timezone, String(row.delivered),
+  ]), 'Chưa tạo lịch nhắc fixture.'));
+  return panel;
 }
 
 function control(name, label, type, initial, choices = []) {
@@ -442,7 +470,7 @@ function render() {
     summary: () => [filters(), metrics(summary?.totals), chart(summary?.totals),
       ...(summaryMode !== 'month' ? [summaryTable('Theo ngày', summary?.day)] : []),
       ...(summaryMode !== 'day' ? [summaryTable('Theo tháng', summary?.month)] : [])],
-    tax: () => [card('Hộ kinh doanh', householdChooser()), snapshotCard(state?.snapshot)],
+    tax: () => [card('Hộ kinh doanh', householdChooser()), snapshotCard(state?.snapshot), taxDemoCard(state?.tax_demo)],
     security: () => [card('Hộ kinh doanh', householdChooser()), ...acceptancePanel(), eventTable('Kiểm tra đã chạy', events.filter(event => ['security', 'isolation', 'concurrent', 'rollback', 'locked', 'migration'].includes(event.action)))],
     auto: () => [eventTable('Nhật ký chạy demo', events)],
   };
