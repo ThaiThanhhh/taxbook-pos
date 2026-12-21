@@ -1217,6 +1217,7 @@ paths:
   /admin/tax-param-sets/{parameter_id}:
     get:
       tags: [Admin]
+      summary: Read one tax parameter version
       operationId: getTaxParamSet
       parameters:
         - name: parameter_id
@@ -1234,6 +1235,7 @@ paths:
   /admin/tax-param-sets/{parameter_id}/audit:
     get:
       tags: [Admin]
+      summary: Read audit events for a tax parameter version
       operationId: getTaxParamSetAudit
       parameters:
         - name: parameter_id
