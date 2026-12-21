@@ -72,6 +72,14 @@ shape; no index or schema change is included here.
 | 1,000 | 143.80 | 6,953.86 | 98.61 / 112.43 / 112.88 | 600 | 100% | 100% / 85.71% |
 | 5,000 | 559.84 | 8,931.13 | 463.25 / 531.27 / 552.52 | 3,000 | 100% | 100% / 85.71% |
 
+Coverage uses suggested statement lines / all statement lines. In this fixture it is
+60% for each size (60/100, 300/500, 600/1,000, and 3,000/5,000). Coverage over
+non-ambiguous statement rows is 66.67% because that denominator also includes the
+known same-date/different-amount, same-amount/different-date, and statement-only rows.
+All ambiguous rows were abstained (100% ambiguity abstention). The recall that counts
+ambiguous rows as positives is shown only as a conservative diagnostic; it is not the
+primary acceptance metric because the BA has not defined how ambiguity is scored.
+
 Across each dataset, all suggestions were correct, with zero false suggestions, zero
 automatic matches, and zero confirmed matches after import. Ambiguous exact rows were
 abstained; same-amount/wrong-date, same-date/wrong-amount, extras and missing ledger
