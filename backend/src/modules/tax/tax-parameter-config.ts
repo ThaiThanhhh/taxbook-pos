@@ -27,7 +27,7 @@ export interface V2TaxParameter {
   activity_codes: Readonly<Record<string, { industry_group: IndustryGroup }>>;
   brackets: readonly Readonly<Record<string, unknown>>[];
   legal_basis: readonly string[];
-  fixture_context: Readonly<Record<string, unknown>>;
+  fixture_context?: Readonly<Record<string, unknown>>;
   raw: Readonly<Record<string, unknown>>;
 }
 
