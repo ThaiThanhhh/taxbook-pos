@@ -80,7 +80,7 @@ Không có endpoint calculate/confirm thuế chính thức, API hoàn tiền m�
 | #77 | OPEN Draft | Tax demo workflow, CI xanh; base #75. Đây là base của #83. |
 | #78 | OPEN Draft | Mobile Issue #72 proposal; Flutter full suite lỗi 21 Auth golden tests ở base lẫn proposal. |
 | #82 | OPEN non-draft | Mobile issue #72 follow-up; targeted CI xanh, chưa có approval/merge. Cùng issue với #78. |
-| #83 | OPEN Draft | HEAD `234c5ad8bf86da67a6ecc0930f91253626f81983`; CI run [50924524756](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924524756) và backend run [50924524752](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924524752) SUCCESS, gồm PostgreSQL, migration rehearsal, demo hai lượt, production audit và OpenAPI. Base #77, không phải main; chưa có review/comment/approval. |
+| #83 | OPEN Draft | Code HEAD `234c5ad8bf86da67a6ecc0930f91253626f81983` đã xanh trên CI run [50924524756](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924524756) và backend run [50924524752](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924524752), gồm PostgreSQL, migration rehearsal, demo hai lượt, production audit và OpenAPI. Sau đó chỉ có cập nhật tài liệu handoff; workflow không chạy lại cho thay đổi docs-only. Base #77, không phải main; chưa có review/comment/approval. |
 | #87 → #88 → #89 | OPEN Draft | Draft return PDF/XLSX/CSV → alerts/reminders contract → implementation; checks hiện xanh, stacked dependency chain. PR83 chỉ có PDF/XLSX sandbox cũ. |
 | #90 → #91 | OPEN Draft | Ledger filter contract/implementation; checks xanh. Chưa tích hợp vào PR83. |
 | #92 | OPEN Draft, base main | Backend/OpenAPI pass; Sales test và Flutter base/proposal fail. Không dùng PR92 làm bằng chứng CI xanh cho demo. |
