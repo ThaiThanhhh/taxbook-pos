@@ -28,7 +28,7 @@ void main() {
             category: 'SERVICE',
           ),
         ],
-        hasMore: false,
+        nextCursor: null,
       );
       const expensePage = LedgerPage(
         items: [
@@ -41,7 +41,7 @@ void main() {
             category: 'SERVICE',
           ),
         ],
-        hasMore: false,
+        nextCursor: null,
       );
 
       await tester.pumpWidget(
@@ -95,9 +95,9 @@ void main() {
           category: 'GOODS_DISTRIBUTION',
         ),
       ],
-      hasMore: false,
+      nextCursor: null,
     );
-    const emptyExpensePage = LedgerPage(items: [], hasMore: false);
+    const emptyExpensePage = LedgerPage(items: [], nextCursor: null);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -131,7 +131,7 @@ void main() {
   ) async {
     final from = DateTime(2026, 1, 1);
     final to = DateTime(2026, 12, 31);
-    const emptyPage = LedgerPage(items: [], hasMore: false);
+    const emptyPage = LedgerPage(items: [], nextCursor: null);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -162,7 +162,7 @@ void main() {
     (tester) async {
       final from = DateTime(2026, 1, 1);
       final to = DateTime(2026, 12, 31);
-      const emptyPage = LedgerPage(items: [], hasMore: false);
+      const emptyPage = LedgerPage(items: [], nextCursor: null);
       const period = TaxPeriodResult(
         id: 'period-2026',
         label: 'Năm 2026',
