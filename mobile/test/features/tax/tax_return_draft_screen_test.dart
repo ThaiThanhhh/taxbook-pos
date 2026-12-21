@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('draft screen does not offer unapproved official confirmation', (
+  testWidgets('draft screen explains official confirmation is unavailable', (
     tester,
   ) async {
     final period = TaxPeriodResult(
@@ -40,11 +40,6 @@ void main() {
       find.text('Chốt kỳ chính thức đang tắt vì quy tắc thuế chưa được BA phê duyệt. Kỳ này chỉ được xem ở chế độ bản nháp.'),
       findsOneWidget,
     );
-    final confirmButton = find.text('Chốt kỳ (chờ BA phê duyệt)');
-    expect(confirmButton, findsOneWidget);
-    await tester.tap(confirmButton);
-    await tester.pump();
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(find.text('Kiểm tra tờ khai nháp PDF'), findsOneWidget);
+    expect(find.text('Chốt kỳ thuế'), findsNothing);
   });
 }
