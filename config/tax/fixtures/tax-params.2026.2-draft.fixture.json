@@ -33,6 +33,8 @@
       "vat_formula": { "method": "REVENUE_TIMES_ACTIVITY_RATE", "base": "FULL_REVENUE" },
       "pit_formula": {
         "method": "CHOICE",
+        "threshold_ref": "annual_exemption_threshold_vnd",
+        "rate_ref": "industry_groups.pit_ratio",
         "alternatives": ["EXCESS_REVENUE_TIMES_ACTIVITY_RATIO", "PROFIT_TIMES_RATE"]
       },
       "filing_period": "QUARTERLY_END_OF_NEXT_MONTH", "annual_settlement": "PROFIT_METHOD_ONLY"
