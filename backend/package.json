@@ -27,6 +27,7 @@
     "db:bootstrap": "npm run build && node --env-file-if-exists=.env dist/bootstrap-db.js",
     "test:migrations": "npm run build && node --test dist/rehearsal/migrations.test.js",
     "demo:ledger": "npm run build && node dist/rehearsal/demo.js",
+    "benchmark:ledger": "npm run build && node dist/rehearsal/ledger-benchmark.js",
     "invoice:worker": "node --env-file-if-exists=.env dist/modules/invoice/invoice-worker.cli.js --watch"
   },
   "dependencies": {
