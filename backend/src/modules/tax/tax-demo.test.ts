@@ -56,6 +56,8 @@ test('admin-created tax parameters are forced to unverified draft and never carr
     let inserted: unknown[] = [];
     const writer = new TaxDemoService({ query: async (_sql: string, values: unknown[]) => { inserted = values; return { rows: [] }; } } as never);
     const result = await writer.createDraft(principal, { ...params, status: 'APPROVED', approved_by: 'caller-supplied' });
+    assert.equal(result.id, inserted[0]);
+    assert.match(result.id, /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
     assert.equal(result.status, 'DRAFT_UNVERIFIED');
     assert.equal(result.official, false);
     assert.equal(JSON.parse(String(inserted[4])).status, 'DRAFT_UNVERIFIED');
