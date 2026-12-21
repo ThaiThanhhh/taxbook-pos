@@ -6,11 +6,22 @@ import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/core/network/network_providers.dart';
 import 'package:dt13_pos/features/ledger/domain/bank_statement_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+class BankStatementRepositoryException implements Exception {
+  const BankStatementRepositoryException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
 
 class BankStatementRepository {
   BankStatementRepository(this._api);
 
   final ApiClient _api;
+  static const Uuid _uuid = Uuid();
   static const Duration _requestTimeout = Duration(seconds: 3);
   final Map<String, BankLine> _knownLines = {};
   final List<BankLine> _offlineLines = _demoLines();
@@ -98,22 +109,29 @@ class BankStatementRepository {
     return BankStatementMatchResult(items: items, isOfflineFallback: true);
   }
 
-  Future<BankLine> matchLine(String lineId, {required bool matched}) async {
+  Future<BankLine> matchLine(
+    String lineId, {
+    required bool matched,
+    String? idempotencyKey,
+  }) async {
     final line = _knownLines[lineId];
     if (line == null) {
       throw StateError('Không tìm thấy dòng sao kê cần đối soát.');
     }
+    final isDemoOfflineLine = _offlineLines.any((item) => item.id == lineId);
     final action = matched ? 'CONFIRM' : 'UNMATCH';
     final ledgerId = line.suggestedLedgerId ?? line.matchedLedgerId;
     if (matched && (ledgerId == null || ledgerId.isEmpty)) {
       throw StateError('Dòng sao kê chưa có bút toán gợi ý để chốt khớp.');
     }
 
+    final key = _resolveIdempotencyKey(idempotencyKey);
     try {
       final response = await _api
           .post<Map<String, dynamic>>(
             '/bank-statements/${Uri.encodeComponent(lineId)}/match',
             data: {'action': action, if (matched) 'ledger_id': ledgerId},
+            options: Options(headers: {'Idempotency-Key': key}),
           )
           .timeout(_requestTimeout);
       final data = response.data;
@@ -124,11 +142,56 @@ class BankStatementRepository {
       _knownLines[lineId] = updated;
       return updated;
     } on TimeoutException {
-      return _updateLineLocally(lineId, line, matched: matched);
+      if (isDemoOfflineLine) {
+        return _updateLineLocally(lineId, line, matched: matched);
+      }
+      throw const BankStatementRepositoryException(
+        'Mất kết nối máy chủ. Chưa lưu được đối soát — bấm thử lại khi có mạng.',
+      );
     } on DioException catch (error) {
-      if (!_shouldUseOfflineFallback(error)) rethrow;
-      return _updateLineLocally(lineId, line, matched: matched);
+      if (isDemoOfflineLine && _shouldUseOfflineFallback(error)) {
+        return _updateLineLocally(lineId, line, matched: matched);
+      }
+      throw _toMatchException(error);
     }
+  }
+
+  String _resolveIdempotencyKey(String? idempotencyKey) {
+    final trimmed = idempotencyKey?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) return trimmed;
+    return _uuid.v4();
+  }
+
+  BankStatementRepositoryException _toMatchException(DioException error) {
+    if (_shouldUseOfflineFallback(error)) {
+      return const BankStatementRepositoryException(
+        'Mất kết nối máy chủ. Chưa lưu được đối soát — bấm thử lại khi có mạng.',
+      );
+    }
+    final statusCode = error.response?.statusCode;
+    if (statusCode == 409) {
+      return const BankStatementRepositoryException(
+        'Không thể cập nhật đối soát do kỳ kế toán đã khóa hoặc dữ liệu xung đột (409).',
+      );
+    }
+    if (statusCode == 422) {
+      return const BankStatementRepositoryException(
+        'Thông tin đối soát không hợp lệ (422). Vui lòng kiểm tra lại.',
+      );
+    }
+    if (statusCode == 403) {
+      return const BankStatementRepositoryException(
+        'Chỉ chủ hộ hoặc kế toán mới được đối soát sao kê.',
+      );
+    }
+    if (statusCode == 401) {
+      return const BankStatementRepositoryException(
+        'Phiên làm việc đã hết hạn.',
+      );
+    }
+    return BankStatementRepositoryException(
+      'Không thể cập nhật đối soát (lỗi máy chủ $statusCode).',
+    );
   }
 
   BankLine matchOfflineLine(String lineId, {required bool matched}) {

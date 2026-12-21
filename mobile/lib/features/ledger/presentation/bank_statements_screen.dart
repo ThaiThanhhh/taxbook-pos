@@ -15,6 +15,7 @@ import 'package:dt13_pos/features/ledger/domain/bank_statement_model.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 class BankStatementsScreen extends ConsumerStatefulWidget {
   const BankStatementsScreen({super.key});
@@ -30,10 +31,12 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
       '2026-12-01,Thanh toan don hang mau,1250000\n'
       '2026-12-02,Mua vat tu mau,-350000\n';
 
+  static const Uuid _uuid = Uuid();
   String? _selectedStatus = 'MATCHED';
   bool _isImporting = false;
   final Set<String> _matchingLineIds = {};
   final Map<String, BankLine> _offlineLineUpdates = {};
+  final Map<String, String> _pendingMatchKeys = {};
 
   Future<void> _pickCsv() async {
     try {
@@ -108,12 +111,17 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
       }
       return;
     }
+    final matched = line.status != 'MATCHED';
+    final actionKey = '${line.id}:${matched ? 'CONFIRM' : 'UNMATCH'}';
+    final idempotencyKey = _pendingMatchKeys.putIfAbsent(actionKey, _uuid.v4);
     setState(() => _matchingLineIds.add(line.id));
     try {
       final updated = await repository.matchLine(
         line.id,
-        matched: line.status != 'MATCHED',
+        matched: matched,
+        idempotencyKey: idempotencyKey,
       );
+      _pendingMatchKeys.remove(actionKey);
       if (!mounted) return;
       _showMessage(
         updated.status == 'MATCHED' ? 'Đã chốt khớp.' : 'Đã bỏ khớp.',

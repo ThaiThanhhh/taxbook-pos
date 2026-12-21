@@ -18,15 +18,41 @@ class _CapturingLedgerRepository extends LedgerRepository {
 
   LedgerEntry? createdEntry;
   String? confirmedExpenseId;
+  final List<String?> createKeys = [];
+  final List<String?> confirmKeys = [];
+  int failCreateAttempts = 0;
+  int failConfirmAttempts = 0;
 
   @override
-  Future<String> createOcrExpense(LedgerEntry entry) async {
+  Future<String> createOcrExpense(
+    LedgerEntry entry, {
+    String? idempotencyKey,
+  }) async {
+    createKeys.add(idempotencyKey);
+    if (failCreateAttempts > 0) {
+      failCreateAttempts--;
+      throw const LedgerException(
+        'Cần kết nối mạng để ghi sổ chi phí.',
+        kind: LedgerErrorKind.offline,
+      );
+    }
     createdEntry = entry;
     return 'expense-1';
   }
 
   @override
-  Future<void> confirmExpense(String expenseId) async {
+  Future<void> confirmExpense(
+    String expenseId, {
+    String? idempotencyKey,
+  }) async {
+    confirmKeys.add(idempotencyKey);
+    if (failConfirmAttempts > 0) {
+      failConfirmAttempts--;
+      throw const LedgerException(
+        'Cần kết nối mạng để ghi sổ chi phí.',
+        kind: LedgerErrorKind.offline,
+      );
+    }
     confirmedExpenseId = expenseId;
   }
 }
@@ -120,5 +146,54 @@ void main() {
     expect(entry.category, 'Văn phòng phẩm');
     expect(entry.note, '0123456789');
     expect(repository.confirmedExpenseId, 'expense-1');
+    expect(repository.createKeys.single, isNotNull);
+    expect(repository.confirmKeys.single, isNotNull);
+  });
+
+  testWidgets('thử lại sau lỗi confirm tái sử dụng đúng Idempotency-Key cũ', (
+    tester,
+  ) async {
+    repository.failConfirmAttempts = 1;
+    await tester.pumpWidget(buildScreen());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Xác nhận & Ghi sổ chi phí'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cần kết nối mạng để ghi sổ chi phí.'), findsOneWidget);
+    expect(repository.createKeys, hasLength(1));
+    expect(repository.confirmKeys, hasLength(1));
+
+    ScaffoldMessenger.of(
+      tester.element(find.byType(Scaffold)),
+    ).hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xác nhận & Ghi sổ chi phí'));
+    await tester.pumpAndSettle();
+    expect(repository.createKeys, hasLength(1));
+    expect(repository.confirmKeys, hasLength(2));
+    expect(repository.confirmKeys[0], isNotNull);
+    expect(repository.confirmKeys[1], repository.confirmKeys[0]);
+  });
+
+  testWidgets('thử lại sau lỗi create giữ nguyên Idempotency-Key cũ', (
+    tester,
+  ) async {
+    repository.failCreateAttempts = 1;
+    await tester.pumpWidget(buildScreen());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Xác nhận & Ghi sổ chi phí'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cần kết nối mạng để ghi sổ chi phí.'), findsOneWidget);
+
+    ScaffoldMessenger.of(
+      tester.element(find.byType(Scaffold)),
+    ).hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xác nhận & Ghi sổ chi phí'));
+    await tester.pumpAndSettle();
+    expect(repository.createKeys, hasLength(2));
+    expect(repository.createKeys[0], isNotNull);
+    expect(repository.createKeys[1], repository.createKeys[0]);
   });
 }

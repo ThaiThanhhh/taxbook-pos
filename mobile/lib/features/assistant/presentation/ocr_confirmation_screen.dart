@@ -11,6 +11,7 @@ import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:uuid/uuid.dart';
 
 const _expenseCategories = [
   'Văn phòng phẩm',
@@ -42,7 +43,11 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
   late final TextEditingController taxCodeController;
   late final TextEditingController invoiceDateController;
   late final TextEditingController totalAmountController;
+  static const Uuid _uuid = Uuid();
   String? _pendingExpenseId;
+  String? _createIdempotencyKey;
+  String? _createPayloadFingerprint;
+  String? _confirmIdempotencyKey;
 
   @override
   void initState() {
@@ -392,18 +397,33 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
       return;
     }
 
+    final payloadFingerprint =
+        '${entry.entryDate}|${entry.amountVnd}|${entry.category ?? ''}|${entry.note ?? ''}';
+
     ref.read(formProvider.notifier).setSubmitting(true);
     try {
       final repository = ref.read(ledgerRepositoryProvider);
       if (_pendingExpenseId == null) {
-        final expenseId = await repository.createOcrExpense(entry);
+        if (_createIdempotencyKey == null ||
+            _createPayloadFingerprint != payloadFingerprint) {
+          _createIdempotencyKey = _uuid.v4();
+          _createPayloadFingerprint = payloadFingerprint;
+        }
+        final expenseId = await repository.createOcrExpense(
+          entry,
+          idempotencyKey: _createIdempotencyKey,
+        );
         if (mounted) {
           setState(() => _pendingExpenseId = expenseId);
         } else {
           _pendingExpenseId = expenseId;
         }
       }
-      await repository.confirmExpense(_pendingExpenseId!);
+      _confirmIdempotencyKey ??= _uuid.v4();
+      await repository.confirmExpense(
+        _pendingExpenseId!,
+        idempotencyKey: _confirmIdempotencyKey,
+      );
 
       final entryDate = DateTime.parse(entry.entryDate);
       ref.invalidate(
