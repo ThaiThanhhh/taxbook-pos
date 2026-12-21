@@ -1,6 +1,7 @@
 import Ajv2020, { AnySchema } from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
 import { TAX_PARAMETER_SCHEMA_V2 } from './tax-parameter.schema.v2';
+import { validateV2TaxParameterSemantics } from './tax-parameter-validation';
 
 export const INDUSTRY_GROUPS = [
   'GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER',
@@ -47,5 +48,7 @@ export function parseV2TaxParameter(raw: unknown): V2TaxParameter {
     const errors = validateV2Schema.errors?.map(error => `${error.instancePath || '/'} ${error.message}`).join('; ');
     throw new Error(`Invalid v2 tax parameter schema: ${errors ?? 'expected a JSON object'}`);
   }
-  return immutableCopy({ ...structuredClone(raw), raw: structuredClone(raw) }) as unknown as V2TaxParameter;
+  const parsed = { ...structuredClone(raw), raw: structuredClone(raw) } as unknown as V2TaxParameter;
+  validateV2TaxParameterSemantics(parsed);
+  return immutableCopy(parsed);
 }
