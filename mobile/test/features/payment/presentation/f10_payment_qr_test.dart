@@ -88,6 +88,17 @@ Future<void> _pump(
 Finder get _confirmButton =>
     find.widgetWithText(FilledButton, PaymentScreen.confirmLabel);
 
+/// PNG 1×1 hợp lệ, đủ để Image.memory vẽ trong test.
+const _ownerQr =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+BankSettings _withOwnerQr() => const BankSettings(
+  bankBin: '970415',
+  accountNumber: '1234567890',
+  accountName: 'NGUYEN VAN A',
+  qrImageBase64: _ownerQr,
+);
+
 Future<void> _switchToQr(WidgetTester tester) async {
   await tester.tap(find.byKey(PaymentScreen.tabQrKey));
   await tester.pumpAndSettle();
@@ -109,7 +120,9 @@ void main() {
     );
     await _switchToQr(tester);
     expect(find.byType(QrImageView), findsNothing);
+    expect(find.byKey(PaymentScreen.qrViewKey), findsNothing);
     expect(find.text(PaymentScreen.noAccountMessage), findsOneWidget);
+    expect(tester.widget<FilledButton>(_confirmButton).onPressed, isNull);
   });
 
   // F10-2: missing account_number → không có QR
@@ -127,8 +140,10 @@ void main() {
     expect(find.byType(QrImageView), findsNothing);
   });
 
-  // F10-3: đủ 3 trường → có QR
-  testWidgets('f10_complete_settings_shows_qr', (tester) async {
+  // Đủ số tài khoản nhưng chưa tải ảnh QR → không tự sinh mã.
+  testWidgets('f10_complete_settings_without_image_no_generated_qr', (
+    tester,
+  ) async {
     await _pump(
       tester,
       request: const CheckoutRequest(totalVnd: 45000, itemCount: 1),
@@ -139,23 +154,24 @@ void main() {
       ),
     );
     await _switchToQr(tester);
-    expect(find.byType(QrImageView), findsOneWidget);
-    expect(find.byKey(PaymentScreen.qrViewKey), findsOneWidget);
+    expect(find.byType(QrImageView), findsNothing);
+    expect(find.byKey(PaymentScreen.qrViewKey), findsNothing);
+    expect(find.text(PaymentScreen.noAccountMessage), findsOneWidget);
+    expect(tester.widget<FilledButton>(_confirmButton).onPressed, isNull);
   });
 
-  // F10-4: trước SaveOrder, addInfo là placeholder
-  testWidgets('f10_pending_add_info_shown', (tester) async {
+  // Có ảnh QR chủ hộ → hiện ảnh, không widget QR tự sinh.
+  testWidgets('f10_owner_qr_image_shown', (tester) async {
     await _pump(
       tester,
       request: const CheckoutRequest(totalVnd: 45000, itemCount: 1),
-      bankSettings: const BankSettings(
-        bankBin: '970415',
-        accountNumber: '1234567890',
-        accountName: 'Nguyen Van A',
-      ),
+      bankSettings: _withOwnerQr(),
     );
     await _switchToQr(tester);
-    expect(find.text(PaymentScreen.pendingAddInfo), findsOneWidget);
+    expect(find.byType(QrImageView), findsNothing);
+    expect(find.byKey(PaymentScreen.qrViewKey), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.text(PaymentScreen.qrHint), findsOneWidget);
   });
 
   // F10-5: nút Đã nhận tiền trên tab QR enabled khi có payload
@@ -163,11 +179,7 @@ void main() {
     await _pump(
       tester,
       request: const CheckoutRequest(totalVnd: 45000, itemCount: 1),
-      bankSettings: const BankSettings(
-        bankBin: '970415',
-        accountNumber: '1234567890',
-        accountName: 'Nguyen Van A',
-      ),
+      bankSettings: _withOwnerQr(),
     );
     await _switchToQr(tester);
     expect(tester.widget<FilledButton>(_confirmButton).onPressed, isNotNull);
@@ -179,11 +191,7 @@ void main() {
     await _pump(
       tester,
       request: const CheckoutRequest(totalVnd: 45000, itemCount: 1),
-      bankSettings: const BankSettings(
-        bankBin: '970415',
-        accountNumber: '1234567890',
-        accountName: 'Nguyen Van A',
-      ),
+      bankSettings: _withOwnerQr(),
       onResult: (r) => result = r,
     );
     await _switchToQr(tester);

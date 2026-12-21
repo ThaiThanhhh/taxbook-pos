@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:dt13_pos/core/db/outbox_summary_provider.dart';
+import 'package:dt13_pos/core/ports/outbox_summary.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
@@ -94,6 +96,11 @@ Future<_Harness> _pumpSettings(
         ...authTestOverrides(store: storage),
         bankSettingsStoreProvider.overrideWithValue(_NoopBankStore()),
         shopProfileStoreProvider.overrideWithValue(MemoryShopProfileStore()),
+        outboxSummaryProvider.overrideWith(
+          (ref) => Stream.multi((controller) {
+            controller.add(OutboxSummary.empty);
+          }),
+        ),
       ],
       child: MaterialApp.router(theme: AppTheme.light(), routerConfig: router),
     ),
@@ -219,5 +226,89 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(h.storage.events, isNot(contains('route:welcome')));
+  });
+
+  test('logout_message_names_unsynced_profile_bank_and_orders', () {
+    expect(
+      logoutPendingMessage(const LogoutPendingSync()),
+      contains('vẫn được giữ trên máy này'),
+    );
+    expect(
+      logoutPendingMessage(
+        const LogoutPendingSync(profile: true, bank: true, orders: 2),
+      ),
+      contains('hồ sơ quán, thông tin ngân hàng, 2 đơn hàng'),
+    );
+    expect(
+      logoutPendingMessage(const LogoutPendingSync(orders: 1)),
+      contains('Nên đồng bộ trước khi đăng xuất'),
+    );
+  });
+
+  testWidgets('có mục chưa gửi: cảnh báo và Đồng bộ trước không đăng xuất', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final storage = _FakeTokenStorage([], onClear: (_) async {});
+    final router = GoRouter(
+      initialLocation: AppRoutes.settings,
+      routes: [
+        GoRoute(
+          path: AppRoutes.settings,
+          builder: (_, _) => const SettingsScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.syncStatus,
+          builder: (_, _) => const Scaffold(body: Text('SYNC_STUB')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...authTestOverrides(store: storage),
+          bankSettingsStoreProvider.overrideWithValue(
+            MemoryBankSettingsStore(
+              const BankSettings(accountNumber: '1', pendingSync: true),
+            ),
+          ),
+          shopProfileStoreProvider.overrideWithValue(
+            MemoryShopProfileStore(
+              const ShopProfile(shopName: 'Quán', pendingSync: true),
+            ),
+          ),
+          outboxSummaryProvider.overrideWith(
+            (ref) => Stream.multi((controller) {
+              controller.add(
+                const OutboxSummary(waiting: 2, needsReview: 1),
+              );
+            }),
+          ),
+        ],
+        child: MaterialApp.router(
+          theme: AppTheme.light(),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('settings-tile-logout')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('hồ sơ quán'), findsOneWidget);
+    expect(find.textContaining('3 đơn hàng'), findsOneWidget);
+    expect(find.byKey(const ValueKey('logout-sync')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('logout-sync')));
+    await tester.pumpAndSettle();
+
+    expect(storage.clearCalls, 0);
+    expect(find.text('SYNC_STUB'), findsOneWidget);
   });
 }

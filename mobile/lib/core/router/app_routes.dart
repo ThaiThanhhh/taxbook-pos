@@ -1,4 +1,4 @@
-﻿/// Đường dẫn route dùng chung. Luôn dùng hằng số này, không hard-code chuỗi.
+/// Đường dẫn route dùng chung. Luôn dùng hằng số này, không hard-code chuỗi.
 abstract final class AppRoutes {
   static const String splash = '/splash';
 
@@ -63,6 +63,17 @@ abstract final class AppRoutes {
 
   static String historyDetailLocation(String id) =>
       '$history/${Uri.encodeComponent(id)}';
+
+  /// M-91 · Trạng thái đồng bộ / hàng đợi chờ gửi (F18).
+  static const String syncStatus = '/sync-status';
+
+  /// M-40 · Danh sách hóa đơn điện tử (F21).
+  static const String invoices = '/invoices';
+  static const String invoiceDetail = '$invoices/:id';
+
+  static String invoiceDetailLocation(String id) =>
+      '$invoices/${Uri.encodeComponent(id)}';
+
   static const String settings = '/settings';
   static const String guide = '/guide';
 
@@ -96,8 +107,18 @@ abstract final class AppRoutes {
   static String productEditLocation(String id) =>
       '/products/${Uri.encodeComponent(id)}/edit';
 
+  /// Nhập tồn đầu ngày (số lượng bán theo day_key VN).
+  static const String morningStock = '/pos/morning-stock';
+
   /// Màn chào mừng (M-14 / f19). Hiện khi người dùng chưa qua onboarding.
   static const String onboarding = '/onboarding';
+
+  /// Sửa khai báo hộ bất kỳ lúc nào (Truy cập nhanh / Tùy chỉnh). Tái dùng
+  /// màn onboarding ở chế độ [BusinessSetupMode.edit]; không nằm trong
+  /// `/onboarding*` nên auth_redirect không chặn tài khoản đã thiết lập.
+  static const String businessSetup = '/business-setup';
+  static const String businessSetupIndustry = '/business-setup/industry';
+  static const String businessSetupDone = '/business-setup/done';
 
   /// M-11 · Thông tin hộ KD — bước 1 / 4.
   static const String onboardingInfo = '/onboarding/info';
@@ -151,6 +172,7 @@ abstract final class AppRoutes {
     settingsSecurity,
     settingsSupport,
     onboarding,
+    businessSetup,
     onboardingInfo,
     onboardingIndustry,
     onboardingDone,
@@ -159,6 +181,8 @@ abstract final class AppRoutes {
     sales,
     payment,
     history,
+    syncStatus,
+    invoices,
     settings,
     guide,
     ledger,
@@ -174,5 +198,6 @@ abstract final class AppRoutes {
     pinChange,
     productNew,
     productEdit,
+    morningStock,
   ];
 }

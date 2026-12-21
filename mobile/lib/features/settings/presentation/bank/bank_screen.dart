@@ -11,6 +11,7 @@ import 'package:dt13_pos/features/settings/data/vn_banks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 /// Tùy chỉnh → Thông tin ngân hàng.
 ///
@@ -66,8 +67,20 @@ class _BankScreenState extends ConsumerState<BankScreen> {
   bool get _canSave => !_saving && _hasChanges;
 
   Future<void> _pickQrImage() async {
-    // Chưa gắn image_picker. Stub để luồng lưu base64 chạy được offline.
-    setState(() => _qrBase64 = base64Encode(const [0x89, 0x50, 0x4E, 0x47]));
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 80,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      setState(() => _qrBase64 = base64Encode(bytes));
+    } catch (_) {
+      // Lỗi quyền/thu hồi: giữ nguyên ảnh cũ.
+    }
   }
 
   Future<void> _save() async {

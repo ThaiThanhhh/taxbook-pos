@@ -103,8 +103,14 @@ Future<void> _pump(
   await tester.pump();
 }
 
-Future<void> _tapPrice(WidgetTester tester, String token) async {
-  await tester.tap(find.byKey(ValueKey('price-key-$token')));
+Future<void> _enterPrice(WidgetTester tester, String value) async {
+  await tester.enterText(
+    find.descendant(
+      of: find.byKey(ProductFormPage.priceKey),
+      matching: find.byType(EditableText),
+    ),
+    value,
+  );
   await tester.pump();
 }
 
@@ -248,20 +254,16 @@ void main() {
     expect(store.saves, 0);
 
     await _enterName(tester, '   ');
-    await _tapPrice(tester, '5');
-    await _tapPrice(tester, '0');
-    await _tapPrice(tester, '0');
+    await _enterName(tester, '   ');
+    await _enterPrice(tester, '500');
     await _tapSave(tester);
     expect(find.text(ProductFormRules.priceTooSmall), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await _tapPrice(tester, 'back');
-    await _tapPrice(tester, 'back');
-    await _tapPrice(tester, 'back');
-    await _tapPrice(tester, '1');
-    await _tapPrice(tester, '5');
-    await _tapPrice(tester, '0');
-    await _tapPrice(tester, '0');
+    await _enterPrice(tester, '1500');
+    await _tapSave(tester);
+    expect(find.text(ProductFormRules.priceStep), findsOneWidget);
+    expect(store.saves, 0);
     await _tapSave(tester);
     expect(find.text(ProductFormRules.priceStep), findsOneWidget);
     expect(store.saves, 0);
@@ -275,8 +277,7 @@ void main() {
 
     expect(find.text(SyncBannerCopy.waiting(2, 0)), findsOneWidget);
     await _enterName(tester, '  Trà đá  ');
-    await _tapPrice(tester, '5');
-    await _tapPrice(tester, '000');
+    await _enterPrice(tester, '5000');
     await tester.tap(find.widgetWithText(ChoiceChip, 'ly'));
     await tester.pump();
     await _enterBarcode(tester, '8938501');
@@ -291,7 +292,7 @@ void main() {
 
     await _pump(tester, store: store, productId: 'prod-1', ids: ids);
     expect(find.text('Trà đá'), findsWidgets);
-    expect(find.text('5.000 ₫'), findsOneWidget);
+    expect(find.text('5.000'), findsOneWidget);
     expect(find.text('8938501'), findsOneWidget);
     expect(
       tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'ly')).selected,
@@ -314,8 +315,7 @@ void main() {
     await _pump(tester, store: store, ids: _SeqIds());
 
     await _enterName(tester, 'Trà đá');
-    await _tapPrice(tester, '5');
-    await _tapPrice(tester, '000');
+    await _enterPrice(tester, '5000');
     await _enterBarcode(tester, '11112222');
     await _tapSave(tester);
 
@@ -346,7 +346,11 @@ void main() {
     await tester.pump();
 
     expect(find.text('Cơm sườn'), findsWidgets);
-    await tester.ensureVisible(find.byKey(ProductFormPage.hideButtonKey));
+    await tester.scrollUntilVisible(
+      find.byKey(ProductFormPage.hideButtonKey),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.byKey(ProductFormPage.hideButtonKey));
     await tester.pumpAndSettle();
     expect(find.text('Ẩn sản phẩm?'), findsOneWidget);
@@ -356,7 +360,11 @@ void main() {
     expect((await repo.readProductForm('com-suon'))?.isActive, isTrue);
     expect(await repo.listForSale(), isNotEmpty);
 
-    await tester.ensureVisible(find.byKey(ProductFormPage.hideButtonKey));
+    await tester.scrollUntilVisible(
+      find.byKey(ProductFormPage.hideButtonKey),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.byKey(ProductFormPage.hideButtonKey));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(ProductFormPage.hideConfirmKey));
@@ -396,7 +404,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('Cơm sườn'), findsWidgets);
-    expect(find.text('45.000 ₫'), findsOneWidget);
+    expect(find.text('45.000'), findsOneWidget);
     expect(find.text(ProductFormPage.editTitle), findsOneWidget);
   });
 }

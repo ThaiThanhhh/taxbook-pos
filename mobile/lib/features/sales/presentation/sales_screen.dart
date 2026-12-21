@@ -59,6 +59,13 @@ class SalesScreen extends ConsumerWidget {
         title: const Text(title),
         actions: [
           IconButton(
+            tooltip: 'Tồn đầu ngày',
+            icon: const Icon(Icons.inventory_2_outlined),
+            onPressed: () async {
+              await context.push<void>(AppRoutes.morningStock);
+            },
+          ),
+          IconButton(
             tooltip: 'Thêm sản phẩm',
             icon: const Icon(Icons.add),
             onPressed: () async {

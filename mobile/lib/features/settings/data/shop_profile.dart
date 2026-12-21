@@ -1,5 +1,6 @@
 import 'package:dt13_pos/core/db/current_account.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -142,11 +143,20 @@ class ShopProfileNotifier extends AsyncNotifier<ShopProfile> {
   @override
   Future<ShopProfile> build() async {
     final stored = await ref.watch(shopProfileStoreProvider).load();
-    if (stored != null) return stored;
+    if (stored != null && stored.shopName.isNotEmpty) return stored;
+
+    // Migration: shopName chưa có → thử lấy từ businessProfileNotifierProvider
+    // (nguồn duy nhất cho ngành + phương pháp thuế). Dùng valueOrNull để không
+    // block khi provider chưa load; khi provider load xong sẽ trigger rebuild.
+    final migName =
+        ref.watch(businessProfileNotifierProvider).value?.businessName ?? '';
+
     final fullName = ref.watch(
       authControllerProvider.select((a) => a.value?.user?.fullName),
     );
-    return ShopProfile(ownerName: fullName ?? '');
+    final base = stored ?? ShopProfile(ownerName: fullName ?? '');
+    if (migName.isEmpty) return base;
+    return base.copyWith(shopName: migName);
   }
 
   /// Lưu máy + cắm cờ chờ đồng bộ. Khi có server sẽ push ra ngoài đây.

@@ -37,16 +37,17 @@ ProductCatalog productCatalog(Ref ref) {
 /// Đọc món từ [ProductRepository]; nếu được phép và bảng trống thì nạp món
 /// mẫu trước. Seed là upsert theo id nên gọi lại (bấm Thử lại) vẫn an toàn.
 final class SeedIfEmptyCatalog implements ProductCatalog {
-  SeedIfEmptyCatalog(this._repository, {required this.seedIfEmpty});
+  SeedIfEmptyCatalog(this.repository, {required this.seedIfEmpty});
 
-  final ProductRepository _repository;
+  final ProductRepository repository;
   final bool seedIfEmpty;
 
   @override
   Future<List<Product>> listForSale() async {
-    if (seedIfEmpty && !await _repository.hasAnyProduct()) {
-      await _repository.seedFromAsset();
+    if (seedIfEmpty && !await repository.hasAnyProduct()) {
+      await repository.seedFromAsset();
     }
-    return _repository.listForSale();
+    return repository.listForSale();
   }
 }
+
