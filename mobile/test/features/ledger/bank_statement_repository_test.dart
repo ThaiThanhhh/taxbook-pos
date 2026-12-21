@@ -222,7 +222,9 @@ ResponseBody _json(Object body, {int status = HttpStatus.ok}) {
 
 (BankStatementRepository, Dio, _FakeAdapter) _build(
   ResponseBody Function(RequestOptions request) handler,
-  {BankMatchOutbox? outbox},
+  {
+    BankMatchOutbox? outbox,
+  }
 ) {
   final adapter = _FakeAdapter(handler);
   final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api/v1'))
