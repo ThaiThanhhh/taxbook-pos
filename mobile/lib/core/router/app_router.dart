@@ -212,9 +212,9 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.onboardingDone,
         builder: (_, _) => const SetupDoneScreen(),
       ),
-      // Khung 5 tab đáy. Thứ tự branch phải trùng
+      // Khung 4 tab đáy. Thứ tự branch phải trùng
       // `MainShellScreen.destinations`:
-      //   0 Trang chủ · 1 Bán hàng · 2 Báo cáo · 3 Sổ thu chi · 4 Thêm
+      //   0 Trang chủ · 1 Báo cáo · 2 Sổ thu chi · 3 Thêm
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => MainShellScreen(navigationShell: shell),
         branches: [
@@ -224,14 +224,6 @@ GoRouter appRouter(Ref ref) {
                 path: AppRoutes.home,
                 builder: (_, _) =>
                     const HomeDashboardScreen(showBottomNav: false),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.sales,
-                builder: (_, _) => const SalesScreen(),
               ),
             ],
           ),
@@ -261,6 +253,7 @@ GoRouter appRouter(Ref ref) {
           ),
         ],
       ),
+      GoRoute(path: AppRoutes.sales, builder: (_, _) => const SalesScreen()),
       GoRoute(
         path: AppRoutes.notifications,
         builder: (_, _) => const NotificationsScreen(),

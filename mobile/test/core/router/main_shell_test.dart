@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
-/// Khung 5 tab + các route dẫn tới màn của nhóm khác. Dùng router rút gọn
+/// Khung 4 tab + các route dẫn tới màn của nhóm khác. Dùng router rút gọn
 /// (không guard/đăng nhập) để chỉ kiểm cấu trúc tab và điều hướng.
 GoRouter _router() => GoRouter(
   initialLocation: AppRoutes.home,
@@ -15,7 +15,6 @@ GoRouter _router() => GoRouter(
       branches: [
         for (final path in [
           AppRoutes.home,
-          AppRoutes.sales,
           AppRoutes.reports,
           AppRoutes.ledger,
           AppRoutes.settings,
@@ -29,6 +28,10 @@ GoRouter _router() => GoRouter(
             ],
           ),
       ],
+    ),
+    GoRoute(
+      path: AppRoutes.sales,
+      builder: (_, _) => const FeatureStubScreen(title: 'màn sales'),
     ),
     GoRoute(
       path: AppRoutes.tax,
@@ -80,20 +83,19 @@ void main() {
   });
 
   group('MainShellScreen', () {
-    test('có đúng 5 tab theo thứ tự', () {
+    test('có đúng 4 tab theo thứ tự', () {
       expect(MainShellScreen.destinations.map((d) => d.label).toList(), [
         'Trang chủ',
-        'Bán hàng',
         'Báo cáo',
         'Sổ thu chi',
         'Thêm',
       ]);
     });
 
-    testWidgets('hiện thanh 5 tab, mở ở tab Trang chủ', (t) async {
+    testWidgets('hiện thanh 4 tab, mở ở tab Trang chủ', (t) async {
       await _pump(t);
       expect(find.byKey(MainShellScreen.barKey), findsOneWidget);
-      expect(find.byType(NavigationDestination), findsNWidgets(5));
+      expect(find.byType(NavigationDestination), findsNWidgets(4));
       expect(
         t
             .widget<NavigationBar>(find.byKey(MainShellScreen.barKey))
@@ -103,10 +105,9 @@ void main() {
     });
 
     for (final c in [
-      (label: 'Bán hàng', path: AppRoutes.sales, index: 1),
-      (label: 'Báo cáo', path: AppRoutes.reports, index: 2),
-      (label: 'Sổ thu chi', path: AppRoutes.ledger, index: 3),
-      (label: 'Thêm', path: AppRoutes.settings, index: 4),
+      (label: 'Báo cáo', path: AppRoutes.reports, index: 1),
+      (label: 'Sổ thu chi', path: AppRoutes.ledger, index: 2),
+      (label: 'Thêm', path: AppRoutes.settings, index: 3),
     ]) {
       testWidgets('bấm tab "${c.label}" → ${c.path}', (t) async {
         final router = await _pump(t);
@@ -139,9 +140,17 @@ void main() {
         await t.pumpAndSettle();
       }
 
-      await tapTab('Bán hàng');
+      await tapTab('Báo cáo');
       await tapTab('Trang chủ');
       expect(router.state.uri.path, AppRoutes.home);
+    });
+
+    testWidgets('/pos là toàn màn, không có thanh tab', (t) async {
+      final router = await _pump(t);
+      router.go(AppRoutes.sales);
+      await t.pumpAndSettle();
+      expect(find.text('màn sales'), findsOneWidget);
+      expect(find.byKey(MainShellScreen.barKey), findsNothing);
     });
 
     testWidgets(
