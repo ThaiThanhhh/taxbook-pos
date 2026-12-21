@@ -29,6 +29,42 @@ The BA branch currently has only `tax-rules.md` v1.1 and `tax-params.v1-draft.js
 version `2026.1-draft`, `DRAFT_UNVERIFIED`, plus TV-01 through TV-06. No v2.0,
 `2026.2-draft`, schema version 2, or TV-07–TV-17 was found in fetched branches.
 Official tax calculation remains blocked on that missing approved input.
+
+### V10 cross-branch integration checkpoint — 22/12/2026
+
+Local integration branch `codex/hoai-bao-full-integration` was created from
+`main` `d457a2cf15ee5085e2779caa6e982d3d20c42338`, then pushed without force to
+[its branch](https://github.com/ThaiThanhhh/taxbook-pos/tree/codex/hoai-bao-full-integration).
+Checkpoint HEAD is `c3b1e721f56e297d0f1f8a3f002c9179fa6a37bf` (merge commit, author
+Lê Hoài Bảo). This is an integration checkpoint, not a PR or a main merge. It includes
+the latest fetched PR heads #58, #73, #75, #76, #77, #78, #82 and #83; it keeps their
+commit histories. No merge conflict remains in this branch. GitHub has not run CI for
+this branch because no PR was opened.
+
+On this exact integration checkout, `npm ci`, `npm run build`, and `npm run lint`
+passed. Lint reports one existing unused `deviceId` warning in a Sales integration
+test. Backend tests: unit 259 passed / 93 skipped; Ledger and Tax 68/68; Reports unit
+4 passed / 1 skipped; Reports PostgreSQL 1/1; migration rehearsal 3/3; `demo:ledger`
+PASS. The test-only ledger benchmark completed at 1k, 10k, 50k and 100k entries.
+CSV ground truth runs at 100, 500, 1,000 and 5,000 rows had precision 100%, recall
+100% for unambiguous unique matches (85.7% including intentionally ambiguous rows),
+zero false suggestions, zero automatic confirmations, and zero extra rows on repeat
+imports. At 1,000 rows: first import 689.60 ms (1,450 rows/s), repeat p95 702.14 ms.
+At 5,000 rows: first import 3,146.46 ms (1,589 rows/s), repeat p95 3,162.40 ms.
+These are synthetic local PostgreSQL measurements, not a production SLA.
+
+Python QA: 18 passed, 19 skipped, 1 xfailed. Secret scanner: 770 files, 0 findings.
+OpenAPI lint is valid with 20 warnings. Production-only `npm audit --omit=dev` found
+0 vulnerabilities; full dependency audit found 18 moderate advisories, all in dev/test
+tooling (0 high, 0 critical). No forced upgrades were applied.
+
+Sales/Auth PostgreSQL tests were not run against the required disposable database:
+the repository safety guard requires host port 5432, which is already occupied, and
+the tests were skipped with `DATABASE_URL` unset rather than pointing them at a
+different port or changing the guard. Flutter was unavailable locally. PR #78's
+latest full Flutter base and proposal jobs both fail, while PR #82's backend and
+OpenAPI jobs pass. Therefore this integration checkpoint is not yet a verified
+cross-branch Mobile/Sales acceptance.
 Implementation đã đồng bộ/kiểm thử: [4499d5418a0037ab3869448f8b35557a7be9a779](https://github.com/ThaiThanhhh/taxbook-pos/commit/4499d5418a0037ab3869448f8b35557a7be9a779),
 hai parent 9ea0d80 và f09690d. Các commit đóng gói tài liệu sau SHA này cần CI riêng.
 Bộ tài liệu này bổ sung nghiệm thu, không thay đổi runtime, SQL hoặc quy tắc thuế.

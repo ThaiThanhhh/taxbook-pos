@@ -20,6 +20,18 @@ The current BA ref exposes only tax rule v1.1 / `2026.1-draft` and TV-01–TV-06
 official calculation out of the walkthrough until Ngọc Thái supplies an approved
 parameter version and the remaining vectors.
 
+Latest local cross-branch checkpoint (22/12/2026): branch
+[`codex/hoai-bao-full-integration`](https://github.com/ThaiThanhhh/taxbook-pos/tree/codex/hoai-bao-full-integration),
+HEAD `c3b1e721f56e297d0f1f8a3f002c9179fa6a37bf`, based on main
+`d457a2cf15ee5085e2779caa6e982d3d20c42338`. Build/lint passed; Ledger/Tax 68/68,
+Reports 4/4 unit plus 1/1 PostgreSQL, migrations 3/3, Ledger demo PASS, Python QA
+18 passed / 19 skipped / 1 xfailed, secret scanner 0 findings. This branch has no
+GitHub CI because it is a review checkpoint, not a PR. Sales/Auth PostgreSQL checks
+remain skipped because port 5432 is occupied and the repository guard requires that
+port; Flutter suite could not be run locally, and PR #78's latest full Flutter CI
+fails on both base and proposal. Full benchmark and exact test details are in the
+[acceptance addendum](ACCEPTANCE.md#v10-cross-branch-integration-checkpoint--22122026).
+
 Baseline implementation `4499d54` và CI cũ được giữ làm bằng chứng lịch sử. Với demo
 này, dùng checks theo HEAD hiện hành của [PR #71](https://github.com/ThaiThanhhh/taxbook-pos/pull/71),
 [PR #73](https://github.com/ThaiThanhhh/taxbook-pos/pull/73) và
