@@ -80,14 +80,19 @@ Không có endpoint calculate/confirm thuế chính thức, API hoàn tiền m�
 | #77 | OPEN Draft | Tax demo workflow, CI xanh; base #75. Đây là base của #83. |
 | #78 | OPEN Draft | Mobile Issue #72 proposal; Flutter full suite lỗi 21 Auth golden tests ở base lẫn proposal. |
 | #82 | OPEN non-draft | Mobile issue #72 follow-up; targeted CI xanh, chưa có approval/merge. Cùng issue với #78. |
-| #83 | OPEN Draft | CI đã xanh trên HEAD cũ `f25b7b2`; local changes của handoff cần push để tạo CI mới. Base #77, không phải main. |
+| #83 | OPEN Draft | Đã push HEAD `12a8e6a5451700af89b013c00b439d37844ea86e`. CI/OpenAPI run [50923574243](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50923574243) xanh; backend run [50923574422](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50923574422) đang chạy ở lần đọc này. Base #77, không phải main; không có review/comment/approval. |
 | #87 → #88 → #89 | OPEN Draft | Draft return PDF/XLSX/CSV → alerts/reminders contract → implementation; checks hiện xanh, stacked dependency chain. PR83 chỉ có PDF/XLSX sandbox cũ. |
 | #90 → #91 | OPEN Draft | Ledger filter contract/implementation; checks xanh. Chưa tích hợp vào PR83. |
 | #92 | OPEN Draft, base main | Backend/OpenAPI pass; Sales test và Flutter base/proposal fail. Không dùng PR92 làm bằng chứng CI xanh cho demo. |
 
-CI main mới nhất khi kiểm tra: [run 50776297431](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50776297431) SUCCESS trên main SHA `d457a2c`. PR #83 lúc kiểm tra chưa có reviewer, comment hoặc approval. Theo CONTRIBUTING, PR cần ít nhất một review, CI xanh; PR lớn hơn khuyến nghị 400 dòng nên cần reviewer xác nhận phạm vi/chunking. Giữ PR #83 Draft và không merge.
+CI main mới nhất khi kiểm tra: [run 50776297431](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50776297431) SUCCESS trên main SHA `d457a2c`. PR #83 chưa có reviewer, comment hoặc approval. Theo CONTRIBUTING, PR cần ít nhất một review, CI xanh; PR lớn hơn khuyến nghị 400 dòng nên cần reviewer xác nhận phạm vi/chunking. Giữ PR #83 Draft và không merge.
 
-Git author được xác minh: `Lê Hoài Bảo <lehoaibao.090105@gmail.com>`. Git ghi nhận 229 commit objects reachable từ refs đã fetch với đúng author name/email trước các checkpoint demo mới; đó là lịch sử refs toàn repo, không phải 229 commit riêng của PR #83 hoặc 229 commit đã merge. Xem [commit list của GitHub author](https://github.com/ThaiThanhhh/taxbook-pos/commits?author=052205001004). Checkpoint của lượt này: `52dd9d1` (demo split-payment/tax scope) và `2081371` (browser regression/screenshots); tài liệu bàn giao này được commit riêng sau đó.
+Git author được xác minh: `Lê Hoài Bảo <lehoaibao.090105@gmail.com>`. Git ghi nhận 229 commit objects reachable từ refs đã fetch với đúng author name/email trước các checkpoint demo mới; đó là lịch sử refs toàn repo, không phải 229 commit riêng của PR #83 hoặc 229 commit đã merge. Xem [commit list của GitHub author](https://github.com/ThaiThanhhh/taxbook-pos/commits?author=052205001004). Checkpoint demo đã tạo trước cập nhật này:
+
+- [52dd9d1c46d4f7e98560b28315947442ad419e9c](https://github.com/ThaiThanhhh/taxbook-pos/commit/52dd9d1c46d4f7e98560b28315947442ad419e9c) — input split-payment và hiển thị tax scope.
+- [2081371eb8d9049f724035541e7441fe9468cef1](https://github.com/ThaiThanhhh/taxbook-pos/commit/2081371eb8d9049f724035541e7441fe9468cef1) — Chrome E2E và ảnh nghiệm thu.
+- [d44de8a6631c652bc47223133293c45027f2c277](https://github.com/ThaiThanhhh/taxbook-pos/commit/d44de8a6631c652bc47223133293c45027f2c277) — báo cáo handoff ban đầu.
+- [12a8e6a5451700af89b013c00b439d37844ea86e](https://github.com/ThaiThanhhh/taxbook-pos/commit/12a8e6a5451700af89b013c00b439d37844ea86e) — chỉnh format tài liệu.
 
 ## Hướng dẫn chạy demo
 
