@@ -21,14 +21,29 @@ export class LedgerService implements SalesLedgerPort {
 
   async list(household: string, query: LedgerQuery) {
     if (query.from && query.to && query.from > query.to) invalid('to', 'Must be on or after from');
-    const scope = { household, book: query.book, from: query.from, to: query.to };
+    const search = query.search?.trim();
+    if (search !== undefined && (!search || search.length > 200)) invalid('search', 'Expected 1–200 non-space characters');
+    const scope = { household, book: query.book, from: query.from, to: query.to, type: query.type, search };
     const after = cursor(query.cursor, scope);
+    const values: unknown[] = [household];
+    const clauses = ['household_id=$1'];
+    const bind = (value: unknown) => { values.push(value); return `$${values.length}`; };
+    if (query.book !== undefined) clauses.push(`book=${bind(query.book)}`);
+    if (query.from !== undefined) clauses.push(`entry_date>=${bind(query.from)}::date`);
+    if (query.to !== undefined) clauses.push(`entry_date<=${bind(query.to)}::date`);
+    if (query.type !== undefined) clauses.push(`type=${bind(query.type)}`);
+    if (search !== undefined) {
+      const searchParam = bind(search);
+      clauses.push(`strpos(lower(concat_ws(' ',type,ref_type,ref_id,category,note)),lower(${searchParam}))>0`);
+    }
+    if (after) {
+      const afterDate = bind(after[0]);
+      const afterId = bind(after[1]);
+      clauses.push(`(entry_date,id)>(${afterDate}::date,${afterId}::uuid)`);
+    }
+    const limit = bind(query.limit + 1);
     const result = await this.database.query(`SELECT ${ledgerColumns} FROM ledger_entry
-      WHERE household_id=$1 AND ($2::text IS NULL OR book=$2)
-      AND ($3::date IS NULL OR entry_date >= $3) AND ($4::date IS NULL OR entry_date <= $4)
-      AND ($5::date IS NULL OR (entry_date,id) > ($5::date,$6::uuid))
-      ORDER BY entry_date,id LIMIT $7`,
-    [household, query.book ?? null, query.from ?? null, query.to ?? null, after?.[0] ?? null, after?.[1] ?? null, query.limit + 1]);
+      WHERE ${clauses.join(' AND ')} ORDER BY entry_date,id LIMIT ${limit}`, values);
     return page(result.rows as { id: string; entry_date: string }[], query.limit, 'entry_date', scope);
   }
 

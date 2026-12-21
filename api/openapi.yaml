@@ -412,6 +412,19 @@ paths:
           schema:
             type: string
             format: date
+        - name: type
+          in: query
+          description: Loại bút toán đã ghi trong sổ.
+          schema:
+            type: string
+            enum: [REVENUE, EXPENSE, CASH, BANK]
+        - name: search
+          in: query
+          description: Tìm chuỗi literal, không phân biệt hoa thường trong mã loại, mã tham chiếu, danh mục hoặc ghi chú.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:
