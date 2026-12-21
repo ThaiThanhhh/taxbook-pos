@@ -605,6 +605,20 @@ test('sandbox tax confirmation API checks freshness, stores one demo result and 
     assert.match(sheet, /DEMO DRAFT - NOT AN OFFICIAL TAX RETURN/);
     assert.equal((await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token('another-house', 'ADMIN')}` } })).status, 404);
     assert.equal((await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token(household, 'OWNER')}` } })).status, 403);
+    const alerts = await request('/tax/demo/threshold-alerts', { method: 'POST', household, role: 'ADMIN',
+      body: { parameter_id: parameterId, tax_year: 2026, threshold_vnd: 100 } });
+    assert.equal(alerts.status, 201); assert.equal(alerts.body.items.length, 2);
+    const alertsReplay = await request('/tax/demo/threshold-alerts', { method: 'POST', household, role: 'ADMIN',
+      body: { parameter_id: parameterId, tax_year: 2026, threshold_vnd: 100 } });
+    assert.equal(alertsReplay.body.items.length, 2); assert.equal(alertsReplay.body.items.every((item: any) => item.created_now === false), true);
+    const reminderInput = { parameter_id: parameterId, filing_period: 'MONTH', period_label: '2026-12',
+      due_on: '2027-01-20', days_before: 5, timezone: 'Asia/Ho_Chi_Minh' };
+    const reminder = await request('/tax/demo/reminders', { method: 'POST', household, role: 'ADMIN', body: reminderInput });
+    assert.equal(reminder.status, 201); assert.equal(reminder.body.remind_on, '2027-01-15'); assert.equal(reminder.body.delivered, false);
+    const reminderReplay = await request('/tax/demo/reminders', { method: 'POST', household, role: 'ADMIN', body: reminderInput });
+    assert.equal(reminderReplay.body.id, reminder.body.id); assert.equal(reminderReplay.body.created_now, false);
+    assert.equal((await request('/tax/demo/reminders', { household, role: 'ADMIN' })).body.items.length, 1);
+    assert.equal((await request('/tax/demo/reminders', { household: 'another-house', role: 'ADMIN' })).body.items.length, 0);
     const entry: SalePosting = { sale_id: 'after-demo-confirm', entry_date: '2026-12-20', amount_vnd: 100,
       sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 100 }] };
     await assert.rejects(() => app.get(LedgerService).recordSale(household, entry), /Demo-confirmed period is locked/);

@@ -121,6 +121,39 @@ test('calculation failure rolls the confirm transaction back without a confirmat
   assert.equal((await database.query('SELECT count(*)::int AS n FROM tax_demo_confirmation WHERE period_id=$1', [periodId])).rows[0].n, 0);
 });
 
+test('sandbox annual threshold alerts are deduplicated and reminder schedules remain household scoped', async () => {
+  const household = 'demo-alert-house';
+  const revenueRow = (ref: string, amount: number) => database.query(`INSERT INTO ledger_entry
+    (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
+    VALUES ($1,$2,'REVENUE','2026-06-01','REVENUE',$3,'SALE',$4)`, [randomUUID(), household, amount, ref]);
+  await revenueRow('below-80', 850_000);
+  const input = { parameter_id: ids.parameter, tax_year: 2026, threshold_vnd: 1_000_000 };
+  const first = await service.createThresholdAlerts({ ...principal, household_id: household }, input);
+  assert.deepEqual(first.items.map((item: { alert_level: string }) => item.alert_level), ['AT_80_PERCENT']);
+  assert.equal(first.items[0].created_now, true);
+  const replay = await service.createThresholdAlerts({ ...principal, household_id: household }, input);
+  assert.equal(replay.items.length, 1); assert.equal(replay.items[0].created_now, false);
+  await revenueRow('at-100', 150_000);
+  const at100 = await service.createThresholdAlerts({ ...principal, household_id: household }, input);
+  assert.deepEqual(at100.items.map((item: { alert_level: string }) => item.alert_level), ['AT_100_PERCENT', 'AT_80_PERCENT']);
+  await revenueRow('above-100', 1);
+  const above = await service.createThresholdAlerts({ ...principal, household_id: household }, input);
+  assert.equal(above.items.length, 3);
+  assert.equal(above.items.some((item: { alert_level: string }) => item.alert_level === 'ABOVE_100_PERCENT'), true);
+  assert.equal((await service.createThresholdAlerts({ ...principal, household_id: 'other-alert-house' }, input)).items.length, 0);
+
+  const reminderInput = { parameter_id: ids.parameter, filing_period: 'QUARTER' as const, period_label: '2026-Q4',
+    due_on: '2027-01-30', days_before: 7, timezone: 'Asia/Ho_Chi_Minh' };
+  const scheduled = await service.createReminder({ ...principal, household_id: household }, reminderInput);
+  assert.equal(scheduled.remind_on, '2027-01-23'); assert.equal(scheduled.delivered, false);
+  const sameSchedule = await service.createReminder({ ...principal, household_id: household }, reminderInput);
+  assert.equal(sameSchedule.id, scheduled.id); assert.equal(sameSchedule.created_now, false);
+  await assert.rejects(() => service.createReminder({ ...principal, household_id: household },
+    { ...reminderInput, due_on: '2027-02-01' }), error => (error as { response?: { code?: string } }).response?.code === 'REMINDER_SCHEDULE_EXISTS');
+  assert.equal((await service.listReminders({ ...principal, household_id: household })).items.length, 1);
+  assert.equal((await service.listReminders({ ...principal, household_id: 'other-alert-house' })).items.length, 0);
+});
+
 test('confirm rejects stale snapshots and changed parameter content without writing a confirmation', async () => {
   const stalePeriod = randomUUID();
   await database.query(`INSERT INTO tax_period(id,household_id,label,start_date,end_date,param_set_id)

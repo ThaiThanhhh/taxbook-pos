@@ -646,6 +646,103 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '503':
           description: Local sandbox demo is disabled or unavailable
+  /tax/demo/threshold-alerts:
+    post:
+      tags: [Tax]
+      summary: Calculate and persist sandbox threshold alert previews
+      description: |-
+        Admin-only, household scoped and based on annual Ledger revenue. The
+        threshold is supplied explicitly as a demo fixture. Records are deduped
+        and delivered=false; no notification is sent and this is not tax policy.
+      operationId: createTaxDemoThresholdAlerts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parameter_id, tax_year, threshold_vnd]
+              properties:
+                parameter_id: { type: string, format: uuid }
+                tax_year: { type: integer, minimum: 2000, maximum: 2100 }
+                threshold_vnd: { type: integer, minimum: 1, maximum: 9007199254740991 }
+      responses:
+        '201':
+          description: Deduplicated synthetic threshold alerts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tax_year, parameter_version, revenue_vnd, threshold_vnd, official, delivered, items]
+                properties:
+                  tax_year: { type: integer }
+                  parameter_version: { type: string }
+                  revenue_vnd: { type: string }
+                  threshold_vnd: { type: integer }
+                  official: { type: boolean, enum: [false] }
+                  delivered: { type: boolean, enum: [false] }
+                  items: { type: array, items: { type: object } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tax/demo/reminders:
+    get:
+      tags: [Tax]
+      summary: List sandbox reminder previews for the current household
+      operationId: listTaxDemoReminders
+      responses:
+        '200':
+          description: Synthetic schedules only; no notification has been sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { type: object } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Tax]
+      summary: Create an idempotent sandbox reminder schedule from an explicit due date
+      description: Uses only the supplied fixture date, lead time and timezone. It never sends a notification or infers a legal deadline.
+      operationId: createTaxDemoReminder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parameter_id, filing_period, period_label, due_on, days_before, timezone]
+              properties:
+                parameter_id: { type: string, format: uuid }
+                filing_period: { type: string, enum: [MONTH, QUARTER, YEAR] }
+                period_label: { type: string, minLength: 1, maxLength: 32 }
+                due_on: { type: string, format: date }
+                days_before: { type: integer, minimum: 0, maximum: 90 }
+                timezone: { type: string, example: Asia/Ho_Chi_Minh }
+      responses:
+        '201':
+          description: Persisted preview schedule with delivered=false
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, household_id, filing_period, period_label, due_on, remind_on, days_before, timezone, official, delivered]
+                properties:
+                  id: { type: string, format: uuid }
+                  household_id: { type: string }
+                  filing_period: { type: string }
+                  period_label: { type: string }
+                  due_on: { type: string, format: date }
+                  remind_on: { type: string, format: date }
+                  days_before: { type: integer }
+                  timezone: { type: string }
+                  official: { type: boolean, enum: [false] }
+                  delivered: { type: boolean, enum: [false] }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /tax/periods/{period_id}/calculate:
     post:
       tags: [Tax]

@@ -55,3 +55,35 @@ END;
 $$;
 CREATE TRIGGER tax_demo_confirmation_immutable_guard BEFORE UPDATE OR DELETE ON tax_demo_confirmation
 FOR EACH ROW EXECUTE FUNCTION guard_tax_demo_confirmation_immutable();
+
+CREATE TABLE tax_demo_threshold_alert (
+  id uuid PRIMARY KEY,
+  household_id text NOT NULL REFERENCES ledger_household_lock(household_id),
+  parameter_id uuid NOT NULL REFERENCES tax_param_set(id),
+  tax_year integer NOT NULL CHECK (tax_year BETWEEN 2000 AND 2100),
+  alert_level text NOT NULL CHECK (alert_level IN ('AT_80_PERCENT','AT_100_PERCENT','ABOVE_100_PERCENT')),
+  revenue_vnd bigint NOT NULL CHECK (revenue_vnd BETWEEN 0 AND 9007199254740991),
+  threshold_vnd bigint NOT NULL CHECK (threshold_vnd BETWEEN 1 AND 9007199254740991),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  official boolean NOT NULL DEFAULT false CHECK (official=false),
+  delivered boolean NOT NULL DEFAULT false CHECK (delivered=false),
+  UNIQUE (household_id,parameter_id,tax_year,threshold_vnd,alert_level)
+);
+CREATE INDEX tax_demo_threshold_alert_household_idx ON tax_demo_threshold_alert(household_id,tax_year,created_at);
+
+CREATE TABLE tax_demo_reminder (
+  id uuid PRIMARY KEY,
+  household_id text NOT NULL REFERENCES ledger_household_lock(household_id),
+  parameter_id uuid NOT NULL REFERENCES tax_param_set(id),
+  filing_period text NOT NULL CHECK (filing_period IN ('MONTH','QUARTER','YEAR')),
+  period_label text NOT NULL CHECK (length(trim(period_label)) BETWEEN 1 AND 32),
+  due_on date NOT NULL,
+  remind_on date NOT NULL,
+  days_before integer NOT NULL CHECK (days_before BETWEEN 0 AND 90),
+  timezone text NOT NULL CHECK (length(timezone) BETWEEN 1 AND 64),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  official boolean NOT NULL DEFAULT false CHECK (official=false),
+  delivered boolean NOT NULL DEFAULT false CHECK (delivered=false),
+  UNIQUE (household_id,parameter_id,filing_period,period_label)
+);
+CREATE INDEX tax_demo_reminder_household_idx ON tax_demo_reminder(household_id,remind_on,period_label);

@@ -8,7 +8,7 @@ import { IsDateString, IsOptional, Matches } from 'class-validator';
 import { resolve } from 'node:path';
 import { loadParams, selectParams } from './tax-params';
 import { assertTaxDemoEnvironment, TaxDemoService } from './tax-demo';
-import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoThresholdDto } from './tax-demo.dto';
+import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoReminderScheduleDto, TaxDemoThresholdAlertsDto, TaxDemoThresholdDto } from './tax-demo.dto';
 import { buildTaxDemoPdf, buildTaxDemoXlsx } from './tax-demo-return';
 
 class TaxParamsQuery {
@@ -93,6 +93,19 @@ export class TaxController {
   reminderPreview(@Body() body: TaxDemoReminderDto) {
     return this.demo.reminderPreview(body.today, body.due_on);
   }
+
+  @Post('demo/threshold-alerts')
+  createDemoThresholdAlerts(@CurrentUser() user: Principal, @Body() body: TaxDemoThresholdAlertsDto) {
+    return this.demo.createThresholdAlerts(user, body);
+  }
+
+  @Post('demo/reminders')
+  createDemoReminder(@CurrentUser() user: Principal, @Body() body: TaxDemoReminderScheduleDto) {
+    return this.demo.createReminder(user, body);
+  }
+
+  @Get('demo/reminders')
+  listDemoReminders(@CurrentUser() user: Principal) { return this.demo.listReminders(user); }
 }
 
 @Module({ imports: [LedgerModule], controllers: [TaxController], providers: [LedgerAuthGuard, TaxPeriodService, DraftSnapshotReader, TaxDemoService], exports: [TaxPeriodService] })

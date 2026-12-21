@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 
 export class TaxDemoParameterDto {
   @IsString() version!: string;
@@ -32,6 +32,21 @@ export class TaxDemoThresholdDto {
 export class TaxDemoReminderDto {
   @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) today!: string;
   @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) due_on!: string;
+}
+
+export class TaxDemoThresholdAlertsDto {
+  @IsUUID() parameter_id!: string;
+  @IsInt() @Min(2000) @Max(2100) tax_year!: number;
+  @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER) threshold_vnd!: number;
+}
+
+export class TaxDemoReminderScheduleDto {
+  @IsUUID() parameter_id!: string;
+  @IsIn(['MONTH', 'QUARTER', 'YEAR']) filing_period!: 'MONTH' | 'QUARTER' | 'YEAR';
+  @IsString() @MinLength(1) @MaxLength(32) period_label!: string;
+  @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) due_on!: string;
+  @IsInt() @Min(0) @Max(90) days_before!: number;
+  @IsString() @MinLength(1) @MaxLength(64) timezone!: string;
 }
 
 export class TaxDemoConfirmDto {

@@ -5,6 +5,7 @@ import type { Principal } from '../../common/http';
 import { calculateTax, TaxBases } from './tax-engine';
 import { TaxParams, validateParams } from './tax-params';
 import { date, hash, lockHousehold, money, uuid } from '../ledger/helpers';
+import { invalid } from '../../common/http';
 import type { TaxDemoReturnData } from './tax-demo-return';
 
 export function assertTaxDemoEnvironment() {
@@ -208,5 +209,99 @@ export class TaxDemoService {
       parameter_version: row.parameter_version, source_revision: row.source_revision, confirmed_at: row.created_at,
       calculation: (response as { calculation: TaxDemoReturnData['calculation'] }).calculation,
     };
+  }
+
+  async createThresholdAlerts(principal: Principal, input: { parameter_id: string; tax_year: number; threshold_vnd: number }) {
+    assertTaxDemoEnvironment();
+    if (principal.role !== 'ADMIN') throw new ForbiddenException();
+    uuid(input.parameter_id, 'parameter_id');
+    if (!Number.isInteger(input.tax_year) || input.tax_year < 2000 || input.tax_year > 2100) invalid('tax_year', 'Must be between 2000 and 2100');
+    money(input.threshold_vnd, 'threshold_vnd');
+    if (input.threshold_vnd === 0) invalid('threshold_vnd', 'Must be positive');
+    return this.database.transaction(async client => {
+      await lockHousehold(client, principal.household_id);
+      const parameter = await client.query<{ status: string; version: string }>(
+        'SELECT status,version FROM tax_param_set WHERE id=$1 FOR SHARE', [input.parameter_id]);
+      if (!parameter.rows.length) throw new NotFoundException('Tax parameter set not found');
+      if (parameter.rows[0].status !== 'DRAFT_UNVERIFIED') throw new ForbiddenException('Demo alerts require an unverified parameter');
+      const total = await client.query<{ revenue: string }>(
+        `SELECT COALESCE(sum(amount_vnd),0)::text AS revenue FROM ledger_entry
+         WHERE household_id=$1 AND type='REVENUE' AND entry_date >= make_date($2,1,1)
+           AND entry_date < make_date($2+1,1,1)`, [principal.household_id, input.tax_year]);
+      const rawRevenue = BigInt(total.rows[0].revenue);
+      const revenue = rawRevenue > 0n ? rawRevenue : 0n;
+      const threshold = BigInt(input.threshold_vnd);
+      if (revenue > BigInt(Number.MAX_SAFE_INTEGER)) invalid('revenue_vnd', 'Annual total exceeds the safe integer VND range');
+      const levels: string[] = [];
+      if (revenue * 100n >= threshold * 80n) levels.push('AT_80_PERCENT');
+      if (revenue >= threshold) levels.push('AT_100_PERCENT');
+      if (revenue > threshold) levels.push('ABOVE_100_PERCENT');
+      const created: string[] = [];
+      for (const level of levels) {
+        const row = await client.query<{ id: string }>(`INSERT INTO tax_demo_threshold_alert
+          (id,household_id,parameter_id,tax_year,alert_level,revenue_vnd,threshold_vnd)
+          VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id`,
+        [randomUUID(), principal.household_id, input.parameter_id, input.tax_year, level, revenue.toString(), input.threshold_vnd]);
+        if (row.rows.length) created.push(row.rows[0].id);
+      }
+      const saved = await client.query<{ id: string; alert_level: string; revenue_vnd: string; threshold_vnd: string;
+        tax_year: number; created_at: string; official: boolean; delivered: boolean }>(`SELECT id,alert_level,revenue_vnd::text,threshold_vnd::text,
+        tax_year,created_at::text,official,delivered FROM tax_demo_threshold_alert
+        WHERE household_id=$1 AND parameter_id=$2 AND tax_year=$3 AND threshold_vnd=$4 ORDER BY alert_level`,
+      [principal.household_id, input.parameter_id, input.tax_year, input.threshold_vnd]);
+      return { tax_year: input.tax_year, parameter_version: parameter.rows[0].version,
+        revenue_vnd: revenue.toString(), threshold_vnd: input.threshold_vnd, official: false,
+        delivered: false, items: saved.rows.map(row => ({ ...row, created_now: created.includes(row.id) })) };
+    });
+  }
+
+  async createReminder(principal: Principal, input: {
+    parameter_id: string; filing_period: 'MONTH' | 'QUARTER' | 'YEAR'; period_label: string;
+    due_on: string; days_before: number; timezone: string;
+  }) {
+    assertTaxDemoEnvironment();
+    if (principal.role !== 'ADMIN') throw new ForbiddenException();
+    uuid(input.parameter_id, 'parameter_id'); date(input.due_on, 'due_on');
+    if (!input.period_label.trim() || input.period_label.length > 32) invalid('period_label', 'Must contain 1 to 32 characters');
+    if (!Number.isInteger(input.days_before) || input.days_before < 0 || input.days_before > 90) invalid('days_before', 'Must be between 0 and 90');
+    try { new Intl.DateTimeFormat('en-US', { timeZone: input.timezone }); }
+    catch { invalid('timezone', 'Must be a valid IANA timezone'); }
+    const reminderDay = new Date(Date.parse(`${input.due_on}T00:00:00.000Z`) - input.days_before * 86_400_000).toISOString().slice(0, 10);
+    return this.database.transaction(async client => {
+      await lockHousehold(client, principal.household_id);
+      const parameter = await client.query<{ status: string; version: string }>(
+        'SELECT status,version FROM tax_param_set WHERE id=$1 FOR SHARE', [input.parameter_id]);
+      if (!parameter.rows.length) throw new NotFoundException('Tax parameter set not found');
+      if (parameter.rows[0].status !== 'DRAFT_UNVERIFIED') throw new ForbiddenException('Demo reminders require an unverified parameter');
+      const previous = await client.query<{ id: string; due_on: string; remind_on: string; days_before: number; timezone: string }>(
+        `SELECT id,due_on::text,remind_on::text,days_before,timezone FROM tax_demo_reminder
+         WHERE household_id=$1 AND parameter_id=$2 AND filing_period=$3 AND period_label=$4 FOR UPDATE`,
+        [principal.household_id, input.parameter_id, input.filing_period, input.period_label]);
+      if (previous.rows.length) {
+        const row = previous.rows[0];
+        if (row.due_on !== input.due_on || row.remind_on !== reminderDay || row.days_before !== input.days_before || row.timezone !== input.timezone) {
+          throw new ConflictException({ code: 'REMINDER_SCHEDULE_EXISTS', message: 'A different demo reminder already exists for this period' });
+        }
+        return { ...row, household_id: principal.household_id, filing_period: input.filing_period, period_label: input.period_label,
+          parameter_version: parameter.rows[0].version, official: false, delivered: false, created_now: false };
+      }
+      const inserted = await client.query<{ id: string }>(`INSERT INTO tax_demo_reminder
+        (id,household_id,parameter_id,filing_period,period_label,due_on,remind_on,days_before,timezone)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+      [randomUUID(), principal.household_id, input.parameter_id, input.filing_period, input.period_label,
+        input.due_on, reminderDay, input.days_before, input.timezone]);
+      return { id: inserted.rows[0].id, household_id: principal.household_id, filing_period: input.filing_period,
+        period_label: input.period_label, due_on: input.due_on, remind_on: reminderDay, days_before: input.days_before,
+        timezone: input.timezone, parameter_version: parameter.rows[0].version, official: false, delivered: false, created_now: true };
+    });
+  }
+
+  async listReminders(principal: Principal) {
+    assertTaxDemoEnvironment();
+    if (principal.role !== 'ADMIN') throw new ForbiddenException();
+    const result = await this.database.query(`SELECT id,filing_period,period_label,due_on::text,remind_on::text,
+      days_before,timezone,created_at::text,official,delivered FROM tax_demo_reminder
+      WHERE household_id=$1 ORDER BY remind_on,filing_period,period_label`, [principal.household_id]);
+    return { items: result.rows };
   }
 }
