@@ -161,6 +161,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(submit);
     await tester.pumpAndSettle();
+    // The first request fails and shows a SnackBar above the bottom action.
+    // Let it dismiss before tapping the retry button to avoid hitting the
+    // transient overlay instead of the button.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       submit,
       200,
