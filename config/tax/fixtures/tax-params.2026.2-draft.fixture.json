@@ -35,6 +35,7 @@
         "method": "CHOICE",
         "threshold_ref": "annual_exemption_threshold_vnd",
         "rate_ref": "industry_groups.pit_ratio",
+        "profit_rate": 0.15,
         "alternatives": ["EXCESS_REVENUE_TIMES_ACTIVITY_RATIO", "PROFIT_TIMES_RATE"]
       },
       "filing_period": "QUARTERLY_END_OF_NEXT_MONTH", "annual_settlement": "PROFIT_METHOD_ONLY"
@@ -61,7 +62,6 @@
     "threshold_allocation": "PRO_RATA_NET_REVENUE",
     "unallocated_revenue": "PRO_RATA_GROSS_CLASSIFIED",
     "unallocated_expense": "PRO_RATA_NET_REVENUE",
-    "revenue_adjustments": "SUBTRACT_FROM_YTD",
     "negative_profit": "CARRY_FORWARD_WITHIN_ACTIVITY",
     "negative_revenue": "FLOOR_ZERO",
     "null_vat": "REJECT",
