@@ -36,7 +36,7 @@ class BankStatementRepository {
         errorCount: unmatched.toInt(),
         isOfflineFallback: false,
       );
-    } on DioException catch (error) {
+    } on DioException {
       if (!_shouldUseOfflineFallback(error)) rethrow;
       return const BankImportResult(
         importedCount: 0,
@@ -80,7 +80,11 @@ class BankStatementRepository {
     }
   }
 
-  Future<BankLine> matchLine(String lineId, {required bool matched}) async {
+  Future<BankLine> matchLine(
+    String lineId, {
+    required bool matched,
+    required String idempotencyKey,
+  }) async {
     final line = _knownLines[lineId];
     if (line == null) {
       throw StateError('Không tìm thấy dòng sao kê cần đối soát.');
@@ -95,6 +99,7 @@ class BankStatementRepository {
       final response = await _api.post<Map<String, dynamic>>(
         '/bank-statements/${Uri.encodeComponent(lineId)}/match',
         data: {'action': action, if (matched) 'ledger_id': ledgerId},
+        options: Options(headers: {'Idempotency-Key': idempotencyKey}),
       );
       final data = response.data;
       if (data == null) {
@@ -104,8 +109,10 @@ class BankStatementRepository {
       _knownLines[lineId] = updated;
       return updated;
     } on DioException catch (error) {
-      if (!_shouldUseOfflineFallback(error)) rethrow;
-      return _updateLineLocally(lineId, line, matched: matched);
+      // Matching a real bank line is a server-side write. Keep the operation
+      // retryable with its caller-owned key; never report an in-memory update
+      // as a committed match after a network or server error.
+      rethrow;
     }
   }
 

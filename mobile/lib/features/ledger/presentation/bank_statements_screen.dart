@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:dt13_pos/core/ports/id_generator.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
@@ -10,6 +11,8 @@ import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
+import 'package:dt13_pos/core/utils/system_clock.dart';
+import 'package:dt13_pos/core/utils/uuid_v7_id_generator.dart';
 import 'package:dt13_pos/features/ledger/data/bank_statement_repository.dart';
 import 'package:dt13_pos/features/ledger/domain/bank_statement_model.dart';
 import 'package:file_selector/file_selector.dart';
@@ -34,6 +37,14 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
   bool _isImporting = false;
   final Set<String> _matchingLineIds = {};
   final Map<String, BankLine> _offlineLineUpdates = {};
+  final Map<String, String> _pendingMatchKeys = {};
+  late final IdGenerator _ids;
+
+  @override
+  void initState() {
+    super.initState();
+    _ids = UuidV7IdGenerator(ref.read(clockProvider));
+  }
 
   Future<void> _pickCsv() async {
     try {
@@ -93,11 +104,12 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
             .value
             ?.isOfflineFallback ==
         true;
+    final matched = line.status != 'MATCHED';
     if (isOfflineDemo) {
       try {
         final updated = repository.matchOfflineLine(
           line.id,
-          matched: line.status != 'MATCHED',
+          matched: matched,
         );
         if (!mounted) return;
         setState(() => _offlineLineUpdates[line.id] = updated);
@@ -108,12 +120,19 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
       }
       return;
     }
+    final actionKey = '${line.id}:$matched';
+    final idempotencyKey = _pendingMatchKeys.putIfAbsent(
+      actionKey,
+      _ids.newId,
+    );
     setState(() => _matchingLineIds.add(line.id));
     try {
       final updated = await repository.matchLine(
         line.id,
-        matched: line.status != 'MATCHED',
+        matched: matched,
+        idempotencyKey: idempotencyKey,
       );
+      _pendingMatchKeys.remove(actionKey);
       if (!mounted) return;
       _showMessage(
         updated.status == 'MATCHED' ? 'Đã chốt khớp.' : 'Đã bỏ khớp.',

@@ -51,7 +51,11 @@ void main() {
     expect(result.isOfflineFallback, isFalse);
     expect(adapter.lastRequest?.queryParameters, {'status': 'UNMATCHED'});
 
-    final updated = await repository.matchLine('bank-1', matched: true);
+    final updated = await repository.matchLine(
+      'bank-1',
+      matched: true,
+      idempotencyKey: 'match-key-1',
+    );
     expect(adapter.lastRequest?.method, 'POST');
     expect(
       adapter.lastRequest?.uri.path,
@@ -61,10 +65,11 @@ void main() {
       'action': 'CONFIRM',
       'ledger_id': 'ledger-1',
     });
+    expect(adapter.lastRequest?.headers['Idempotency-Key'], 'match-key-1');
     expect(updated.status, 'MATCHED');
   });
 
-  test('uses clearly marked sample matches offline', () async {
+  test('a real match failure is not reported as a local committed match', () async {
     final (repository, dio, _) = _build((request) {
       throw DioException(
         requestOptions: request,
@@ -77,8 +82,14 @@ void main() {
     expect(result.isOfflineFallback, isTrue);
     expect(result.items, hasLength(2));
 
-    final updated = await repository.matchLine('offline-bank-2', matched: true);
-    expect(updated.status, 'MATCHED');
+    await expectLater(
+      repository.matchLine(
+        'offline-bank-2',
+        matched: true,
+        idempotencyKey: 'match-key-2',
+      ),
+      throwsA(isA<DioException>()),
+    );
   });
 
   test('updates offline demo matches without making another request', () async {
