@@ -143,6 +143,17 @@ test('DV-13: duplicate reversals, invalid amounts and unspecified VAT do not pro
   assert.throws(() => calculateDraftTaxV2(params, input({ period_revenue_events: [sale('agent', 'INSURANCE_AGENT', 1_500_000_000)] })), /VAT rate is unspecified/);
 });
 
+test('DV-20: cancellation amount is checked against its sale even when offline events arrive out of order', async () => {
+  const params = await parameter();
+  const reversal = { id: 'cancel', kind: 'CANCELLATION' as const, activity_code: 'SERVICE', amount_vnd: 101, reverses_id: 'sale' };
+  const original = sale('sale', 'SERVICE', 100);
+  assert.throws(() => calculateDraftTaxV2(params, input({ period_revenue_events: [reversal, original] })), /exceeds original sale/);
+
+  const validReversal = { ...reversal, amount_vnd: 100 };
+  const result = calculateDraftTaxV2(params, input({ period_revenue_events: [validReversal, original] }));
+  assert.equal(result.revenue_ytd_vnd, 0);
+});
+
 test('DV-14: policy may reject unallocated revenue rather than invent an industry', async () => {
   const params = await parameterWithPolicy({ unallocated_revenue: 'REJECT' });
   assert.throws(() => calculateDraftTaxV2(params, input({ period_revenue_events: [

@@ -160,7 +160,15 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
   const grossWeights = newMap();
   const eventIds = new Set<string>();
   const cancelledSales = new Set<string>();
+  // Index sales before applying events: offline retries may arrive out of
+  // chronological order, but a reversal must never exceed its original sale.
   const saleEvents = new Map<string, bigint>();
+  for (const event of input.period_revenue_events) {
+    if (event.kind !== 'SALE') continue;
+    const value = amount(event.amount_vnd, `${event.id}.amount_vnd`);
+    if (saleEvents.has(event.id)) throw new Error(`Duplicate sale event id ${event.id}`);
+    saleEvents.set(event.id, value);
+  }
   let unallocatedRevenue = 0n;
 
   for (const [activity, value] of Object.entries(input.ytd_revenue_by_activity)) {
@@ -182,7 +190,6 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
       const saleAmount = saleEvents.get(event.reverses_id);
       if (saleAmount !== undefined && value > saleAmount) throw new Error(`Cancellation ${event.id} exceeds original sale`);
     }
-    if (event.kind === 'SALE') saleEvents.set(event.id, value);
     if (event.activity_code) {
       const group = groupFor(parameter, event.activity_code);
       add(periodRevenueByGroup, group, signed);
