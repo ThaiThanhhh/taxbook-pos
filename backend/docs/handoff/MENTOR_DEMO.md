@@ -6,6 +6,20 @@ Trạng thái PR/CI hiện hành và giới hạn còn lại nằm trong
 và [benchmark ở commit PR #73 `2edc554`](https://github.com/ThaiThanhhh/taxbook-pos/blob/2edc55444370efe8ebc809e0663e2e2e7c39954c/backend/docs/handoff/LEDGER_BENCHMARK.md). Báo cáo security ở [PR #74, commit `66a57e7`](https://github.com/ThaiThanhhh/taxbook-pos/blob/66a57e7653d97427b1b2eb0dc4602c4e6a9d619f/backend/docs/security/DEV_DEPENDENCY_AUDIT_2026-12-21.md). Các bằng chứng này thuộc PR riêng, không nằm trong checkout PR #71. Production dependency audit sạch không đồng nghĩa
 full dev/tooling audit sạch.
 
+## V10 demo status — 21/12/2026
+
+The local Web Demo branch at `http://127.0.0.1:4319/` includes a Reports page and
+completed the 23-event flow against disposable PostgreSQL. Navigate to “Báo cáo hoạt
+động” to show Daily Profit, Top Products and Cashflow, then “Snapshot kỳ thuế” to show
+the sandbox parameter, demo confirmation, alerts, reminder and draft downloads. The
+fixture is unapproved; do not present it as a real tax result. PR #83 HEAD
+`f25b7b2c35ccd2a5eaf5884dfe3460d4de4ed5e6` is under CI; check its live checks before
+the mentor presentation. PR #77 is still Draft.
+
+The current BA ref exposes only tax rule v1.1 / `2026.1-draft` and TV-01–TV-06. Keep
+official calculation out of the walkthrough until Ngọc Thái supplies an approved
+parameter version and the remaining vectors.
+
 Baseline implementation `4499d54` và CI cũ được giữ làm bằng chứng lịch sử. Với demo
 này, dùng checks theo HEAD hiện hành của [PR #71](https://github.com/ThaiThanhhh/taxbook-pos/pull/71),
 [PR #73](https://github.com/ThaiThanhhh/taxbook-pos/pull/73) và

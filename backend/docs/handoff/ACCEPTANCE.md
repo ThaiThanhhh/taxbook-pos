@@ -7,6 +7,28 @@ những trạng thái cũ bên dưới là lịch sử; PR/CI hiện hành phả
 V4 đã bổ sung benchmark nhiều cỡ, stress concurrency và API handoff.
 
 Chủ phần việc: Lê Hoài Bảo (`052205001004`). Ngày cập nhật V4: 21/12/2026.
+
+## V10 verification addendum — 21/12/2026
+
+PR #77 HEAD `68884d65c22f0e8fce687f80e69d9b8fc2e391fd` adds test-only tax confirmation,
+PDF/XLSX return drafts, threshold alerts and reminders. The exact PR HEAD had green
+backend, test and OpenAPI checks when checked. Local rerun in the Web Demo worktree:
+Jest 27 suites / 126 passed; Ledger/Tax PostgreSQL 61/61; Reports PostgreSQL and unit
+tests 5/5; migration rehearsal 3/3; Ledger demo PASS; production audit 0 advisories.
+Lint passes with one pre-existing unused `deviceId` warning in a Sales integration test.
+
+The Chrome flow on `http://127.0.0.1:4319/` completed 23 events. Daily Profit showed
+100,000 VND; Top Products and Cashflow loaded from sandbox HTTP endpoints. Tax confirm,
+PDF/XLSX, alerts and reminders remain DEMO/DRAFT (`official=false`, `delivered=false`).
+This local browser verification is not GitHub CI or human approval.
+
+PR #83 now includes a minimal sandbox Reports module so the demo can call these routes
+on the PR #77 stack. PR #76 independently contains the Reports proposal based on Sales;
+reviewers should reconcile the overlapping module changes before any main integration.
+The BA branch currently has only `tax-rules.md` v1.1 and `tax-params.v1-draft.json`
+version `2026.1-draft`, `DRAFT_UNVERIFIED`, plus TV-01 through TV-06. No v2.0,
+`2026.2-draft`, schema version 2, or TV-07–TV-17 was found in fetched branches.
+Official tax calculation remains blocked on that missing approved input.
 Implementation đã đồng bộ/kiểm thử: [4499d5418a0037ab3869448f8b35557a7be9a779](https://github.com/ThaiThanhhh/taxbook-pos/commit/4499d5418a0037ab3869448f8b35557a7be9a779),
 hai parent 9ea0d80 và f09690d. Các commit đóng gói tài liệu sau SHA này cần CI riêng.
 Bộ tài liệu này bổ sung nghiệm thu, không thay đổi runtime, SQL hoặc quy tắc thuế.
