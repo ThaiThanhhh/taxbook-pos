@@ -10,6 +10,15 @@ import 'package:dt13_pos/features/ledger/data/bank_match_outbox.dart';
 import 'package:dt13_pos/features/ledger/domain/bank_statement_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+class BankStatementRepositoryException implements Exception {
+  const BankStatementRepositoryException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class BankStatementRepository {
   BankStatementRepository(this._api, {this.outbox, DateTime Function()? nowUtc})
     : _nowUtc = nowUtc ?? DateTime.now;

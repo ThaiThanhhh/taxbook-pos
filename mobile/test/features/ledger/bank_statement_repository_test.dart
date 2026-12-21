@@ -92,7 +92,27 @@ void main() {
         matched: true,
         idempotencyKey: 'match-key-2',
       ),
-      throwsA(isA<DioException>()),
+      throwsA(isA<BankStatementRepositoryException>()),
+    );
+  });
+
+  test('maps a locked-period API conflict to a repository exception', () async {
+    final (repository, dio, _) = _build((request) {
+      if (request.method == 'GET') {
+        return _json({'items': [_bankLineJson()], 'next_cursor': null});
+      }
+      return _json({'message': 'locked'}, status: HttpStatus.conflict);
+    });
+    addTearDown(() => dio.close(force: true));
+
+    await repository.listMatches();
+    await expectLater(
+      repository.matchLine(
+        'bank-1',
+        matched: true,
+        idempotencyKey: 'locked-match-key',
+      ),
+      throwsA(isA<BankStatementRepositoryException>()),
     );
   });
 
