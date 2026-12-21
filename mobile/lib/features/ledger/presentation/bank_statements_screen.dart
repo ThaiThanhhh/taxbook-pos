@@ -105,7 +105,7 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
             ?.isOfflineFallback ==
         true;
     final matched = line.status != 'MATCHED';
-    if (isOfflineDemo) {
+    if (isOfflineDemo && !repository.isServerKnown(line.id)) {
       try {
         final updated = repository.matchOfflineLine(
           line.id,
@@ -132,11 +132,16 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
         matched: matched,
         idempotencyKey: idempotencyKey,
       );
-      _pendingMatchKeys.remove(actionKey);
+      if (!updated.syncPending) _pendingMatchKeys.remove(actionKey);
       if (!mounted) return;
-      _showMessage(
-        updated.status == 'MATCHED' ? 'Đã chốt khớp.' : 'Đã bỏ khớp.',
-      );
+      if (updated.syncPending) {
+        setState(() => _offlineLineUpdates[line.id] = updated);
+      }
+      _showMessage(updated.syncPending
+          ? 'Đã lưu yêu cầu trên thiết bị; đang chờ máy chủ đồng bộ.'
+          : updated.status == 'MATCHED'
+              ? 'Đã chốt khớp.'
+              : 'Đã bỏ khớp.');
       _refreshMatches();
     } catch (error) {
       if (!mounted) return;
@@ -286,6 +291,12 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
   }
 
   Widget _buildLines(BankStatementMatchResult result) {
+    if (!result.isOfflineFallback) {
+      final serverIds = result.items.map((line) => line.id).toSet();
+      _offlineLineUpdates.removeWhere(
+        (id, line) => line.syncPending && serverIds.contains(id),
+      );
+    }
     final lines = result.items
         .map(
           (line) => result.isOfflineFallback
@@ -389,6 +400,15 @@ class _BankLineCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(dateLabel, style: AppTypography.labelMedium),
+                    if (line.syncPending) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Chờ máy chủ đồng bộ',
+                        style: AppTypography.labelMedium.copyWith(
+                          color: AppColors.warning,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 4),
                     Text(line.description, style: AppTypography.bodyLarge),
                     if (line.suggestedEntryTitle != null) ...[

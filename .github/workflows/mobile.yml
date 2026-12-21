@@ -1,8 +1,6 @@
 name: Mobile Flutter
 
 on:
-  push:
-    branches: [codex/issue72-mobile-proposal]
   pull_request:
     paths:
       - "mobile/**"
@@ -11,8 +9,19 @@ on:
 jobs:
   flutter:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ref: ${{ github.event.pull_request.base.sha }}
+            revision: base
+          - ref: ${{ github.event.pull_request.head.sha }}
+            revision: proposal
+    name: Flutter full suite (${{ matrix.revision }})
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -26,10 +35,6 @@ jobs:
       - name: Analyze mobile source
         working-directory: mobile
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
-      - name: Run Ledger and OCR regression tests
+      - name: Run full Flutter test suite
         working-directory: mobile
-        run: >-
-          flutter test test/features/ledger
-          test/features/assistant/ocr_confirmation_screen_test.dart
-          test/features/tax/tax_provider_test.dart
-          test/features/tax/tax_screen_test.dart
+        run: flutter test

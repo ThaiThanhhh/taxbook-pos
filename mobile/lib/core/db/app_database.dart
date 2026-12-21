@@ -6,7 +6,7 @@ import 'package:dt13_pos/core/ports/outbox_summary.dart';
 
 part 'app_database.g.dart';
 
-/// Implementation drift (SQLite) của [LocalDatabase], schema v3.
+/// Implementation drift (SQLite) của [LocalDatabase], schema v4.
 ///
 /// Executor truyền từ ngoài vào: test dùng `NativeDatabase.memory()`,
 /// app sẽ dùng `NativeDatabase(File(...))` khi nối provider (ngoài F01).
@@ -20,13 +20,15 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
   AppDatabase(super.executor);
 
   /// v1: F01. v2: F08, khóa chính device_counters = (device_prefix, day_key).
-  /// v3: F17 thêm ba cột nullable trên orders. Không giữ schemaVersion 2 cho
+  /// v3: F17 thêm ba cột nullable trên orders. v4: durable bank match queue.
+  /// Không giữ schemaVersion 2 cho
   /// bước này: máy đã mở ở v2 sẽ không chạy onUpgrade nếu số phiên bản không tăng.
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (_) => _createBankMatchOutbox(),
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         // Dựng lại bảng theo khóa mới rồi chép hàng cũ sang. Hàng v1 đã duy
@@ -39,9 +41,21 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
         await m.addColumn(orders, orders.invoiceCode);
         await m.addColumn(orders, orders.lookupUrl);
       }
+      if (from < 4) await _createBankMatchOutbox();
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
+
+  Future<void> _createBankMatchOutbox() => customStatement('''
+    CREATE TABLE IF NOT EXISTS bank_match_outbox (
+      idempotency_key TEXT PRIMARY KEY NOT NULL,
+      line_id TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('PENDING', 'CONFLICT')),
+      created_at TEXT NOT NULL,
+      last_error_code TEXT
+    )
+  ''');
 
   /// drift mở DB lười ở truy vấn đầu tiên; gọi sớm để lỗi mở/migration
   /// lộ ra lúc khởi động chứ không phải lúc đang bán hàng.
