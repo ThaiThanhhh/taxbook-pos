@@ -13,4 +13,12 @@ Bắt đầu trên schema demo sạch. Chọn mỗi thao tác một lần, trừ
 | 3:00–3:45 | Sổ thu chi và Tổng hợp theo kỳ → xem ngày, tháng và khoảng tháng 10/2026. Kiểm tra 150.000 ₫, 50.000 ₫, 5 dòng. | “Các dòng BANK và CASH cho biết phương thức thanh toán. Phép tổng hợp chỉ cộng các bút toán thu và chi phù hợp, có tính reversal. Em tạo snapshot từ kết quả này.” |
 | 3:45–5:00 | Snapshot kỳ thuế → **Tạo snapshot** hai lần → **Đọc lại bằng kết nối mới**, **Kiểm tra snapshot** khi fresh → **Thay đổi dữ liệu** → **Kiểm tra snapshot** khi stale → **Kiểm tra cách ly dữ liệu**. | “Tạo lại cùng đầu vào trả cùng ID. Em kiểm tra từ kết nối mới để thấy kết quả lưu trong PostgreSQL. Sửa ghi chú giữ nguyên tiền nhưng snapshot stale do revision thay đổi từ 8 sang 9. Hộ B không đọc được snapshot của hộ A. Phần thuế chính thức chờ BA chốt quy tắc.” |
 
+## Phần Tax Demo V10 (thêm 1–2 phút, tùy buổi trình bày)
+
+Trên cùng trang Snapshot kỳ thuế, chạy **Xác nhận kỳ demo**, **Tạo cảnh báo demo**,
+**Tạo nhắc hạn demo**, rồi tải bản nháp PDF và XLSX. Chỉ vào trạng thái
+`DEMO_CONFIRMED`, version `WEB_DEMO_FIXTURE`, `official=false` và `delivered=false`.
+Nêu rõ đây là API sandbox với tham số giả lập chưa được BA duyệt, không phải tờ khai,
+thông báo hay kết luận thuế chính thức. Các endpoint đích là API HTTP backend thật.
+
 Để giữ thời lượng, chuẩn bị sẵn cửa sổ Web Demo và cửa sổ báo cáo kiểm thử. [Câu hỏi mentor](MENTOR-QA.md)

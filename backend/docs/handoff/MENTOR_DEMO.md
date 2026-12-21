@@ -2,11 +2,14 @@
 
 ## Bổ sung V10 — 21/12/2026
 
-PR #77 adds a sandbox confirmation flow, PDF/XLSX return drafts, threshold-alert
-records, and reminder schedules. All use unverified fixture parameters, remain
-`official=false`, and do not send notifications. Show them only as technical demos.
-The local integration run also passed Reports PostgreSQL 1/1 and measured CSV/100k
-Ledger performance; see [ACCEPTANCE](ACCEPTANCE.md) for values and limits.
+PR #77 HEAD `68884d6` has green backend, test and OpenAPI checks and remains Draft.
+It adds sandbox confirmation, PDF/XLSX draft export, threshold-alert records and
+reminder schedules. All use unverified fixture parameters, remain `official=false`,
+and send no notifications. The separate Web Demo branch now calls these HTTP APIs;
+open `http://127.0.0.1:4318/#tax` for the running local demo. Do not describe its
+fixture as an official calculation or filing. Reports API pages are not integrated;
+they remain in draft PR #76. See [ACCEPTANCE](ACCEPTANCE.md) for test evidence and
+limits.
 
 PR #78 targeted CI passes. Full Flutter CI fails on 21 missing Auth golden assets on
 both base and proposal (716 tests passed). Offline queue target tests passed, but do

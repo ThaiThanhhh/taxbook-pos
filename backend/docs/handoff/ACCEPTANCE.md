@@ -2,21 +2,31 @@
 
 ## V10 evidence — 21/12/2026
 
-PR #77 HEAD `901ce38f5da082849773f65f8af7135ccc2927b9` is Draft. On this HEAD, CI test
-and OpenAPI checks pass; the backend check is still running. Sandbox-only additions
-(tax confirmation, PDF/XLSX drafts, threshold alerts, reminders) are tested with
-`official=false`, no notifications and no production migration.
+PR #77 HEAD `68884d65c22f0e8fce687f80e69d9b8fc2e391fd` is Draft. Backend, test and
+OpenAPI GitHub checks all pass on that exact SHA. Sandbox-only additions (tax
+confirmation, PDF/XLSX drafts, threshold alerts, reminders) use `official=false`,
+send no notifications and add no production migration. The latest fix preserves the
+generated parameter UUID in the API response and has a regression assertion.
 
 | Check | Result | Boundary |
 | --- | --- | --- |
-| PostgreSQL backend | Unit 259; Ledger/Tax 68/68; Reports PostgreSQL 1/1; migrations 3/3; Ledger demo PASS | Isolated local test DB/container only |
+| PostgreSQL backend (V10 web worktree) | Jest 27 suites / 126 passed; Ledger/Tax 61/61; migrations 3/3 including 12 migration prefix/replay/checksum and legacy upgrade; Ledger demo PASS (150,000 revenue, 50,000 expense, 5 entries, revision 8→9) | Separate local test container; no production DB |
+| Web Demo tax UI | 22-event run; confirm `DEMO_CONFIRMED`; three alert levels; one reminder; PDF 200/1,981 bytes and XLSX 200/2,014 bytes; both downloaded in Chrome | `official=false`, `delivered=false`, fixture parameter |
 | CSV benchmark | 100/500/1,000/5,000 rows. Precision 100%; unique unambiguous recall 100%; recall including ambiguous candidates 85.7%; auto-confirm 0; retry/invalid added rows 0 | BA still must define the ≥80% UAT denominator; suggestions are not confirmations |
 | Ledger 100k | list p50/p95 26.19/28.99 ms; aggregate 18.28/19.33 ms; snapshot 25.88/27.60 ms. Sequential scan and sort at 50k/100k in EXPLAIN ANALYZE | Synthetic local benchmark, no production SLO or index change |
 | Reports API | Real PostgreSQL integration 1/1 PASS with household isolation, daily profit, top products, and cashflow demo rules | DEMO semantics only; not accounting policy approval |
 | Mobile PR #78 | Targeted CI PASS. Full Flutter test fails 21 Auth golden-image tests on both base and proposal; 716 pass | Auth golden assets require owner fix; no tests were removed or weakened |
 
 This evidence includes local cross-branch integration runs and is distinct from GitHub
-CI. Do not treat it as human approval or official tax acceptance.
+CI. `npm ci` completed; production audit is 0 vulnerabilities. Full dependency audit
+reports 20 remaining dev-tree advisories (19 moderate, 1 low; no high/critical). Lint
+passes with one existing unused `deviceId` warning in a Sales integration test. Do not
+treat this evidence as human approval or official tax acceptance.
+
+The Web Demo branch includes the existing personal demo plus V10 sandbox UI. Daily
+Profit, Top Products and Cashflow remain in draft PR #76 and are not wired into this
+demo; integrating #76 wholesale would add unrelated Sales/Auth files. PR #77 and PR
+#78 remain Draft and need their requested human reviews.
 
 ## Trạng thái hiện tại — 13/12/2026
 

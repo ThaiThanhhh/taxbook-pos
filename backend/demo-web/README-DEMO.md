@@ -37,6 +37,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\START-DEMO.ps1 -SkipInstal
 
 ## Bằng chứng và trình bày
 
+Trang **Snapshot kỳ thuế** cũng gọi Tax API sandbox thật: dùng parameter fixture chưa
+được duyệt, tạo snapshot mới, xác nhận kỳ demo, rồi liệt kê cảnh báo ngưỡng và reminder.
+Nút PDF/XLSX tải file do backend tạo. Tất cả đều `official=false`; không gửi thông báo.
+Cluster local dùng đúng tên DB `taxbook_sales_test` theo guard của Tax sandbox.
+
 - [3 phút](docs/DEMO-SCRIPT-3MIN.md) · [5 phút](docs/DEMO-SCRIPT-5MIN.md) · [10 phút](docs/DEMO-SCRIPT-10MIN.md)
 - [Câu hỏi mentor](docs/MENTOR-QA.md) · [Phạm vi và PR](docs/FUNCTIONAL-SCOPE.md)
 - [Checklist nghiệm thu](docs/ACCEPTANCE-CHECKLIST.md) · [Kết quả test](docs/TEST-REPORT.md) · [Kiểm tra bảo mật](docs/SECURITY-REVIEW.md)

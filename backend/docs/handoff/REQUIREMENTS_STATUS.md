@@ -3,7 +3,7 @@
 ## V10 status supplement — 21/12/2026
 
 The status below is historical and must be read with this supplement. On PR #77 HEAD
-`9fc37828bb11c808511c5b129ffdc22f29a7ba09`, demo-only implementations now exist for
+`68884d65c22f0e8fce687f80e69d9b8fc2e391fd`, demo-only implementations now exist for
 tax confirmation, PDF/XLSX draft export, threshold alerts, and reminders. Their tests
 pass against PostgreSQL; they do not satisfy official tax/business acceptance:
 
@@ -20,6 +20,13 @@ pass against PostgreSQL; they do not satisfy official tax/business acceptance:
   while its full Flutter suite and its base both fail on missing Auth golden assets.
 - Do not infer Daily Profit, Top Products, Cashflow or official tax APIs are complete
   from these demo endpoints. Their API/contract status must be verified separately.
+- The local Web Demo V10 branch exercises confirm, alerts, reminders, PDF and XLSX
+  through the real sandbox HTTP API. The UI does not yet integrate Reports PR #76.
+- Full V10 backend verification on the isolated local test cluster passed: build,
+  Jest 126/126, Ledger/Tax 61/61, migration rehearsal 3/3 and Ledger demo. Full audit
+  still has 19 moderate and 1 low dev-tree advisories; production audit has 0.
+- PR #77 latest GitHub checks are green but it remains Draft pending review. PR #78
+  remains Draft; its full Flutter suite still has the baseline Auth golden failures.
 
 Ngày 06/11/2026; implementation 4499d5418a0037ab3869448f8b35557a7be9a779,
 PR #6, base Dũng f09690d. Nguồn phân công:

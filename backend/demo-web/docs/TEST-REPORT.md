@@ -104,3 +104,25 @@ Chrome qua Playwright đã chạy từng thao tác trên 10 trang, nhập giao d
 Cả Web Demo và npm run demo:ledger trả 150.000 ₫ doanh thu, 50.000 ₫ chi phí, 5 bút toán thu chi và revision 8 → 9. Bảng nghiệm thu bắt đầu lại từ 0/11 khi mở trang mới hoặc reset, vì mỗi phiên trình duyệt tự ghi nhận lần kiểm tra đã chạy.
 
 [Ảnh bảng 11/11](../screenshots/06-acceptance.png)
+
+## V10 Tax Demo UI verification — 21/12/2026
+
+On the V10 integration worktree, Web Demo session startup installed the proposal only
+inside an owned PostgreSQL rehearsal schema and used the unchanged tax sandbox database
+guard. The Web Demo `/action/run` HTTP route completed the full 22-event flow:
+`DEMO_CONFIRMED`, three
+threshold alert levels, one monthly reminder, and `official=false` / `delivered=false`.
+The real backend PDF endpoint returned HTTP 200 (`application/pdf`, 1,981 bytes); XLSX
+returned HTTP 200 (`spreadsheetml`, 2,014 bytes). Both downloads were observed from the
+Chrome UI. No production database or official parameter was used.
+
+The initial browser run exposed a missing `id` in the parameter API response. It was
+fixed in backend commit `68884d65c22f0e8fce687f80e69d9b8fc2e391fd` with a regression
+assertion; the follow-up full demo passed. See PR #77 CI and commit links in the handoff.
+
+The recorded browser run was against `http://127.0.0.1:4318/#tax` and the isolated
+PostgreSQL test cluster on port 55433. The UI source and its browser assertions are in
+the Web Demo work branch. Daily Profit, Top Products and Cashflow are not shown in this
+demo: their backend lives in draft PR #76, based on the Sales branch, and was not
+integrated here because the merge also imports unrelated Sales/Auth files. PR #77 is
+still Draft; its latest backend, test and OpenAPI checks passed at `68884d6`.

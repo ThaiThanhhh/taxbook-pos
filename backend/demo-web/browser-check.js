@@ -1,6 +1,6 @@
 async page => {
-  const origin = 'http://127.0.0.1:4317';
-  const screenshots = 'backend/demo-web/screenshots';
+  const origin = process.env.DEMO_ORIGIN || 'http://127.0.0.1:4317';
+  const screenshots = process.env.DEMO_SCREENSHOTS || 'backend/demo-web/screenshots';
   const errors = [];
   const issues = [];
   const actions = [];
@@ -161,7 +161,22 @@ async page => {
   ensure((await act('migration')).result.tests === 3, 'Migration suite not green');
   await view('auto');
   const all = await act('run');
-  ensure(all.result.verified && all.state.events.length === 19, 'Automatic flow incomplete');
+  ensure(all.result.verified && all.state.events.length === 22, 'Automatic flow incomplete');
+  ensure(all.state.tax_demo.confirmation?.official === false, 'Tax demo was marked official');
+  ensure(all.state.tax_demo.alerts?.items.every(item => item.delivered === false), 'A demo alert was sent');
+  ensure(all.state.tax_demo.reminders?.items.every(item => item.delivered === false), 'A demo reminder was sent');
+  await view('tax');
+  await page.getByText('Tax API sandbox · không chính thức').waitFor();
+  const [pdf] = await Promise.all([
+    page.waitForResponse(response => response.url().includes('/tax/return-draft?format=pdf') && response.request().method() === 'GET'),
+    page.getByRole('link', { name: 'Tải bản nháp PDF' }).click(),
+  ]);
+  ensure(pdf.status() === 200 && pdf.headers()['content-type']?.includes('application/pdf'), 'PDF draft download failed');
+  const [xlsx] = await Promise.all([
+    page.waitForResponse(response => response.url().includes('/tax/return-draft?format=xlsx') && response.request().method() === 'GET'),
+    page.getByRole('link', { name: 'Tải bản nháp XLSX' }).click(),
+  ]);
+  ensure(xlsx.status() === 200 && xlsx.headers()['content-type']?.includes('spreadsheetml'), 'XLSX draft download failed');
   await view('overview');
   await page.locator('.metric-value').getByText('150.000 ₫').waitFor();
   await capture('01-dashboard');
@@ -173,6 +188,6 @@ async page => {
   const unexpectedErrors = errors.filter(message => !message.includes('422'));
   ensure(expectedRejections.length === 1 && unexpectedErrors.length === 0 && unexpectedIssues.length === 0,
     'Browser errors: ' + JSON.stringify({ errors, issues }));
-  return { outcome: 'PASS', actions, routes: 10, acceptance: '11/11', expectedRejections, errors: unexpectedErrors, issues: unexpectedIssues, totals: all.result.totals,
+  return { outcome: 'PASS', actions, routes: 15, acceptance: '11/11', taxDemo: 'confirm/alerts/reminders/PDF/XLSX PASS', expectedRejections, errors: unexpectedErrors, issues: unexpectedIssues, totals: all.result.totals,
     revisions: [all.result.source_revision, all.result.current_revision] };
 }

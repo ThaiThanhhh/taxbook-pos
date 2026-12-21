@@ -2,7 +2,7 @@
 
 | Hạng mục | Kiểm soát và bằng chứng |
 | --- | --- |
-| Database | Script khởi động một cluster riêng dùng SCRAM và kiểm tra `SHOW data_directory`. Adapter giới hạn đích kết nối về `taxbook_demo_test` trên loopback. |
+| Database | Script khởi động một cluster riêng dùng SCRAM và kiểm tra `SHOW data_directory`. Adapter giới hạn đích kết nối về `taxbook_sales_test` trên loopback; tên DB khớp với guard của tax demo sandbox. |
 | Reset | Chỉ dọn schema `taxbook_rehearsal_<uuid>` do phiên tạo. Lệnh reset qua HTTP thay phiên trong hàng đợi tuần tự trước khi dọn schema cũ. |
 | Truy cập Web | Web và NestJS bind loopback. Web kiểm tra Host, yêu cầu Origin cùng trang và Content-Type JSON cho thao tác ghi. API nội bộ dùng JWT có chữ ký, issuer, audience, thời hạn và vai trò. |
 | Cô lập | JWT thiếu → 401, STAFF → 403, OWNER → 200. Thử đọc snapshot và confirm OCR chéo household → 404. Sao kê của hộ A không xuất hiện trong danh sách hộ B. |
