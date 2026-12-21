@@ -74,6 +74,13 @@ test('JSON Schema rejects missing groups, invalid dates, and incomplete approved
   assert.throws(() => parseTaxParameter({ ...fixture, status: 'APPROVED' }), /Invalid v2 tax parameter schema/);
 });
 
+test('choice PIT formula requires an explicit configured income rate', async () => {
+  const fixture = await v2Fixture();
+  const b1 = (fixture.brackets as Array<Record<string, unknown>>).find(bracket => bracket.code === 'B1')!;
+  delete ((b1.pit_formula as Record<string, unknown>).profit_rate);
+  assert.throws(() => parseTaxParameter(fixture), /PIT profit rate missing for B1/);
+});
+
 test('duplicate versions, overlapping approved dates and missing sets are rejected', async () => {
   const fixture = await v2Fixture();
   assert.throws(() => validateTaxParameterSet([]), /empty/);
