@@ -24,6 +24,8 @@ import 'package:dt13_pos/features/auth/presentation/splash/splash_page.dart';
 import 'package:dt13_pos/features/auth/presentation/welcome/welcome_page.dart';
 import 'package:dt13_pos/features/home/presentation/home_dashboard_screen.dart';
 import 'package:dt13_pos/features/home/presentation/notifications_screen.dart';
+import 'package:dt13_pos/features/invoice/presentation/invoice_detail_screen.dart';
+import 'package:dt13_pos/features/invoice/presentation/invoice_list_screen.dart';
 import 'package:dt13_pos/features/ledger/presentation/bank_statements_screen.dart';
 import 'package:dt13_pos/features/ledger/presentation/ledger_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/business_info_screen.dart';
@@ -36,6 +38,7 @@ import 'package:dt13_pos/features/payment/presentation/payment_screen.dart';
 import 'package:dt13_pos/features/reports/presentation/daily_profit_screen.dart';
 import 'package:dt13_pos/features/reports/presentation/reports_hub_screen.dart';
 import 'package:dt13_pos/features/reports/presentation/top_products_screen.dart';
+import 'package:dt13_pos/features/sales/presentation/morning_stock_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/product_form_page.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_history_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_order_detail_screen.dart';
@@ -45,6 +48,7 @@ import 'package:dt13_pos/features/settings/presentation/profile/profile_screen.d
 import 'package:dt13_pos/features/settings/presentation/security/security_screen.dart';
 import 'package:dt13_pos/features/settings/presentation/settings_screen.dart';
 import 'package:dt13_pos/features/settings/presentation/support/support_screen.dart';
+import 'package:dt13_pos/features/sync/presentation/sync_status_screen.dart';
 import 'package:dt13_pos/features/tax/presentation/tax_return_draft_screen.dart';
 import 'package:dt13_pos/features/tax/presentation/tax_screen.dart';
 import 'package:flutter/foundation.dart';
@@ -183,6 +187,18 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.onboarding,
         builder: (_, _) => const WelcomeScreen(),
       ),
+      // Sửa khai báo hộ sau khi đã thiết lập: không nằm trong /onboarding*
+      // nên auth_redirect không đẩy tài khoản đã setup về Trang chủ.
+      // Chỉ chủ hộ (isOwner) mới được vào; nhân viên bị redirect về /home.
+      GoRoute(
+        path: AppRoutes.businessSetup,
+        redirect: (context, state) {
+          final authState = ref.read(authControllerProvider);
+          final isOwner = authState.value?.user?.isOwner ?? true;
+          return isOwner ? null : AppRoutes.home;
+        },
+        builder: (_, _) => const BusinessSetupScreen(),
+      ),
       GoRoute(
         path: AppRoutes.onboardingInfo,
         builder: (_, _) => const BusinessInfoScreen(),
@@ -195,10 +211,6 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.onboardingDone,
         builder: (_, _) => const SetupDoneScreen(),
-      ),
-      GoRoute(
-        path: AppRoutes.businessSetup,
-        builder: (_, _) => const BusinessSetupScreen(),
       ),
       // Khung 4 tab đáy. Thứ tự branch phải trùng
       // `MainShellScreen.destinations`:
@@ -316,8 +328,27 @@ GoRouter appRouter(Ref ref) {
         },
       ),
       GoRoute(
+        path: AppRoutes.syncStatus,
+        builder: (_, _) => const SyncStatusScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.invoices,
+        builder: (_, _) => const InvoiceListScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.invoiceDetail,
+        builder: (_, state) {
+          final id = state.pathParameters['id']!;
+          return InvoiceDetailScreen(key: ValueKey(id), invoiceId: id);
+        },
+      ),
+      GoRoute(
         path: AppRoutes.productNew,
         builder: (_, _) => const ProductFormPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.morningStock,
+        builder: (_, _) => const MorningStockScreen(),
       ),
       GoRoute(
         path: AppRoutes.productEdit,

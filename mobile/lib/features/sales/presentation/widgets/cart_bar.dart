@@ -10,6 +10,8 @@ import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
 import 'package:dt13_pos/features/sales/data/save_order_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/cart_notifier.dart';
+import 'package:dt13_pos/features/sales/presentation/day_stock_provider.dart';
+import 'package:dt13_pos/features/sales/presentation/sales_products_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -66,13 +68,35 @@ class _CartBarState extends ConsumerState<CartBar> {
 
     String message;
     try {
+      final lines = cart.lines;
       final saved = await ref
           .read(saveOrderProvider)
           .call(
-            cart.lines,
+            lines,
             orderDiscountBp: cart.orderDiscountBp,
             paymentMethod: method,
           );
+      // Trừ tồn hôm nay (nếu đã nhập đầu ngày). Không chặn lưu đơn khi lỗi tồn.
+      try {
+        final qty = <String, int>{};
+        for (final line in lines) {
+          qty.update(
+            line.productId,
+            (v) => v + line.quantity,
+            ifAbsent: () => line.quantity,
+          );
+        }
+        await ref
+            .read(dayStockStoreProvider)
+            .consume(dayKey: ref.read(todayDayKeyProvider), quantities: qty);
+        ref.invalidate(salesProductsProvider);
+      } catch (stockError, stockStack) {
+        AppLogger.e(
+          'Không trừ được tồn sau bán',
+          error: stockError,
+          stackTrace: stockStack,
+        );
+      }
       if (mounted) ref.read(cartProvider.notifier).clear();
       message = CartBar.savedMessage(saved.tempNumber);
     } catch (error, stackTrace) {

@@ -82,6 +82,7 @@ final class UserDto {
     required this.phone,
     this.fullName = '',
     this.householdSetupDone = false,
+    this.isOwner = true,
   });
 
   factory UserDto.fromJson(Map<String, dynamic> json) =>
@@ -92,6 +93,7 @@ final class UserDto {
     phone: user.phone,
     fullName: user.fullName,
     householdSetupDone: user.householdSetupDone,
+    isOwner: user.isOwner,
   );
 
   final String id;
@@ -101,6 +103,10 @@ final class UserDto {
   @JsonKey(defaultValue: false)
   final bool householdSetupDone;
 
+  /// Máy chủ cũ không trả role → mặc định true (tài khoản này là chủ hộ).
+  @JsonKey(defaultValue: true)
+  final bool isOwner;
+
   Map<String, dynamic> toJson() => _$UserDtoToJson(this);
 
   AuthUser toDomain() => AuthUser(
@@ -108,6 +114,7 @@ final class UserDto {
     phone: phone,
     fullName: fullName,
     householdSetupDone: householdSetupDone,
+    isOwner: isOwner,
   );
 }
 

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:dt13_pos/core/db/db_values.dart';
 import 'package:dt13_pos/core/network/network_status_provider.dart';
 import 'package:dt13_pos/core/ports/order_detail_dao.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
+import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/utils/vn_time.dart';
@@ -10,6 +13,8 @@ import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/core/widgets/outline_button.dart';
+import 'package:dt13_pos/features/sales/data/cancel_order_provider.dart';
+import 'package:dt13_pos/features/sales/presentation/cancel_order_dialog.dart';
 import 'package:dt13_pos/features/sales/presentation/order_detail_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/sync_banner.dart';
 import 'package:flutter/material.dart';
@@ -48,10 +53,30 @@ class _SalesOrderDetailScreenState
     }
   }
 
+  Future<void> _openCancel(SavedOrderDetail detail) async {
+    final cancelled = await CancelOrderDialog.show(
+      context,
+      orderId: widget.orderId,
+      tempNumber: detail.order.tempNumber,
+      totalVnd: detail.order.totalVnd,
+      itemCount: detail.items.length,
+    );
+    if (!mounted || cancelled != true) return;
+    ref.invalidate(orderDetailProvider(widget.orderId));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text(CancelOrderDialog.successMessage)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = orderDetailProvider(widget.orderId);
     final detail = ref.watch(provider);
+    final cancelledLocally = ref.watch(
+      locallyCancelledOrdersProvider.select(
+        (ids) => ids.contains(widget.orderId),
+      ),
+    );
     void reload() => ref.invalidate(provider);
 
     return Scaffold(
@@ -94,6 +119,9 @@ class _SalesOrderDetailScreenState
                         queuing: _queuing,
                         online: ref.watch(networkOnlineProvider).value ?? false,
                         onRetry: _queueRetry,
+                        showCancel:
+                            !cancelledLocally && value.invoiceStatus == null,
+                        onCancel: () => unawaited(_openCancel(value)),
                       ),
               ),
             ),
@@ -110,12 +138,16 @@ class _DetailBody extends StatelessWidget {
     required this.queuing,
     required this.online,
     required this.onRetry,
+    required this.showCancel,
+    required this.onCancel,
   });
 
   final SavedOrderDetail detail;
   final bool queuing;
   final bool online;
   final VoidCallback onRetry;
+  final bool showCancel;
+  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -196,6 +228,28 @@ class _DetailBody extends StatelessWidget {
             padding: const EdgeInsets.only(top: AppSpacing.padding / 2),
             child: _ItemCard(item: item),
           ),
+        if (showCancel) ...[
+          const SizedBox(height: AppSpacing.padding),
+          SizedBox(
+            height: AppSpacing.buttonHeight,
+            width: double.infinity,
+            child: OutlinedButton(
+              key: const ValueKey('order-cancel'),
+              onPressed: onCancel,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.error,
+                side: const BorderSide(color: AppColors.error),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppSpacing.radius),
+                ),
+                textStyle: AppTypography.button.copyWith(
+                  color: AppColors.error,
+                ),
+              ),
+              child: const Text('Hủy đơn'),
+            ),
+          ),
+        ],
       ],
     );
   }

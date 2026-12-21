@@ -188,7 +188,7 @@ class OCRService:
         if subtotal_match:
             clean_sub = re.sub(r'[^\d]', '', subtotal_match.group(1))
             if clean_sub:
-                subtotal_amount = float(clean_sub)
+                subtotal_amount = int(clean_sub)
 
         vat_rate_pattern = r'(?:thuế\s*suất(?:\s*gtgt)?|vat)[\s:]*(\d{1,2})\s*%'
         vat_rate_match = _isearch(vat_rate_pattern, text)
@@ -200,18 +200,19 @@ class OCRService:
         if vat_amt_match:
             clean_vat = re.sub(r'[^\d]', '', vat_amt_match.group(1))
             if clean_vat:
-                vat_amount = float(clean_vat)
+                 vat_amount = int(clean_vat)
 
         # Ưu tiên nhãn theo thứ tự; không lấy "Thành tiền" vì đây có thể là
         # tiêu đề cột và OCR có thể đọc cùng dòng với ký hiệu "1 VND".
         total_amount = None
         for label in (r'tổng\s+cộng\s+tiền\s+thanh\s+toán', r'tổng\s+tiền\s+thanh\s+toán', r'tổng\s+thanh\s+toán',
-                      r'tổng\s+cộng', r'tổng\s+tiền', r'total\s+amount'):
+                      r'tổng\s+cộng', r'tổng\s+tiền', r'total\s+amount',
+                      r'khách\s+phải\s+trả', r'cần\s+thanh\s+toán', r'thanh\s+toán\s*:', r'tổng\s*:', r'cộng\s*:'):
             amount_match = _isearch(label + r'[ \t:]*(\d[\d.,]*)', text)
             if amount_match:
                 clean_digits = re.sub(r'[^\d]', '', amount_match.group(1))
                 if clean_digits:
-                    total_amount = float(clean_digits)
+                    total_amount = int(clean_digits)
                     break
 
         currency_pattern = r'\b(VND|VNĐ|USD|EUR)\b'
@@ -232,8 +233,9 @@ class OCRService:
             if item_match:
                 name = item_match.group(1).strip()
                 qty = float(item_match.group(2).replace(',', '.'))
-                unit_price = float(re.sub(r'[.,]', '', item_match.group(3)))
-                line_total = float(re.sub(r'[.,]', '', item_match.group(4)))
+                qty = int(qty) if qty.is_integer() else qty
+                unit_price = int(re.sub(r'[.,]', '', item_match.group(3)))
+                line_total = int(re.sub(r'[.,]', '', item_match.group(4)))
                 items.append({
                     "name": name,
                     "quantity": qty,

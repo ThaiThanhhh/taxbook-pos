@@ -1,13 +1,19 @@
-# Demo Ledger & Tax trước mentor Chung Zen — 3 phút
+# Demo Ledger & Tax trước mentor Chung Zen — 5–10 phút
 
-Bằng chứng cập nhật 06/11/2026: implementation `4499d54`, [PR CI SUCCESS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/42215866913)
-và [push CI SUCCESS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/42215862263).
-Xem [báo cáo cá nhân](PERSONAL_REPORT_VI.md) và [phân loại yêu cầu](REQUIREMENTS_STATUS.md).
-HEAD tài liệu mới hơn phải được đối chiếu với Checks của PR #6.
+Kịch bản này dùng backend demo trên PostgreSQL test, không phải UI hay Sales production.
+Trạng thái PR/CI hiện hành và giới hạn còn lại nằm trong
+[báo cáo cá nhân](PERSONAL_REPORT_VI.md), [QA continuation](QA_CONTINUATION_2026-12-21.md)
+và [benchmark ở commit PR #73 `2edc554`](https://github.com/ThaiThanhhh/taxbook-pos/blob/2edc55444370efe8ebc809e0663e2e2e7c39954c/backend/docs/handoff/LEDGER_BENCHMARK.md). Báo cáo security ở [PR #74, commit `66a57e7`](https://github.com/ThaiThanhhh/taxbook-pos/blob/66a57e7653d97427b1b2eb0dc4602c4e6a9d619f/backend/docs/security/DEV_DEPENDENCY_AUDIT_2026-12-21.md). Các bằng chứng này thuộc PR riêng, không nằm trong checkout PR #71. Production dependency audit sạch không đồng nghĩa
+full dev/tooling audit sạch.
+
+Baseline implementation `4499d54` và CI cũ được giữ làm bằng chứng lịch sử. Với demo
+này, dùng checks theo HEAD hiện hành của [PR #71](https://github.com/ThaiThanhhh/taxbook-pos/pull/71),
+[PR #73](https://github.com/ThaiThanhhh/taxbook-pos/pull/73) và
+[PR #74](https://github.com/ThaiThanhhh/taxbook-pos/pull/74), không thay bằng CI của SHA cũ.
 
 ## Chuẩn bị trước buổi trình bày
 
-Checkout HEAD mới nhất của PR #6. Trong `backend`, dùng Node >=22 và PostgreSQL test.
+Checkout HEAD mới nhất của PR #71. Trong `backend`, dùng Node >=22 và PostgreSQL test.
 Tạo database test theo [hướng dẫn setup](../../DEMO_HANDOFF.md); không dùng DB nhóm.
 Ví dụ dưới đây dùng container local đã chuẩn bị theo hướng dẫn đó:
 
@@ -26,12 +32,16 @@ ngẫu nhiên, tạo schema test và đóng app/pools/cleanup. Không in credent
 
 | Thời gian | Lời trình bày gợi ý | Chỉ vào bằng chứng |
 | --- | --- | --- |
-| 0:00–0:25 | “Em là Lê Hoài Bảo, phụ trách Ledger & Tax, tích hợp lên NestJS của Dũng. Hôm nay em demo sổ và snapshot nháp.” | PR #6 và HEAD; #7–#9 đã gom bằng merge commits |
-| 0:25–1:00 | “Fake Sales ghi doanh thu và Ledger trong cùng transaction. Retry không ghi trùng; caller lỗi rollback cả hai. Hủy giữ bản gốc và thêm reversal.” | `steps`: shared transaction/retry/rollback và cancellation |
-| 1:00–1:35 | “Chi phí tay 20000 vào sổ ngay; OCR 30000 chỉ vào sau confirm. CSV được đọc từ file, import lại không trùng và đối soát cần xác nhận.” | `steps`: expense/OCR và CSV reconciliation |
-| 1:35–2:15 | “Tổng hộ A là revenue 150000, expense 50000, 5 dòng REVENUE/EXPENSE kể cả reversal. CASH/BANK không cộng hai lần. Snapshot lưu PostgreSQL và đọc lại sau đóng app/pool.” | `totals`, `snapshot_id`, new-pool step |
-| 2:15–2:45 | “Sửa note không đổi tiền vẫn làm snapshot stale, revision 8→9. Hộ B riêng vẫn fresh; không đọc hoặc confirm chéo hộ.” | `source_revision: 8`, `current_revision: 9`, isolation step |
-| 2:45–3:00 | “Build/lint, PostgreSQL 41 test, rehearsal 3 test và production audit đã đạt. CI xanh; còn review và dependency Sales/Auth/Household/migration từ Dũng.” | [checklist/bằng chứng](ACCEPTANCE.md), Checks HEAD hiện hành |
+| 0:00–1:00 | Giới thiệu vai trò Ledger & Tax, phạm vi demo và các giới hạn nghiệp vụ. | PR #71/#73/#74 và [checklist](ACCEPTANCE.md) |
+| 1:00–2:00 | Fake Sales ghi doanh thu qua Ledger; retry chống trùng, transaction rollback và hủy giữ nguyên bút toán gốc rồi tạo reversal. | `demo:ledger` steps; regression stress 10/50/100 request |
+| 2:00–3:00 | Tạo chi phí tay và OCR draft; chỉ confirm mới ghi sổ. Nêu rõ demo OCR xác nhận dữ liệu nháp, không chứng minh extraction AI. | Expense/OCR assertions; stress confirm 10/50/100 |
+| 3:00–4:00 | Import CSV, xem gợi ý chính xác và xác nhận thủ công; import lặp không thêm dòng, file lỗi rollback nguyên tử. | `demo:ledger`; CSV benchmark từ 100 đến 5.000 dòng |
+| 4:00–5:00 | Đọc tổng doanh thu/chi phí, tạo Tax Draft Snapshot trong PostgreSQL và đọc lại qua connection/service mới. | `totals`, snapshot persistence and new-pool assertion |
+| 5:00–6:00 | Sửa Ledger để snapshot stale; kiểm tra household khác độc lập và cursor pagination không lẫn hộ. | Revision/stale assertions và isolation tests |
+| 6:00–7:00 | Trình bày đo p50/p95/p99 trên 1k/10k/50k/100k dòng, plan tuần tự ở 50k/100k; phân biệt runner CPU/RSS với PostgreSQL chưa đo được. | [benchmark report ở PR #73](https://github.com/ThaiThanhhh/taxbook-pos/blob/2edc55444370efe8ebc809e0663e2e2e7c39954c/backend/docs/handoff/LEDGER_BENCHMARK.md) |
+| 7:00–8:00 | Chốt build/lint/tests, PostgreSQL 16, migration rehearsal, production audit 0; nêu 1 high/18 moderate/3 low còn trong dev/tooling audit. | PR checks và [security audit ở PR #74](https://github.com/ThaiThanhhh/taxbook-pos/blob/66a57e7653d97427b1b2eb0dc4602c4e6a9d619f/backend/docs/security/DEV_DEPENDENCY_AUDIT_2026-12-21.md) |
+| 8:00–9:00 | Nêu dependency Mobile #72, Sales/Auth/Household/migration cần Quang Dũng, quy tắc/API thuế và Reports cần Ngọc Thái/BA. | [QA continuation](QA_CONTINUATION_2026-12-21.md), [issue #72](https://github.com/ThaiThanhhh/taxbook-pos/issues/72) |
+| 9:00–10:00 | Đưa checklist cho Tấn Tài và Dũng ký review; không gọi demo là UI production, không tuyên bố thuế đã được duyệt. | Review requests và trạng thái PR trên GitHub |
 
 Các kiểm tra nằm trong assertions của script, không phải màn hình UI tương tác. Chỉ
 khẳng định các bước script đã PASS; CSV match/expense dùng HTTP thật, Fake Sales và

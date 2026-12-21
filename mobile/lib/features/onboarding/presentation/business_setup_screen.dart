@@ -345,10 +345,12 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
           .saveBusinessProfile(profile);
       await ref.read(onboardingRepositoryProvider).setOnboardingCompleted(true);
       if (mounted) {
+        // Mở từ Truy cập nhanh / Tùy chỉnh → quay lại màn trước.
+        // Mở lần đầu (onboarding, không có màn trước) → về Trang chủ.
         if (context.canPop()) {
           context.pop();
         } else {
-          context.go(AppRoutes.sales);
+          context.go(AppRoutes.home);
         }
       }
     } on Exception {

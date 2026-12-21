@@ -29,6 +29,8 @@ final class RepositoryProductFormStore implements ProductFormStore {
       unitLabel: row.unitLabel,
       isActive: row.isActive,
       barcode: row.barcode,
+      imageKey: row.imageKey,
+      clearImage: row.imageKey == null,
     );
   }
 
@@ -52,6 +54,8 @@ final class RepositoryProductFormStore implements ProductFormStore {
         unitLabel: record.unitLabel,
         isActive: record.isActive,
         barcode: record.barcode,
+        imageKey: record.imageKey,
+        clearImage: record.clearImage,
       );
     } on ProductBarcodeTaken catch (error) {
       throw ProductBarcodeConflict(error.ownerName);

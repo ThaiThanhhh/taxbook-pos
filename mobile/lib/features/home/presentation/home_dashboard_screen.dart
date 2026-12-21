@@ -8,6 +8,7 @@ import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/floating_ai_bubble.dart';
 import 'package:dt13_pos/core/widgets/money_text.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
@@ -29,6 +30,7 @@ class _DashboardFeature {
     required this.icon,
     required this.route,
     required this.color,
+    this.ownerOnly = false,
   });
 
   final String title;
@@ -36,6 +38,9 @@ class _DashboardFeature {
   final IconData icon;
   final String route;
   final Color color;
+
+  /// true → chỉ hiển thị khi tài khoản là chủ hộ (isOwner = true).
+  final bool ownerOnly;
 }
 
 class _FeaturedNews {
@@ -80,6 +85,7 @@ const _availableFeatures = <_DashboardFeature>[
     icon: Icons.store_outlined,
     route: AppRoutes.businessSetup,
     color: AppColors.success,
+    ownerOnly: true,
   ),
   _DashboardFeature(
     title: 'Hướng dẫn\nsử dụng',
@@ -237,10 +243,13 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
     });
   }
 
-  List<_DashboardFeature> get _filteredFeatures {
+  List<_DashboardFeature> _filteredFeatures({required bool isOwner}) {
+    final visible = _availableFeatures
+        .where((f) => !f.ownerOnly || isOwner)
+        .toList();
     final q = _query.trim().toLowerCase();
-    if (q.isEmpty) return _availableFeatures;
-    return _availableFeatures
+    if (q.isEmpty) return visible;
+    return visible
         .where(
           (f) => f.title.toLowerCase().contains(q) || f.keywords.contains(q),
         )
@@ -289,6 +298,9 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
     final displayShopName = rawShopName.isNotEmpty
         ? _formatTitleCase(rawShopName)
         : 'Hộ Kinh Doanh Của Bạn';
+    final isOwner = ref.watch(
+      authControllerProvider.select((a) => a.value?.user?.isOwner ?? true),
+    );
     final profitAsync = ref.watch(dailyProfitProvider(today));
     final revenueRange = _revenueDateRange(today, _selectedRevenuePeriod);
     final revenueAsync = ref.watch(
@@ -298,7 +310,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
         book: 'REVENUE',
       ),
     );
-    final features = _filteredFeatures;
+    final features = _filteredFeatures(isOwner: isOwner);
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dt13_pos/core/ports/order_history_dao.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
@@ -14,6 +16,7 @@ import 'package:dt13_pos/core/widgets/status_chip.dart';
 import 'package:dt13_pos/features/sales/presentation/order_history_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/order_history_filter_dialog.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/sync_banner.dart';
+import 'package:dt13_pos/features/sync/presentation/sync_status_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -68,6 +71,14 @@ class _SalesHistoryScreenState extends ConsumerState<SalesHistoryScreen> {
         leading: Navigator.canPop(context) || GoRouter.maybeOf(context) == null
             ? null
             : BackButton(onPressed: () => context.go(AppRoutes.home)),
+        actions: [
+          IconButton(
+            tooltip: 'Trạng thái đồng bộ',
+            icon: const Icon(Icons.sync),
+            // Sheet đè lên chính màn này — AppBar và thẻ đơn thật ở phía sau.
+            onPressed: () => unawaited(showSyncStatusSheet(context)),
+          ),
+        ],
       ),
       body: SafeArea(
         top: false,
