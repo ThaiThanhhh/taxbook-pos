@@ -60,6 +60,7 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
   late ProductFormStore _store;
   late TextEditingController _name;
   late TextEditingController _barcode;
+  late TextEditingController _priceController;
   late IdGenerator _ids;
 
   _Phase _phase = _Phase.loading;
@@ -89,6 +90,7 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
     _ids = widget.ids ?? UuidV7IdGenerator(ref.read(clockProvider));
     _name = TextEditingController();
     _barcode = TextEditingController()..addListener(_clearBarcodeConflict);
+    _priceController = TextEditingController();
     if (_isEdit) {
       unawaited(_load());
     } else {
@@ -109,6 +111,7 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
       _name.clear();
       _barcode.clear();
       _price = null;
+      _priceController.clear();
       _unit = ProductFormRules.units.first;
       _active = true;
       setState(() => _phase = _Phase.ready);
@@ -125,6 +128,7 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
     _barcode.removeListener(_clearBarcodeConflict);
     _name.dispose();
     _barcode.dispose();
+    _priceController.dispose();
     super.dispose();
   }
 
@@ -161,6 +165,7 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
     _name.text = record.name;
     _barcode.text = record.barcode ?? '';
     _price = record.unitPriceVnd;
+    _priceController.text = MoneyFormat.group(record.unitPriceVnd);
     _unit = record.unitLabel;
     _active = record.isActive;
     _loadedName = record.name;
@@ -324,10 +329,6 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _onPriceKey(String key) {
-    setState(() => _price = ProductFormRules.applyPriceKey(_price, key));
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -364,10 +365,6 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
 
   Widget _form() {
     final errors = _submitted ? _errors : const ProductFormErrors();
-    final priceLabel = _price == null
-        ? 'Chưa nhập giá'
-        : '${MoneyFormat.group(_price!)} ${MoneyFormat.symbol}';
-
     return Column(
       children: [
         Expanded(
@@ -383,47 +380,14 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 16),
-              const Text('Giá bán', style: AppTypography.labelLarge),
-              const SizedBox(height: 8),
-              DecoratedBox(
+              AppTextField(
                 key: ProductFormPage.priceKey,
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: const BorderRadius.all(
-                    Radius.circular(AppSpacing.radius),
-                  ),
-                  border: Border.all(
-                    color: errors.price == null
-                        ? AppColors.inputBorder
-                        : AppColors.error,
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.padding,
-                    vertical: 12,
-                  ),
-                  child: Text(
-                    priceLabel,
-                    style: AppTypography.titleMedium.copyWith(
-                      color: _price == null
-                          ? AppColors.textSecondary
-                          : AppColors.textPrimary,
-                    ),
-                  ),
-                ),
+                controller: _priceController,
+                label: 'Gi\u00e1 b\u00e1n',
+                kind: AppTextFieldKind.money,
+                errorText: errors.price,
+                onMoneyChanged: (vnd) => setState(() => _price = vnd),
               ),
-              if (errors.price != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  errors.price!,
-                  style: AppTypography.labelMedium.copyWith(
-                    color: AppColors.error,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 8),
-              _PricePad(onKey: _onPriceKey),
               const SizedBox(height: 16),
               AppTextField(
                 key: ProductFormPage.barcodeFieldKey,
@@ -573,63 +537,3 @@ class _UnitChip extends StatelessWidget {
   }
 }
 
-class _PricePad extends StatelessWidget {
-  const _PricePad({required this.onKey});
-
-  final ValueChanged<String> onKey;
-
-  static const _rows = [
-    ['1', '2', '3'],
-    ['4', '5', '6'],
-    ['7', '8', '9'],
-    ['000', '0', 'back'],
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        for (final row in _rows)
-          Row(
-            children: [
-              for (final digit in row)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: _PadKey(digit: digit, onTap: () => onKey(digit)),
-                  ),
-                ),
-            ],
-          ),
-      ],
-    );
-  }
-}
-
-class _PadKey extends StatelessWidget {
-  const _PadKey({required this.digit, required this.onTap});
-
-  final String digit;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isBack = digit == 'back';
-    return Semantics(
-      button: true,
-      label: isBack ? 'Xóa số' : digit,
-      child: OutlinedButton(
-        key: ValueKey('price-key-$digit'),
-        onPressed: onTap,
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(48, AppSpacing.buttonHeightLarge),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          foregroundColor: AppColors.textPrimary,
-          side: const BorderSide(color: AppColors.inputBorder),
-          textStyle: AppTypography.titleSmall,
-        ),
-        child: Text(isBack ? '⌫' : digit),
-      ),
-    );
-  }
-}

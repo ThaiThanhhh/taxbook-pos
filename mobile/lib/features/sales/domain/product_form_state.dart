@@ -10,6 +10,8 @@ final class ProductFormRecord {
     required this.unitLabel,
     required this.isActive,
     this.barcode,
+    this.imageKey,
+    this.clearImage = false,
   });
 
   final String id;
@@ -20,6 +22,12 @@ final class ProductFormRecord {
 
   /// Null hoặc rỗng = không có mã vạch.
   final String? barcode;
+
+  /// imageKey ảnh thật (đường dẫn tệp). Null/empty = giữ nguyên ảnh cũ.
+  final String? imageKey;
+
+  /// true = xoá ảnh món khi lưu.
+  final bool clearImage;
 }
 
 /// Lỗi hiện dưới từng ô. Null = ô đó hợp lệ. Không ném exception.

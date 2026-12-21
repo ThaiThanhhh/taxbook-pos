@@ -20,11 +20,14 @@ import 'package:dt13_pos/features/auth/presentation/register/register_pin_page.d
 import 'package:dt13_pos/features/auth/presentation/settings/pin_change_page.dart';
 import 'package:dt13_pos/features/auth/presentation/splash/splash_page.dart';
 import 'package:dt13_pos/features/auth/presentation/welcome/welcome_page.dart';
+import 'package:dt13_pos/features/invoice/presentation/invoice_detail_screen.dart';
+import 'package:dt13_pos/features/invoice/presentation/invoice_list_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/business_info_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/industry_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/setup_done_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/welcome_screen.dart';
 import 'package:dt13_pos/features/payment/presentation/payment_screen.dart';
+import 'package:dt13_pos/features/sales/presentation/morning_stock_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/product_form_page.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_history_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_order_detail_screen.dart';
@@ -34,6 +37,7 @@ import 'package:dt13_pos/features/settings/presentation/profile/profile_screen.d
 import 'package:dt13_pos/features/settings/presentation/security/security_screen.dart';
 import 'package:dt13_pos/features/settings/presentation/settings_screen.dart';
 import 'package:dt13_pos/features/settings/presentation/support/support_screen.dart';
+import 'package:dt13_pos/features/sync/presentation/sync_status_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -270,8 +274,27 @@ GoRouter appRouter(Ref ref) {
         },
       ),
       GoRoute(
+        path: AppRoutes.syncStatus,
+        builder: (_, _) => const SyncStatusScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.invoices,
+        builder: (_, _) => const InvoiceListScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.invoiceDetail,
+        builder: (_, state) {
+          final id = state.pathParameters['id']!;
+          return InvoiceDetailScreen(key: ValueKey(id), invoiceId: id);
+        },
+      ),
+      GoRoute(
         path: AppRoutes.productNew,
         builder: (_, _) => const ProductFormPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.morningStock,
+        builder: (_, _) => const MorningStockScreen(),
       ),
       GoRoute(
         path: AppRoutes.productEdit,

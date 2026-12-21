@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:dt13_pos/core/db/app_database.dart';
 import 'package:dt13_pos/core/ports/clock.dart';
+import 'package:dt13_pos/core/utils/vn_time.dart';
+import 'package:dt13_pos/features/sales/data/drift_day_stock_store.dart';
+import 'package:dt13_pos/features/sales/domain/day_stock.dart';
 import 'package:dt13_pos/features/sales/domain/product.dart';
 import 'package:flutter/services.dart';
 
@@ -11,13 +14,16 @@ final class ProductRepository implements ProductCatalog {
   ProductRepository({
     required this._database,
     required this._clock,
+    DayStockStore? dayStock,
     AssetBundle? assetBundle,
-  }) : _assetBundle = assetBundle ?? rootBundle;
+  }) : _dayStock = dayStock ?? DriftDayStockStore(_database),
+       _assetBundle = assetBundle ?? rootBundle;
 
   static const String comTamAssetPath = 'assets/seed/com_tam.json';
 
   final AppDatabase _database;
   final Clock _clock;
+  final DayStockStore _dayStock;
   final AssetBundle _assetBundle;
   Future<void>? _barcodesReady;
 
@@ -28,6 +34,47 @@ final class ProductRepository implements ProductCatalog {
       'CREATE TABLE IF NOT EXISTS product_barcodes ('
       'product_id TEXT NOT NULL PRIMARY KEY, '
       'barcode TEXT NOT NULL UNIQUE)',
+    );
+  }
+
+  Future<void>? _imagesReady;
+
+  /// Bảng ảnh món local (imageKey = đường dẫn tệp trong thư mục app).
+  Future<void> _ensureImages() {
+    return _imagesReady ??= _database.customStatement(
+      'CREATE TABLE IF NOT EXISTS product_images ('
+      'product_id TEXT NOT NULL PRIMARY KEY, '
+      'image_key TEXT NOT NULL)',
+    );
+  }
+
+  /// imageKey của món. Null khi chưa có ảnh thật.
+  Future<String?> imageKeyOf(String id) async {
+    await _ensureImages();
+    final row = await _database
+        .customSelect(
+          'SELECT image_key FROM product_images WHERE product_id = ?',
+          variables: [Variable<String>(id)],
+        )
+        .getSingleOrNull();
+    return row?.read<String>('image_key');
+  }
+
+  /// Gán ảnh thật cho món (ghi đè nếu có). [imageKey] rỗng → xóa ảnh.
+  Future<void> setImage(String id, String? imageKey) async {
+    await _ensureImages();
+    final key = imageKey?.trim() ?? '';
+    if (key.isEmpty) {
+      await _database.customStatement(
+        'DELETE FROM product_images WHERE product_id = ?',
+        [Variable<String>(id)],
+      );
+      return;
+    }
+    await _database.customStatement(
+      'INSERT INTO product_images (product_id, image_key) VALUES (?, ?) '
+      'ON CONFLICT(product_id) DO UPDATE SET image_key = excluded.image_key',
+      [Variable<String>(id), Variable<String>(key)],
     );
   }
 
@@ -44,6 +91,7 @@ final class ProductRepository implements ProductCatalog {
           variables: [Variable<String>(id)],
         )
         .getSingleOrNull();
+    final image = await imageKeyOf(id);
     return StoredProductForm(
       id: row.id,
       name: row.name,
@@ -51,6 +99,7 @@ final class ProductRepository implements ProductCatalog {
       unitLabel: row.unitLabel,
       isActive: row.isActive == 1,
       barcode: code?.read<String>('barcode'),
+      imageKey: image,
     );
   }
 
@@ -72,9 +121,10 @@ final class ProductRepository implements ProductCatalog {
     return (id: row.read<String>('id'), name: row.read<String>('name'));
   }
 
-  /// Ghi món + mã vạch trong một transaction. Không gọi mạng.
+  /// Ghi món + mã vạch + ảnh trong một transaction. Không gọi mạng.
   ///
   /// Trùng mã của sản phẩm khác thì ném [ProductBarcodeTaken], không ghi dở.
+  /// [imageKey] null/empty = giữ nguyên ảnh cũ; [clearImage] = xoá ảnh.
   Future<void> writeProduct({
     required String id,
     required String name,
@@ -82,8 +132,11 @@ final class ProductRepository implements ProductCatalog {
     required String unitLabel,
     required bool isActive,
     String? barcode,
+    String? imageKey,
+    bool clearImage = false,
   }) async {
     await _ensureBarcodes();
+    await _ensureImages();
     final trimmedName = name.trim();
     final code = barcode?.trim();
     final stored = (code == null || code.isEmpty) ? null : code;
@@ -123,6 +176,18 @@ final class ProductRepository implements ProductCatalog {
         await _database.customStatement(
           'INSERT INTO product_barcodes (product_id, barcode) VALUES (?, ?)',
           [id, stored],
+        );
+      }
+      if (clearImage) {
+        await _database.customStatement(
+          'DELETE FROM product_images WHERE product_id = ?',
+          [id],
+        );
+      } else if (imageKey != null && imageKey.trim().isNotEmpty) {
+        await _database.customStatement(
+          'INSERT INTO product_images (product_id, image_key) VALUES (?, ?) '
+          'ON CONFLICT(product_id) DO UPDATE SET image_key = excluded.image_key',
+          [id, imageKey.trim()],
         );
       }
     });
@@ -175,12 +240,23 @@ final class ProductRepository implements ProductCatalog {
 
   /// Món đang bán (`is_active = 1`), theo thứ tự nạp vào DB (rowid). Upsert
   /// giữ nguyên rowid nên seed lại không xáo thứ tự lưới.
+  ///
+  /// Gắn tồn hôm nay (VN) nếu đã nhập đầu ngày.
   @override
   Future<List<Product>> listForSale() async {
     final query = _database.select(_database.products)
       ..where((p) => p.isActive.equals(1))
       ..orderBy([(p) => OrderingTerm.asc(p.rowId)]);
     final rows = await query.get();
+    final stock = await _dayStock.loadDay(vnDayKey(_clock.nowUtc()));
+    await _ensureImages();
+    final imageRows = await _database.customSelect(
+      'SELECT product_id, image_key FROM product_images',
+    ).get();
+    final images = <String, String>{
+      for (final row in imageRows)
+        row.read<String>('product_id'): row.read<String>('image_key'),
+    };
     return [
       for (final row in rows)
         Product(
@@ -188,9 +264,15 @@ final class ProductRepository implements ProductCatalog {
           name: row.name,
           unitPriceVnd: row.unitPriceVnd,
           unitLabel: row.unitLabel,
+          imageKey: images[row.id],
+          stockOpening: stock[row.id]?.openingQty,
+          stockRemaining: stock[row.id]?.remainingQty,
         ),
     ];
   }
+
+  /// Tồn theo ngày — dùng màn nhập đầu ngày / trừ sau bán.
+  DayStockStore get dayStock => _dayStock;
 }
 
 List<ProductsCompanion> _parseProducts(
@@ -246,7 +328,7 @@ String _requiredString(Map<String, Object?> item, String field, int index) {
   return value;
 }
 
-/// Món đọc cho form sửa, gồm cả món đã ẩn và mã vạch (nếu có).
+/// Món đọc cho form sửa, gồm cả món đã ẩn, mã vạch và ảnh (nếu có).
 final class StoredProductForm {
   const StoredProductForm({
     required this.id,
@@ -255,6 +337,7 @@ final class StoredProductForm {
     required this.unitLabel,
     required this.isActive,
     this.barcode,
+    this.imageKey,
   });
 
   final String id;
@@ -263,6 +346,9 @@ final class StoredProductForm {
   final String unitLabel;
   final bool isActive;
   final String? barcode;
+
+  /// Đường dẫn tệp ảnh thật của món. Null = chưa có.
+  final String? imageKey;
 }
 
 /// Mã vạch đã thuộc sản phẩm khác. Transaction được rollback.

@@ -55,7 +55,7 @@ dependencies:
   # test widget không bấm vào tile hotline nên không chạm channel.
   url_launcher: ^6.3.2
   json_annotation: ^4.12.0
-
+  image_picker: ^1.2.4
 dev_dependencies:
   flutter_test:
     sdk: flutter
