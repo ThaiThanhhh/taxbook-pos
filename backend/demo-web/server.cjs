@@ -38,7 +38,7 @@ async function main() {
   const url = new URL(process.env.TEST_DATABASE_URL || 'about:blank');
   if (!['postgres:', 'postgresql:'].includes(url.protocol) ||
       !['127.0.0.1', 'localhost'].includes(url.hostname) ||
-      url.pathname !== '/taxbook_demo_test') throw new Error('Cần PostgreSQL loopback dành riêng cho taxbook_demo_test');
+      url.pathname !== '/taxbook_sales_test') throw new Error('Cần PostgreSQL loopback dành riêng cho taxbook_sales_test');
   let session = await openSession();
   let queue = Promise.resolve();
   async function handle(request, response) {
@@ -70,6 +70,13 @@ async function main() {
         household: target.searchParams.get('household') ?? undefined, book: target.searchParams.get('book'),
         ledgerFrom: target.searchParams.get('ledgerFrom'), ledgerTo: target.searchParams.get('ledgerTo'),
       }));
+    } else if (request.method === 'GET' && target.pathname === '/tax/return-draft') {
+      const household = target.searchParams.get('household') ?? 'demo-a';
+      if (!(await session.hasHousehold(household))) return json(response, 404, { error: 'Hộ demo không tồn tại.' });
+      const draft = await session.returnDraft(target.searchParams.get('format') ?? 'pdf', household);
+      response.writeHead(200, { 'Content-Type': draft.type, 'Content-Disposition': draft.disposition,
+        'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      response.end(draft.data);
     } else if (request.method === 'POST' && /^\/action\/[a-z]+$/.test(target.pathname) || request.method === 'POST' && /^\/verify\/(?:[1-9]|10|11)$/.test(target.pathname)) {
       if (request.headers.origin !== origin || request.headers['content-type'] !== 'application/json') {
         return json(response, 403, { error: 'Yêu cầu phải đến từ trang demo cùng origin.' });
@@ -84,7 +91,7 @@ async function main() {
         } finally {
           try { if (test) await test.close(); }
           finally {
-            for (const name of ['DATABASE_URL','JWT_SECRET','JWT_ISSUER','JWT_AUDIENCE','TAX_CONFIG_DIR']) {
+            for (const name of ['DATABASE_URL','JWT_SECRET','JWT_ISSUER','JWT_AUDIENCE','TAX_CONFIG_DIR','TAX_DEMO_ENABLED']) {
               if (environment[name] === undefined) delete process.env[name];
               else process.env[name] = environment[name];
             }

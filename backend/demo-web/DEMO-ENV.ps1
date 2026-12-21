@@ -55,11 +55,11 @@ function Start-DemoDatabase {
         if ($LASTEXITCODE -ne 0 -or [IO.Path]::GetFullPath([string]$serverData) -ne [IO.Path]::GetFullPath($Cluster)) {
             throw 'Kết nối không trỏ tới cluster PostgreSQL riêng của demo.'
         }
-        $exists = & $psql @common -Atc "SELECT datname FROM pg_database WHERE datname='taxbook_demo_test'"
+        $exists = & $psql @common -Atc "SELECT datname FROM pg_database WHERE datname='taxbook_sales_test'"
         if ($LASTEXITCODE -ne 0) { throw 'Không kiểm tra được database demo.' }
-        if ($exists -ne 'taxbook_demo_test') { Invoke-Checked $psql ($common + @('-c','CREATE DATABASE taxbook_demo_test')) }
+        if ($exists -ne 'taxbook_sales_test') { Invoke-Checked $psql ($common + @('-c','CREATE DATABASE taxbook_sales_test')) }
     } finally { Remove-Item Env:PGPASSWORD }
-    $env:TEST_DATABASE_URL = "postgresql://demo_owner:${password}@127.0.0.1:${PgPort}/taxbook_demo_test"
+    $env:TEST_DATABASE_URL = "postgresql://demo_owner:${password}@127.0.0.1:${PgPort}/taxbook_sales_test"
 }
 function Stop-DemoDatabase {
     if (-not (Test-Path (Join-Path $Cluster 'PG_VERSION'))) { return }

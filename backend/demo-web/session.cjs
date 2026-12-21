@@ -36,7 +36,9 @@ async function openSession() {
   }
   try {
     const migration = await migrate(fixture.pool, await migrationPlan());
+    await fixture.pool.query(await readFile(resolve(__dirname, '../migrations/proposals/tax-demo-confirmation.sql'), 'utf8'));
     process.env.DATABASE_URL = fixture.connectionString;
+    process.env.TAX_DEMO_ENABLED = 'true';
     const secret = randomUUID() + randomUUID();
     process.env.JWT_SECRET = secret;
     process.env.JWT_ISSUER = 'taxbook-pos';
@@ -90,6 +92,17 @@ async function openSession() {
       assert.equal(response.status, status, JSON.stringify(result));
       return result;
     }
+    const taxParameter = await request('/tax/demo/params', { role: 'ADMIN', method: 'POST', status: 201, body: {
+      version: 'WEB_DEMO_FIXTURE', effective_from: range.from, effective_to: range.to,
+      threshold_vnd: 100000, vat_base: 'FULL_REVENUE', pit_methods: ['RATIO_REVENUE'],
+      rates: {
+        GOODS_DISTRIBUTION: { vat: 0.01, pit_revenue: 0.005 },
+        SERVICE: { vat: 0.05, pit_revenue: 0.02 },
+        PRODUCTION_TRANSPORT: { vat: 0.03, pit_revenue: 0.015 },
+        OTHER: { vat: 0.02, pit_revenue: 0.01 },
+      }, filing_period: 'MONTH', legal_basis: ['Synthetic demo fixture; not BA-approved'],
+    } });
+    await db.query('UPDATE tax_period SET param_set_id=$1 WHERE id=$2 AND household_id=$3', [taxParameter.id, period, A]);
     async function postSale(household, posting, fail = false) {
       return db.transaction(async client => {
         await client.query("INSERT INTO fake_sale VALUES ($1,$2,'ACCEPTED') ON CONFLICT DO NOTHING", [household,posting.sale_id]);
@@ -253,6 +266,28 @@ async function openSession() {
         requireStep(snapshotId, 'Hãy tạo snapshot trước.');
         return tax.readSnapshot(A, snapshotId);
       },
+      async taxconfirm() {
+        const prepared = await request(`/tax/demo/periods/${period}/snapshot`, { role: 'ADMIN', method: 'POST', status: 201 });
+        const result = await request('/tax/demo/confirm', { role: 'ADMIN', method: 'POST', status: 201,
+          key: taxConfirmationKey, body: { period_id: period, snapshot_id: prepared.id, parameter_id: taxParameter.id,
+            bases: [{ sector_code: 'SERVICE', vat_base_vnd: 150000, pit_base_vnd: 150000 }] } });
+        taxConfirmation = result;
+        return result;
+      },
+      async taxalerts() {
+        requireStep(taxParameter?.id, 'Demo parameter was not created.');
+        taxAlerts = await request('/tax/demo/threshold-alerts', { role: 'ADMIN', method: 'POST', status: 201,
+          body: { parameter_id: taxParameter.id, tax_year: 2026, threshold_vnd: 100000 } });
+        return taxAlerts;
+      },
+      async taxreminder() {
+        requireStep(taxParameter?.id, 'Demo parameter was not created.');
+        const body = { parameter_id: taxParameter.id, filing_period: 'MONTH', period_label: '2026-10',
+          due_on: '2026-11-20', days_before: 7, timezone: 'Asia/Ho_Chi_Minh' };
+        await request('/tax/demo/reminders', { role: 'ADMIN', method: 'POST', status: 201, body });
+        taxReminders = await request('/tax/demo/reminders', { role: 'ADMIN' });
+        return taxReminders;
+      },
       async isolation() {
         await prepareOther();
         const other = await summary.range(B, range);
@@ -368,8 +403,26 @@ async function openSession() {
       ]);
       return { ledger: entries.items, totals, day, month, bank: bank.items, snapshot, household,
         household_name: householdInfo.name, households: householdList,
+        tax_demo: household === A ? { parameter: taxParameter, confirmation: taxConfirmation, alerts: taxAlerts, reminders: taxReminders } : null,
         sales: household === A ? [...sales].map(([id, value]) => ({ id, amount_vnd: value.amount_vnd, cancelled: value.cancelled })) : [],
         ocrEntries: household === A ? [...ocrEntries.values()] : [], expense: household === A ? expense : null, ocr: household === A ? ocr : null, matchedLine: household === A ? matchedLine : null, events: household === A ? events.slice(-100) : [] };
+    }
+    const taxConfirmationKey = randomUUID();
+    let taxConfirmation = null, taxAlerts = null, taxReminders = null;
+    async function returnDraft(format, household = A) {
+      if (!['pdf','xlsx'].includes(format)) throw Object.assign(new Error('format must be pdf or xlsx'), { status: 400 });
+      if (household !== A) throw Object.assign(new Error('Tax return drafts are available only for demo household A.'), { status: 403 });
+      requireStep(taxConfirmation, 'Confirm the sandbox period before exporting a draft.');
+      const response = await fetch(`${base}/tax/demo/periods/${period}/return-draft?format=${format}`, {
+        headers: { authorization: authorization(A, 'ADMIN') },
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw Object.assign(new Error(error.error?.message ?? 'Tax return draft export failed.'), { status: response.status });
+      }
+      return { type: response.headers.get('content-type') ?? 'application/octet-stream',
+        disposition: response.headers.get('content-disposition') ?? `attachment; filename=tax-return-demo.${format}`,
+        data: Buffer.from(await response.arrayBuffer()) };
     }
     async function act(action, payload) {
       if (!Object.hasOwn(actions, action)) throw Object.assign(new Error('Unknown demo action.'), { status: 404 });
@@ -381,7 +434,7 @@ async function openSession() {
     }
     async function run() {
       for (const action of ['sale','duplicate','rollback','expense','ocr','confirm','cancel','import','match',
-        'snapshot','reload','edit','check','isolation','security','concurrent','locked','migration']) {
+        'snapshot','reload','edit','check','isolation','security','concurrent','locked','migration','taxconfirm','taxalerts','taxreminder']) {
         if (action === 'snapshot') events.push({ action: 'summary', result: await summary.range(A, range) });
         await act(action, { fixture: true });
       }
@@ -401,7 +454,7 @@ async function openSession() {
       assert.equal(api.ledger[0].amount_vnd, 150000);
       return { api: api.ledger[0], postgres_count: stored.count };
     }
-    return { close, act, state, run, ledgerProof, households, hasHousehold, createHousehold };
+    return { close, act, state, run, ledgerProof, households, hasHousehold, createHousehold, returnDraft };
   } catch (error) {
     await close();
     throw error;
