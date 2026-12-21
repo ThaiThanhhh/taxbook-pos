@@ -32,6 +32,14 @@ port; Flutter suite could not be run locally, and PR #78's latest full Flutter C
 fails on both base and proposal. Full benchmark and exact test details are in the
 [acceptance addendum](ACCEPTANCE.md#v10-cross-branch-integration-checkpoint--22122026).
 
+Tax parameter v2 implementation is now on the same review checkpoint as a separate
+`DRAFT_UNVERIFIED` fixture. It demonstrates six groups, B0–B3, formulas, filing and
+settlement metadata, legacy ratio normalization and period version pinning. The
+fetched BA branch still lacks a v2 document/JSON, so present parser/validation and
+PostgreSQL pin evidence only. Do not present fixture rates, boundaries or agent code
+mapping as approved policy or as an official calculation. Test evidence is recorded
+in the [tax parameter acceptance section](ACCEPTANCE.md#tax-parameter-v2-compatibility-checkpoint--22122026).
+
 Baseline implementation `4499d54` và CI cũ được giữ làm bằng chứng lịch sử. Với demo
 này, dùng checks theo HEAD hiện hành của [PR #71](https://github.com/ThaiThanhhh/taxbook-pos/pull/71),
 [PR #73](https://github.com/ThaiThanhhh/taxbook-pos/pull/73) và

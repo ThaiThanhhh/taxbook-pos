@@ -65,6 +65,39 @@ different port or changing the guard. Flutter was unavailable locally. PR #78's
 latest full Flutter base and proposal jobs both fail, while PR #82's backend and
 OpenAPI jobs pass. Therefore this integration checkpoint is not yet a verified
 cross-branch Mobile/Sales acceptance.
+
+### Tax parameter v2 compatibility checkpoint — 22/12/2026
+
+After fetching all configured remote refs, the newest Ngọc Thái BA branch still has
+`tax-rules.md` v1.1 / `2026.1-draft`, and no v2 JSON. `mai-trinh/tax-calculation`
+contains Mobile tax engine work but no BA v2 parameter file. The only source found
+for the rules remains the BA draft and TV-01–TV-06. The isolated fixture
+[`tax-params.2026.2-draft.fixture.json`](../../../config/tax/fixtures/tax-params.2026.2-draft.fixture.json)
+is explicitly `DRAFT_UNVERIFIED`, records its source and assumptions, and is not
+copied over any BA-owned config. It models six industry groups, B0–B3, configurable
+VAT/PIT formulas, filing and settlement fields, effective dates, legal-basis strings,
+and provisional rental/insurance/lottery/multilevel-agent activity codes. Exact code
+names and special-agent treatment still need BA confirmation.
+
+The schema/parser validates JSON Schema v2 with AJV, required groups and brackets,
+integer VND boundaries, duplicate versions, missing configuration and overlapping
+approved effective ranges. Legacy v0 and BA v1 payloads are read without rewriting;
+`pit_ratio` and `pit_revenue` normalize to one read-only ratio, and conflicting values
+are rejected. Existing periods resolve their pinned version rather than selecting a
+newer config. A migration proposal and PostgreSQL test guard the period's parameter
+ID and used parameter payload in an owned test schema; the proposal has not been run
+against production or a shared database.
+
+Implementation commits on this branch: `e1fe442` (schema + separate draft fixture),
+`6864e30` (AJV parser/dependency), `375cbec` (bracket and version invariants),
+`92436db` (v0/v1 compatibility), `c683221` and `4396a60` (schema approval metadata),
+`b753352` (unit regression cases), `5aa1452` and `0f1c7a9` (database pin regression).
+Verification after these changes: build passed; lint passed with the existing unused
+Sales `deviceId` warning; complete backend `npm test` passed with environment-gated
+PostgreSQL tests skipped when no DB URL was set. With an isolated PostgreSQL test URL,
+Ledger/Tax passed 76/76 including the new real PostgreSQL pin test, and migration
+rehearsal passed 3/3. Production-only npm audit found 0 vulnerabilities. No official
+tax calculation was enabled; all newly represented business rules remain draft data.
 Implementation đã đồng bộ/kiểm thử: [4499d5418a0037ab3869448f8b35557a7be9a779](https://github.com/ThaiThanhhh/taxbook-pos/commit/4499d5418a0037ab3869448f8b35557a7be9a779),
 hai parent 9ea0d80 và f09690d. Các commit đóng gói tài liệu sau SHA này cần CI riêng.
 Bộ tài liệu này bổ sung nghiệm thu, không thay đổi runtime, SQL hoặc quy tắc thuế.
