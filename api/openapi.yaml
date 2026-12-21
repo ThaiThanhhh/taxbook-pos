@@ -689,6 +689,116 @@ paths:
         '409': { $ref: '#/components/responses/PeriodLocked' }
         '503':
           description: Local sandbox demo is disabled or unavailable
+  /tax/demo/periods/{period_id}/calculate:
+    post:
+      tags: [Tax]
+      summary: Tinh ban nhap luy ke dua tren snapshot Ledger con freshness
+      description: |-
+        DEMO only. It reads a pinned DRAFT_UNVERIFIED schema v2 parameter and
+        requires the supplied current-period revenue events to equal the saved
+        Ledger snapshot. The result is never persisted or official.
+      operationId: calculateTaxPeriodDraft
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaxPeriodDraftCalculationRequest' }
+      responses:
+        '200':
+          description: Fresh draft preview only
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [period_id, snapshot_id, parameter_id, status, official, stale, calculation]
+                properties:
+                  period_id: { type: string, format: uuid }
+                  snapshot_id: { type: string, format: uuid }
+                  parameter_id: { type: string, format: uuid }
+                  status: { type: string, enum: [DRAFT_PREVIEW] }
+                  official: { type: boolean, enum: [false] }
+                  stale: { type: boolean, enum: [false] }
+                  calculation: { type: object }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { description: Local sandbox demo is disabled or unavailable }
+  /tax/demo/periods/{period_id}/confirm:
+    post:
+      tags: [Tax]
+      summary: Chot ban nhap thue trong sandbox sau khi xac nhan snapshot con fresh
+      description: |-
+        This records DEMO_CONFIRMED only. It never changes tax_period to the
+        official CONFIRMED state and never returns an official tax result.
+      operationId: confirmTaxPeriodDraft
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+        - $ref: '#/components/parameters/TaxParameterIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaxPeriodDraftCalculationRequest' }
+      responses:
+        '200':
+          description: Idempotent sandbox confirmation; official=false
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, household_id, period_id, snapshot_id, parameter_id, parameter_version, source_revision, status, confirmed, official, calculation]
+                properties:
+                  id: { type: string, format: uuid }
+                  household_id: { type: string }
+                  period_id: { type: string, format: uuid }
+                  snapshot_id: { type: string, format: uuid }
+                  parameter_id: { type: string, format: uuid }
+                  parameter_version: { type: string }
+                  source_revision: { type: string }
+                  status: { type: string, enum: [DEMO_CONFIRMED] }
+                  confirmed: { type: boolean, enum: [true] }
+                  official: { type: boolean, enum: [false] }
+                  calculation: { type: object }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { description: Local sandbox demo is disabled or unavailable }
+  /tax/periods/{period_id}/parameter:
+    post:
+      tags: [Tax]
+      summary: Pin phien ban tham so draft cho ky DRAFT trong sandbox
+      operationId: pinTaxPeriodDraftParameter
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parameter_id]
+              properties:
+                parameter_id: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Parameter version pinned; not official
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [period_id, parameter_id, parameter_version, status, official]
+                properties:
+                  period_id: { type: string, format: uuid }
+                  parameter_id: { type: string, format: uuid }
+                  parameter_version: { type: string }
+                  status: { type: string, enum: [DRAFT] }
+                  official: { type: boolean, enum: [false] }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /tax/demo/snapshots/{snapshot_id}:
     get:
       tags: [Tax]
@@ -854,27 +964,14 @@ paths:
       operationId: calculateTaxPeriod
       parameters:
         - $ref: '#/components/parameters/PeriodId'
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                pit_method:
-                  $ref: '#/components/schemas/PitMethod'
       responses:
-        '200':
-          description: Ky thue sau khi tinh
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TaxPeriod'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/PeriodLocked'
+          description: Ky da khoa, hoac phep tinh chinh thuc dang bi vo hieu hoa cho den khi chinh sach BA duoc duyet
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   /tax/periods/{period_id}/confirm:
     post:
       tags: [Tax]
@@ -882,25 +979,26 @@ paths:
       operationId: confirmTaxPeriod
       parameters:
         - $ref: '#/components/parameters/PeriodId'
-        - $ref: '#/components/parameters/IdempotencyKey'
       responses:
-        '200':
-          description: Ky da chot
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TaxPeriod'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/PeriodLocked'
+          description: Ky da khoa, hoac chot chinh thuc dang bi vo hieu hoa cho den khi tham so duoc duyet
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   /tax/periods/{period_id}/return-draft:
     get:
       tags: [Tax]
       summary: Tai to khai mau dang nhap
+      description: Requires an existing sandbox DEMO_CONFIRMED record. Documents are synthetic and never official.
       operationId: getReturnDraft
       parameters:
         - $ref: '#/components/parameters/PeriodId'
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [pdf, xlsx], default: pdf }
       responses:
         '200':
           description: File to khai mau
@@ -915,6 +1013,7 @@ paths:
                 format: binary
         '404':
           $ref: '#/components/responses/NotFound'
+        '403': { $ref: '#/components/responses/Forbidden' }
   /reports/daily-profit:
     get:
       tags: [Reports]
@@ -1075,27 +1174,84 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /admin/tax-param-sets:
-    put:
+    get:
       tags: [Admin]
-      summary: Them bo tham so thue moi (chi ADMIN)
-      operationId: putTaxParamSet
+      summary: Danh sach phien ban tham so thue
+      operationId: listTaxParamSets
+      responses:
+        '200':
+          description: Cac ban nhap va phien ban duoc duyet
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/TaxParamSetRecord' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin]
+      summary: Tao phien ban tham so thue draft bat bien (chi ADMIN)
+      description: Server luon ghi DRAFT_UNVERIFIED va official=false; khong the approve qua API nay.
+      operationId: createTaxParamDraft
+      parameters:
+        - $ref: '#/components/parameters/TaxParameterIdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/TaxParamSetInput'
+              $ref: '#/components/schemas/TaxParameterDraftInput'
       responses:
         '201':
-          description: Da tao bo tham so
+          description: Tao draft moi hoac replay idempotent
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TaxParamSet'
+                $ref: '#/components/schemas/TaxParamSetRecord'
+        '409': { $ref: '#/components/responses/Conflict' }
         '403':
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /admin/tax-param-sets/{parameter_id}:
+    get:
+      tags: [Admin]
+      operationId: getTaxParamSet
+      parameters:
+        - name: parameter_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Phien ban tham so
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaxParamSetRecord' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/tax-param-sets/{parameter_id}/audit:
+    get:
+      tags: [Admin]
+      operationId: getTaxParamSetAudit
+      parameters:
+        - name: parameter_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Audit log bat bien cho phien ban tham so
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/TaxPeriodAuditEvent' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1103,6 +1259,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    TaxParameterIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -1234,6 +1395,7 @@ components:
                 - NOT_FOUND
                 - CONFLICT
                 - PERIOD_LOCKED
+                - TAX_POLICY_UNAPPROVED
                 - VALIDATION_FAILED
                 - PROVIDER_UNAVAILABLE
             message:
@@ -1746,6 +1908,83 @@ components:
               type: string
             approved_by:
               type: string
+    TaxParameterDraftInput:
+      oneOf:
+        - $ref: '#/components/schemas/TaxParamSetInput'
+        - type: object
+          additionalProperties: true
+          required: [schema_version, version, status, effective_from, effective_to, annual_exemption_threshold_vnd, industry_groups, activity_codes, brackets, calculation_policy, legal_basis]
+          properties:
+            schema_version: { type: integer, enum: [2] }
+            version: { type: string, minLength: 1 }
+            status: { type: string, enum: [DRAFT_UNVERIFIED, APPROVED] }
+            effective_from: { type: string, format: date }
+            effective_to: { type: string, format: date, nullable: true }
+            annual_exemption_threshold_vnd: { $ref: '#/components/schemas/Money' }
+            industry_groups: { type: object, minProperties: 6 }
+            activity_codes: { type: object, minProperties: 1 }
+            brackets: { type: array, minItems: 1 }
+            calculation_policy: { type: object }
+            legal_basis: { type: array, minItems: 1, items: { type: string } }
+    TaxPeriodDraftCalculationRequest:
+      type: object
+      additionalProperties: false
+      required: [snapshot_id, parameter_id, calculation_input]
+      properties:
+        snapshot_id: { type: string, format: uuid }
+        parameter_id: { type: string, format: uuid }
+        calculation_input:
+          type: object
+          additionalProperties: false
+          required: [as_of, pit_method, ytd_revenue_by_activity, ytd_eligible_expense_by_activity, period_revenue_events, period_expenses, previously_declared_vat_vnd, previously_declared_pit_vnd]
+          properties:
+            as_of: { type: string, format: date }
+            pit_method: { type: string, enum: [RATIO, INCOME] }
+            ytd_revenue_by_activity: { type: object, additionalProperties: { $ref: '#/components/schemas/Money' } }
+            ytd_eligible_expense_by_activity: { type: object, additionalProperties: { $ref: '#/components/schemas/Money' } }
+            opening_loss_carryforward_by_activity: { type: object, additionalProperties: { $ref: '#/components/schemas/Money' } }
+            period_revenue_events:
+              type: array
+              maxItems: 10000
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, kind, amount_vnd]
+                properties:
+                  id: { type: string, minLength: 1 }
+                  activity_code: { type: string }
+                  kind: { type: string, enum: [SALE, DISCOUNT, REFUND, CANCELLATION] }
+                  amount_vnd: { $ref: '#/components/schemas/Money' }
+                  reverses_id: { type: string }
+            period_expenses:
+              type: array
+              maxItems: 10000
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, amount_vnd, business_related, documented, payment_method, status]
+                properties:
+                  id: { type: string, minLength: 1 }
+                  activity_code: { type: string }
+                  amount_vnd: { $ref: '#/components/schemas/Money' }
+                  business_related: { type: boolean }
+                  documented: { type: boolean }
+                  payment_method: { type: string, enum: [CASH, NON_CASH] }
+                  status: { type: string, enum: [POSTED, CANCELLED] }
+            previously_declared_vat_vnd: { $ref: '#/components/schemas/Money' }
+            previously_declared_pit_vnd: { $ref: '#/components/schemas/Money' }
+    TaxParamSetRecord:
+      type: object
+      required: [id, version, effective_from, status, payload, official]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: string }
+        effective_from: { type: string, format: date }
+        effective_to: { type: string, format: date, nullable: true }
+        status: { type: string, enum: [DRAFT_UNVERIFIED, APPROVED] }
+        approved_by: { type: string, nullable: true }
+        payload: { type: object }
+        official: { type: boolean }
     TaxPeriodStatus:
       type: string
       enum: [DRAFT, CONFIRMED]
