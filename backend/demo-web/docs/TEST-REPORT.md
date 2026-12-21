@@ -109,7 +109,7 @@ Cả Web Demo và npm run demo:ledger trả 150.000 ₫ doanh thu, 50.000 ₫ ch
 
 On the V10 integration worktree, Web Demo session startup installed the proposal only
 inside an owned PostgreSQL rehearsal schema and used the unchanged tax sandbox database
-guard. The Web Demo `/action/run` HTTP route completed the full 22-event flow:
+guard. The Web Demo `/action/run` HTTP route completed the full 23-event flow:
 `DEMO_CONFIRMED`, three
 threshold alert levels, one monthly reminder, and `official=false` / `delivered=false`.
 The real backend PDF endpoint returned HTTP 200 (`application/pdf`, 1,981 bytes); XLSX
@@ -126,3 +126,7 @@ the Web Demo work branch. Daily Profit, Top Products and Cashflow are not shown 
 demo: their backend lives in draft PR #76, based on the Sales branch, and was not
 integrated here because the merge also imports unrelated Sales/Auth files. PR #77 is
 still Draft; its latest backend, test and OpenAPI checks passed at `68884d6`.
+
+The Web Demo also calls the Reports sandbox endpoints. Daily Profit and Cashflow read
+rehearsal Ledger rows; Top Products reads explicitly labeled Sales/Catalog fixture rows
+inside the same disposable schema. This is not approved accounting policy.

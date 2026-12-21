@@ -7,9 +7,10 @@ It adds sandbox confirmation, PDF/XLSX draft export, threshold-alert records and
 reminder schedules. All use unverified fixture parameters, remain `official=false`,
 and send no notifications. The separate Web Demo branch now calls these HTTP APIs;
 open `http://127.0.0.1:4318/#tax` for the running local demo. Do not describe its
-fixture as an official calculation or filing. Reports API pages are not integrated;
-they remain in draft PR #76. See [ACCEPTANCE](ACCEPTANCE.md) for test evidence and
-limits.
+fixture as an official calculation or filing. The Reports page calls Daily Profit,
+Top Products and Cashflow endpoints with disposable Ledger/Sales fixtures; these are
+demo assumptions, not approved accounting semantics. See [ACCEPTANCE](ACCEPTANCE.md)
+for test evidence and limits.
 
 PR #78 targeted CI passes. Full Flutter CI fails on 21 missing Auth golden assets on
 both base and proposal (716 tests passed). Offline queue target tests passed, but do
