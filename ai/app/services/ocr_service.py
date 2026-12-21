@@ -188,7 +188,7 @@ class OCRService:
         if subtotal_match:
             clean_sub = re.sub(r'[^\d]', '', subtotal_match.group(1))
             if clean_sub:
-                subtotal_amount = float(clean_sub)
+                subtotal_amount = int(clean_sub)
 
         vat_rate_pattern = r'(?:thuế\s*suất(?:\s*gtgt)?|vat)[\s:]*(\d{1,2})\s*%'
         vat_rate_match = _isearch(vat_rate_pattern, text)
@@ -200,7 +200,7 @@ class OCRService:
         if vat_amt_match:
             clean_vat = re.sub(r'[^\d]', '', vat_amt_match.group(1))
             if clean_vat:
-                vat_amount = float(clean_vat)
+                 vat_amount = int(clean_vat)
 
         # Ưu tiên nhãn theo thứ tự; không lấy "Thành tiền" vì đây có thể là
         # tiêu đề cột và OCR có thể đọc cùng dòng với ký hiệu "1 VND".
@@ -212,7 +212,7 @@ class OCRService:
             if amount_match:
                 clean_digits = re.sub(r'[^\d]', '', amount_match.group(1))
                 if clean_digits:
-                    total_amount = float(clean_digits)
+                    total_amount = int(clean_digits)
                     break
 
         currency_pattern = r'\b(VND|VNĐ|USD|EUR)\b'

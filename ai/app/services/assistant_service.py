@@ -229,7 +229,7 @@ class LedgerAssistantService:
     # ---- số liệu bán hàng ------------------------------------------------ #
     @classmethod
     def _profit_like(cls, ds: LedgerDataSource, scope: Scope, today: date, mode: str) -> dict:
-        if (fut := cls._future(scope, today)):
+        if (fut := cls._future(scope, today, "M-61")):
             return fut
         s = cls._clip(scope, today)
         report_src = {"type": "REPORT", "label": f"Báo cáo lãi {scope.label}", "screen": "M-60", "params": s.params()}
@@ -264,7 +264,7 @@ class LedgerAssistantService:
 
     @classmethod
     def _h_top_products(cls, ds, scope, today, **_):
-        if (fut := cls._future(scope, today)):
+        if (fut := cls._future(scope, today, "M-60")):
             return fut
         s = cls._clip(scope, today)
         src = {"type": "REPORT", "label": f"Top bán chạy {scope.label}", "screen": "M-60", "params": s.params()}
@@ -277,7 +277,7 @@ class LedgerAssistantService:
 
     @classmethod
     def _h_cashflow(cls, ds, scope, today, **_):
-        if (fut := cls._future(scope, today)):
+        if (fut := cls._future(scope, today, "M-61")):
             return fut
         s = cls._clip(scope, today)
         src = {"type": "CASHFLOW", "label": f"Dòng tiền {scope.label}", "screen": "M-61", "params": s.params()}
