@@ -29,7 +29,10 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (_) => _createBankMatchOutbox(),
+    onCreate: (m) async {
+      await m.createAll();
+      await _createBankMatchOutbox();
+    },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         // Dựng lại bảng theo khóa mới rồi chép hàng cũ sang. Hàng v1 đã duy
