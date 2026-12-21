@@ -33,6 +33,7 @@ test('period keeps its original parameter version after a newer draft is stored'
     JOIN tax_param_set p ON p.id=t.param_set_id WHERE t.id=$1`, [periodId]);
   assert.equal(before.rows[0].version, '2026.0-draft');
   await assert.rejects(() => database.query('UPDATE tax_period SET param_set_id=$1 WHERE id=$2', [nextParameterId, periodId]), /parameter version is pinned/);
+  await assert.rejects(() => database.query('UPDATE tax_param_set SET payload=payload || \'{"changed":true}\'::jsonb WHERE id=$1', [oldParameterId]), /used by an existing period/);
   const afterUpdate = await database.query<{ version: string }>(`SELECT p.version FROM tax_period t
     JOIN tax_param_set p ON p.id=t.param_set_id WHERE t.id=$1`, [periodId]);
   assert.equal(afterUpdate.rows[0].version, '2026.0-draft');
