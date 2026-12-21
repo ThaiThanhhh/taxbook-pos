@@ -249,7 +249,14 @@ export class TaxDemoService {
       if (periodRevenue !== Number(saved.revenue_vnd)) throw new ConflictException({ code: 'SNAPSHOT_INPUT_MISMATCH', message: 'Current-period revenue differs from the saved Ledger snapshot' });
       const response = { id: randomUUID(), household_id: principal.household_id, period_id: input.period_id,
         snapshot_id: input.snapshot_id, parameter_id: input.parameter_id, parameter_version: parameter.version,
-        source_revision: saved.source_revision, status: 'DEMO_CONFIRMED', confirmed: true, official: false, calculation };
+        source_revision: saved.source_revision, status: 'DEMO_CONFIRMED', confirmed: true, official: false, calculation,
+        draft_input: {
+          pit_method: input.calculation_input.pit_method,
+          period_revenue_events: input.calculation_input.period_revenue_events,
+          period_expenses: input.calculation_input.period_expenses,
+          previously_declared_vat_vnd: input.calculation_input.previously_declared_vat_vnd,
+          previously_declared_pit_vnd: input.calculation_input.previously_declared_pit_vnd,
+        } };
       await client.query(`INSERT INTO tax_demo_confirmation
         (id,household_id,period_id,snapshot_id,parameter_id,parameter_version,source_revision,idempotency_key,request_fingerprint,response)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)`, [response.id, principal.household_id, input.period_id,
@@ -268,8 +275,8 @@ export class TaxDemoService {
     const result = await this.database.query<{
       household_id: string; period_id: string; start_date: string; end_date: string;
       revenue_vnd: string; expense_vnd: string; entry_count: string; parameter_version: string;
-      source_revision: string; created_at: string; response: unknown;
-    }>(`SELECT c.household_id,c.period_id,s.start_date::text,s.end_date::text,
+      source_revision: string; created_at: string; response: unknown; snapshot_id: string; parameter_id: string;
+    }>(`SELECT c.household_id,c.period_id,c.snapshot_id,c.parameter_id,s.start_date::text,s.end_date::text,
         s.revenue_vnd::text,s.expense_vnd::text,s.entry_count::text,c.parameter_version,
         c.source_revision::text,c.created_at::text,c.response
        FROM tax_demo_confirmation c JOIN tax_draft_snapshot s
@@ -278,7 +285,8 @@ export class TaxDemoService {
     if (!result.rows.length) throw new NotFoundException('Confirmed demo draft not found');
     const row = result.rows[0];
     const response = typeof row.response === 'string' ? JSON.parse(row.response) : row.response;
-    const rawCalculation = (response as { calculation: Record<string, unknown> }).calculation;
+    const savedResponse = response as { calculation: Record<string, unknown>; draft_input?: TaxDemoReturnData['draft_input'] };
+    const rawCalculation = savedResponse.calculation;
     const calculation = 'vat_due_vnd' in rawCalculation ? {
       ...rawCalculation,
       vat_vnd: typeof rawCalculation.vat_due_vnd === 'number' ? rawCalculation.vat_due_vnd : null,
@@ -288,6 +296,7 @@ export class TaxDemoService {
     return {
       household_id: row.household_id, period_id: row.period_id, start_date: row.start_date, end_date: row.end_date,
       revenue_vnd: Number(row.revenue_vnd), expense_vnd: Number(row.expense_vnd), entry_count: Number(row.entry_count),
+      snapshot_id: row.snapshot_id, parameter_id: row.parameter_id, draft_input: savedResponse.draft_input,
       parameter_version: row.parameter_version, source_revision: row.source_revision, confirmed_at: row.created_at,
       calculation: calculation as TaxDemoReturnData['calculation'],
     };
