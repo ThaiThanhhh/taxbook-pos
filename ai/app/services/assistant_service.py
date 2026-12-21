@@ -215,9 +215,11 @@ class LedgerAssistantService:
 
     # ---- khoảng thời gian chưa tới -------------------------------------- #
     @staticmethod
-    def _future(scope: Scope, today: date) -> Optional[dict]:
+    def _future(scope: Scope, today: date, screen: str = "M-60") -> Optional[dict]:
         if scope.start > today:
-            return {"status": "NO_DATA", "answer": f"Chưa tới {scope.label} nên chưa có số liệu.", "period": scope.as_dict()}
+            src = {"type": "REPORT", "label": f"Báo cáo {scope.label}", "screen": screen, "params": scope.params()}
+            return {"status": "NO_DATA", "answer": f"Chưa tới {scope.label} nên chưa có số liệu.",
+                    "sources": [src], "period": scope.as_dict()}
         return None
 
     @staticmethod
@@ -399,7 +401,8 @@ class LedgerAssistantService:
         base = ("Trợ lý chỉ trả lời theo số liệu thật trong sổ, không tự tính thuế cho số giả định, "
                 "vì số thuế chỉ được tính trên máy chủ theo bộ tham số gắn với kỳ.")
         if not params:
-            return {"status": "ANSWERED", "answer": base + " Bạn xem màn Thuế tạm tính để biết số của kỳ hiện tại."}
+            return {"status": "ANSWERED", "answer": base + " Bạn xem màn Thuế tạm tính để biết số của kỳ hiện tại.",
+                    "sources": [{"type": "TAX_PERIOD", "label": "Thuế tạm tính", "screen": "M-70", "params": {}}]}
         answer = (f"{base} Để tự ước lượng: ngưỡng doanh thu năm là {vnd(params.get('annual_threshold_vnd', 0))}; "
                   f"tỷ lệ theo ngành: {cls._rates_text(params)}. Màn Bảng tính thuế (M-71) có so sánh hai cách tính TNCN.")
         return {"status": "ANSWERED", "answer": answer, "sources": [cls._params_src(params)],
@@ -428,7 +431,9 @@ class LedgerAssistantService:
         if not docs:
             return {"status": "NO_DATA",
                     "answer": "Mình chưa có thông tin chắc chắn cho câu này trong tài liệu quy định của app. "
-                              "Bạn nên hỏi kế toán hoặc cơ quan thuế."}
+                              "Bạn nên hỏi kế toán hoặc cơ quan thuế.",
+                    "sources": [{"type": "REGULATION", "label": "Kho quy định thuế của app (tax-rules)",
+                                 "screen": None, "params": {}}]}
         top = docs[0]
         sources = [{"type": "REGULATION", "label": f"{d['title']} — {d['source']}", "screen": None,
                     "params": {"id": d["id"]}} for d in docs]

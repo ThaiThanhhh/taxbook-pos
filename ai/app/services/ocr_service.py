@@ -206,7 +206,8 @@ class OCRService:
         # tiêu đề cột và OCR có thể đọc cùng dòng với ký hiệu "1 VND".
         total_amount = None
         for label in (r'tổng\s+cộng\s+tiền\s+thanh\s+toán', r'tổng\s+tiền\s+thanh\s+toán', r'tổng\s+thanh\s+toán',
-                      r'tổng\s+cộng', r'tổng\s+tiền', r'total\s+amount'):
+                      r'tổng\s+cộng', r'tổng\s+tiền', r'total\s+amount',
+                      r'khách\s+phải\s+trả', r'cần\s+thanh\s+toán', r'thanh\s+toán\s*:', r'tổng\s*:', r'cộng\s*:'):
             amount_match = _isearch(label + r'[ \t:]*(\d[\d.,]*)', text)
             if amount_match:
                 clean_digits = re.sub(r'[^\d]', '', amount_match.group(1))
@@ -232,8 +233,9 @@ class OCRService:
             if item_match:
                 name = item_match.group(1).strip()
                 qty = float(item_match.group(2).replace(',', '.'))
-                unit_price = float(re.sub(r'[.,]', '', item_match.group(3)))
-                line_total = float(re.sub(r'[.,]', '', item_match.group(4)))
+                qty = int(qty) if qty.is_integer() else qty
+                unit_price = int(re.sub(r'[.,]', '', item_match.group(3)))
+                line_total = int(re.sub(r'[.,]', '', item_match.group(4)))
                 items.append({
                     "name": name,
                     "quantity": qty,

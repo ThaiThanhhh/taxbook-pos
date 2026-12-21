@@ -20,6 +20,7 @@ def test_moi_muc_deu_co_nguon_va_trang_thai():
 def test_kho_quy_dinh_khong_gan_cung_nguong():
     """Ngưỡng và tỷ lệ là dữ liệu tham số thuế (ADR-007, ADR-013), không viết số vào kho quy định."""
     for muc in TaxRAGService().lay_tat_ca_luat():
+        assert "200 triệu" not in muc["content"]
         assert "1 tỷ" not in muc["content"]
 
 
