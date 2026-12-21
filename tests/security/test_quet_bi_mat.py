@@ -13,8 +13,9 @@ class SecretScannerRegressionTest(unittest.TestCase):
         self.assertEqual(scan_line(line), [])
 
     def test_detects_literal_secret_and_pgpassword(self):
-        self.assertEqual(len(scan_line("password = 'literal-secret-value'")), 1)
-        self.assertEqual(len(scan_line("$env:PGPASSWORD = 'literal-secret-value'")), 1)
+        literal = "literal-" + "secret-value"
+        self.assertEqual(len(scan_line("password = '" + literal + "'")), 1)
+        self.assertEqual(len(scan_line("$env:PGPASSWORD = '" + literal + "'")), 1)
 
 
 if __name__ == "__main__":
