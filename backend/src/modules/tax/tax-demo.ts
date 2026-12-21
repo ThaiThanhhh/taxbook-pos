@@ -4,6 +4,7 @@ import { Database } from '../../common/database';
 import type { Principal } from '../../common/http';
 import { calculateTax, TaxBases } from './tax-engine';
 import { TaxParams, validateParams } from './tax-params';
+import { date, money } from '../ledger/helpers';
 
 export function assertTaxDemoEnvironment() {
   if (process.env.NODE_ENV === 'production' || process.env.TAX_DEMO_ENABLED !== 'true') {
@@ -51,5 +52,27 @@ export class TaxDemoService {
     assertTaxDemoEnvironment();
     return { status: 'DRAFT_PREVIEW' as const, confirmed: false as const, official: false as const,
       calculation, persisted: false as const };
+  }
+
+  thresholdPreview(revenueVnd: number, thresholdVnd: number) {
+    assertTaxDemoEnvironment();
+    money(revenueVnd, 'revenue_vnd'); money(thresholdVnd, 'threshold_vnd');
+    if (thresholdVnd === 0) throw new Error('A positive demo threshold is required');
+    const revenue = BigInt(revenueVnd); const threshold = BigInt(thresholdVnd);
+    return { revenue_vnd: revenueVnd, threshold_vnd: thresholdVnd,
+      at_80_percent: revenue * 100n >= threshold * 80n,
+      at_100_percent: revenue >= thresholdVnd,
+      official: false as const, persisted: false as const,
+      note: 'Demo comparison only; threshold and alert policy are not approved.' };
+  }
+
+  reminderPreview(today: string, dueOn: string) {
+    assertTaxDemoEnvironment();
+    date(today, 'today'); date(dueOn, 'due_on');
+    const daysUntilDue = (Date.parse(`${dueOn}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000;
+    return { today, due_on: dueOn, days_until_due: daysUntilDue,
+      state: daysUntilDue < 0 ? 'OVERDUE' : daysUntilDue === 0 ? 'DUE_TODAY' : 'UPCOMING',
+      official: false as const, persisted: false as const,
+      note: 'Preview only; no filing deadline, reminder schedule, or delivery channel is defined.' };
   }
 }

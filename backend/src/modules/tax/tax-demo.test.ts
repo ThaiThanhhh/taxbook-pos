@@ -61,3 +61,23 @@ test('admin-created tax parameters are forced to unverified draft and never carr
     assert.equal(JSON.parse(String(inserted[4])).status, 'DRAFT_UNVERIFIED');
     assert.equal(JSON.parse(String(inserted[4])).approved_by, undefined);
 });
+
+test('threshold preview uses explicit fixture values and reports both boundaries without persistence', () => {
+    setDemoEnv();
+    assert.deepEqual(service.thresholdPreview(800, 1000), {
+      revenue_vnd: 800, threshold_vnd: 1000, at_80_percent: true, at_100_percent: false,
+      official: false, persisted: false,
+      note: 'Demo comparison only; threshold and alert policy are not approved.',
+    });
+    assert.equal(service.thresholdPreview(1000, 1000).at_100_percent, true);
+    assert.throws(() => service.thresholdPreview(1, 0), /positive demo threshold/);
+});
+
+test('reminder preview is a date arithmetic preview only', () => {
+    setDemoEnv();
+    assert.deepEqual(service.reminderPreview('2026-12-20', '2026-12-22'), {
+      today: '2026-12-20', due_on: '2026-12-22', days_until_due: 2,
+      state: 'UPCOMING', official: false, persisted: false,
+      note: 'Preview only; no filing deadline, reminder schedule, or delivery channel is defined.',
+    });
+});

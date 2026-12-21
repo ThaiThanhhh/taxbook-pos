@@ -23,3 +23,13 @@ export class TaxDemoCalculationDto {
   @ValidateNested() @Type(() => TaxDemoParameterDto) params!: TaxDemoParameterDto;
   @IsArray() @ArrayMaxSize(4) @ValidateNested({ each: true }) @Type(() => TaxDemoBaseDto) bases!: TaxDemoBaseDto[];
 }
+
+export class TaxDemoThresholdDto {
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) revenue_vnd!: number;
+  @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER) threshold_vnd!: number;
+}
+
+export class TaxDemoReminderDto {
+  @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) today!: string;
+  @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) due_on!: string;
+}

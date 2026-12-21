@@ -8,7 +8,7 @@ import { IsDateString, IsOptional, Matches } from 'class-validator';
 import { resolve } from 'node:path';
 import { loadParams, selectParams } from './tax-params';
 import { TaxDemoService } from './tax-demo';
-import { TaxDemoCalculationDto, TaxDemoParameterDto } from './tax-demo.dto';
+import { TaxDemoCalculationDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoThresholdDto } from './tax-demo.dto';
 
 class TaxParamsQuery {
   @IsOptional() @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) as_of?: string;
@@ -47,6 +47,16 @@ export class TaxController {
   @Post('demo/confirm-preview')
   confirmPreview(@Body() body: TaxDemoCalculationDto) {
     return this.demo.confirmPreview(this.demo.calculate({ ...body.params, status: 'DRAFT_UNVERIFIED' }, body.bases));
+  }
+
+  @Post('demo/threshold-preview')
+  thresholdPreview(@Body() body: TaxDemoThresholdDto) {
+    return this.demo.thresholdPreview(body.revenue_vnd, body.threshold_vnd);
+  }
+
+  @Post('demo/reminder-preview')
+  reminderPreview(@Body() body: TaxDemoReminderDto) {
+    return this.demo.reminderPreview(body.today, body.due_on);
   }
 }
 
