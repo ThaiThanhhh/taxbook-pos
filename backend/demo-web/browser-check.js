@@ -192,8 +192,24 @@ async page => {
   ensure(all.state.tax_demo.alerts?.items.every(item => item.delivered === false), 'A demo alert was sent');
   ensure(all.state.tax_demo.reminders?.items.every(item => item.delivered === false), 'A demo reminder was sent');
   await view('reports');
-  await page.getByRole('table', { name: 'Sản phẩm bán chạy' }).getByRole('cell', { name: 'Sản phẩm demo' }).waitFor();
-  await page.getByRole('table', { name: 'Dòng tiền' }).waitFor();
+  const vnd = amount => new Intl.NumberFormat('vi-VN').format(amount) + ' ₫';
+  const profitTable = page.getByRole('table', { name: 'Lợi nhuận ngày' });
+  const dailyCells = await profitTable.locator('tbody').innerText();
+  for (const amount of [all.state.reports.dailyProfit.revenue_vnd, all.state.reports.dailyProfit.expense_vnd,
+    all.state.reports.dailyProfit.profit_vnd]) ensure(dailyCells.includes(vnd(amount)), 'Displayed daily profit does not match API: ' + dailyCells);
+  const productsTable = page.getByRole('table', { name: 'Sản phẩm bán chạy' });
+  await productsTable.getByRole('cell', { name: 'Sản phẩm demo' }).waitFor();
+  for (const product of all.state.reports.topProducts.items) {
+    const row = productsTable.getByRole('row').filter({ hasText: product.name });
+    ensure(await row.getByText(String(product.qty)).count() === 1 && await row.getByText(vnd(product.revenue_vnd)).count() === 1,
+      'Displayed top product does not match API: ' + product.name);
+  }
+  const cashflowTable = page.getByRole('table', { name: 'Dòng tiền' });
+  const cashflowCells = await cashflowTable.locator('tbody').innerText();
+  for (const item of all.state.reports.cashflow.items) {
+    ensure(cashflowCells.includes(item.date) && cashflowCells.includes(vnd(item.inflow_vnd)) && cashflowCells.includes(vnd(item.outflow_vnd)),
+      'Displayed cashflow does not match API: ' + JSON.stringify(item));
+  }
   await view('tax');
   await page.getByText('Tax API sandbox · không chính thức').waitFor();
   const [pdf, pdfDownload] = await Promise.all([
@@ -210,7 +226,12 @@ async page => {
   ]);
   ensure(xlsx.status() === 200 && xlsx.headers()['content-type']?.includes('spreadsheetml') &&
     await xlsxDownload.failure() === null && xlsxDownload.suggestedFilename().endsWith('.xlsx'), 'XLSX draft download failed');
-  await page.getByRole('table', { name: 'Bảng tính thuế dự thảo' }).waitFor();
+  const taxTable = page.getByRole('table', { name: 'Bảng tính thuế dự thảo' });
+  const taxCells = await taxTable.locator('tbody').innerText();
+  for (const line of all.state.tax_demo.confirmation.calculation.lines) {
+    ensure(taxCells.includes(line.sector_code) && taxCells.includes(vnd(line.vat_vnd)) && taxCells.includes(vnd(line.pit_vnd)),
+      'Displayed tax draft does not match API: ' + JSON.stringify(line));
+  }
   for (const code of ['GOODS_DISTRIBUTION','SERVICE','PRODUCTION_TRANSPORT','RENTAL_AGENT','DIGITAL_CONTENT','OTHER']) {
     await page.getByRole('table', { name: 'Sáu nhóm ngành trong phạm vi trình bày' }).getByText(code).waitFor();
   }
