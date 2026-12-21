@@ -5,6 +5,7 @@ import type { Principal } from '../../common/http';
 import { calculateTax, TaxBases } from './tax-engine';
 import { TaxParams, validateParams } from './tax-params';
 import { date, hash, lockHousehold, money, uuid } from '../ledger/helpers';
+import type { TaxDemoReturnData } from './tax-demo-return';
 
 export function assertTaxDemoEnvironment() {
   if (process.env.NODE_ENV === 'production' || process.env.TAX_DEMO_ENABLED !== 'true') {
@@ -182,5 +183,30 @@ export class TaxDemoService {
       );
       return response;
     });
+  }
+
+  async readReturnDraft(principal: Principal, periodId: string): Promise<TaxDemoReturnData> {
+    assertTaxDemoEnvironment();
+    if (principal.role !== 'ADMIN') throw new ForbiddenException();
+    uuid(periodId, 'period_id');
+    const result = await this.database.query<{
+      household_id: string; period_id: string; start_date: string; end_date: string;
+      revenue_vnd: string; expense_vnd: string; entry_count: string; parameter_version: string;
+      source_revision: string; created_at: string; response: unknown;
+    }>(`SELECT c.household_id,c.period_id,s.start_date::text,s.end_date::text,
+        s.revenue_vnd::text,s.expense_vnd::text,s.entry_count::text,c.parameter_version,
+        c.source_revision::text,c.created_at::text,c.response
+       FROM tax_demo_confirmation c JOIN tax_draft_snapshot s
+         ON s.household_id=c.household_id AND s.id=c.snapshot_id AND s.period_id=c.period_id
+       WHERE c.household_id=$1 AND c.period_id=$2`, [principal.household_id, periodId]);
+    if (!result.rows.length) throw new NotFoundException('Confirmed demo draft not found');
+    const row = result.rows[0];
+    const response = typeof row.response === 'string' ? JSON.parse(row.response) : row.response;
+    return {
+      household_id: row.household_id, period_id: row.period_id, start_date: row.start_date, end_date: row.end_date,
+      revenue_vnd: Number(row.revenue_vnd), expense_vnd: Number(row.expense_vnd), entry_count: Number(row.entry_count),
+      parameter_version: row.parameter_version, source_revision: row.source_revision, confirmed_at: row.created_at,
+      calculation: (response as { calculation: TaxDemoReturnData['calculation'] }).calculation,
+    };
   }
 }

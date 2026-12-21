@@ -578,9 +578,9 @@ paths:
                   parameter_id: { type: string, format: uuid }
                   parameter_version: { type: string }
                   source_revision: { type: string }
-                  status: { type: string, const: DEMO_CONFIRMED }
-                  confirmed: { type: boolean, const: true }
-                  official: { type: boolean, const: false }
+                  status: { type: string, enum: [DEMO_CONFIRMED] }
+                  confirmed: { type: boolean, enum: [true] }
+                  official: { type: boolean, enum: [false] }
                   calculation: { type: object }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -610,12 +610,40 @@ paths:
                   id: { type: string, format: uuid }
                   household_id: { type: string }
                   period_id: { type: string, format: uuid }
-                  status: { type: string, const: DRAFT }
+                  status: { type: string, enum: [DRAFT] }
                   source_revision: { type: string }
-                  official: { type: boolean, const: false }
+                  official: { type: boolean, enum: [false] }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/PeriodLocked' }
+        '503':
+          description: Local sandbox demo is disabled or unavailable
+  /tax/demo/periods/{period_id}/return-draft:
+    get:
+      tags: [Tax]
+      summary: Download a sandbox-only synthetic tax return draft
+      description: |-
+        Admin-only and scoped to the current household. Requires a persisted
+        DEMO_CONFIRMED record and returns only a clearly labeled synthetic
+        document. It is not an official tax filing or BA-approved result.
+      operationId: downloadTaxDemoReturnDraft
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [pdf, xlsx], default: pdf }
+      responses:
+        '200':
+          description: Synthetic demo return document
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '503':
           description: Local sandbox demo is disabled or unavailable
   /tax/periods/{period_id}/calculate:

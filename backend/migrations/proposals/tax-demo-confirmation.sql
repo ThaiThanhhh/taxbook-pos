@@ -21,7 +21,7 @@ CREATE TABLE tax_demo_confirmation (
 -- A confirmed sandbox period is immutable for Ledger writes in that date range.
 -- This proposal is installed only in the disposable local tax sandbox.
 CREATE FUNCTION guard_demo_confirmed_period_ledger_write() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE targets text[] := '{}'; target text; entry_day date;
+DECLARE targets text[] := '{}'; target text;
 BEGIN
   IF TG_OP <> 'INSERT' THEN targets := array_append(targets, OLD.household_id); END IF;
   IF TG_OP <> 'DELETE' THEN targets := array_append(targets, NEW.household_id); END IF;

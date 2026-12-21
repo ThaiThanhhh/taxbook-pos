@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Headers, Module, NotFoundException, Param, Post, Query, ServiceUnavailableException, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, Module, NotFoundException, Param, Post, Query, ServiceUnavailableException, StreamableFile, UseGuards } from '@nestjs/common';
 import { DraftSnapshotReader } from './draft-snapshot-reader';
 import { TaxPeriodService } from './tax-period.service';
 import { LedgerModule } from '../ledger/ledger.module';
@@ -9,6 +9,7 @@ import { resolve } from 'node:path';
 import { loadParams, selectParams } from './tax-params';
 import { assertTaxDemoEnvironment, TaxDemoService } from './tax-demo';
 import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoThresholdDto } from './tax-demo.dto';
+import { buildTaxDemoPdf, buildTaxDemoXlsx } from './tax-demo-return';
 
 class TaxParamsQuery {
   @IsOptional() @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) as_of?: string;
@@ -63,6 +64,24 @@ export class TaxController {
     assertTaxDemoEnvironment();
     if (user.role !== 'ADMIN') throw new ForbiddenException();
     return this.periodsService.prepareSnapshot(user.household_id, periodId);
+  }
+
+  @Get('demo/periods/:period_id/return-draft')
+  async downloadDemoReturn(@CurrentUser() user: Principal, @Param('period_id') periodId: string,
+    @Query('format') format = 'pdf') {
+    const data = await this.demo.readReturnDraft(user, periodId);
+    if (format === 'pdf') {
+      return new StreamableFile(await buildTaxDemoPdf(data), {
+        type: 'application/pdf', disposition: `attachment; filename="tax-return-demo-${periodId}.pdf"`,
+      });
+    }
+    if (format === 'xlsx') {
+      return new StreamableFile(buildTaxDemoXlsx(data), {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        disposition: `attachment; filename="tax-return-demo-${periodId}.xlsx"`,
+      });
+    }
+    throw new BadRequestException('format must be pdf or xlsx');
   }
 
   @Post('demo/threshold-preview')
