@@ -108,6 +108,10 @@ abstract final class AppRoutes {
   /// M-13 · Hoàn tất thiết lập — bước 4 / 4.
   static const String onboardingDone = '/onboarding/done';
 
+  /// Khai báo / chỉnh sửa hồ sơ hộ kinh doanh (ngành nghề, MST, phương pháp thuế)
+  /// mở lại bất kỳ lúc nào từ Trang chủ sau khi đã hoàn tất onboarding.
+  static const String businessSetup = '/business-setup';
+
   /// Chỉ đăng ký trong bản debug. Không nằm trong [all] để test route
   /// và bản phát hành không bắt buộc phải có màn này.
   static const String designGallery = '/design-gallery';
@@ -154,6 +158,7 @@ abstract final class AppRoutes {
     onboardingInfo,
     onboardingIndustry,
     onboardingDone,
+    businessSetup,
     home,
     notifications,
     sales,

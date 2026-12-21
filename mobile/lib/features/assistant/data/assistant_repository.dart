@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -9,6 +10,8 @@ class AssistantRepository {
   AssistantRepository(this._api);
 
   final ApiClient _api;
+  static const Duration _askTimeout = Duration(seconds: 4);
+  static const Duration _ocrTimeout = Duration(seconds: 6);
 
   Future<AskResponse> askQuestion(String question) async {
     final trimmedQuestion = question.trim();
@@ -21,15 +24,16 @@ class AssistantRepository {
     }
 
     try {
-      final response = await _api.post<Object?>(
-        '/ai/ask',
-        data: {'question': trimmedQuestion},
-      );
+      final response = await _api
+          .post<Object?>('/ai/ask', data: {'question': trimmedQuestion})
+          .timeout(_askTimeout);
       final data = response.data;
       if (data is! Map<String, dynamic>) {
         throw const FormatException('Phản hồi trợ lý AI không hợp lệ.');
       }
       return AskResponse.fromJson(data);
+    } on TimeoutException {
+      return _fallbackFor(trimmedQuestion);
     } on DioException catch (error) {
       if (!_shouldUseFallback(error)) rethrow;
       return _fallbackFor(trimmedQuestion);
@@ -47,16 +51,20 @@ class AssistantRepository {
     });
 
     try {
-      final response = await _api.post<Object?>(
-        '/ai/expense-ocr',
-        data: formData,
-        options: Options(contentType: 'multipart/form-data'),
-      );
+      final response = await _api
+          .post<Object?>(
+            '/ai/expense-ocr',
+            data: formData,
+            options: Options(contentType: 'multipart/form-data'),
+          )
+          .timeout(_ocrTimeout);
       final data = response.data;
       if (data is! Map<String, dynamic>) {
         throw const FormatException('Phản hồi nhận diện hóa đơn không hợp lệ.');
       }
       return OcrInvoiceResult.fromJson(data, fallbackFilename: filename);
+    } on TimeoutException {
+      return OcrInvoiceResult(filename: filename, needUserConfirmation: true);
     } on DioException catch (error) {
       if (!_shouldUseFallback(error)) rethrow;
       return OcrInvoiceResult(filename: filename, needUserConfirmation: true);

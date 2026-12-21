@@ -13,6 +13,7 @@ import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
 import 'package:dt13_pos/features/reports/data/reports_providers.dart';
+import 'package:dt13_pos/features/settings/data/shop_profile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -77,7 +78,7 @@ const _availableFeatures = <_DashboardFeature>[
     title: 'Khai báo hộ',
     keywords: 'khai bao ho kinh doanh nganh nghe mst',
     icon: Icons.store_outlined,
-    route: AppRoutes.onboarding,
+    route: AppRoutes.businessSetup,
     color: AppColors.success,
   ),
   _DashboardFeature(
@@ -279,6 +280,15 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
       'dd/MM/yyyy',
     ).format(DateTime.tryParse(_newsCacheDate) ?? now);
     final profile = ref.watch(businessProfileNotifierProvider).value;
+    final shopProfile = ref.watch(shopProfileProvider).value;
+    final rawShopName = profile?.businessName.trim().isNotEmpty == true
+        ? profile!.businessName.trim()
+        : shopProfile?.shopName.trim().isNotEmpty == true
+        ? shopProfile!.shopName.trim()
+        : '';
+    final displayShopName = rawShopName.isNotEmpty
+        ? _formatTitleCase(rawShopName)
+        : 'Hộ Kinh Doanh Của Bạn';
     final profitAsync = ref.watch(dailyProfitProvider(today));
     final revenueRange = _revenueDateRange(today, _selectedRevenuePeriod);
     final revenueAsync = ref.watch(
@@ -347,7 +357,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
                                 const SizedBox(width: 12),
                                 const Expanded(
                                   child: Text(
-                                    'Bán là có sổ',
+                                    'Bán Là Có Sổ',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -389,7 +399,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
                                 children: [
                                   const Expanded(
                                     child: Text(
-                                      'Chào mừng bạn đến với Bán là có sổ',
+                                      'Chào mừng bạn đến với Bán Là Có Sổ',
                                       style: TextStyle(
                                         color: AppColors.primary,
                                         fontSize: 20,
@@ -442,9 +452,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
-                                    profile?.businessName.isNotEmpty == true
-                                        ? profile!.businessName
-                                        : 'Chưa đặt tên tiệm',
+                                    displayShopName,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: AppTypography.titleSmall,
@@ -459,6 +467,10 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
                                 controller: _searchController,
                                 onChanged: (value) =>
                                     setState(() => _query = value),
+                                onTapOutside: (_) => FocusManager
+                                    .instance
+                                    .primaryFocus
+                                    ?.unfocus(),
                                 decoration: InputDecoration(
                                   hintText: 'Tìm chức năng...',
                                   prefixIcon: const Icon(Icons.search),
@@ -608,6 +620,13 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
                                 () => _selectedRevenuePeriod = period,
                               ),
                               revenueAsync: revenueAsync,
+                              onRetry: () => ref.invalidate(
+                                ledgerPageProvider(
+                                  from: revenueRange.start,
+                                  to: revenueRange.end,
+                                  book: 'REVENUE',
+                                ),
+                              ),
                             ),
                             const SizedBox(height: 24),
                             const Text(
@@ -645,6 +664,19 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
 
 enum _RevenuePeriod { day, week, month, year }
 
+String _formatTitleCase(String input) {
+  final trimmed = input.trim();
+  if (trimmed.isEmpty) return trimmed;
+  return trimmed
+      .split(RegExp(r'\s+'))
+      .map((word) {
+        if (word.isEmpty) return word;
+        final chars = word.characters;
+        return '${chars.first.toUpperCase()}${chars.skip(1)}';
+      })
+      .join(' ');
+}
+
 DateTimeRange _revenueDateRange(DateTime today, _RevenuePeriod period) {
   final start = switch (period) {
     _RevenuePeriod.day => today,
@@ -660,11 +692,13 @@ class _RevenueChart extends StatelessWidget {
     required this.selectedPeriod,
     required this.onPeriodChanged,
     required this.revenueAsync,
+    required this.onRetry,
   });
 
   final _RevenuePeriod selectedPeriod;
   final ValueChanged<_RevenuePeriod> onPeriodChanged;
   final AsyncValue<LedgerPage> revenueAsync;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -674,21 +708,26 @@ class _RevenueChart extends StatelessWidget {
         children: [
           const Text('Doanh thu', style: AppTypography.titleSmall),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final period in _RevenuePeriod.values)
-                ChoiceChip(
-                  label: Text(switch (period) {
-                    _RevenuePeriod.day => 'Ngày',
-                    _RevenuePeriod.week => 'Tuần',
-                    _RevenuePeriod.month => 'Tháng',
-                    _RevenuePeriod.year => 'Năm',
-                  }),
-                  selected: period == selectedPeriod,
-                  onSelected: (_) => onPeriodChanged(period),
-                ),
-            ],
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < _RevenuePeriod.values.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: Text(switch (_RevenuePeriod.values[i]) {
+                      _RevenuePeriod.day => 'Ngày',
+                      _RevenuePeriod.week => 'Tuần',
+                      _RevenuePeriod.month => 'Tháng',
+                      _RevenuePeriod.year => 'Năm',
+                    }),
+                    selected: _RevenuePeriod.values[i] == selectedPeriod,
+                    onSelected: (_) =>
+                        onPeriodChanged(_RevenuePeriod.values[i]),
+                  ),
+                ],
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           revenueAsync.when(
@@ -771,11 +810,24 @@ class _RevenueChart extends StatelessWidget {
                 child: CircularProgressIndicator(),
               ),
             ),
-            error: (_, _) => Text(
-              'Không tải được dữ liệu doanh thu.',
-              style: AppTypography.bodySmall.copyWith(
-                color: AppColors.textSecondary,
-              ),
+            error: (_, _) => Row(
+              children: [
+                const Icon(
+                  Icons.cloud_off_outlined,
+                  size: 18,
+                  color: AppColors.textSecondary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Chưa tải được dữ liệu doanh thu.',
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+                TextButton(onPressed: onRetry, child: const Text('Thử lại')),
+              ],
             ),
           ),
         ],

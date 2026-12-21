@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
@@ -89,6 +91,12 @@ final remoteTaxPeriodCalculationProvider =
               periodId: matchedPeriod.id,
               pitMethod: query.pitMethod,
             );
+      } on TimeoutException {
+        final hasCalculatedData =
+            matchedPeriod.revenueVnd != null ||
+            matchedPeriod.vatVnd != null ||
+            matchedPeriod.pitVnd != null;
+        return hasCalculatedData ? matchedPeriod : null;
       } on DioException {
         final hasCalculatedData =
             matchedPeriod.revenueVnd != null ||

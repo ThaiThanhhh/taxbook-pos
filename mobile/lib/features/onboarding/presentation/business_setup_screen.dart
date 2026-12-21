@@ -150,7 +150,7 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Bắt đầu sử dụng ĐT13 POS',
+                'Bắt đầu sử dụng Taxbook-pos',
                 style: AppTypography.headlineSmall,
               ),
               const SizedBox(height: 8),
@@ -344,7 +344,13 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
           .read(businessProfileNotifierProvider.notifier)
           .saveBusinessProfile(profile);
       await ref.read(onboardingRepositoryProvider).setOnboardingCompleted(true);
-      if (mounted) context.go(AppRoutes.sales);
+      if (mounted) {
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go(AppRoutes.sales);
+        }
+      }
     } on Exception {
       if (mounted) {
         setState(() {

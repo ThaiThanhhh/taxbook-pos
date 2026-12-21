@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
@@ -27,6 +29,7 @@ class LedgerRepository {
 
   final ApiClient _api;
   static const int pageSize = 50;
+  static const Duration _requestTimeout = Duration(seconds: 3);
   static final DateFormat _apiDate = DateFormat('yyyy-MM-dd');
 
   Future<LedgerPage> getLedgerPage({
@@ -41,10 +44,9 @@ class LedgerRepository {
     if (to != null) queryParams['to'] = _apiDate.format(to);
 
     try {
-      final response = await _api.get<Map<String, dynamic>>(
-        '/ledger',
-        queryParameters: queryParams,
-      );
+      final response = await _api
+          .get<Map<String, dynamic>>('/ledger', queryParameters: queryParams)
+          .timeout(_requestTimeout);
       final data = response.data;
       if (data == null || !data.containsKey('items')) {
         throw const LedgerException(
@@ -59,6 +61,11 @@ class LedgerRepository {
       final nextCursor = data['next_cursor'];
 
       return LedgerPage(items: items, hasMore: nextCursor != null);
+    } on TimeoutException {
+      throw const LedgerException(
+        'Cần kết nối mạng để xem sổ thu chi.',
+        kind: LedgerErrorKind.offline,
+      );
     } on DioException catch (e) {
       if (e.type == DioExceptionType.connectionError ||
           e.type == DioExceptionType.connectionTimeout) {
@@ -103,15 +110,17 @@ class LedgerRepository {
     }
 
     try {
-      final response = await _api.post<Map<String, dynamic>>(
-        '/expenses',
-        data: {
-          'date': entry.entryDate,
-          'amount_vnd': entry.amountVnd,
-          'category': category,
-          'source': 'OCR',
-        },
-      );
+      final response = await _api
+          .post<Map<String, dynamic>>(
+            '/expenses',
+            data: {
+              'date': entry.entryDate,
+              'amount_vnd': entry.amountVnd,
+              'category': category,
+              'source': 'OCR',
+            },
+          )
+          .timeout(_requestTimeout);
       final expenseId = response.data?['id'];
       if (expenseId is! String || expenseId.isEmpty) {
         throw const LedgerException(
@@ -120,6 +129,11 @@ class LedgerRepository {
         );
       }
       return expenseId;
+    } on TimeoutException {
+      throw const LedgerException(
+        'Cần kết nối mạng để ghi sổ chi phí.',
+        kind: LedgerErrorKind.offline,
+      );
     } on DioException catch (e) {
       throw _toLedgerException(e);
     }
@@ -127,7 +141,14 @@ class LedgerRepository {
 
   Future<void> confirmExpense(String expenseId) async {
     try {
-      await _api.post<void>('/expenses/$expenseId/confirm');
+      await _api
+          .post<void>('/expenses/$expenseId/confirm')
+          .timeout(_requestTimeout);
+    } on TimeoutException {
+      throw const LedgerException(
+        'Cần kết nối mạng để ghi sổ chi phí.',
+        kind: LedgerErrorKind.offline,
+      );
     } on DioException catch (e) {
       throw _toLedgerException(e);
     }
