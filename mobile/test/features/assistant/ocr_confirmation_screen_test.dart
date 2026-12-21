@@ -158,9 +158,15 @@ void main() {
 
     final submit = find.text('Xác nhận & Ghi sổ chi phí');
     await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
     await tester.tap(submit);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(submit);
+    await tester.scrollUntilVisible(
+      submit,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(submit);
     await tester.pumpAndSettle();
 
