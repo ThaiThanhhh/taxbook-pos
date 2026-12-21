@@ -835,18 +835,20 @@ paths:
   /tax/demo/periods/{period_id}/return-draft:
     get:
       tags: [Tax]
-      summary: Download a sandbox-only synthetic tax return draft
+      summary: Download a sandbox-only synthetic tax return draft in PDF, XLSX, or CSV
       description: |-
         Admin-only and scoped to the current household. Requires a persisted
         DEMO_CONFIRMED record and returns only a clearly labeled synthetic
-        document. It is not an official tax filing or BA-approved result.
+        document. Form codes are draft reference profiles derived from the current
+        DRAFT_UNVERIFIED BA ledger mapping; they are not verified legal forms.
+        It is not an official tax filing or BA-approved result.
       operationId: downloadTaxDemoReturnDraft
       parameters:
         - $ref: '#/components/parameters/PeriodId'
         - name: format
           in: query
           required: false
-          schema: { type: string, enum: [pdf, xlsx], default: pdf }
+          schema: { type: string, enum: [pdf, xlsx, csv], default: pdf }
       responses:
         '200':
           description: Synthetic demo return document
@@ -854,6 +856,8 @@ paths:
             application/pdf:
               schema: { type: string, format: binary }
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/csv:
               schema: { type: string, format: binary }
         '400': { $ref: '#/components/responses/ValidationFailed' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -990,15 +994,15 @@ paths:
   /tax/periods/{period_id}/return-draft:
     get:
       tags: [Tax]
-      summary: Tai to khai mau dang nhap
-      description: Requires an existing sandbox DEMO_CONFIRMED record. Documents are synthetic and never official.
+      summary: Download a sandbox draft return in PDF, XLSX, or CSV
+      description: Requires an existing sandbox DEMO_CONFIRMED record. Outputs and referenced form codes are synthetic DRAFT_UNVERIFIED data, never official legal templates.
       operationId: getReturnDraft
       parameters:
         - $ref: '#/components/parameters/PeriodId'
         - name: format
           in: query
           required: false
-          schema: { type: string, enum: [pdf, xlsx], default: pdf }
+          schema: { type: string, enum: [pdf, xlsx, csv], default: pdf }
       responses:
         '200':
           description: File to khai mau
@@ -1011,6 +1015,8 @@ paths:
               schema:
                 type: string
                 format: binary
+            text/csv:
+              schema: { type: string, format: binary }
         '404':
           $ref: '#/components/responses/NotFound'
         '403': { $ref: '#/components/responses/Forbidden' }
