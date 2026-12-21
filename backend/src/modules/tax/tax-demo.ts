@@ -32,7 +32,7 @@ export class TaxDemoService {
     await this.database.query(`INSERT INTO tax_param_set(id,version,effective_from,effective_to,status,approved_by,payload)
       VALUES ($1,$2,$3,$4,'DRAFT_UNVERIFIED',NULL,$5::jsonb)`,
     [id, params.version, params.effective_from, params.effective_to ?? null, JSON.stringify({ ...params, id, approved_by: undefined })]);
-    return { id, ...params, status: 'DRAFT_UNVERIFIED' as const, approved_by: null, official: false as const };
+    return { ...params, id, status: 'DRAFT_UNVERIFIED' as const, approved_by: null, official: false as const };
   }
 
   async listDrafts(principal: Principal) {
