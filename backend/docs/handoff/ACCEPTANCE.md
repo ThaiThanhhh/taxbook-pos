@@ -1,5 +1,24 @@
 # Nghiệm thu và bằng chứng Ledger & Tax
 
+## V10 update — 21/12/2026
+
+**Implementation checked:** PR #77 HEAD `9fc37828bb11c808511c5b129ffdc22f29a7ba09`.
+PR #77 is still Draft. Its latest GitHub checks (Backend Ledger and Tax, CI tests,
+OpenAPI lint) all passed. These results are self-verification evidence, not human
+acceptance. Tax confirmation, PDF/XLSX, threshold alerts, and reminders are sandbox-only:
+`official=false`, no official notifications, and no production migration.
+
+| V10 area | Evidence at this HEAD | Acceptance limit |
+| --- | --- | --- |
+| Tax confirm | PostgreSQL-backed integration covers snapshot freshness, parameter fingerprint/version, idempotent replay and changed-payload conflict, concurrent same-period confirmation, household isolation, rollback, and period Ledger lock | Test fixture only; legal policy and official confirm workflow remain unapproved |
+| Return draft | HTTP PDF/XLSX export tests validate response type, generated file structure/content, household scoping and ADMIN access | Files are explicitly marked DEMO/DRAFT, not official forms |
+| Threshold alert | PostgreSQL/HTTP test persists 80%, 100%, and over-threshold levels with duplicate suppression and household-scoped lookup | Threshold is supplied by the caller; no BA-approved legal threshold or notification delivery |
+| Reminder | PostgreSQL/HTTP test covers explicit period label, due date, lead time, timezone, deduplication, listing and household scope | No official filing calendar, notification channel, or scheduled delivery |
+| Backend verification | Fresh PostgreSQL test run: unit 101; Ledger/Tax 61; migrations 3; Ledger demo PASS. Integrated cross-branch run: unit 259; Ledger/Tax 68; migrations 3; Ledger demo PASS | Reports PostgreSQL run and final benchmark recorded separately when completed; no production DB used |
+
+PR #78 targeted CI passes, but Flutter full-suite CI fails on the same 21 missing Auth
+golden image files on both base and proposal. Those Auth tests were not removed or weakened.
+
 Chủ phần việc: Lê Hoài Bảo (`052205001004`). Ngày kiểm tra GitHub: 06/11/2026.
 Implementation đã đồng bộ/kiểm thử: [4499d5418a0037ab3869448f8b35557a7be9a779](https://github.com/ThaiThanhhh/taxbook-pos/commit/4499d5418a0037ab3869448f8b35557a7be9a779),
 hai parent 9ea0d80 và f09690d. Các commit đóng gói tài liệu sau SHA này cần CI riêng.

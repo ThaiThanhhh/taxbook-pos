@@ -1,5 +1,19 @@
 # Demo Ledger & Tax trước mentor Chung Zen — 3 phút
 
+## Bổ sung V10 (21/12/2026)
+
+PR #77 HEAD `9fc37828bb11c808511c5b129ffdc22f29a7ba09` adds test-only tax confirmation,
+PDF/XLSX draft export, threshold alerts, and reminders. These endpoints require the
+sandbox/test context, return `official=false`, and do not send notifications. Present
+them only as technical previews using fixtures; do not call the output a legally valid
+tax calculation, filing, or confirmation. Current PR CI: backend, test, and OpenAPI all
+passed on this HEAD. Cross-branch PostgreSQL evidence and CSV/performance benchmark
+figures must reflect the latest runs before presentation.
+
+PR #78 mobile offline queue proposal remains Draft. Targeted CI passes; full Flutter
+suite fails on the same missing Auth golden assets on both base and proposal. Do not
+present full mobile integration as passed.
+
 Bằng chứng cập nhật 06/11/2026: implementation `4499d54`, [PR CI SUCCESS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/42215866913)
 và [push CI SUCCESS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/42215862263).
 Xem [báo cáo cá nhân](PERSONAL_REPORT_VI.md) và [phân loại yêu cầu](REQUIREMENTS_STATUS.md).
