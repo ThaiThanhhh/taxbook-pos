@@ -7,6 +7,7 @@ final class AuthUser {
     required this.phone,
     required this.fullName,
     required this.householdSetupDone,
+    this.isOwner = true,
   });
 
   final String id;
@@ -16,11 +17,22 @@ final class AuthUser {
   /// `false` → router ép sang /onboarding (M-14).
   final bool householdSetupDone;
 
-  AuthUser copyWith({String? fullName, bool? householdSetupDone}) => AuthUser(
+  /// Chủ hộ mới được khai báo/sửa thông tin hộ kinh doanh. Nhân viên thì
+  /// dashboard ẩn tile "Khai báo hộ" và route `/business-setup` từ chối.
+  /// Mặc định `true`: tài khoản hiện tại của app đều là chủ hộ, và dữ liệu
+  /// máy chủ cũ chưa có trường role → parse về true.
+  final bool isOwner;
+
+  AuthUser copyWith({
+    String? fullName,
+    bool? householdSetupDone,
+    bool? isOwner,
+  }) => AuthUser(
     id: id,
     phone: phone,
     fullName: fullName ?? this.fullName,
     householdSetupDone: householdSetupDone ?? this.householdSetupDone,
+    isOwner: isOwner ?? this.isOwner,
   );
 
   @override
@@ -29,10 +41,12 @@ final class AuthUser {
       other.id == id &&
       other.phone == phone &&
       other.fullName == fullName &&
-      other.householdSetupDone == householdSetupDone;
+      other.householdSetupDone == householdSetupDone &&
+      other.isOwner == isOwner;
 
   @override
-  int get hashCode => Object.hash(id, phone, fullName, householdSetupDone);
+  int get hashCode =>
+      Object.hash(id, phone, fullName, householdSetupDone, isOwner);
 
   /// Chỉ in SĐT đã che; không in tên.
   @override

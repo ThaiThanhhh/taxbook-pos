@@ -12,7 +12,7 @@
 		<true/>
 	</dict>
 	<key>CFBundleDisplayName</key>
-	<string>ĐT13 POS</string>
+	<string>Taxbook-pos</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:dt13_pos/core/db/db_values.dart';
 import 'package:dt13_pos/core/db/local_database.dart';
 import 'package:dt13_pos/core/db/tables.dart';
+import 'package:dt13_pos/core/ports/outbox_queue_entry.dart';
 import 'package:dt13_pos/core/ports/outbox_summary.dart';
 
 part 'app_database.g.dart';
@@ -97,6 +98,48 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
         waiting: row.read<int>('waiting'),
         needsReview: row.read<int>('needs_review'),
       ),
+    );
+  }
+
+  /// F18 – danh sách đơn chờ gửi / lỗi để hiện trên màn trạng thái đồng bộ.
+  ///
+  /// State ∈ {pending, sending, failed_retryable, failed_permanent}, sắp theo
+  /// `outbox.id` ASC (local_seq). Join `orders` để lấy mã phiếu, tổng, giờ tạo.
+  Stream<List<OutboxQueueEntry>> watchOutboxQueue() {
+    const states = [
+      OutboxState.pending,
+      OutboxState.sending,
+      OutboxState.failedRetryable,
+      OutboxState.failedPermanent,
+    ];
+    final placeholders = List.filled(states.length, '?').join(', ');
+    return customSelect(
+      '''
+SELECT x.id AS local_seq,
+       o.id AS order_id,
+       o.temp_number,
+       o.total_vnd,
+       o.created_at,
+       x.state
+FROM outbox AS x
+INNER JOIN orders AS o ON o.idempotency_key = x.idempotency_key
+WHERE x.state IN ($placeholders)
+ORDER BY x.id ASC
+''',
+      variables: [for (final s in states) Variable<String>(s.dbValue)],
+      readsFrom: {outbox, orders},
+    ).watch().map(
+      (rows) => [
+        for (final row in rows)
+          OutboxQueueEntry(
+            localSeq: row.read<int>('local_seq'),
+            orderId: row.read<String>('order_id'),
+            tempNumber: row.read<String>('temp_number'),
+            totalVnd: row.read<int>('total_vnd'),
+            createdAtUtc: DateTime.parse(row.read<String>('created_at')).toUtc(),
+            state: OutboxState.fromDb(row.read<String>('state')),
+          ),
+      ],
     );
   }
 }

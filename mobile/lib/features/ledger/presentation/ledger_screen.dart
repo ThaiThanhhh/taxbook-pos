@@ -1,0 +1,548 @@
+import 'dart:async';
+
+import 'package:dt13_pos/core/router/app_router.dart';
+import 'package:dt13_pos/core/router/app_routes.dart';
+import 'package:dt13_pos/core/theme/app_colors.dart';
+import 'package:dt13_pos/core/theme/app_spacing.dart';
+import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
+import 'package:dt13_pos/core/widgets/app_card.dart';
+import 'package:dt13_pos/core/widgets/empty_state.dart';
+import 'package:dt13_pos/core/widgets/error_state.dart';
+import 'package:dt13_pos/core/widgets/money_text.dart';
+import 'package:dt13_pos/features/assistant/data/assistant_providers.dart';
+import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
+import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
+
+enum LedgerBookFilter {
+  revenue('REVENUE', 'Sổ doanh thu'),
+  expense('EXPENSE', 'Sổ chi phí'),
+  cash('CASH', 'Sổ tiền mặt'),
+  bank('BANK', 'Sổ ngân hàng'),
+  all(null, 'Tất cả sổ');
+
+  const LedgerBookFilter(this.code, this.label);
+  final String? code;
+  final String label;
+}
+
+class LedgerScreen extends ConsumerStatefulWidget {
+  const LedgerScreen({super.key, this.initialDate, this.showBottomNav = true});
+
+  final DateTime? initialDate;
+  final bool showBottomNav;
+
+  @override
+  ConsumerState<LedgerScreen> createState() => _LedgerScreenState();
+}
+
+class _LedgerScreenState extends ConsumerState<LedgerScreen> {
+  late DateTime _selectedDate;
+  LedgerBookFilter _selectedFilter = LedgerBookFilter.revenue;
+  final ImagePicker _imagePicker = ImagePicker();
+  bool _isScanningOcr = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final base = widget.initialDate ?? DateTime.now();
+    _selectedDate = DateTime(base.year, base.month, base.day);
+  }
+
+  bool get _isToday {
+    final now = DateTime.now();
+    return _selectedDate.year == now.year &&
+        _selectedDate.month == now.month &&
+        _selectedDate.day == now.day;
+  }
+
+  void _shiftDate(int days) {
+    setState(() {
+      _selectedDate = _selectedDate.add(Duration(days: days));
+    });
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedDate = DateTime(picked.year, picked.month, picked.day);
+    });
+  }
+
+  Future<void> _startOcrScan() async {
+    if (_isScanningOcr) return;
+
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.photo_camera_outlined,
+                color: AppColors.primary,
+              ),
+              title: const Text('Chụp ảnh hóa đơn'),
+              subtitle: const Text(
+                'Dùng camera chụp trực tiếp chứng từ chi phí',
+              ),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.photo_library_outlined,
+                color: AppColors.primary,
+              ),
+              title: const Text('Chọn ảnh từ thư viện'),
+              subtitle: const Text('Tải ảnh hóa đơn có sẵn trong máy'),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (source == null || !mounted) return;
+
+    final pickedFile = await _imagePicker.pickImage(
+      source: source,
+      imageQuality: 85,
+      maxWidth: 1800,
+    );
+    if (pickedFile == null || !mounted) return;
+
+    setState(() => _isScanningOcr = true);
+    try {
+      final bytes = await pickedFile.readAsBytes();
+      final filename = pickedFile.name.isNotEmpty
+          ? pickedFile.name
+          : 'hoa_don.jpg';
+      final result = await ref
+          .read(assistantRepositoryProvider)
+          .scanExpenseInvoice(imageBytes: bytes, filename: filename);
+      if (!mounted) return;
+      await context.push(
+        AppRoutes.ocrConfirmation,
+        extra: OcrConfirmationArgs(initialData: result, imageBytes: bytes),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể nhận diện hóa đơn: $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isScanningOcr = false);
+      }
+    }
+  }
+
+  void _refreshLedger() {
+    ref.invalidate(
+      ledgerPageProvider(
+        from: _selectedDate,
+        to: _selectedDate,
+        book: _selectedFilter.code,
+      ),
+    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Đã làm mới dữ liệu sổ thu chi')),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pageAsync = ref.watch(
+      ledgerPageProvider(
+        from: _selectedDate,
+        to: _selectedDate,
+        book: _selectedFilter.code,
+      ),
+    );
+
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        title: const Text('Sổ thu chi'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.upload_file_outlined),
+            tooltip: 'Nhập sao kê CSV',
+            onPressed: () => context.push(AppRoutes.bankStatements),
+          ),
+          IconButton(
+            icon: const Icon(Icons.history_rounded),
+            tooltip: 'Làm mới dữ liệu sổ thu chi',
+            onPressed: _refreshLedger,
+          ),
+        ],
+      ),
+      bottomNavigationBar: widget.showBottomNav
+          ? const AppBottomNavBar(selectedIndex: 2)
+          : null,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _isScanningOcr ? null : () => unawaited(_startOcrScan()),
+        icon: _isScanningOcr
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.document_scanner_outlined),
+        label: Text(_isScanningOcr ? 'Đang bóc tách...' : 'Quét hóa đơn'),
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.padding,
+              12,
+              AppSpacing.padding,
+              8,
+            ),
+            child: AppCard(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.chevron_left),
+                    tooltip: 'Ngày trước',
+                    onPressed: () => _shiftDate(-1),
+                  ),
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => unawaited(_pickDate()),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            if (_isToday)
+                              const Padding(
+                                padding: EdgeInsets.only(bottom: 2),
+                                child: Text(
+                                  'Hôm nay',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.calendar_today_outlined,
+                                  size: 16,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    DateFormat(
+                                      'dd/MM/yyyy',
+                                    ).format(_selectedDate),
+                                    style: AppTypography.titleSmall,
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.chevron_right),
+                    tooltip: 'Ngày sau',
+                    onPressed: () => _shiftDate(1),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 44,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.padding,
+              ),
+              itemCount: LedgerBookFilter.values.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final filter = LedgerBookFilter.values[index];
+                return ChoiceChip(
+                  label: Text(filter.label),
+                  selected: _selectedFilter == filter,
+                  onSelected: (_) => setState(() => _selectedFilter = filter),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: pageAsync.when(
+              data: (page) {
+                final entries = page.items;
+                if (entries.isEmpty) {
+                  return const EmptyState(
+                    title: 'Chưa có ghi chép',
+                    message: 'Không có giao dịch nào trong ngày này.',
+                  );
+                }
+
+                final totalIn = entries
+                    .where((e) => e.signedAmount > 0)
+                    .fold<int>(0, (sum, e) => sum + e.signedAmount);
+                final totalOut = entries
+                    .where((e) => e.signedAmount < 0)
+                    .fold<int>(0, (sum, e) => sum + e.signedAmount.abs());
+                final netAmount = totalIn - totalOut;
+
+                return ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.padding,
+                    4,
+                    AppSpacing.padding,
+                    88,
+                  ),
+                  itemCount: entries.length + 1,
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      return _LedgerDaySummaryCard(
+                        filterLabel: _selectedFilter.label,
+                        entryCount: entries.length,
+                        totalIn: totalIn,
+                        totalOut: totalOut,
+                        netAmount: netAmount,
+                        hasMore: page.hasMore,
+                      );
+                    }
+                    final item = entries[index - 1];
+                    return _LedgerItemCard(item: item);
+                  },
+                );
+              },
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) => ErrorState(
+                message: err.toString(),
+                onRetry: () => ref.invalidate(
+                  ledgerPageProvider(
+                    from: _selectedDate,
+                    to: _selectedDate,
+                    book: _selectedFilter.code,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LedgerDaySummaryCard extends StatelessWidget {
+  const _LedgerDaySummaryCard({
+    required this.filterLabel,
+    required this.entryCount,
+    required this.totalIn,
+    required this.totalOut,
+    required this.netAmount,
+    required this.hasMore,
+  });
+
+  final String filterLabel;
+  final int entryCount;
+  final int totalIn;
+  final int totalOut;
+  final int netAmount;
+  final bool hasMore;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(filterLabel, style: AppTypography.titleSmall),
+              ),
+              Text(
+                '$entryCount bút toán',
+                style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _SummaryMetric(
+                  label: 'Ghi tăng',
+                  amount: totalIn,
+                  color: AppColors.success,
+                ),
+              ),
+              Expanded(
+                child: _SummaryMetric(
+                  label: 'Ghi giảm',
+                  amount: -totalOut,
+                  color: AppColors.error,
+                ),
+              ),
+              Expanded(
+                child: _SummaryMetric(
+                  label: 'Chênh lệch',
+                  amount: netAmount,
+                  color: AppColors.primary,
+                ),
+              ),
+            ],
+          ),
+          if (hasMore) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Đang hiển thị 50 giao dịch đầu tiên trong ngày.',
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryMetric extends StatelessWidget {
+  const _SummaryMetric({
+    required this.label,
+    required this.amount,
+    required this.color,
+  });
+
+  final String label;
+  final int amount;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppTypography.bodySmall.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 2),
+        DefaultTextStyle.merge(
+          style: AppTypography.bodyMedium.copyWith(
+            color: color,
+            fontWeight: FontWeight.w600,
+          ),
+          child: MoneyText(amount),
+        ),
+      ],
+    );
+  }
+}
+
+class _LedgerItemCard extends StatelessWidget {
+  const _LedgerItemCard({required this.item});
+
+  final LedgerEntry item;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = item.isNegative ? AppColors.error : AppColors.success;
+
+    return AppCard(
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              item.isNegative ? Icons.arrow_downward : Icons.arrow_upward,
+              color: color,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(item.title, style: AppTypography.titleSmall),
+                    if (item.isReversal)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.error.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          'Hủy đơn',
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  item.subtitle,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          MoneyText(item.signedAmount),
+        ],
+      ),
+    );
+  }
+}

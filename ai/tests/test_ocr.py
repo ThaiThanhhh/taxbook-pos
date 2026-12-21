@@ -143,6 +143,40 @@ def test_parse_without_diacritics():
     assert result["total_amount"] == 6500000.0
 
 
+def test_total_does_not_read_column_header_as_amount():
+    text = """
+    CÔNG TY TNHH AN PHÚ
+    Thành tiền
+    1
+    VND
+    Tổng cộng tiền thanh toán: 2.500.000 VND
+    """
+    result = OCRService.parse_invoice_data(text)
+    assert result["total_amount"] == 2500000.0
+
+
+def test_fuzzy_labels_match_tesseract_diacritic_errors():
+    text = """
+    CONG TY TNHH AN PHU
+    S6 hoa don: 0004589
+    Teng ceng tien thanh toan: 6.500.000 VND
+    """
+    result = OCRService.parse_invoice_data(text)
+    assert result["invoice_number"] == "0004589"
+    assert result["total_amount"] == 6500000.0
+
+
+def test_tnhh_not_read_as_bank_name():
+    text = """
+    CÔNG TY TNHH AN PHÚ
+    MST: 0312345678
+    Ngày 11/11/2026
+    Tổng cộng: 1.000.000
+    """
+    result = OCRService.parse_invoice_data(text)
+    assert result["bank_name"] is None
+
+
 def test_parse_invoice_data_success():
     """Unit test kiểm tra bóc tách Regex thành công đủ thông tin"""
     mock_text = """
@@ -397,3 +431,35 @@ def test_parse_invoice_confidence_score():
     """
     result = OCRService.parse_invoice_data(mock_text)
     assert result["confidence_score"] == 1.0
+MAU_HOA_DON = [
+    ("hoa_don_gtgt_8", "CÔNG TY TNHH A\nCộng tiền hàng: 6.000.000\nTiền thuế GTGT: 480.000\n"
+                       "Tổng cộng tiền thanh toán: 6.480.000 VNĐ", 6480000),
+    ("ban_le_may_tinh_tien", "HỘ KINH DOANH TẠP HÓA B\nTổng số lượng: 17\nTỔNG: 125.000\n"
+                             "Khách đưa: 200.000\nTiền thối: 75.000", 125000),
+    ("gtgt_10_chuyen_khoan", "CÔNG TY CỔ PHẦN C\nCộng tiền hàng: 2.000.000\nTiền thuế GTGT: 200.000\n"
+                             "Tổng cộng tiền thanh toán: 2.200.000", 2200000),
+    ("tm_ck_khong_vat", "CÔNG TY TNHH D\nHình thức thanh toán: TM/CK\nTổng tiền thanh toán: 1.350.000", 1350000),
+    ("phieu_quan_an", "HỘ KINH DOANH E\nTạm tính: 360.000\nGiảm giá: 15.000\nKhách phải trả: 345.000", 345000),
+]
+
+
+@pytest.mark.parametrize("ten,text,tong", MAU_HOA_DON, ids=[m[0] for m in MAU_HOA_DON])
+def test_doc_dung_tong_tien_5_mau(ten, text, tong):
+    assert OCRService.parse_invoice_data(text)["total_amount"] == tong
+
+
+@pytest.mark.parametrize("ten,text,tong", MAU_HOA_DON, ids=[m[0] for m in MAU_HOA_DON])
+def test_doc_dung_tong_tien_khi_mat_dau(ten, text, tong):
+    """Tesseract hay đọc mất dấu: kết quả vẫn phải đúng."""
+    from app.services.ocr_service import _fold
+    assert OCRService.parse_invoice_data(_fold(text))["total_amount"] == tong
+
+
+def test_so_tien_la_so_nguyen():
+    r = OCRService.parse_invoice_data(
+        "CÔNG TY A\n1 Gạo 2 3.000 6.000\nCộng tiền hàng: 6.000\nTiền thuế GTGT: 480\nTổng cộng: 6.480")
+    for k in ("total_amount", "subtotal_amount", "vat_amount"):
+        assert type(r[k]) is int, k
+    item = r["items"][0]
+    assert type(item["unit_price"]) is int and type(item["line_total"]) is int
+    assert type(item["quantity"]) is int

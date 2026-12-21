@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { AuthRegistrationController } from './auth-registration.controller';
+import { AuthRegistrationService } from './auth-registration.service';
+import { AuthRegistrationRepository } from './auth-registration.repository';
 
 import { AuthRepository } from './auth.repository';
 import { AuthSessionRepository } from './auth-session.repository';
@@ -18,11 +21,14 @@ import {
 @Module({
   controllers: [
     AuthController,
+    AuthRegistrationController,
   ],
 
   providers: [
     AuthService,
     AuthRepository,
+    AuthRegistrationRepository,
+    AuthRegistrationService,
     AuthSessionRepository,
     AuthChallengeRepository,
     PinService,

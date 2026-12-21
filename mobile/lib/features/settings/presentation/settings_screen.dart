@@ -1,9 +1,12 @@
+import 'package:dt13_pos/core/db/outbox_summary_provider.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/utils/sync_request_hub.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:dt13_pos/features/settings/data/bank_settings_provider.dart';
 import 'package:dt13_pos/features/settings/data/shop_profile.dart';
 import 'package:dt13_pos/features/settings/widgets/settings_tile.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +22,39 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+/// Số mục chưa gửi lên máy chủ lúc đăng xuất.
+final class LogoutPendingSync {
+  const LogoutPendingSync({
+    this.profile = false,
+    this.bank = false,
+    this.orders = 0,
+  });
+
+  final bool profile;
+  final bool bank;
+  final int orders;
+
+  int get count => (profile ? 1 : 0) + (bank ? 1 : 0) + orders;
+
+  bool get hasPending => count > 0;
+}
+
+/// Câu trong hộp thoại đăng xuất. Không nói dữ liệu trên máy bị xóa.
+String logoutPendingMessage(LogoutPendingSync pending) {
+  if (!pending.hasPending) {
+    return 'Bạn sẽ quay lại màn đăng nhập. Đơn hàng và cài đặt chưa đồng bộ '
+        'vẫn được giữ trên máy này.';
+  }
+  final parts = <String>[
+    if (pending.profile) 'hồ sơ quán',
+    if (pending.bank) 'thông tin ngân hàng',
+    if (pending.orders > 0) '${pending.orders} đơn hàng',
+  ];
+  return 'Còn ${parts.join(', ')} chưa gửi lên máy chủ. '
+      'Nên đồng bộ trước khi đăng xuất, nếu không máy khác sẽ không thấy. '
+      'Dữ liệu vẫn được giữ trên máy này.';
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
@@ -58,42 +94,86 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     context.go(AppRoutes.welcome);
   }
 
+  Future<LogoutPendingSync> _pendingSync() async {
+    var profile = false;
+    var bank = false;
+    var orders = 0;
+    try {
+      profile = (await ref.read(shopProfileProvider.future)).pendingSync;
+    } catch (_) {}
+    try {
+      bank = (await ref.read(bankSettingsProvider.future)).pendingSync;
+    } catch (_) {}
+    try {
+      final summary = ref.read(outboxSummaryProvider).value;
+      if (summary != null) {
+        orders = summary.waiting + summary.needsReview;
+      } else {
+        final loaded = await ref.read(outboxSummaryProvider.future);
+        orders = loaded.waiting + loaded.needsReview;
+      }
+    } catch (_) {}
+    return LogoutPendingSync(profile: profile, bank: bank, orders: orders);
+  }
+
   Future<void> _confirmLogout() async {
-    // TODO(sync): đọc số bản ghi pendingSync của hồ sơ, ngân hàng, đơn hàng
-    // để hiện cảnh báo mất dữ liệu và đề nghị đồng bộ trước khi đăng xuất.
-    final confirmed = await showDialog<bool>(
+    final pending = await _pendingSync();
+    if (!mounted) return;
+    final choice = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Đăng xuất?'),
-        content: const Text(
-          'Bạn sẽ quay lại màn đăng nhập. Đơn hàng và cài đặt chưa đồng bộ '
-          'vẫn được giữ trên máy này.',
-        ),
+        content: Text(logoutPendingMessage(pending)),
         actions: [
           TextButton(
             key: const ValueKey('logout-cancel'),
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => Navigator.of(context).pop('stay'),
             child: const Text('Ở lại'),
           ),
+          if (pending.hasPending)
+            TextButton(
+              key: const ValueKey('logout-sync'),
+              onPressed: () => Navigator.of(context).pop('sync'),
+              child: const Text('Đồng bộ trước'),
+            ),
           FilledButton(
             key: const ValueKey('logout-confirm'),
             style: FilledButton.styleFrom(
               backgroundColor: AppColors.error,
               foregroundColor: AppColors.onError,
             ),
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () => Navigator.of(context).pop('logout'),
             child: const Text('Đăng xuất'),
           ),
         ],
       ),
     );
-    if (confirmed ?? false) await _logout();
+    if (!mounted) return;
+    if (choice == 'sync') {
+      ref.read(syncRequestHubProvider).requestSync();
+      if (pending.orders > 0) {
+        await context.push(AppRoutes.syncStatus);
+      } else {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Hồ sơ và ngân hàng đã lưu trên máy. Sẽ gửi khi có kết nối máy chủ.',
+              ),
+            ),
+          );
+      }
+      return;
+    }
+    if (choice == 'logout') await _logout();
   }
 
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider.select((a) => a.value?.user));
     final profile = ref.watch(shopProfileProvider).value;
+    ref.watch(outboxSummaryProvider);
 
     final ownerName = (profile?.ownerName.isNotEmpty ?? false)
         ? profile!.ownerName

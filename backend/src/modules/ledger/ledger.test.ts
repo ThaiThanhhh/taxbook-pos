@@ -162,6 +162,25 @@ test('rejects unsafe money, impossible dates, unknown fields and missing idempot
   assert.equal((await request('/ledger?limit=201')).status, 422);
 });
 
+test('SQL-like filter and expense text stay data and cannot widen household scope', async () => {
+  const household = 'sql-input-a';
+  const injectionBook = "REVENUE' OR TRUE --";
+  const filtered = await request(`/ledger?book=${encodeURIComponent(injectionBook)}`, { household });
+  assert.equal(filtered.status, 200);
+  assert.deepEqual(filtered.body.items, []);
+
+  const category = "supplies'); DROP TABLE ledger_entry;--";
+  const created = await request('/expenses', { household, method: 'POST', key: randomUUID(),
+    body: { ...expense, category } });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.category, category);
+  const ownRows = await request('/ledger', { household });
+  assert.equal(ownRows.body.items.length, 1);
+  assert.equal(ownRows.body.items[0].category, category);
+  assert.deepEqual((await request('/ledger', { household: 'sql-input-b' })).body.items, []);
+  assert.equal((await database.query("SELECT to_regclass(current_schema() || '.ledger_entry') AS relation")).rows[0].relation, 'ledger_entry');
+});
+
 test('stable cursor pagination is scoped to household and filters', async () => {
   const first = await request('/ledger?limit=1');
   assert.equal(first.body.items.length, 1);
@@ -216,6 +235,54 @@ test('CSV import retries do not duplicate rows; matching requires user confirmat
   assert.equal((await request(`/bank-statements/${lines[0].id}/match`, { method: 'POST', household: 'house-b', key: randomUUID(), body: input })).status, 404);
 });
 
+test('10, 50 and 100 concurrent identical CSV imports persist one statement batch', async () => {
+  const csv = 'txn_date,amount_vnd,description\n2026-10-20,90000,concurrent-import';
+  for (const requestCount of [10, 50, 100]) {
+    const household = `csv-import-race-${requestCount}`;
+    const results = await Promise.all(Array.from({ length: requestCount }, () => uploadCsv(csv, household)));
+    assert.ok(results.every(result => result.status === 201));
+    assert.equal(results.reduce((count, result) => count + result.body.imported, 0), 1);
+    assert.equal((await request('/bank-statements/matches', { household })).body.items.length, 1);
+  }
+});
+
+test('CSV reconciliation can be confirmed, replayed, unmatched and matched again (TC-LED-004)', async () => {
+  const household = 'qa-csv-roundtrip';
+  const service: SalesLedgerPort = app.get(LedgerService);
+  await service.recordSale(household, {
+    sale_id: 'qa-csv-sale', entry_date: '2026-10-20', amount_vnd: 12345, sector_code: 'SERVICE',
+    payments: [{ method: 'QR_TRANSFER', amount_vnd: 12345 }],
+  });
+  const csv = 'txn_date,amount_vnd,description\n2026-10-20,12345,QA roundtrip';
+  assert.deepEqual((await uploadCsv(csv, household)).body, { imported: 1, auto_matched: 0, unmatched: 1 });
+  assert.equal((await uploadCsv(csv, household)).body.imported, 0);
+  const path = '/bank-statements/matches';
+  const [line] = (await request(path, { household })).body.items;
+  assert.ok(line.suggested_ledger_id);
+  const matchPath = `/bank-statements/${line.id}/match`;
+  const confirm = { action: 'CONFIRM', ledger_id: line.suggested_ledger_id };
+  const confirmKey = randomUUID();
+  const matched = await request(matchPath, { method: 'POST', household, key: confirmKey, body: confirm });
+  assert.equal(matched.status, 200);
+  assert.equal(matched.body.status, 'MATCHED');
+  assert.deepEqual(await request(matchPath, { method: 'POST', household, key: confirmKey, body: confirm }), matched);
+  assert.equal((await request(path + '?status=MATCHED', { household })).body.items[0].matched_ledger_id, confirm.ledger_id);
+  const unmatch = { action: 'UNMATCH' };
+  const unmatchKey = randomUUID();
+  const result = await request(matchPath, { method: 'POST', household, key: unmatchKey, body: unmatch });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.status, 'UNMATCHED');
+  assert.equal(result.body.matched_ledger_id, null);
+  assert.deepEqual(await request(matchPath, { method: 'POST', household, key: unmatchKey, body: unmatch }), result);
+  assert.deepEqual((await request(path + '?status=MATCHED', { household })).body.items, []);
+  const unmatched = (await request(path + '?status=UNMATCHED', { household })).body.items;
+  assert.equal(unmatched.length, 1);
+  assert.equal(unmatched[0].id, line.id);
+  assert.equal(unmatched[0].suggested_ledger_id, confirm.ledger_id);
+  assert.equal((await request(matchPath, { method: 'POST', household, key: randomUUID(), body: confirm })).body.status, 'MATCHED');
+  assert.equal((await request('/ledger', { household })).body.items.length, 2);
+});
+
 test('confirmed tax period prevents new postings and OCR confirmation without partial writes', async () => {
   const created = await request('/expenses', { method: 'POST', key: randomUUID(), body: { ...expense, date: '2026-11-10', source: 'OCR' } });
   const paramId = randomUUID();
@@ -238,14 +305,17 @@ test('unverified repository tax parameters are not published as official', async
   assert.equal((await request('/tax/params?as_of=2026-02-30')).status, 422);
 });
 
-test('concurrent retries create exactly one expense and posting', async () => {
-  const key = randomUUID();
-  const results = await Promise.all(Array.from({ length: 8 }, () => request('/expenses', {
-    household: 'house-concurrent', method: 'POST', key, body: expense,
-  })));
-  assert.ok(results.every(result => result.status === 201));
-  assert.equal(new Set(results.map(result => result.body.id)).size, 1);
-  assert.equal((await request('/ledger', { household: 'house-concurrent' })).body.items.length, 1);
+test('10, 50 and 100 concurrent expense retries create exactly one expense and posting', async () => {
+  for (const requestCount of [10, 50, 100]) {
+    const key = randomUUID();
+    const household = `house-concurrent-${requestCount}`;
+    const results = await Promise.all(Array.from({ length: requestCount }, () => request('/expenses', {
+      household, method: 'POST', key, body: expense,
+    })));
+    assert.ok(results.every(result => result.status === 201));
+    assert.equal(new Set(results.map(result => result.body.id)).size, 1);
+    assert.equal((await request('/ledger', { household })).body.items.length, 1);
+  }
 });
 
 test('sale cancellation creates balancing entries exactly once without deleting originals', async () => {
@@ -258,6 +328,68 @@ test('sale cancellation creates balancing entries exactly once without deleting 
   assert.equal(revenues.reduce((sum: number, row: any) => sum + row.amount_vnd, 0), 0);
   assert.equal(rows.filter((row: any) => row.ref_type === 'SALE').length, 1);
   await assert.rejects(() => service.reverseSale('house-b', 'sale-01', 'Wrong household'));
+});
+
+test('10, 50 and 100 concurrent cancellation retries create one balanced reversal set', async () => {
+  const service = app.get(LedgerService);
+  for (const requestCount of [10, 50, 100]) {
+    const household = `cancel-race-${requestCount}`;
+    const saleId = `cancel-sale-${requestCount}`;
+    await service.recordSale(household, { sale_id: saleId, entry_date: '2026-10-31', amount_vnd: 100,
+      sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 60 }, { method: 'QR_TRANSFER', amount_vnd: 40 }] });
+    const results = await Promise.all(Array.from({ length: requestCount }, () => service.reverseSale(household, saleId, 'Stress test retry')));
+    assert.equal(results.filter(result => !result.duplicate).length, 1);
+    const rows = (await request(`/ledger?limit=50`, { household })).body.items;
+    const originals = rows.filter((row: any) => ['SALE', 'SALE_PAYMENT'].includes(row.ref_type) && row.ref_id === saleId);
+    const originalIds = new Set(originals.map((row: any) => row.id));
+    const reversals = rows.filter((row: any) => row.ref_type === 'SALE_REVERSAL' && originalIds.has(row.ref_id));
+    assert.equal(originals.length, 3);
+    assert.equal(reversals.length, 3);
+    assert.equal([...originals, ...reversals].reduce((sum: number, row: any) => sum + row.amount_vnd, 0), 0);
+  }
+});
+
+test('cancelling a split payment preserves originals and dates, and respects a confirmed period', async () => {
+  const household = 'qa-cancel-split';
+  const other = 'qa-cancel-split-other';
+  const service = app.get(LedgerService);
+  const sale: SalePosting = {
+    sale_id: 'same-sale-id', entry_date: '2026-10-31', amount_vnd: 15000, sector_code: 'SERVICE',
+    payments: [{ method: 'CASH', amount_vnd: 5000 }, { method: 'QR_TRANSFER', amount_vnd: 10000 }],
+  };
+  await service.recordSale(household, sale);
+  await service.recordSale(other, sale);
+  const read = async (id: string) => {
+    const response = await request('/ledger', { household: id });
+    assert.equal(response.status, 200);
+    return response.body.items as { id: string; ref_id: string; ref_type: string; entry_date: string;
+      book: string; type: string; amount_vnd: number }[];
+  };
+  const originals = await read(household);
+  const otherOriginals = await read(other);
+  assert.equal(originals.length, 3);
+  assert.equal(otherOriginals.length, 3);
+
+  assert.deepEqual(await service.reverseSale(household, sale.sale_id, 'Customer cancelled'), { duplicate: false });
+  const afterCancellation = await read(household);
+  assert.equal(afterCancellation.length, originals.length * 2);
+  for (const original of originals) {
+    assert.deepEqual(afterCancellation.find(row => row.id === original.id), original);
+    const reversals = afterCancellation.filter(row => row.ref_type === 'SALE_REVERSAL' && row.ref_id === original.id);
+    assert.equal(reversals.length, 1);
+    const [reversal] = reversals;
+    assert.deepEqual([reversal.entry_date, reversal.book, reversal.type, reversal.amount_vnd],
+      [sale.entry_date, original.book, original.type, -original.amount_vnd]);
+  }
+  assert.deepEqual(await service.reverseSale(household, sale.sale_id, 'Customer cancelled'), { duplicate: true });
+  assert.deepEqual(await read(household), afterCancellation);
+  assert.deepEqual(await read(other), otherOriginals);
+
+  await lockPeriod(other, sale.entry_date, sale.entry_date);
+  await assert.rejects(() => service.reverseSale(other, sale.sale_id, 'Closed period'), {
+    status: 409, response: { code: 'PERIOD_LOCKED', message: 'Tax period is locked' },
+  });
+  assert.deepEqual(await read(other), otherOriginals);
 });
 
 test('Sales adapter can participate in caller transaction and roll back all ledger entries', async () => {
@@ -303,7 +435,36 @@ test('replacement cannot unlink a bank entry in a confirmed period', async () =>
   assert.equal((await request('/ledger', { household })).body.items.length, 4);
 });
 
-test('Sales port validates malformed caller data and serializes concurrent revenue retries', async () => {
+test('locked bank statement date rejects confirm and unmatch without changing the original match (TC-TAX-008)', async () => {
+  const household = 'qa-locked-bank-date';
+  const service: SalesLedgerPort = app.get(LedgerService);
+  await service.recordSale(household, {
+    sale_id: 'open-period-sale', entry_date: '2026-11-20', amount_vnd: 12345, sector_code: 'SERVICE',
+    payments: [{ method: 'QR_TRANSFER', amount_vnd: 12345 }],
+  });
+  const ledgerBefore = (await request('/ledger', { household })).body.items;
+  const bankId = ledgerBefore.find((row: any) => row.type === 'BANK').id;
+  const csv = 'txn_date,amount_vnd,description\n2026-10-20,12345,first\n2026-10-21,12345,second';
+  assert.equal((await uploadCsv(csv, household)).body.imported, 2);
+  const [first, second] = (await request('/bank-statements/matches', { household })).body.items;
+  const confirm = { action: 'CONFIRM', ledger_id: bankId };
+  assert.equal((await request(`/bank-statements/${first.id}/match`, {
+    method: 'POST', household, key: randomUUID(), body: confirm,
+  })).body.status, 'MATCHED');
+  await lockPeriod(household, '2026-10-20', '2026-10-21');
+  const before = (await request('/bank-statements/matches', { household })).body.items;
+  for (const [id, body] of [[first.id, { action: 'UNMATCH' }], [second.id, confirm]]) {
+    const key = randomUUID();
+    const denied = await request(`/bank-statements/${id}/match`, { method: 'POST', household, key, body });
+    assert.equal(denied.status, 409);
+    assert.equal(denied.body.error.code, 'PERIOD_LOCKED');
+    assert.deepEqual((await database.query('SELECT key FROM ledger_idempotency WHERE household_id=$1 AND key=$2', [household, key])).rows, []);
+  }
+  assert.deepEqual((await request('/bank-statements/matches', { household })).body.items, before);
+  assert.deepEqual((await request('/ledger', { household })).body.items, ledgerBefore);
+});
+
+test('Sales port validates input and serializes 10, 50 and 100 concurrent revenue retries', async () => {
   const service: SalesLedgerPort = app.get(LedgerService);
   const input: SalePosting = { sale_id: 'concurrent-sale', entry_date: '2026-10-31', amount_vnd: 100,
     sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 100 }] };
@@ -313,9 +474,13 @@ test('Sales port validates malformed caller data and serializes concurrent reven
       (error: any) => error.getStatus?.() === 422);
   }
   assert.deepEqual((await request('/ledger', { household: 'sales-port' })).body.items, []);
-  const results = await Promise.all([service.recordSale('sales-port', input), service.recordSale('sales-port', input)]);
-  assert.equal(results.filter(result => !result.duplicate).length, 1);
-  assert.equal((await request('/ledger', { household: 'sales-port' })).body.items.length, 2);
+  for (const requestCount of [10, 50, 100]) {
+    const household = `sales-port-${requestCount}`;
+    const sale = { ...input, sale_id: `concurrent-sale-${requestCount}` };
+    const results = await Promise.all(Array.from({ length: requestCount }, () => service.recordSale(household, sale)));
+    assert.equal(results.filter(result => !result.duplicate).length, 1);
+    assert.equal((await request('/ledger', { household })).body.items.length, 2);
+  }
   await assert.rejects(() => service.reverseSale('sales-port', input.sale_id, 123 as unknown as string),
     (error: any) => error.getStatus?.() === 422);
 });
@@ -334,14 +499,16 @@ test('HTTP CSV rejects invalid rows and upload limits without partial import', a
   assert.deepEqual((await request('/bank-statements/matches', { household })).body.items, []);
 });
 
-test('concurrent confirmations with different keys produce one OCR posting', async () => {
-  const household = 'concurrent-ocr';
-  const created = await request('/expenses', { household, method: 'POST', key: randomUUID(), body: { ...expense, source: 'OCR' } });
-  const results = await Promise.all([1,2].map(() => request(`/expenses/${created.body.id}/confirm`, {
-    household, method: 'POST', key: randomUUID(),
-  })));
-  assert.ok(results.every(result => result.status === 200 && result.body.confirmed));
-  assert.equal((await request('/ledger', { household })).body.items.length, 1);
+test('10, 50 and 100 concurrent confirmations with distinct keys produce one OCR posting', async () => {
+  for (const requestCount of [10, 50, 100]) {
+    const household = `concurrent-ocr-${requestCount}`;
+    const created = await request('/expenses', { household, method: 'POST', key: randomUUID(), body: { ...expense, source: 'OCR' } });
+    const results = await Promise.all(Array.from({ length: requestCount }, () => request(`/expenses/${created.body.id}/confirm`, {
+      household, method: 'POST', key: randomUUID(),
+    })));
+    assert.ok(results.every(result => result.status === 200 && result.body.confirmed));
+    assert.equal((await request('/ledger', { household })).body.items.length, 1);
+  }
 });
 
 test('concurrent bank matches allow only one line per ledger entry', async () => {
@@ -356,6 +523,28 @@ test('concurrent bank matches allow only one line per ledger entry', async () =>
     household, method: 'POST', key: randomUUID(), body: { action: 'CONFIRM', ledger_id: ledgerId },
   })));
   assert.deepEqual(results.map(result => result.status).sort(), [200,409]);
+});
+
+test('10, 50 and 100 concurrent bank matches cannot claim one ledger entry more than once', async () => {
+  for (const requestCount of [10, 50, 100]) {
+    const household = `race-bank-${requestCount}`;
+    const day = '2026-10-31';
+    const amount = 10_000 + requestCount;
+    await app.get(LedgerService).recordSale(household, { sale_id: `sale-${requestCount}`, entry_date: day,
+      amount_vnd: amount, sector_code: 'SERVICE', payments: [{ method: 'QR_TRANSFER', amount_vnd: amount }] });
+    const rows = Array.from({ length: requestCount }, (_, index) => `${day},${amount},line-${index}`);
+    assert.equal((await uploadCsv(`txn_date,amount_vnd,description\n${rows.join('\n')}`, household)).body.imported, requestCount);
+    const lines = (await request('/bank-statements/matches?limit=200', { household })).body.items;
+    assert.equal(lines.length, requestCount);
+    const ledgerId = lines[0].suggested_ledger_id;
+    assert.ok(ledgerId);
+    const results = await Promise.all(lines.map((line: any) => request(`/bank-statements/${line.id}/match`, {
+      household, method: 'POST', key: randomUUID(), body: { action: 'CONFIRM', ledger_id: ledgerId },
+    })));
+    assert.equal(results.filter(result => result.status === 200).length, 1);
+    assert.equal(results.filter(result => result.status === 409).length, requestCount - 1);
+    assert.equal((await request('/bank-statements/matches?status=MATCHED&limit=200', { household })).body.items.length, 1);
+  }
 });
 
 test('JWT rejects wrong issuer, audience, signing secret, missing expiry and household', async () => {
@@ -694,8 +883,10 @@ test('independent PostgreSQL connections create snapshots across households with
     const periods=[randomUUID(),randomUUID(),randomUUID()];
     for (const [n,id] of periods.entries()) await database.query("INSERT INTO tax_period(id,household_id,label,start_date,end_date) VALUES ($1,$2,$3,'2026-11-01','2026-11-30')",
       [id,n===2?'parallel-b':'parallel-a',id]);
-    const rows=await Promise.all(Array.from({length:12},(_,n)=>services[n%2].prepareSnapshot(n%3===2?'parallel-b':'parallel-a',periods[n%3])));
-    assert.equal(new Set(rows.map(r=>r.id)).size,3);
+    for (const requestCount of [10, 50, 100]) {
+      const rows=await Promise.all(Array.from({length:requestCount},(_,n)=>services[n%2].prepareSnapshot(n%3===2?'parallel-b':'parallel-a',periods[n%3])));
+      assert.equal(new Set(rows.map(r=>r.id)).size,3);
+    }
     const ledger=new LedgerService(a);
     const writing=ledger.recordSale('parallel-a',{sale_id:'parallel',entry_date:'2026-11-10',amount_vnd:100,sector_code:'SERVICE',payments:[{method:'CASH',amount_vnd:100}]});
     const writingB=new LedgerService(b).recordSale('parallel-a',{sale_id:'parallel-b',entry_date:'2026-11-10',amount_vnd:200,sector_code:'SERVICE',payments:[{method:'CASH',amount_vnd:200}]});
