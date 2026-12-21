@@ -1,0 +1,31 @@
+name: Mobile Flutter
+
+on:
+  push:
+    branches: [codex/issue72-mobile-proposal]
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
+
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install Flutter dependencies
+        working-directory: mobile
+        run: flutter pub get
+      - name: Generate Riverpod and Drift sources
+        working-directory: mobile
+        run: dart run build_runner build --delete-conflicting-outputs
+      - name: Analyze mobile source
+        working-directory: mobile
+        run: flutter analyze
+      - name: Run mobile tests
+        working-directory: mobile
+        run: flutter test
