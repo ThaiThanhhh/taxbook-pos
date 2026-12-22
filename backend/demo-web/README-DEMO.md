@@ -53,6 +53,10 @@ Reversal hiện là hủy toàn phần; hoàn tiền một phần chưa nằm tr
 - [Câu hỏi mentor](docs/MENTOR-QA.md) · [Phạm vi và PR](docs/FUNCTIONAL-SCOPE.md)
 - [Checklist nghiệm thu](docs/ACCEPTANCE-CHECKLIST.md) · [Kết quả test](docs/TEST-REPORT.md) · [Kiểm tra bảo mật](docs/SECURITY-REVIEW.md)
 
+Phần tờ khai dự thảo tải PDF, XLSX và CSV từ endpoint backend sandbox. CSV dùng UTF-8 BOM và
+được bảo vệ trước formula injection; mọi biểu mẫu chưa xác minh vẫn ghi `BẢN NHÁP`,
+`official=false`. Việc tải không đồng nghĩa biểu mẫu pháp lý đã được duyệt.
+
 Từ thư mục repository, tái chạy kiểm thử Chrome sau khi server sẵn sàng và các lệnh build đã hoàn tất. Nest build tạo lại dist, nơi Web Demo tải bài kiểm tra migration:
 
 ```powershell

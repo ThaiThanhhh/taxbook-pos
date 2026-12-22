@@ -11,6 +11,7 @@
 | Snapshot stale | Thay note, tổng giữ nguyên, revision 8 → 9 và `LEDGER_REVISION_CHANGED`. | Nút thay đổi và kiểm tra, [ảnh stale](../screenshots/04-snapshot-stale.png). |
 | JWT, household, đồng thời | 401 khi thiếu JWT; 403 STAFF; 200 OWNER; truy cập chéo 404; đúng một posting batch khi retry đồng thời. | Trang bảo mật, 40 bài Node trên PostgreSQL và demo CLI. |
 | Migration rehearsal | 3 bài pass; fresh, replay, checksum, rollback, schema cũ và đồng thời. | Nút **Kiểm tra migration** hoặc `RUN-TESTS.ps1`. |
+| Tờ khai nháp PDF/XLSX/CSV | Ba link gọi API backend sandbox và tải attachment đúng MIME/đuôi file; biểu mẫu ghi rõ draft. | Browser E2E và `tax-demo-return.test.ts`; không phải biểu mẫu pháp lý chính thức. |
 | Khởi động và reset | Web bind loopback, reset rỗng và chạy lại toàn bộ thành công. | Script Windows và Chrome. |
 
 ## Nghiệm thu của nhóm
