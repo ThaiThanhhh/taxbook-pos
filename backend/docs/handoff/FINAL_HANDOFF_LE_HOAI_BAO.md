@@ -428,3 +428,46 @@ The last GitHub Actions result checked before these local-only edits was green o
 merge checkpoint `60afd1a`: backend, Sales/Inventory, OpenAPI/CI, and both Mobile Flutter
 base/proposal jobs passed. Actions must be checked again after these commits are pushed.
 
+## Final Mobile CI result for the current PR head
+
+The CI results on `fdd3577f29b3823da93c3843b1cd8ba237a51663` are green: [CI/OpenAPI run
+51162857457](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51162857457),
+[Sales/Inventory run 51162857633](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51162857633),
+[Ledger/Tax run 51162857400](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51162857400),
+and [Mobile run 51162857357](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51162857357).
+Mobile reports **782/782 proposal tests passed** and **777/777 base tests passed**, with
+analyze successful in both jobs. The base job uses the proposed golden test harness,
+font asset and images against base application source so it checks the UI revision with
+the same test setup; it does not copy proposal application code.
+
+The first cross-platform CI attempt exposed two real test setup issues: the Linux SDK
+did not contain the local-only Material Icons path, and Windows-generated screenshots
+did not match Linux raster output. A manual Linux candidate workflow (run
+51161084757) produced the 21 current Linux PNGs; the Material Icons font is now bundled
+with its attribution license so local tests do not depend on a runner-specific SDK
+artifact path. These CI-proposed images are visually inspected examples but still need
+the Mobile owner's design sign-off.
+
+PR #92 remains Draft, open, mergeable and without recorded review approval. No production
+merge was performed. A local Pixel 7 AVD booted, but installing the app remains
+unverified: the first Android build exposed AGP 9.1.0 as below Flutter's 9.1.1 minimum,
+so the version was corrected; subsequent native build attempts stopped due to a file
+lock and then C: disk exhaustion. The local environment has no backend on port 3000,
+and `dev.json` intentionally enables fake Auth and Sync, so no real mobile-to-PostgreSQL
+E2E is claimed. The existing demo/web and PostgreSQL listeners were left untouched.
+
+Continuation commits after the merge checkpoint, all authored as Lê Hoài Bảo:
+
+| SHA | Change |
+|---|---|
+| `ace3ad9` | Render Auth goldens with app theme and fonts. |
+| `1e8419c` | Document Flutter pin and candidate status. |
+| `c4332b3` | Refresh compatible Flutter lockfile entries. |
+| `01f79a7` | Raise Android Gradle Plugin to Flutter's minimum supported patch. |
+| `7bc3b61` | Record Mobile integration verification and limitations. |
+| `ddc6307` | Correct `.gitignore` explanation for tracked proposals. |
+| `5470af9` | Bundle licensed Material Icons for portable rendering. |
+| `39c16ee` | Add manual Linux golden candidate workflow. |
+| `4b65b3a` | Replace 21 screenshots with Linux-rendered proposals. |
+| `fdd3577` | Compare base and proposal with the same Auth test harness. |
+
