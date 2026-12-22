@@ -60,9 +60,9 @@
     "rounding": "FLOOR",
     "threshold_transition": "RECOMPUTE_YTD_SUBTRACT_DECLARED",
     "threshold_allocation": "PRO_RATA_NET_REVENUE",
-    "unallocated_revenue": "PRO_RATA_GROSS_CLASSIFIED",
-    "unallocated_expense": "PRO_RATA_NET_REVENUE",
-    "negative_profit": "CARRY_FORWARD_WITHIN_ACTIVITY",
+    "unallocated_revenue": "HIGHEST_CONFIGURED_RATE",
+    "unallocated_expense": "REJECT",
+    "negative_profit": "FLOOR_ZERO",
     "negative_revenue": "FLOOR_ZERO",
     "null_vat": "REJECT",
     "deductible_expense": {
@@ -79,16 +79,17 @@
     "TT 152/2025/TT-BTC (citation copied from BA draft; full text not verified)"
   ],
   "fixture_context": {
-    "source_document": "origin/ngoc-thai/BA-lead@e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9:tax/tax-params.v1.json (schema_version 2, 2026.2-draft, DRAFT_UNVERIFIED), docs/tax-rules/tax-rules.md v2.0",
+    "source_document": "Ngọc Thái BA branch tax/tax-params.v1.json (2026.2-draft, schema_version 2), source commit e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9",
     "verified": false,
     "assumptions": [
-      "This is a V2 engine fixture adapted from the BA v2 JSON because the BA source schema differs from the engine schema. It is an isolated technical fixture, not an approved parameter file.",
+      "Source is DRAFT_UNVERIFIED and its cited legal texts have not been verified; this fixture is sandbox-only.",
       "B0 is interpreted as revenue <= 1,000,000,000 VND; B1 is > 1,000,000,000 and <= 3,000,000,000; B2 is > 3,000,000,000 and <= 50,000,000,000; B3 is > 50,000,000,000.",
-      "AGENT_LOTTERY, AGENT_INSURANCE and AGENT_MULTI_LEVEL use the BA-documented 0 VAT override. Other activity codes map to the configured sector rate.",
-      "The 15 percent profit option for B1 and the group rates are copied from the BA draft; they are unverified and are not enabled as official calculations.",
-      "Allocation among activities, unassigned transactions, refunds, threshold transitions, expense eligibility, loss carry-forward and rounding are draft-selectable engineering policies because the BA draft leaves them unresolved.",
-      "Fixture defaults recompute year-to-date liability and subtract declared tax; split the exemption threshold pro rata; allocate unassigned flows pro rata; carry losses within an activity; and use FLOOR rounding, matching the BA v2 ADR-017 draft. These are test assumptions only.",
-      "The effective start date is copied from the BA draft; effective_end is open because the BA draft does not provide a replacement date."
+      "ADR-019, ADR-020 and ADR-021 are PROPOSED and remain draft policies, not approved tax rules.",
+      "The source specifies agent activity VAT exemption; it is represented as a zero VAT override while retaining the RENTAL_AGENT PIT ratio.",
+      "Unallocated expenses are rejected because the source does not specify an expense allocation method.",
+      "HIGHEST_RATE_SECTOR is interpreted as the active sector with greatest max(configured VAT rate, PIT ratio); ties use sector-code order. BA must confirm this interpretation.",
+      "Negative profit is floored at zero based on the draft note that loss carry-forward is not included; BA/lecturer confirmation is still required.",
+      "The source CSV currently contains TV-01 through TV-06 only despite the rules document naming TV-01 through TV-17; derived tests must not be labelled official vectors."
     ]
   }
 }

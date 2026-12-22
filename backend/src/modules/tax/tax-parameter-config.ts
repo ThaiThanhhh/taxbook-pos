@@ -18,7 +18,7 @@ export interface TaxCalculationPolicy {
   rounding: 'FLOOR' | 'HALF_UP';
   threshold_transition: 'RECOMPUTE_YTD_SUBTRACT_DECLARED';
   threshold_allocation: 'PRO_RATA_NET_REVENUE' | 'LOWEST_ACTIVITY_CODE_FIRST' | 'REJECT_MULTI_ACTIVITY';
-  unallocated_revenue: 'PRO_RATA_GROSS_CLASSIFIED' | 'MAP_TO_OTHER' | 'REJECT';
+  unallocated_revenue: 'PRO_RATA_GROSS_CLASSIFIED' | 'HIGHEST_CONFIGURED_RATE' | 'MAP_TO_OTHER' | 'REJECT';
   unallocated_expense: 'PRO_RATA_NET_REVENUE' | 'MAP_TO_OTHER' | 'REJECT';
   negative_profit: 'FLOOR_ZERO' | 'CARRY_FORWARD_WITHIN_ACTIVITY';
   negative_revenue: 'FLOOR_ZERO' | 'REPORT_CREDIT';

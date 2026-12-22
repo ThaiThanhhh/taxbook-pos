@@ -1,5 +1,5 @@
 import { date } from '../ledger/helpers';
-import { INDUSTRY_GROUPS, IndustryGroup, V2TaxParameter } from './tax-parameter-config';
+import { INDUSTRY_GROUPS, V2TaxParameter } from './tax-parameter-config';
 import { add, allocateProRataVnd, amount, BigMap, multiplyRate, newMap, output } from './tax-engine-v2.money';
 
 export type RevenueEventKind = 'SALE' | 'DISCOUNT' | 'REFUND' | 'CANCELLATION';
@@ -64,18 +64,29 @@ export interface TaxEngineV2Result {
   assumptions: string[];
 }
 
-function groupFor(parameter: V2TaxParameter, code: string): IndustryGroup {
-  if (Object.hasOwn(parameter.industry_groups, code)) return code as IndustryGroup;
+function groupFor(parameter: V2TaxParameter, code: string): string {
+  if (Object.hasOwn(parameter.industry_groups, code)) return code;
   const group = parameter.activity_codes[code]?.industry_group;
   if (!group) throw new Error(`Unknown tax activity code: ${code}`);
   return group;
 }
 
-function allocateUnallocated(policy: string, total: bigint, weights: BigMap, field: string): BigMap {
+function allocateUnallocated(parameter: V2TaxParameter, policy: string, total: bigint, weights: BigMap, field: string): BigMap {
   const result = newMap();
   if (total === 0n) return result;
   if (policy === 'REJECT') throw new Error(`${field} has no activity code`);
   if (policy === 'MAP_TO_OTHER') { add(result, 'OTHER', total); return result; }
+  if (policy === 'HIGHEST_CONFIGURED_RATE') {
+    const active = INDUSTRY_GROUPS.filter(group => weights[group] > 0n);
+    if (active.length === 0) throw new Error(`${field} cannot select a highest-rate sector without classified activity`);
+    active.sort((left, right) => {
+      const leftRate = Math.max(parameter.industry_groups[left].vat_rate ?? 0, parameter.industry_groups[left].pit_ratio);
+      const rightRate = Math.max(parameter.industry_groups[right].vat_rate ?? 0, parameter.industry_groups[right].pit_ratio);
+      return rightRate - leftRate || left.localeCompare(right);
+    });
+    result[active[0]] = total;
+    return result;
+  }
   const eligible = Object.fromEntries(Object.entries(weights).map(([key, value]) => [key, value > 0n ? output(value, `${key} weight`) : 0]));
   const allocations = allocateProRataVnd(output(total, `${field} total`, true), eligible);
   for (const [key, value] of Object.entries(allocations)) add(result, key, BigInt(value));
@@ -157,10 +168,15 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
   const declaredPit = amount(input.previously_declared_pit_vnd, 'previously_declared_pit_vnd');
   const revenueByGroup = newMap();
   const periodRevenueByGroup = newMap();
-  // Keep code-level buckets until VAT is calculated. A configured activity may
-  // override its group's rate (for example BA's draft agent exemptions).
-  const vatRevenueByActivity = new Map<string, bigint>();
   const grossWeights = newMap();
+  const vatBaseByGroupAndRate = new Map<string, { group: string; rate: number | null; amount: bigint }>();
+  const addVatBase = (group: string, activityCode: string, value: bigint) => {
+    const override = parameter.activity_codes[activityCode]?.vat_rate_override;
+    const rate = override === undefined ? parameter.industry_groups[group as keyof typeof parameter.industry_groups].vat_rate : override;
+    const key = `${group}:${rate === null ? 'null' : rate}`;
+    const previous = vatBaseByGroupAndRate.get(key);
+    vatBaseByGroupAndRate.set(key, { group, rate, amount: (previous?.amount ?? 0n) + value });
+  };
   const eventIds = new Set<string>();
   const cancelledSales = new Set<string>();
   const saleEvents = new Map<string, bigint>();
@@ -170,7 +186,7 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
     const previous = amount(value, `${activity}.ytd_revenue_vnd`);
     const group = groupFor(parameter, activity);
     add(revenueByGroup, group, previous);
-    vatRevenueByActivity.set(activity, (vatRevenueByActivity.get(activity) ?? 0n) + previous);
+    addVatBase(group, activity, previous);
     if (previous > 0n) add(grossWeights, group, previous);
   }
   for (const event of input.period_revenue_events) {
@@ -190,16 +206,16 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
     if (event.activity_code) {
       const group = groupFor(parameter, event.activity_code);
       add(periodRevenueByGroup, group, signed);
-      vatRevenueByActivity.set(event.activity_code, (vatRevenueByActivity.get(event.activity_code) ?? 0n) + signed);
+      addVatBase(group, event.activity_code, signed);
       if (event.kind === 'SALE') add(grossWeights, group, value);
     } else {
       unallocatedRevenue += signed;
     }
   }
-  const unallocatedByGroup = allocateUnallocated(parameter.calculation_policy.unallocated_revenue, unallocatedRevenue, grossWeights, 'Unallocated revenue');
+  const unallocatedByGroup = allocateUnallocated(parameter, parameter.calculation_policy.unallocated_revenue, unallocatedRevenue, grossWeights, 'Unallocated revenue');
   for (const [group, value] of Object.entries(unallocatedByGroup)) {
     add(periodRevenueByGroup, group, value);
-    vatRevenueByActivity.set(group, (vatRevenueByActivity.get(group) ?? 0n) + value);
+    addVatBase(group, group, value);
   }
   for (const group of INDUSTRY_GROUPS) add(revenueByGroup, group, periodRevenueByGroup[group]);
   if (parameter.calculation_policy.negative_revenue === 'FLOOR_ZERO') {
@@ -209,7 +225,7 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
   const expenseResult = eligibleExpenses(parameter, input.period_expenses);
   const expenseWeights = Object.fromEntries(INDUSTRY_GROUPS.map(group => [group,
     revenueByGroup[group] > 0n ? output(revenueByGroup[group], `${group} revenue`) : 0]));
-  const allocatedUnassignedExpense = allocateUnallocated(parameter.calculation_policy.unallocated_expense,
+  const allocatedUnassignedExpense = allocateUnallocated(parameter, parameter.calculation_policy.unallocated_expense,
     expenseResult.unallocated, Object.fromEntries(INDUSTRY_GROUPS.map(group => [group, BigInt(expenseWeights[group])])), 'Unallocated expense');
   for (const [group, value] of Object.entries(allocatedUnassignedExpense)) add(expenseResult.totalByGroup, group, value);
   const eligibleYtdExpense = newMap();
@@ -227,23 +243,13 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
   const vatLines = newMap();
   const vatUnspecified: string[] = [];
   if (vatFormula.method === 'REVENUE_TIMES_ACTIVITY_RATE') {
-    const basesByGroupRate = new Map<string, { group: IndustryGroup; rate: number; base: bigint }>();
-    for (const [activity, activityRevenue] of vatRevenueByActivity) {
-      const group = groupFor(parameter, activity);
-      const configuredRate = parameter.activity_codes[activity]?.vat_rate_override ?? parameter.industry_groups[group].vat_rate;
-      if (configuredRate === null) {
-        if (activityRevenue !== 0n && parameter.calculation_policy.null_vat === 'REJECT') throw new Error(`VAT rate is unspecified for ${group}`);
-        if (activityRevenue !== 0n && !vatUnspecified.includes(group)) vatUnspecified.push(group);
-        continue;
-      }
-      const key = `${group}:${configuredRate}`;
-      const bucket = basesByGroupRate.get(key);
-      if (bucket) bucket.base += activityRevenue;
-      else basesByGroupRate.set(key, { group, rate: configuredRate, base: activityRevenue });
-    }
-    for (const { group, rate, base: rawBase } of basesByGroupRate.values()) {
+    for (const group of INDUSTRY_GROUPS) vatLines[group] = 0n;
+    for (const { group, rate, amount: rawBase } of vatBaseByGroupAndRate.values()) {
       const base = parameter.calculation_policy.negative_revenue === 'FLOOR_ZERO' && rawBase < 0n ? 0n : rawBase;
-      add(vatLines, group, multiplyRate(base, rate, parameter.calculation_policy.rounding));
+      if (rate === null) {
+        if (base !== 0n && parameter.calculation_policy.null_vat === 'REJECT') throw new Error(`VAT rate is unspecified for ${group}`);
+        if (base !== 0n && !vatUnspecified.includes(group)) vatUnspecified.push(group);
+      } else vatLines[group] += multiplyRate(base, rate, parameter.calculation_policy.rounding);
     }
   }
   const vatKnownTotal = INDUSTRY_GROUPS.reduce((sum, group) => sum + vatLines[group], 0n);

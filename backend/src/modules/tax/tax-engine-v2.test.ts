@@ -70,7 +70,8 @@ test('DV-07: multi-activity threshold allocation conserves exactly one configure
 });
 
 test('DV-08: unallocated revenue follows configured pro-rata allocation', async () => {
-  const result = calculateDraftTaxV2(await parameter(), input({ period_revenue_events: [
+  const params = await parameterWithPolicy({ unallocated_revenue: 'PRO_RATA_GROSS_CLASSIFIED' });
+  const result = calculateDraftTaxV2(params, input({ period_revenue_events: [
     sale('goods', 'GOODS_DISTRIBUTION', 1_000_000_000), { id: 'unassigned', kind: 'SALE', amount_vnd: 1_000_000_000 },
   ] }));
   assert.equal(result.revenue_ytd_vnd, 2_000_000_000);
@@ -122,7 +123,8 @@ test('DV-11: expense qualification uses configured business, evidence and non-ca
 });
 
 test('DV-12: negative profit is reported and carried only by configured draft policy', async () => {
-  const result = calculateDraftTaxV2(await parameter(), input({ pit_method: 'INCOME',
+  const params = await parameterWithPolicy({ negative_profit: 'CARRY_FORWARD_WITHIN_ACTIVITY' });
+  const result = calculateDraftTaxV2(params, input({ pit_method: 'INCOME',
     period_revenue_events: [sale('service', 'SERVICE', 1_200_000_000)],
     period_expenses: [expense('loss-expense', 'SERVICE', 1_400_000_000)],
   }));
@@ -131,6 +133,24 @@ test('DV-12: negative profit is reported and carried only by configured draft po
   assert.equal(line.loss_carryforward_vnd, 200_000_000);
   assert.equal(line.pit_base_ytd_vnd, 0);
   assert.equal(result.pit_ytd_vnd, 0);
+});
+
+test('BA draft unallocated revenue applies configured highest-rate selection across active groups', async () => {
+  const result = calculateDraftTaxV2(await parameter(), input({ period_revenue_events: [
+    sale('goods-classified', 'GOODS_DISTRIBUTION', 600_000_000),
+    sale('service-classified', 'SERVICE', 600_000_000),
+    { id: 'unallocated-highest', kind: 'SALE', amount_vnd: 200_000_000 },
+  ] }));
+  assert.equal(result.activity_lines.find(line => line.industry_group === 'SERVICE')?.revenue_ytd_vnd, 800_000_000);
+  assert.equal(result.activity_lines.find(line => line.industry_group === 'GOODS_DISTRIBUTION')?.revenue_ytd_vnd, 600_000_000);
+});
+
+test('BA activity override exempts agent commission without exempting ordinary rental revenue', async () => {
+  const result = calculateDraftTaxV2(await parameter(), input({ period_revenue_events: [
+    sale('rent', 'PROPERTY_RENTAL', 1_000_000_000),
+    sale('commission', 'AGENT_INSURANCE', 1_000_000_000),
+  ] }));
+  assert.equal(result.vat_ytd_vnd, 50_000_000);
 });
 
 test('DV-13: duplicate reversals, invalid amounts and unspecified VAT do not produce a result', async () => {
