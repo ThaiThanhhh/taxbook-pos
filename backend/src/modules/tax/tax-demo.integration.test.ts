@@ -141,7 +141,7 @@ test('sandbox annual threshold alerts are deduplicated and reminder schedules re
     VALUES ($1,$2,'REVENUE','2026-06-01','REVENUE',$3,'SALE',$4)`, [randomUUID(), household, amount, ref]);
   await revenueRow('below-80', 850_000);
   const input = { parameter_id: ids.parameter, tax_year: 2026, threshold_vnd: 1_000_000,
-    threshold_ratios_percent: [80, 100], bracket_boundaries_vnd: [1_000_000] };
+    threshold_ratios_percent: [80, 100], bracket_boundaries_vnd: [1_000_001] };
   const first = await service.createThresholdAlerts({ ...principal, household_id: household }, input);
   assert.deepEqual(first.items.map((item: { alert_level: string }) => item.alert_level), ['AT_80_PERCENT']);
   assert.equal(first.items[0].created_now, true);
@@ -164,8 +164,10 @@ test('sandbox annual threshold alerts are deduplicated and reminder schedules re
   const afterRebound = await service.createThresholdAlerts({ ...principal, household_id: household }, input);
   const reopened = afterRebound.items.find((item: { alert_level: string }) => item.alert_level === 'ABOVE_100_PERCENT');
   assert.equal(reopened?.status, 'OPEN'); assert.equal(reopened?.created_now, true);
+  assert.equal(afterRebound.items.filter((item: { alert_level: string }) => item.alert_level === 'BRACKET_CHANGED').length, 3);
   const history = await service.listThresholdAlertHistory({ ...principal, household_id: household });
   assert.deepEqual(history.items.filter(item => item.alert_id === reopened?.id).map(item => item.action), ['CREATED', 'CLOSED', 'REOPENED']);
+  assert.equal(history.items.filter(item => afterRebound.items.some(alert => alert.alert_level === 'BRACKET_CHANGED' && alert.id === item.alert_id)).length, 3);
 
   const reminderInput = { parameter_id: ids.parameter, filing_period: 'QUARTER' as const, period_label: '2026-Q4',
     due_on: '2027-01-30', days_before: 7, days_before_list: [7, 3, 1], timezone: 'Asia/Ho_Chi_Minh' };
