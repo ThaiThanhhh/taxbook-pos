@@ -57,7 +57,7 @@
   ],
   "calculation_policy": {
     "status": "DRAFT_UNVERIFIED",
-    "rounding": "HALF_UP",
+    "rounding": "FLOOR",
     "threshold_transition": "RECOMPUTE_YTD_SUBTRACT_DECLARED",
     "threshold_allocation": "PRO_RATA_NET_REVENUE",
     "unallocated_revenue": "PRO_RATA_GROSS_CLASSIFIED",
@@ -87,7 +87,7 @@
       "AGENT_LOTTERY, AGENT_INSURANCE and AGENT_MULTI_LEVEL use the BA-documented 0 VAT override. Other activity codes map to the configured sector rate.",
       "The 15 percent profit option for B1 and the group rates are copied from the BA draft; they are unverified and are not enabled as official calculations.",
       "Allocation among activities, unassigned transactions, refunds, threshold transitions, expense eligibility, loss carry-forward and rounding are draft-selectable engineering policies because the BA draft leaves them unresolved.",
-      "Fixture defaults recompute year-to-date liability and subtract declared tax; split the exemption threshold pro rata; allocate unassigned flows pro rata; carry losses within an activity; and use HALF_UP rounding. These are test assumptions only.",
+      "Fixture defaults recompute year-to-date liability and subtract declared tax; split the exemption threshold pro rata; allocate unassigned flows pro rata; carry losses within an activity; and use FLOOR rounding, matching the BA v2 ADR-017 draft. These are test assumptions only.",
       "The effective start date is copied from the BA draft; effective_end is open because the BA draft does not provide a replacement date."
     ]
   }

@@ -168,14 +168,15 @@ test('DV-16: report an unspecified VAT rate as unknown instead of silently using
   assert.deepEqual(result.vat_unspecified_groups, ['DIGITAL_CONTENT']);
 });
 
-test('DV-17: configured rounding is exact at a half-unit tax boundary', async () => {
-  const params = await parameter();
-  const rounded = calculateDraftTaxV2(params, input({ period_revenue_events: [sale('half', 'GOODS_DISTRIBUTION', 1_000_000_050)] }));
-  const floored = calculateDraftTaxV2(await parameterWithPolicy({ rounding: 'FLOOR' }), input({
-    period_revenue_events: [sale('half-floor', 'GOODS_DISTRIBUTION', 1_000_000_050)],
+test('DV-17: BA-configured FLOOR and explicit HALF_UP remain exact at a half-unit tax boundary', async () => {
+  const floored = calculateDraftTaxV2(await parameter(), input({ period_revenue_events: [
+    sale('half-floor', 'GOODS_DISTRIBUTION', 1_000_000_050),
+  ] }));
+  const rounded = calculateDraftTaxV2(await parameterWithPolicy({ rounding: 'HALF_UP' }), input({
+    period_revenue_events: [sale('half-up', 'GOODS_DISTRIBUTION', 1_000_000_050)],
   }));
-  assert.equal(rounded.vat_ytd_vnd, 10_000_001);
   assert.equal(floored.vat_ytd_vnd, 10_000_000);
+  assert.equal(rounded.vat_ytd_vnd, 10_000_001);
 });
 
 test('DV-18: B3 uses its configured income rate at the open-ended top boundary', async () => {
@@ -220,6 +221,70 @@ test('differential: all three configured revenue boundaries match BA below/equal
     assert.equal(result.revenue_ytd_vnd, vector.revenue, vector.label);
     assert.equal(result.official, false, vector.label);
   }
+});
+
+test('BA draft TV-07 through TV-10 preserve bracket and PIT-method rules at exact upper bounds', async () => {
+  const params = await parameter();
+  const calculate = (id: string, revenue: number, pit_method: 'RATIO' | 'INCOME') => calculateDraftTaxV2(params, input({
+    pit_method, period_revenue_events: [sale(id, 'SERVICE', revenue)],
+  }));
+  const tv07 = calculate('TV-07', 3_000_000_000, 'RATIO');
+  assert.equal(tv07.bracket_code, 'B1');
+  assert.equal(tv07.pit_method, 'RATIO');
+  const tv08 = calculate('TV-08', 3_000_000_001, 'INCOME');
+  assert.equal(tv08.bracket_code, 'B2');
+  assert.equal(tv08.pit_method, 'INCOME');
+  const tv09 = calculate('TV-09', 50_000_000_000, 'INCOME');
+  assert.equal(tv09.bracket_code, 'B2');
+  const tv10 = calculate('TV-10', 50_000_000_001, 'INCOME');
+  assert.equal(tv10.bracket_code, 'B3');
+});
+
+test('BA draft TV-14 allocates the one-billion deduction by activity revenue and conserves tax totals', async () => {
+  const result = calculateDraftTaxV2(await parameter(), input({ period_revenue_events: [
+    sale('TV-14-service', 'SERVICE', 900_000_000),
+    sale('TV-14-goods', 'GOODS_DISTRIBUTION', 600_000_000),
+  ] }));
+  assert.equal(result.revenue_ytd_vnd, 1_500_000_000);
+  assert.equal(result.bracket_code, 'B1');
+  assert.equal(result.vat_ytd_vnd, 51_000_000);
+  assert.equal(result.pit_ytd_vnd, 7_000_000);
+  assert.equal(result.activity_lines.reduce((sum, line) => sum + line.allocated_threshold_vnd, 0), 1_000_000_000);
+});
+
+test('BA draft TV-15 floors configured tax fractions once to whole VND', async () => {
+  const result = calculateDraftTaxV2(await parameter(), input({ period_revenue_events: [
+    sale('TV-15', 'GOODS_DISTRIBUTION', 1_000_000_333),
+  ] }));
+  assert.equal(result.vat_ytd_vnd, 10_000_003);
+  assert.equal(result.pit_ytd_vnd, 1);
+});
+
+test('BA draft TV-16 and TV-17 cumulative quarter example subtracts prior declared tax', async () => {
+  const params = await parameter();
+  const quarter = (id: string, previousGoods: number, previousService: number,
+    declaredVat: number, declaredPit: number) => calculateDraftTaxV2(params, input({
+    period_revenue_events: [sale(`${id}-goods`, 'GOODS_DISTRIBUTION', 300_000_000),
+      sale(`${id}-service`, 'SERVICE', 100_000_000)],
+    ytd_revenue_by_activity: { GOODS_DISTRIBUTION: previousGoods, SERVICE: previousService },
+    previously_declared_vat_vnd: declaredVat, previously_declared_pit_vnd: declaredPit,
+  }));
+  const q1 = quarter('TV-16-Q1', 0, 0, 0, 0);
+  assert.equal(q1.vat_ytd_vnd, 0);
+  assert.equal(q1.pit_ytd_vnd, 0);
+  const q2 = quarter('TV-16-Q2', 300_000_000, 100_000_000, 0, 0);
+  assert.equal(q2.vat_ytd_vnd, 0);
+  assert.equal(q2.pit_ytd_vnd, 0);
+  const q3 = quarter('TV-16-Q3', 600_000_000, 200_000_000, 0, 0);
+  assert.equal(q3.vat_ytd_vnd, 24_000_000);
+  assert.equal(q3.vat_due_vnd, 24_000_000);
+  assert.equal(q3.pit_ytd_vnd, 1_750_000);
+  assert.equal(q3.pit_due_vnd, 1_750_000);
+  const q4 = quarter('TV-17-Q4', 900_000_000, 300_000_000, 24_000_000, 1_750_000);
+  assert.equal(q4.vat_ytd_vnd, 32_000_000);
+  assert.equal(q4.vat_due_vnd, 8_000_000);
+  assert.equal(q4.pit_ytd_vnd, 5_250_000);
+  assert.equal(q4.pit_due_vnd, 3_500_000);
 });
 
 test('DV-19: configurable OTHER mapping is explicit for unallocated revenue and expense', async () => {
