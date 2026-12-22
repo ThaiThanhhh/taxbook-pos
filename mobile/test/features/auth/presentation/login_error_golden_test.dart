@@ -10,6 +10,8 @@ import '../../../support/login_harness.dart';
 /// Golden M-10c. Cập nhật:
 /// flutter test --update-goldens test/features/auth/presentation/login_error_golden_test.dart
 void main() {
+  setUpAll(loadAuthGoldenFonts);
+
   Future<LoginHarness> open(WidgetTester tester) async {
     final h = LoginHarness()..seedChallenge();
     await pumpLoginApp(tester, h, location: AppRoutes.loginOtp);

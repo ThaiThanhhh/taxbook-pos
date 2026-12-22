@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/router/auth_redirect.dart';
+import 'package:dt13_pos/core/theme/app_theme.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/auth/data/fake_auth_repository.dart';
 import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
@@ -21,11 +24,39 @@ import 'package:dt13_pos/features/auth/presentation/register/register_pin_page.d
 import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'auth_fakes.dart';
+
+Future<void> loadAuthGoldenFonts() async {
+  final separator = Platform.pathSeparator;
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+  if (flutterRoot == null || flutterRoot.isEmpty) {
+    throw StateError(
+      'FLUTTER_ROOT is required to load the pinned Material Icons font.',
+    );
+  }
+  final materialIconsPath =
+      '$flutterRoot${separator}bin${separator}cache${separator}artifacts'
+      '${separator}material_fonts${separator}materialicons-regular.otf';
+  final icons = FontLoader('MaterialIcons')
+    ..addFont(
+      File(
+        materialIconsPath,
+      ).readAsBytes().then<ByteData>(ByteData.sublistView),
+    );
+  await icons.load();
+
+  final loader = FontLoader('BeVietnamPro')
+    ..addFont(rootBundle.load('assets/fonts/BeVietnamPro-Regular.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/BeVietnamPro-Medium.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/BeVietnamPro-SemiBold.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/BeVietnamPro-Bold.ttf'));
+  await loader.load();
+}
 
 /// Một lần gọi đăng ký đã ghi lại.
 final class RegisterCall {
@@ -332,7 +363,11 @@ Future<GoRouter> pumpLoginApp(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: h.container,
-      child: MaterialApp.router(routerConfig: router),
+      child: MaterialApp.router(
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
+        routerConfig: router,
+      ),
     ),
   );
   await tester.pump();
