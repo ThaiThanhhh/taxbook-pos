@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/legacy.dart';
 
-/// Nhóm ngành của hộ kinh doanh, chuẩn hóa theo ADR-012: đúng 5 nhóm thuế
-/// khoán, **không có nhóm "Khác"**. [code] trùng tên `TaxSector` ở feature
+/// Nhóm ngành của hộ kinh doanh, theo taxonomy 6 nhóm BA v2 (draft). [code] trùng tên `TaxSector` ở feature
 /// thuế (GOODS_DISTRIBUTION, SERVICE, ...) để hai bên ánh xạ 1-1.
 enum Industry {
   goodsDistribution(
@@ -31,8 +30,14 @@ enum Industry {
   digitalContent(
     code: 'DIGITAL_CONTENT',
     label: 'Nội dung số',
-    taxSummary: 'GTGT 5% · TNCN 2%',
+    taxSummary: 'GTGT 5% · TNCN 5%',
     emoji: '🎬',
+  ),
+  other(
+    code: 'OTHER',
+    label: 'Hoạt động kinh doanh khác',
+    taxSummary: 'GTGT 2% · TNCN 1%',
+    emoji: '🧾',
   );
 
   const Industry({
@@ -57,12 +62,11 @@ enum Industry {
   static const Industry defaultIndustry = Industry.goodsDistribution;
 
   /// Mã cũ (trước ADR-012) đã có thể nằm trong bộ nhớ máy → nhóm mới.
-  /// `OTHER` được bỏ; theo ADR-012 nó chuyển sang PRODUCTION_TRANSPORT.
+  /// lowercase legacy label `other` remains mapped to the old production group.
   static const Map<String, Industry> _legacy = {
     'fb': Industry.productionTransport,
     'cafe': Industry.productionTransport,
     'other': Industry.productionTransport,
-    'OTHER': Industry.productionTransport,
     'grocery': Industry.goodsDistribution,
     'fashion': Industry.goodsDistribution,
     'repair': Industry.service,

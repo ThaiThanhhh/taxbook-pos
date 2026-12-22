@@ -658,6 +658,7 @@ String _sectorLabel(TaxSector sector) => switch (sector) {
   TaxSector.PRODUCTION_TRANSPORT => 'Sản xuất, vận tải, ăn uống',
   TaxSector.RENTAL_AGENT => 'Cho thuê tài sản, đại lý',
   TaxSector.DIGITAL_CONTENT => 'Nội dung thông tin số',
+  TaxSector.OTHER => 'Hoạt động kinh doanh khác',
 };
 
 class _OverviewCard extends StatelessWidget {
