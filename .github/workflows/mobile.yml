@@ -29,9 +29,16 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           path: .proposal
-      - name: Use proposed Auth baselines when checking base code
+      - name: Use proposed Auth test harness and baselines when checking base code
         if: matrix.revision == 'base'
         run: |
+          cp .proposal/mobile/pubspec.yaml mobile/pubspec.yaml
+          cp .proposal/mobile/assets/fonts/materialicons-regular.otf mobile/assets/fonts/
+          cp .proposal/mobile/test/support/login_harness.dart mobile/test/support/login_harness.dart
+          cp .proposal/mobile/test/features/auth/presentation/login_golden_test.dart mobile/test/features/auth/presentation/
+          cp .proposal/mobile/test/features/auth/presentation/login_error_golden_test.dart mobile/test/features/auth/presentation/
+          cp .proposal/mobile/test/features/auth/presentation/register_golden_test.dart mobile/test/features/auth/presentation/
+          cp .proposal/mobile/test/features/auth/presentation/m10ef_golden_test.dart mobile/test/features/auth/presentation/
           mkdir -p mobile/test/features/auth/presentation/goldens
           cp .proposal/mobile/test/features/auth/presentation/goldens/*.png mobile/test/features/auth/presentation/goldens/
       - uses: subosito/flutter-action@v2
