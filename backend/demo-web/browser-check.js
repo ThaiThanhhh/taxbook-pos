@@ -30,8 +30,8 @@ async page => {
     actions.push(name);
     return response.json();
   }
-  async function capture(name) {
-    await page.screenshot({ path: screenshots + '/' + name + '.png' });
+  async function capture(name, fullPage = false) {
+    await page.screenshot({ path: screenshots + '/' + name + '.png', fullPage });
   }
 
   await view('auto');
@@ -235,6 +235,28 @@ async page => {
   await page.getByText('Tax API sandbox · không chính thức').waitFor();
   await page.getByText('2026.2-draft', { exact: true }).first().waitFor();
   await page.getByText('2027-02-01', { exact: true }).first().waitFor();
+  const taxConfig = all.state.tax_config;
+  ensure(taxConfig?.schema_version === 2 && taxConfig.version === '2026.2-draft' &&
+    taxConfig.status === 'DRAFT_UNVERIFIED' && taxConfig.sectors.length === 6 && taxConfig.brackets.length === 4,
+  'Tax coverage did not come from the validated BA v2 backend config');
+  const sectorTable = page.getByRole('table', { name: 'Sáu nhóm ngành trong phạm vi trình bày' });
+  for (const sector of taxConfig.sectors) {
+    const row = await sectorTable.getByRole('row').filter({ hasText: sector.code }).innerText();
+    ensure(row.includes(sector.label) && row.includes(`${(sector.vat_rate * 100).toLocaleString('vi-VN')}%`) &&
+      row.includes(`${(sector.pit_ratio * 100).toLocaleString('vi-VN')}%`) && row.includes('Backend nhận ngành'),
+    'Displayed industry data does not match backend config: ' + JSON.stringify(sector));
+  }
+  const bracketTable = page.getByRole('table', { name: 'Khung doanh thu năm · cấu hình BA' });
+  for (const bracket of taxConfig.brackets) {
+    const row = await bracketTable.getByRole('row').filter({ hasText: bracket.code }).innerText();
+    const range = bracket.revenue_max_vnd == null
+      ? `> ${vnd(bracket.revenue_min_vnd)}`
+      : bracket.revenue_min_vnd === 0 && bracket.revenue_min_inclusive
+        ? `≤ ${vnd(bracket.revenue_max_vnd)}`
+        : `${bracket.revenue_min_inclusive ? '≥' : '>'} ${vnd(bracket.revenue_min_vnd)} · ${bracket.revenue_max_inclusive ? '≤' : '<'} ${vnd(bracket.revenue_max_vnd)}`;
+    ensure(row.includes(range), 'Displayed bracket boundaries do not match backend config: ' + JSON.stringify(bracket));
+  }
+  ensure(!(await page.getByText(/Chưa có ngưỡng được cấu hình/).count()), 'Tax screen still claims configured brackets are missing');
   const [pdf, pdfDownload] = await Promise.all([
     page.waitForResponse(response => response.url().includes('/tax/return-draft?format=pdf') && response.request().method() === 'GET'),
     page.waitForEvent('download'),
@@ -263,12 +285,12 @@ async page => {
       'Displayed tax draft does not match API: ' + JSON.stringify(line));
   }
   for (const code of ['GOODS_DISTRIBUTION','SERVICE','PRODUCTION_TRANSPORT','RENTAL_AGENT','DIGITAL_CONTENT','OTHER']) {
-    await page.getByRole('table', { name: 'Sáu nhóm ngành trong phạm vi trình bày' }).getByText(code).waitFor();
+    await sectorTable.getByText(code).waitFor();
   }
   for (const code of ['B0','B1','B2','B3']) {
-    await page.getByRole('table', { name: 'Khung doanh thu năm' }).getByText(code).waitFor();
+    await bracketTable.getByText(code).waitFor();
   }
-  await capture('07-tax-scope');
+  await capture('07-tax-scope', true);
   await view('overview');
   await page.locator('.metric-value').getByText('150.000 ₫').waitFor();
   await capture('01-dashboard');
@@ -302,6 +324,28 @@ async page => {
   await page.getByRole('heading', { name: 'Nghiệm thu 0/12', exact: true }).waitFor();
   await page.getByText('Mỗi nút tạo schema PostgreSQL mới riêng. PASS chỉ xác nhận schema đó, không xác nhận phiên demo đang mở.').waitFor();
   await view('sales');
+  await page.getByLabel('Cửa hàng mô phỏng').selectOption('grocery');
+  const sectorPaymentCases = [
+    ['GOODS_DISTRIBUTION', 10000, 0], ['SERVICE', 0, 10000], ['PRODUCTION_TRANSPORT', 4000, 6000],
+    ['RENTAL_AGENT', 5000, 5000], ['DIGITAL_CONTENT', 0, 10000], ['OTHER', 10000, 0],
+  ];
+  for (const [sector, cash, transfer] of sectorPaymentCases) {
+    await page.getByLabel('Nhóm ngành').selectOption(sector);
+    await page.getByLabel('Tổng giao dịch VNĐ').fill('10000');
+    await page.getByLabel('Tiền mặt VNĐ').fill(String(cash));
+    ensure(Number(await page.getByLabel('Chuyển khoản VNĐ').inputValue()) === transfer,
+      `Payment split did not balance for ${sector}`);
+    const posted = await act('sale');
+    const saleRow = posted.state.sales.find(row => row.id === posted.result.sale_id);
+    const rows = posted.state.ledger.filter(row => row.ref_id === posted.result.sale_id);
+    ensure(saleRow?.sector_code === sector && saleRow.payments.reduce((sum, payment) => sum + payment.amount_vnd, 0) === 10000,
+      `Ledger API did not persist ${sector} sale with its payment payload`);
+    ensure(rows.some(row => row.type === 'REVENUE' && row.category === sector && row.amount_vnd === 10000) &&
+      rows.reduce((sum, row) => sum + (row.type === 'CASH' || row.type === 'BANK' ? row.amount_vnd : 0), 0) === 10000,
+    `PostgreSQL Ledger entries did not balance for ${sector}`);
+  }
+  const sectorSales = await act('reset');
+  ensure(sectorSales.state.totals.entry_count === 0, 'Six-sector/payment check did not reset before the exact-sale case');
   await view('sales');
   await page.getByLabel('Cửa hàng mô phỏng').selectOption('grocery');
   await page.getByLabel('Nhóm ngành').selectOption('GOODS_DISTRIBUTION');
@@ -316,9 +360,38 @@ async page => {
   const exactDuplicate = await act('duplicate');
   ensure(exactDuplicate.result.duplicate && exactDuplicate.state.totals.revenue_vnd === 150000 &&
     exactDuplicate.state.totals.entry_count === exactSale.state.totals.entry_count, 'Exact sale retry created a duplicate ledger posting');
+  await capture('11-sales-150k-transfer', true);
+  await view('tax');
+  const newHouseholdName = 'E2E hộ mới ' + Date.now();
+  const [createdHouseholdResponse] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/households' && response.request().method() === 'POST'),
+    page.getByLabel('Tên hộ mới').fill(newHouseholdName).then(() => page.getByRole('button', { name: 'Thêm hộ' }).click()),
+  ]);
+  ensure(createdHouseholdResponse.status() === 201, 'Household creation did not return HTTP 201');
+  const createdHousehold = (await createdHouseholdResponse.json()).household;
+  await page.waitForFunction(id => document.querySelector('select[name="household"]')?.value === id, createdHousehold.id);
+  ensure(createdHousehold.name === newHouseholdName &&
+    await page.getByLabel('Hộ đang xem').inputValue() === createdHousehold.id,
+  'Created household was not selected in the UI: ' + JSON.stringify({ createdHousehold, newHouseholdName }));
+  const emptyHousehold = await (await page.request.get(origin + '/state?household=' + encodeURIComponent(createdHousehold.id))).json();
+  ensure(emptyHousehold.totals.entry_count === 0 && emptyHousehold.totals.revenue_vnd === 0,
+    'New household inherited another household Ledger data');
+  await Promise.all([
+    page.waitForResponse(response => response.url().includes('household=demo-a') && response.url().includes('/state')),
+    page.getByLabel('Hộ đang xem').selectOption('demo-a'),
+  ]);
+  await Promise.all([
+    page.waitForResponse(response => response.url().includes('household=' + encodeURIComponent(createdHousehold.id)) && response.url().includes('/state')),
+    page.getByLabel('Hộ đang xem').selectOption(createdHousehold.id),
+  ]);
+  ensure(await page.getByLabel('Hộ đang xem').inputValue() === createdHousehold.id &&
+    !(await page.getByText('150.000 ₫').count()), 'Switching households leaked demo-a sale into the new household UI');
+  await Promise.all([
+    page.waitForResponse(response => response.url().includes('household=demo-a') && response.url().includes('/state')),
+    page.getByLabel('Hộ đang xem').selectOption('demo-a'),
+  ]);
   await view('overview');
   await page.locator('.metric-value').getByText('150.000 ₫').waitFor();
-  await capture('11-sales-150k-transfer');
   const expectedRejections = issues.filter(issue => issue === '422 ' + origin + '/action/sale?household=demo-a');
   const expectedLockedRejections = issues.filter(issue => issue === '409 ' + origin + '/action/sale?household=demo-a');
   const unexpectedIssues = issues.filter(issue => !expectedRejections.includes(issue) && !expectedLockedRejections.includes(issue));
@@ -327,6 +400,8 @@ async page => {
     'Browser errors: ' + JSON.stringify({ errors, issues }));
   return { outcome: 'PASS', actions, routes: 17, acceptance: '12/12 on isolated PostgreSQL schemas',
     exactSale: '150000 VND, 0 cash, 150000 QR transfer, persisted once and retry deduplicated',
+    sixSectors: 'all six sector codes posted to PostgreSQL with cash-only, transfer-only and split-payment cases',
+    householdIsolation: 'new household created, selected, empty, and switched without inheriting demo-a ledger',
     lockedPeriod: '409 PERIOD_LOCKED, no Ledger change', taxDemo: 'confirm/alerts/reminders/PDF/XLSX/CSV PASS',
     expectedRejections, expectedLockedRejections, errors: unexpectedErrors, issues: unexpectedIssues, totals: all.result.totals,
     revisions: [all.result.source_revision, all.result.current_revision] };
