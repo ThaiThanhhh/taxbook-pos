@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseTaxParameter, V2TaxParameter } from './tax-parameter-config';
+import { adaptBaTaxParameterV2 } from './tax-parameter-ba-v2';
 import { calculateDraftTaxV2, ExpenseEvent, RevenueEvent } from './tax-engine-v2';
 
 async function parameter(): Promise<V2TaxParameter> {
@@ -304,6 +305,47 @@ test('BA draft TV-16 and TV-17 cumulative quarter example subtracts prior declar
   assert.equal(q4.vat_ytd_vnd, 32_000_000);
   assert.equal(q4.vat_due_vnd, 8_000_000);
   assert.equal(q4.pit_ytd_vnd, 5_250_000);
+  assert.equal(q4.pit_due_vnd, 3_500_000);
+});
+
+// Regression against the un-normalized BA JSON, not only the checked-in engine
+// fixture. Expected amounts below are transcribed from the worked examples in
+// docs/tax-rules/tax-rules.md (TV-14 through TV-17) at
+// origin/ngoc-thai/BA-lead@e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9.
+// They remain draft examples; this test does not approve their legal basis.
+test('BA Markdown worked examples run against the source schema-v2 JSON', async () => {
+  const sourcePath = resolve(__dirname, '../../../../tax/tax-params.v1.json');
+  const baSource = JSON.parse(await readFile(sourcePath, 'utf8')) as unknown;
+  const params = adaptBaTaxParameterV2(baSource);
+  assert.equal(params.version, '2026.2-draft');
+  assert.equal(params.status, 'DRAFT_UNVERIFIED');
+
+  const multiSector = calculateDraftTaxV2(params, input({ period_revenue_events: [
+    sale('md-tv14-service', 'SERVICE', 900_000_000),
+    sale('md-tv14-goods', 'GOODS_DISTRIBUTION', 600_000_000),
+  ] }));
+  assert.equal(multiSector.vat_ytd_vnd, 51_000_000);
+  assert.equal(multiSector.pit_ytd_vnd, 7_000_000);
+
+  const rounded = calculateDraftTaxV2(params, input({ period_revenue_events: [
+    sale('md-tv15', 'GOODS_DISTRIBUTION', 1_000_000_333),
+  ] }));
+  assert.equal(rounded.vat_ytd_vnd, 10_000_003);
+  assert.equal(rounded.pit_ytd_vnd, 1);
+
+  const quarter = (id: string, previousGoods: number, previousService: number,
+    previouslyDeclaredVatVnd: number, previouslyDeclaredPitVnd: number) => calculateDraftTaxV2(params, input({
+    ytd_revenue_by_activity: { GOODS_DISTRIBUTION: previousGoods, SERVICE: previousService },
+    period_revenue_events: [sale(`${id}-goods`, 'GOODS_DISTRIBUTION', 300_000_000),
+      sale(`${id}-service`, 'SERVICE', 100_000_000)],
+    previously_declared_vat_vnd: previouslyDeclaredVatVnd,
+    previously_declared_pit_vnd: previouslyDeclaredPitVnd,
+  }));
+  const q3 = quarter('md-tv16', 600_000_000, 200_000_000, 0, 0);
+  assert.equal(q3.vat_due_vnd, 24_000_000);
+  assert.equal(q3.pit_due_vnd, 1_750_000);
+  const q4 = quarter('md-tv17', 900_000_000, 300_000_000, 24_000_000, 1_750_000);
+  assert.equal(q4.vat_due_vnd, 8_000_000);
   assert.equal(q4.pit_due_vnd, 3_500_000);
 });
 
