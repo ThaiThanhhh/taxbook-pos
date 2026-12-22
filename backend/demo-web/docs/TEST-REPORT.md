@@ -208,5 +208,13 @@ Verification for this change: build PASS; lint PASS with the pre-existing Sales
 passed; Reports PostgreSQL 1/1 passed when run against the dedicated local
 `taxbook_sales_test`; migration rehearsal 3/3 passed; Ledger demo rehearsal PASS;
 production dependency audit 0 vulnerabilities. The browser run reports **12/12 isolated
-schema checks** separately from the live UI scenario above. CI for the pushed commit is
-pending.
+schema checks** separately from the live UI scenario above.
+
+GitHub Actions for PR #92 at `1c9e512a4110989f085b1f8d86ccd6caf1f80a17`: [Backend
+Ledger & Tax PASS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51133761283),
+[Backend Sales/Inventory PASS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51133761356),
+and [CI/OpenAPI PASS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51133761336).
+[Mobile Flutter](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51133761421)
+failed in both its base and proposal full-suite jobs: 747 passed / 21 failed because the
+M-10c through M-10f golden PNG files are absent from the repository; `flutter analyze`
+passed in both jobs. This change did not touch Mobile files.
