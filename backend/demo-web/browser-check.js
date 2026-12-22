@@ -189,8 +189,15 @@ async page => {
   ensure(all.state.reports?.topProducts?.items?.[0]?.name === 'Sản phẩm demo', 'Top Products report missing');
   ensure(all.state.reports?.cashflow?.items?.length > 0, 'Cashflow report missing');
   ensure(all.state.tax_demo.confirmation?.official === false, 'Tax demo was marked official');
+  ensure(all.state.tax_demo.alerts?.policy_version === '2026.2-draft' &&
+    all.state.tax_demo.alerts?.threshold_vnd === 1000000000, 'Threshold alert did not use the BA v2 draft policy');
+  ensure(all.state.tax_demo.reminder_plan?.policy_version === '2026.2-draft' &&
+    all.state.tax_demo.reminder_plan?.bracket_code === 'B0', 'Reminder plan did not derive B0 from annual Ledger revenue');
   ensure(all.state.tax_demo.alerts?.items.every(item => item.delivered === false), 'A demo alert was sent');
   ensure(all.state.tax_demo.reminders?.items.every(item => item.delivered === false), 'A demo reminder was sent');
+  ensure(all.state.tax_demo.reminders?.items.length === 3 &&
+    all.state.tax_demo.reminders.items.every(item => item.period_label === '2026' && item.due_on === '2027-02-01' &&
+      [7, 3, 1].includes(item.days_before)), 'BA v2 annual notice schedule or 7/3/1 reminders missing');
   await view('reports');
   const vnd = amount => new Intl.NumberFormat('vi-VN').format(amount) + ' ₫';
   const profitTable = page.getByRole('table', { name: 'Lợi nhuận ngày' });
@@ -212,6 +219,8 @@ async page => {
   }
   await view('tax');
   await page.getByText('Tax API sandbox · không chính thức').waitFor();
+  await page.getByText('2026.2-draft').waitFor();
+  await page.getByText('2027-02-01').waitFor();
   const [pdf, pdfDownload] = await Promise.all([
     page.waitForResponse(response => response.url().includes('/tax/return-draft?format=pdf') && response.request().method() === 'GET'),
     page.waitForEvent('download'),

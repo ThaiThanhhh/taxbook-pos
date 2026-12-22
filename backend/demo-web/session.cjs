@@ -301,17 +301,17 @@ async function openSession() {
       },
       async taxalerts() {
         requireStep(taxParameter?.id, 'Demo parameter was not created.');
-        taxAlerts = await request('/tax/demo/threshold-alerts', { role: 'ADMIN', method: 'POST', status: 201,
-          body: { parameter_id: taxParameter.id, tax_year: 2026, threshold_vnd: 100000 } });
-        return taxAlerts;
+        taxAlerts = await request('/tax/demo/threshold-alerts/from-ba-config', { role: 'ADMIN', method: 'POST', status: 201,
+          body: { parameter_id: taxParameter.id, tax_year: 2026 } });
+        taxAlertHistory = await request('/tax/demo/threshold-alerts/history', { role: 'ADMIN' });
+        return { alerts: taxAlerts, history: taxAlertHistory };
       },
       async taxreminder() {
         requireStep(taxParameter?.id, 'Demo parameter was not created.');
-        const body = { parameter_id: taxParameter.id, filing_period: 'MONTH', period_label: '2026-10',
-          due_on: '2026-11-20', days_before: 7, timezone: 'Asia/Ho_Chi_Minh' };
-        await request('/tax/demo/reminders', { role: 'ADMIN', method: 'POST', status: 201, body });
+        taxReminderPlan = await request('/tax/demo/reminders/from-ba-config', { role: 'ADMIN', method: 'POST', status: 201,
+          body: { parameter_id: taxParameter.id, period_end: '2026-12-31', timezone: 'Asia/Ho_Chi_Minh' } });
         taxReminders = await request('/tax/demo/reminders', { role: 'ADMIN' });
-        return taxReminders;
+        return { plan: taxReminderPlan, reminders: taxReminders };
       },
       async reports() {
         const [dailyProfit, topProducts, cashflow] = await Promise.all([
@@ -441,14 +441,15 @@ async function openSession() {
       ]);
       return { ledger: entries.items, totals, day, month, bank: bank.items, snapshot, household,
         household_name: householdInfo.name, households: householdList,
-        tax_demo: household === A ? { parameter: taxParameter, confirmation: taxConfirmation, alerts: taxAlerts, reminders: taxReminders } : null,
+        tax_demo: household === A ? { parameter: taxParameter, confirmation: taxConfirmation, alerts: taxAlerts,
+          alert_history: taxAlertHistory, reminders: taxReminders, reminder_plan: taxReminderPlan } : null,
         reports: household === A ? reportsResult : null,
         sales: household === A ? [...sales].map(([id, value]) => ({ id, amount_vnd: value.amount_vnd,
           sector_code: value.sector_code, payments: value.payments, profile: value.profile, cancelled: value.cancelled })) : [],
         ocrEntries: household === A ? [...ocrEntries.values()] : [], expense: household === A ? expense : null, ocr: household === A ? ocr : null, matchedLine: household === A ? matchedLine : null, events: household === A ? events.slice(-100) : [] };
     }
     const taxConfirmationKey = randomUUID();
-    let taxConfirmation = null, taxAlerts = null, taxReminders = null;
+    let taxConfirmation = null, taxAlerts = null, taxAlertHistory = null, taxReminders = null, taxReminderPlan = null;
     async function returnDraft(format, household = A) {
       if (!['pdf','xlsx','csv'].includes(format)) throw Object.assign(new Error('format must be pdf, xlsx, or csv'), { status: 400 });
       if (household !== A) throw Object.assign(new Error('Tax return drafts are available only for demo household A.'), { status: 403 });

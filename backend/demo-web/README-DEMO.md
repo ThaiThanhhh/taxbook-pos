@@ -42,6 +42,12 @@ Trang **Snapshot kỳ thuế** cũng gọi Tax API sandbox thật: dùng paramet
 Nút PDF/XLSX tải file do backend tạo. Tất cả đều `official=false`; không gửi thông báo.
 Cluster local dùng đúng tên DB `taxbook_sales_test` theo guard của Tax sandbox.
 
+Cảnh báo và lịch nhắc trên màn thuế đọc cấu hình BA v2 `2026.2-draft` từ
+`tax/tax-params.v1.json`, cộng doanh thu năm ròng của hộ từ Ledger. Demo hiển thị phiên bản,
+khung doanh thu, hạn dự thảo, lịch nhắc 7/3/1 và lịch sử đổi trạng thái. Cấu hình còn
+`DRAFT_UNVERIFIED`; ngày nghỉ chỉ được dùng nếu được truyền vào fixture cấu hình. Không gửi
+thông báo thật và không coi hạn hiển thị là tư vấn pháp lý.
+
 Trang **Doanh thu bán hàng** nhận giao dịch qua Ledger API backend. Chọn Tạp hóa Hoa Mai,
 Quán cơm Bếp Nhà hoặc Tiệm sửa xe Minh Phát; giao dịch hỗ trợ chọn một trong bốn mã ngành
 được API nhận và chia tổng tiền giữa tiền mặt/chuyển khoản. Hai mã `RENTAL_AGENT` và

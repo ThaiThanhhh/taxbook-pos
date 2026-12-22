@@ -230,6 +230,15 @@ function taxDemoCard(demo) {
     ['Official', String(demo?.confirmation?.official ?? false)],
     ['Tax demo result', demo?.confirmation?.calculation ? JSON.stringify(demo.confirmation.calculation) : 'Chưa có'],
   ]));
+  const draftFiling = demo?.reminder_plan?.schedules?.[0];
+  panel.append(details('Lịch BA v2 · bản nháp', [
+    ['Phiên bản chính sách', demo?.reminder_plan?.policy_version ?? demo?.alerts?.policy_version ?? 'Chưa chạy'],
+    ['Doanh thu lũy kế năm', demo?.alerts?.revenue_vnd == null ? 'Chưa đọc' : money(Number(demo.alerts.revenue_vnd))],
+    ['Khung doanh thu', demo?.reminder_plan?.bracket_code ?? 'Chưa xác định'],
+    ['Hạn kê khai dự thảo', draftFiling?.due_on ?? 'Chưa tạo'],
+    ['Nhắc trước', draftFiling?.days_before?.map(day => `${day} ngày`).join(', ') ?? 'Chưa tạo'],
+    ['Thông báo gửi thật', 'Không · delivered=false'],
+  ]));
   const links = element('div', null, 'actions');
   for (const format of ['pdf','xlsx','csv']) {
     const link = element('a', `Tải bản nháp ${format.toUpperCase()}`);
@@ -242,6 +251,9 @@ function taxDemoCard(demo) {
   panel.append(table('Cảnh báo ngưỡng demo', ['Mức', 'Doanh thu', 'Ngưỡng', 'Đã gửi'], items(demo?.alerts).map(row => [
     row.alert_level, money(Number(row.revenue_vnd)), money(Number(row.threshold_vnd)), String(row.delivered),
   ]), 'Chưa tạo cảnh báo fixture.'));
+  panel.append(table('Lịch sử cảnh báo', ['Sự kiện', 'Trạng thái', 'Doanh thu'], items(demo?.alert_history).map(row => [
+    row.action, row.status, money(Number(row.revenue_vnd)),
+  ]), 'Chưa có thay đổi trạng thái cảnh báo.'));
   panel.append(table('Reminder demo', ['Kỳ', 'Hạn', 'Nhắc từ ngày', 'Múi giờ', 'Đã gửi'], items(demo?.reminders).map(row => [
     row.period_label, row.due_on, row.remind_on, row.timezone, String(row.delivered),
   ]), 'Chưa tạo lịch nhắc fixture.'));
