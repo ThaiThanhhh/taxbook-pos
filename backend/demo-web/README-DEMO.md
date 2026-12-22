@@ -53,8 +53,9 @@ Quán cơm Bếp Nhà hoặc Tiệm sửa xe Minh Phát; luồng Sales mẫu h�
 trong fixture giao dịch và chia tổng tiền giữa tiền mặt/chuyển khoản. Màn thuế đọc cấu hình
 BA v2 và gọi Tax Engine sandbox để tính preview cho cả sáu nhóm ngành và các khung B0–B3.
 Preview khung dùng doanh thu lịch sử giả lập, không thay đổi Ledger, mang nhãn `official=false`
-và không phải kết quả khai thuế.
-Reversal hiện là hủy toàn phần; hoàn tiền một phần chưa nằm trong API sandbox demo.
+và không phải kết quả khai thuế. Giao dịch hỗ trợ hoàn tiền một phần qua Ledger adapter,
+phân bổ tiền mặt trước rồi chuyển khoản, ghi điều chỉnh âm và giữ dòng bán gốc. Đây là
+fixture tích hợp Ledger; chưa phải API refund Sales/Payment đã phát hành.
 
 - [3 phút](docs/DEMO-SCRIPT-3MIN.md) · [5 phút](docs/DEMO-SCRIPT-5MIN.md) · [10 phút](docs/DEMO-SCRIPT-10MIN.md)
 - [Câu hỏi mentor](docs/MENTOR-QA.md) · [Phạm vi và PR](docs/FUNCTIONAL-SCOPE.md)
@@ -85,4 +86,4 @@ Kịch bản reset dữ liệu phiên, thử từng nút nghiệp vụ, rồi ch
 
 ## Kiểm tra từng chức năng
 
-Vào **Bảo mật và kiểm thử** rồi bấm từng nút **Chạy kiểm tra** để xem kết quả thực tế và tiến độ. Mỗi kiểm tra dùng schema tạm riêng, nên dữ liệu đang trình bày có thể tiếp tục sử dụng. Dùng **Kiểm tra cách ly dữ liệu** để chuẩn bị hộ B, sau đó chuyển hộ trên trang Sổ thu chi hoặc Snapshot. Nút **Chạy toàn bộ demo** chạy fixture chuẩn trên schema sạch; nút **Khôi phục dữ liệu demo** xóa dữ liệu phiên và đưa bảng nghiệm thu về 0/11.
+Vào **Bảo mật và kiểm thử** rồi bấm từng nút **Chạy kiểm tra** để xem kết quả thực tế và tiến độ. Mỗi kiểm tra dùng schema tạm riêng, nên dữ liệu đang trình bày có thể tiếp tục sử dụng. Dùng **Kiểm tra cách ly dữ liệu** để chuẩn bị hộ B, sau đó chuyển hộ trên trang Sổ thu chi hoặc Snapshot. Nút **Chạy toàn bộ demo** chạy fixture chuẩn trên schema sạch; nút **Khôi phục dữ liệu demo** xóa dữ liệu phiên và đưa bảng nghiệm thu về 0/12.

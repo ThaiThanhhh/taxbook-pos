@@ -55,6 +55,17 @@ async page => {
   await page.getByLabel('Giao dịch đã tạo').selectOption(second.result.sale_id);
   const cancelled = await act('cancel');
   ensure(cancelled.result.entries.some(row => row.amount_vnd === -50000), 'Reversal absent');
+  await page.getByLabel('Tổng giao dịch VNĐ').fill('100000');
+  await page.getByLabel('Tiền mặt VNĐ').fill('40000');
+  await page.getByLabel('Chuyển khoản VNĐ').fill('60000');
+  const refundable = await act('sale');
+  await page.getByLabel('Giao dịch đã tạo').selectOption(refundable.result.sale_id);
+  await page.getByLabel('Số tiền hoàn VNĐ').fill('40000');
+  const refund = await act('refund');
+  ensure(refund.result.amount_vnd === 40000, 'Partial refund amount mismatch');
+  ensure(refund.result.totals.revenue_vnd === refundable.state.totals.revenue_vnd - 40000, 'Refund did not reduce net revenue');
+  ensure(refund.state.ledger.some(row => row.ref_type === 'SALE_REFUND_PAYMENT' && row.type === 'CASH' && row.amount_vnd === -40000), 'Split-payment refund adjustment missing');
+  await capture('09-refund');
   await view('ledger');
   ensure(await page.getByRole('table', { name: 'Bảng bút toán' }).count() === 1, 'Ledger table missing');
   await page.getByLabel('Từ ngày').fill('2026-10-30');
@@ -108,7 +119,7 @@ async page => {
     page.getByRole('button', { name: 'Áp dụng' }).click(),
   ]);
   const aggregation = await filtered.json();
-  ensure(filtered.ok() && aggregation.totals.revenue_vnd === 150000 && aggregation.totals.entry_count === 5 &&
+  ensure(filtered.ok() && aggregation.totals.revenue_vnd === 210000 && aggregation.totals.entry_count === 7 &&
     aggregation.day.items[0].bucket === '2026-10-30' && aggregation.month.items[0].bucket === '2026-10', 'Aggregation mismatch');
 
   await view('tax');
@@ -116,11 +127,11 @@ async page => {
   ensure(first.result.status === 'DRAFT' && first.result.official === false && first.result.tax_result === null, 'Draft state mismatch');
   ensure((await act('snapshot')).result.id === first.result.id, 'Duplicate created another snapshot');
   const reload = await act('reload');
-  ensure(reload.result.snapshot.stale === false && reload.result.persisted_totals.revenue_vnd === '150000', 'Read from new pool failed');
+  ensure(reload.result.snapshot.stale === false && reload.result.persisted_totals.revenue_vnd === '210000', 'Read from new pool failed');
   await capture('03-snapshot-fresh');
   await act('edit');
   const checked = await act('check');
-  ensure(checked.result.stale === true && checked.result.source_revision === '8' && checked.result.current_source_revision === '9', 'Stale mismatch');
+  ensure(checked.result.stale === true && Number(checked.result.current_source_revision) === Number(checked.result.source_revision) + 1, 'Stale mismatch');
   await capture('04-snapshot-stale');
 
   await view('security');
@@ -150,13 +161,13 @@ async page => {
   } finally { release(); }
   await page.getByText('Đã lỗi thời · Stale').waitFor();
   await view('security');
-  for (let id = 1; id <= 11; id++) {
+  for (let id = 1; id <= 12; id++) {
     const [verified] = await Promise.all([
       page.waitForResponse(response => response.url().endsWith('/verify/' + id)),
       page.locator('[data-verify="' + id + '"]').click(),
     ]);
     ensure(verified.ok(), 'Acceptance ' + id + ': ' + JSON.stringify(await verified.json()));
-    await page.getByRole('heading', { name: 'Nghiệm thu ' + id + '/11', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Nghiệm thu ' + id + '/12', exact: true }).waitFor();
   }
   await capture('06-acceptance');
   const concurrent = await act('concurrent');
@@ -278,6 +289,6 @@ async page => {
   const unexpectedErrors = errors.filter(message => !message.includes('422'));
   ensure(expectedRejections.length === 1 && unexpectedErrors.length === 0 && unexpectedIssues.length === 0,
     'Browser errors: ' + JSON.stringify({ errors, issues }));
-  return { outcome: 'PASS', actions, routes: 15, acceptance: '11/11', taxDemo: 'confirm/alerts/reminders/PDF/XLSX/CSV PASS', expectedRejections, errors: unexpectedErrors, issues: unexpectedIssues, totals: all.result.totals,
+  return { outcome: 'PASS', actions, routes: 15, acceptance: '12/12', taxDemo: 'confirm/alerts/reminders/PDF/XLSX/CSV PASS', expectedRejections, errors: unexpectedErrors, issues: unexpectedIssues, totals: all.result.totals,
     revisions: [all.result.source_revision, all.result.current_revision] };
 }

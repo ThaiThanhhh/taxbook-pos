@@ -77,7 +77,7 @@ async function main() {
       response.writeHead(200, { 'Content-Type': draft.type, 'Content-Disposition': draft.disposition,
         'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
       response.end(draft.data);
-    } else if (request.method === 'POST' && /^\/action\/[a-z]+$/.test(target.pathname) || request.method === 'POST' && /^\/verify\/(?:[1-9]|10|11)$/.test(target.pathname)) {
+    } else if (request.method === 'POST' && /^\/action\/[a-z]+$/.test(target.pathname) || request.method === 'POST' && /^\/verify\/(?:[1-9]|1[0-2])$/.test(target.pathname)) {
       if (request.headers.origin !== origin || request.headers['content-type'] !== 'application/json') {
         return json(response, 403, { error: 'Yêu cầu phải đến từ trang demo cùng origin.' });
       }

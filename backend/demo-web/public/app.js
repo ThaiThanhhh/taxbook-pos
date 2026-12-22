@@ -14,7 +14,7 @@ const icons = {
 
 const views = {
   overview: { title: 'Tổng quan', subtitle: 'Hộ A · Kỳ demo tháng 10/2026', actions: ['run'] },
-  sales: { title: 'Doanh thu bán hàng', subtitle: 'Fixture Sales ghi sổ cùng transaction. Lệnh hủy tạo bút toán đảo.', actions: ['sale', 'duplicate', 'rollback', 'cancel'] },
+  sales: { title: 'Doanh thu bán hàng', subtitle: 'Fixture Sales ghi sổ cùng transaction. Hủy và hoàn tiền ghi bút toán điều chỉnh.', actions: ['sale', 'duplicate', 'rollback', 'cancel', 'refund'] },
   ledger: { title: 'Sổ thu chi', subtitle: 'Bút toán đã ghi trong kỳ demo của hộ A', actions: [] },
   expense: { title: 'Quản lý chi phí', subtitle: 'Khoản chi thủ công 20.000 VNĐ được ghi sổ ngay.', actions: ['expense'] },
   ocr: { title: 'Xác nhận OCR', subtitle: 'Dữ liệu OCR mẫu 30.000 VNĐ chỉ vào sổ sau khi xác nhận.', actions: ['ocr', 'confirm'] },
@@ -27,7 +27,7 @@ const views = {
 };
 
 const labels = {
-  sale: 'Tạo giao dịch mẫu', duplicate: 'Thử gửi trùng giao dịch', rollback: 'Thử rollback', cancel: 'Hủy giao dịch',
+  sale: 'Tạo giao dịch mẫu', duplicate: 'Thử gửi trùng giao dịch', rollback: 'Thử rollback', cancel: 'Hủy giao dịch', refund: 'Hoàn tiền một phần',
   summary: 'Tổng hợp Ledger', expense: 'Thêm chi phí', ocr: 'Tạo bản nháp OCR', confirm: 'Xác nhận OCR', import: 'Nhập CSV',
   upload: 'Tải CSV đã chọn', unmatch: 'Bỏ đối soát', match: 'Xác nhận đối soát', snapshot: 'Tạo snapshot', reload: 'Đọc lại bằng kết nối mới', edit: 'Thay đổi dữ liệu',
   check: 'Kiểm tra snapshot', isolation: 'Kiểm tra cách ly dữ liệu', concurrent: 'Thử ghi đồng thời',
@@ -63,6 +63,7 @@ const acceptance = [
   ['Fresh → Stale', 'Đổi note, giữ tiền, revision tăng'],
   ['Hai hộ demo', 'Truy cập chéo 404; A stale, B fresh'],
   ['Chạy toàn bộ demo', '150.000 ₫, 50.000 ₫, 5 bút toán'],
+  ['Hoàn tiền một phần', 'Bút toán hoàn cân bằng, giảm doanh thu, giữ sale gốc'],
 ].map(([name, expected]) => ({ name, expected, status: 'Chưa kiểm tra' }));
 
 function element(tag, text, className) {
@@ -431,7 +432,7 @@ function acceptancePanel() {
   progress.max = acceptance.length;
   progress.value = passed;
   progress.setAttribute('aria-label', 'Tiến độ nghiệm thu');
-  return [card('Nghiệm thu ' + passed + '/11', progress), table('Kiểm tra trên PostgreSQL',
+  return [card('Nghiệm thu ' + passed + '/' + acceptance.length, progress), table('Kiểm tra trên PostgreSQL',
     ['Chức năng','Thao tác','Trạng thái','Mong đợi','Thực tế / lỗi'], acceptance.map((test, index) => {
       const button = element('button', 'Chạy kiểm tra ' + (index + 1));
       button.disabled = busy;
@@ -456,6 +457,7 @@ async function trigger(action) {
   if (action === 'sale') body = { amount: Number(input.amount), sector: input.sector,
     cash: Number(input.cash), transfer: Number(input.transfer), profile: input.profile };
   if (['duplicate','cancel','match','unmatch','confirm'].includes(action)) body = { id: input.selection || undefined };
+  if (action === 'refund') body = { id: input.selection || undefined, amount_vnd: Number(input.refund_amount_vnd) };
   if (action === 'unmatch') body.unmatch = true;
   if (action === 'expense') body = { input: { ...input, amount_vnd: Number(input.amount_vnd) } };
   if (action === 'upload') {
@@ -504,7 +506,9 @@ function render() {
         control('amount','Tổng giao dịch VNĐ','number',150000), control('cash','Tiền mặt VNĐ','number',0),
         control('transfer','Chuyển khoản VNĐ','number',150000),
         control('selection','Giao dịch đã tạo','select',state?.sales?.at(-1)?.id ?? '',
-          [['','Chọn giao dịch'], ...(state?.sales ?? []).map(row => [row.id, money(row.amount_vnd) + (row.cancelled ? ' · Đã hủy' : '') + ' · ' + row.id.slice(0,8)])]));
+          [['','Chọn giao dịch'], ...(state?.sales ?? []).map(row => [row.id, money(row.amount_vnd) + (row.cancelled ? ' · Đã hủy' : '') +
+            (row.refunded_vnd ? ` · Đã hoàn ${money(row.refunded_vnd)}` : '') + ' · ' + row.id.slice(0,8)])]),
+        control('refund_amount_vnd','Số tiền hoàn VNĐ','number',40000));
       const profile = form.querySelector('[name="profile"]');
       const sector = form.querySelector('[name="sector"]');
       profile.addEventListener('change', () => { sector.value = profile.value === 'grocery' ? 'GOODS_DISTRIBUTION' : 'SERVICE'; });
@@ -517,7 +521,7 @@ function render() {
       const salesRows = items(state?.sales).map(sale => [demoShopNames[sale.profile] ?? sale.profile, sale.sector_code,
         money(sale.amount_vnd), money(sale.payments.filter(payment => payment.method === 'CASH').reduce((sum, payment) => sum + payment.amount_vnd, 0)),
         money(sale.payments.filter(payment => payment.method !== 'CASH').reduce((sum, payment) => sum + payment.amount_vnd, 0)),
-        sale.cancelled ? tag('Đã hủy · có reversal', 'warning') : tag('Đã ghi sổ', 'success')]);
+        sale.cancelled ? tag('Đã hủy · có reversal', 'warning') : sale.refunded_vnd ? tag(`Đã hoàn ${money(sale.refunded_vnd)}`, 'warning') : tag('Đã ghi sổ', 'success')]);
       return [form, card('Dữ liệu cửa hàng demo', element('p', 'Tạp hóa Hoa Mai: phân phối hàng hóa · Quán cơm Bếp Nhà: dịch vụ · Tiệm sửa xe Minh Phát: dịch vụ. Có thể ghi nhiều giao dịch ở các nhóm ngành được hỗ trợ và chia một giao dịch giữa tiền mặt/chuyển khoản. Dữ liệu chỉ ở PostgreSQL sandbox.')),
         table('Giao dịch theo cửa hàng', ['Cửa hàng', 'Ngành', 'Tổng', 'Tiền mặt', 'Chuyển khoản', 'Trạng thái'], salesRows),
         ledgerTable('Bút toán bán hàng, thanh toán và reversal', ledger.filter(row => /SALE|REVERSAL/.test(row.ref_type) || /SALE|REVERSAL/.test(row.type)))];

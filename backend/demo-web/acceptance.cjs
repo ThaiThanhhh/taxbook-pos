@@ -66,6 +66,20 @@ async function verify(test, number) {
       return result;
     },
     11: () => test.run(),
+    12: async () => {
+      const posted = await action('sale', { amount: 100000, cash: 40000, transfer: 60000, sector: 'SERVICE', profile: 'rice' });
+      const before = (await test.state()).totals;
+      const refunded = await action('refund', { id: posted.sale_id, amount_vnd: 40000 });
+      assert.equal(refunded.duplicate, false);
+      assert.equal(refunded.amount_vnd, 40000);
+      assert.equal(refunded.totals.revenue_vnd, before.revenue_vnd - 40000);
+      const rows = (await test.state()).ledger;
+      assert.ok(rows.some(row => row.ref_type === 'SALE_REFUND_SECTOR:SERVICE' && row.amount_vnd === -40000));
+      assert.ok(rows.some(row => row.ref_type === 'SALE_REFUND_PAYMENT' && row.type === 'CASH' && row.amount_vnd === -40000));
+      assert.ok(rows.some(row => (row.ref_type === 'SALE' || row.ref_type === 'SALE_SECTOR:SERVICE') && row.amount_vnd === 100000));
+      return { refund_vnd: refunded.amount_vnd, revenue_after_vnd: refunded.totals.revenue_vnd,
+        original_preserved: true, payout_method: 'CASH' };
+    },
   };
   return cases[number]();
 }
