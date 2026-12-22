@@ -2,7 +2,7 @@
 
 ## Tích hợp PR #92 và hoàn tiền sandbox — 22/12/2026
 
-Đã fetch PR #92 ở HEAD `018a9bbcc2cd69552f83984d091f494465fa660d` và xác nhận các tích hợp Ledger/Tax/Reports cùng CI hiện có. Bản demo cục bộ bao gồm thay đổi chưa push trong `backend/demo-web/`; vì vậy kết quả browser bên dưới chưa phải CI của SHA này.
+Đã fetch và cập nhật PR #92; mã nguồn tích hợp đã push tới HEAD `970b1023d286c7b5b67a11b7598d34cb187decc0`. Kết quả browser và PostgreSQL dưới đây chạy trên nhánh đó tại máy local.
 
 | Kiểm tra | Kết quả |
 | --- | --- |
@@ -12,7 +12,7 @@
 | `RUN-TESTS.ps1 -SkipInstall` | PASS: build, lint, unit, Ledger/Tax, migration rehearsal 3/3, demo ledger và `npm audit --omit=dev` (0 vulnerabilities). Jest: 268 pass, 93 skip; Ledger/Tax: 131/131 pass; Reports: 4 pass, 1 skip do runner dùng DB tên ngẫu nhiên. |
 | Reports PostgreSQL riêng | PASS 1/1 khi chạy trên `taxbook_sales_test`; kiểm tra daily profit, top products, cashflow và household isolation. |
 | Lint | PASS, giữ một warning có sẵn ở `sales-sync-review.repository.integration.spec.ts` về `deviceId` chưa dùng. |
-| GitHub Actions PR #92, SHA `018a9bb` | CI/OpenAPI PASS, Backend Ledger & Tax PASS. Backend Sales/Invoice/Catalog FAIL: cleanup test cố xóa tax parameter đã APPROVED (DB trigger chặn) và Invoice outbox test nhận record khác thay vì ID vừa enqueue. Mobile FAIL: 21 golden UI assertions; 761 tests pass. Đây là các suite thuộc module thành viên khác, chưa sửa trong phạm vi này. |
+| GitHub Actions PR #92, SHA `970b102` | [CI/OpenAPI PASS · 51051783811](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51051783811); [Backend Ledger & Tax PASS · 51051783892](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51051783892), gồm build, lint, PostgreSQL 16, migration, demo, audit và benchmark; [Sales/Invoice/Catalog FAIL · 51051783875](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51051783875), cleanup xóa tax parameter APPROVED bị trigger chặn và outbox test lấy nhầm ID; [Mobile FAIL · 51051783959](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51051783959), `flutter analyze` PASS nhưng full suite có 21 golden UI mismatch, 761 tests pass. Hai suite fail tồn tại trên HEAD trước các commit demo của lượt này; chưa sửa code Sales/Mobile do thuộc module thành viên khác. |
 
 Ảnh browser: [nghiệm thu 12/12](../screenshots/06-acceptance.png), [hoàn tiền một phần](../screenshots/09-refund.png), [dashboard](../screenshots/01-dashboard.png). PR #92 vẫn Draft và chưa merge.
 
