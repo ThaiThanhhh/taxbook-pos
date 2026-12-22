@@ -123,3 +123,24 @@ Mở [http://127.0.0.1:4317](http://127.0.0.1:4317). Trên **Kịch bản tự �
 - **DB owner/mentor:** migration production plan, review/approval PR #83 và các PR stacked theo dependency; mentor có thể xem demo sandbox nhưng không xem đó là tax/legal acceptance.
 
 Không cần chờ các bên trên để xem/chạy Web Demo. Cần họ để bật API/nghiệp vụ chính thức, hợp nhất dependency, chạy E2E hệ thống và đưa PR vào main.
+
+## Cập nhật xác minh — 22/12/2026
+
+### BA Tax v2 và PR #85
+
+Đã nhập nguyên trạng nguồn BA mới nhất `ngoc-thai/BA-lead` tại commit `e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9` vào đúng đường dẫn `tax/tax-params.v1.json` (SHA-256 `404049E6535FDAE8BBB944C2051DDD69B2538900E004B77629E67C28CA7C63BD`). Bộ test vector được lấy từ `docs/test-plan/tax-test-vectors.csv` (SHA-256 `975E3FDF3A337596F9DE10F883049C10A1E540D288B9C608F34028EFFB142EB6`). CSV nguồn có TV-01 đến TV-06; TV-07 đến TV-17 không có trong file này, nên không được báo là vector BA đã xác minh. Những ca còn lại mang nhãn DV và là ca dẫn xuất.
+
+PR #85 hiện vẫn Draft, base `codex/tax-api-contract-pr`, head `bbee268aef37b19f1ea7c5ded4cddd08457649c5`. Hai commit mới đã push:
+
+- `36031a2085165403ca7bd4df465634832ac904ab` — nhập cấu hình và vectors BA nguyên trạng.
+- `bbee268aef37b19f1ea7c5ded4cddd08457649c5` — adapter schema v2 cho engine, test sáu nhóm ngành, B0–B3 và activity đặc biệt.
+
+Adapter giữ `DRAFT_UNVERIFIED`, không gán phê duyệt pháp lý. Các chính sách chưa được BA chốt (phân bổ doanh thu chưa phân ngành, lỗ, chi phí thiếu ngành) được ghi thành giả định draft có thể cấu hình. Chưa có state/contract đủ căn cứ để tuyên bố khóa phương pháp qua ranh giới khung hoặc cadence kê khai B3 đã hoàn tất.
+
+CI trên đúng head `bbee268aef37b19f1ea7c5ded4cddd08457649c5` đã xanh: [backend run 51017955817](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51017955817) và [CI run 51017955825](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51017955825). Kiểm thử local trên PostgreSQL cô lập: build PASS; lint PASS (có một warning có sẵn `deviceId` chưa dùng trong Sales review test); Jest 126/126; Ledger + Tax network PostgreSQL 93/93; migration rehearsal 3/3; `npm audit --omit=dev --audit-level=moderate` 0 vulnerability. OpenAPI lint PASS với 22 warning vốn có trên toàn hợp đồng.
+
+### Demo Chrome và giới hạn tích hợp
+
+Ngày 22/12, Chrome đã mở `http://127.0.0.1:4317`; port 4317 tiếp tục được giữ hoạt động. Chạy nút **Chạy toàn bộ demo** trả HTTP 200 và `verified=true`; tổng thu 150.000₫, chi 50.000₫, 5 bút toán. Response xác nhận reversal, replay không ghi trùng, CSV match do người dùng xác nhận, snapshot đọc lại từ pool PostgreSQL rồi thành stale sau chỉnh Ledger, household B không đọc được dữ liệu hộ A, cảnh báo/reminder không gửi (`delivered=false`) và reports demo. Đây là backend demo hiện tại của PR #83; nó chưa lấy adapter mới của #85 vào Tax UI và vẫn dùng `WEB_DEMO_FIXTURE` cũ với bốn nhóm ngành. Không mô tả giao diện hiện tại như đã trình diễn sáu nhóm hoặc B0–B3; việc đó cần tích hợp #85 vào nhánh demo và chạy Browser E2E lại.
+
+Ảnh chụp toàn trang đã được hiển thị trong phiên làm việc. Full UI E2E sau khi tích hợp #85, file tải PDF/XLSX thực trong lượt này và Flutter suite chưa được chạy lại. Không có thay đổi nào được push vào main, không merge PR và không sửa code Sales/Mobile.
