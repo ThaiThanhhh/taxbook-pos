@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, Module, NotFoundException, Param, Post, Query, ServiceUnavailableException, StreamableFile, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, HttpCode, Module, NotFoundException, Param, Post, Query, ServiceUnavailableException, StreamableFile, UseGuards } from '@nestjs/common';
 import { DraftSnapshotReader } from './draft-snapshot-reader';
 import { TaxPeriodService } from './tax-period.service';
 import { LedgerModule } from '../ledger/ledger.module';
@@ -8,8 +8,10 @@ import { IsDateString, IsOptional, Matches } from 'class-validator';
 import { resolve } from 'node:path';
 import { loadParams, selectParams } from './tax-params';
 import { assertTaxDemoEnvironment, TaxDemoService } from './tax-demo';
-import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoReminderScheduleDto, TaxDemoThresholdAlertsDto, TaxDemoThresholdDto } from './tax-demo.dto';
-import { buildTaxDemoPdf, buildTaxDemoXlsx } from './tax-demo-return';
+import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoReminderScheduleDto, TaxDemoThresholdAlertsDto, TaxDemoThresholdDto, TaxParameterAdminDto, TaxPeriodCalculateDto, TaxPeriodCreateDto, TaxPeriodPinParameterDto } from './tax-demo.dto';
+import { TaxParameterAdminService } from './tax-parameter-admin.service';
+import { calculateDraftTaxV2 } from './tax-engine-v2';
+import { buildTaxDemoCsv, buildTaxDemoPdf, buildTaxDemoXlsx } from './tax-demo-return';
 
 class TaxParamsQuery {
   @IsOptional() @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) as_of?: string;
@@ -18,14 +20,112 @@ class TaxParamsQuery {
 @Controller('tax')
 @UseGuards(LedgerAuthGuard)
 export class TaxController {
-  constructor(private readonly periodsService: TaxPeriodService, private readonly demo: TaxDemoService) {}
+  constructor(private readonly periodsService: TaxPeriodService, private readonly demo: TaxDemoService,
+    private readonly parameterAdmin: TaxParameterAdminService) {}
 
   @Get('periods')
-  async periods(@CurrentUser() user: Principal) {
-    return this.periodsService.list(user.household_id);
+  async periods(@CurrentUser() user: Principal, @Query('cursor') cursor?: string, @Query('limit') limit?: string) {
+    return this.periodsService.list(user.household_id, { cursor, limit: limit === undefined ? undefined : Number(limit) });
+  }
+  @Post('periods')
+  createPeriod(@CurrentUser() user: Principal, @Body() body: TaxPeriodCreateDto,
+    @Headers('idempotency-key') key: string) {
+    if (!key) throw new BadRequestException('Idempotency-Key is required');
+    return this.periodsService.create(user.household_id, user.role, body, key);
+  }
+  @Get('periods/:period_id')
+  period(@CurrentUser() user: Principal, @Param('period_id') periodId: string) {
+    return this.periodsService.get(user.household_id, periodId);
+  }
+  @Get('periods/:period_id/audit')
+  periodAudit(@CurrentUser() user: Principal, @Param('period_id') periodId: string) {
+    return this.periodsService.auditHistory(user.household_id, periodId);
+  }
+  @Post('periods/:period_id/calculate')
+  @HttpCode(200)
+  async calculateOfficialPeriod(@CurrentUser() user: Principal, @Param('period_id') periodId: string) {
+    const period = await this.periodsService.get(user.household_id, periodId);
+    if (period.status !== 'DRAFT') throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Confirmed period cannot be changed' });
+    await this.periodsService.recordAudit(user.household_id, user.role, periodId, 'OFFICIAL_CALCULATION_BLOCKED', { reason: 'NO_APPROVED_TAX_ENGINE' });
+    throw new ConflictException({ code: 'TAX_POLICY_UNAPPROVED', message: 'Official calculation is disabled until BA tax policy is approved; use the sandbox draft API' });
+  }
+  @Post('periods/:period_id/confirm')
+  @HttpCode(200)
+  async confirmOfficialPeriod(@CurrentUser() user: Principal, @Param('period_id') periodId: string) {
+    const period = await this.periodsService.get(user.household_id, periodId);
+    if (period.status !== 'DRAFT') throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Period is already confirmed' });
+    await this.periodsService.recordAudit(user.household_id, user.role, periodId, 'OFFICIAL_CONFIRMATION_BLOCKED', { reason: 'NO_APPROVED_TAX_ENGINE' });
+    throw new ConflictException({ code: 'TAX_POLICY_UNAPPROVED', message: 'Official confirmation is disabled until BA tax policy is approved; use the sandbox draft API' });
+  }
+  @Post('periods/:period_id/parameter')
+  @HttpCode(200)
+  async pinDraftParameter(@CurrentUser() user: Principal, @Param('period_id') periodId: string, @Body() body: TaxPeriodPinParameterDto) {
+    assertTaxDemoEnvironment();
+    if (user.role !== 'ADMIN') throw new ForbiddenException();
+    return this.periodsService.pinDraftParameter(user.household_id, user.role, periodId, body.parameter_id);
+  }
+  @Get('demo/snapshots/:snapshot_id')
+  async snapshotFreshness(@CurrentUser() user: Principal, @Param('snapshot_id') snapshotId: string) {
+    assertTaxDemoEnvironment();
+    if (user.role !== 'ADMIN') throw new ForbiddenException();
+    return this.periodsService.readSnapshot(user.household_id, snapshotId);
+  }
+  @Post('demo/periods/:period_id/calculate')
+  @HttpCode(200)
+  async calculatePeriodDraft(@CurrentUser() user: Principal, @Param('period_id') periodId: string, @Body() body: TaxPeriodCalculateDto) {
+    assertTaxDemoEnvironment();
+    if (user.role !== 'ADMIN') throw new ForbiddenException();
+    const [period, snapshot, parameter] = await Promise.all([
+      this.periodsService.get(user.household_id, periodId),
+      this.periodsService.readSnapshot(user.household_id, body.snapshot_id),
+      this.parameterAdmin.getDraftForCalculation(user, body.parameter_id),
+    ]);
+    if (period.status !== 'DRAFT') throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Confirmed period cannot be recalculated' });
+    if (period.param_set_id !== body.parameter_id || snapshot.param_set_id !== body.parameter_id || snapshot.period_id !== periodId) {
+      throw new ConflictException({ code: 'PARAMETER_MISMATCH', message: 'Period and snapshot must pin the supplied parameter version' });
+    }
+    if (snapshot.stale) throw new ConflictException({ code: 'SNAPSHOT_STALE', message: 'Rebuild the Ledger snapshot before calculating', details: snapshot.stale_reasons });
+    if (parameter.legacy) throw new ConflictException('Tax Engine v2 requires schema_version 2');
+    const calculationInput = body.calculation_input as unknown as Parameters<typeof calculateDraftTaxV2>[1];
+    if (calculationInput.as_of !== period.end_date) throw new ConflictException('calculation_input.as_of must equal period end_date');
+    const result = calculateDraftTaxV2(parameter, calculationInput);
+    const periodRevenue = result.activity_lines.reduce((sum, line) => sum + line.period_revenue_vnd, 0);
+    if (periodRevenue !== snapshot.totals.revenue_vnd) {
+      throw new ConflictException({ code: 'SNAPSHOT_INPUT_MISMATCH', message: 'Draft calculation revenue must equal the persisted period snapshot' });
+    }
+    await this.periodsService.recordAudit(user.household_id, user.role, periodId, 'DRAFT_TAX_CALCULATED', {
+      snapshot_id: snapshot.id, parameter_id: body.parameter_id, parameter_version: parameter.version,
+      revenue_vnd: result.revenue_ytd_vnd, official: false,
+    });
+    return { period_id: periodId, snapshot_id: snapshot.id, parameter_id: body.parameter_id,
+      status: 'DRAFT_PREVIEW', official: false, stale: false, calculation: result };
+  }
+  @Post('demo/periods/:period_id/confirm')
+  @HttpCode(200)
+  async confirmV2Draft(@CurrentUser() user: Principal, @Param('period_id') periodId: string,
+    @Body() body: TaxPeriodCalculateDto, @Headers('idempotency-key') key: string) {
+    assertTaxDemoEnvironment();
+    if (user.role !== 'ADMIN') throw new ForbiddenException();
+    if (!key) throw new BadRequestException('Idempotency-Key is required');
+    const [period, snapshot, parameter] = await Promise.all([
+      this.periodsService.get(user.household_id, periodId),
+      this.periodsService.readSnapshot(user.household_id, body.snapshot_id),
+      this.parameterAdmin.getDraftForCalculation(user, body.parameter_id),
+    ]);
+    if (period.param_set_id !== body.parameter_id || snapshot.param_set_id !== body.parameter_id || snapshot.period_id !== periodId) {
+      throw new ConflictException({ code: 'PARAMETER_MISMATCH', message: 'Period and snapshot must pin the supplied parameter version' });
+    }
+    if (snapshot.stale) throw new ConflictException({ code: 'SNAPSHOT_STALE', message: 'Rebuild the Ledger snapshot before confirmation', details: snapshot.stale_reasons });
+    if (parameter.legacy) throw new ConflictException('Tax Engine v2 requires schema_version 2');
+    return this.demo.confirmDraftV2(user, { period_id: periodId, snapshot_id: body.snapshot_id,
+      parameter_id: body.parameter_id, calculation_input: body.calculation_input as unknown as Parameters<typeof calculateDraftTaxV2>[1] }, parameter, key);
   }
   @Get('params')
   async params(@Query() query: TaxParamsQuery) {
+    let stored;
+    try { stored = await this.parameterAdmin.effective(query.as_of ?? new Date().toISOString().slice(0, 10)); }
+    catch (error) { console.error(error); throw new ServiceUnavailableException('Approved tax configuration is invalid'); }
+    if (stored) return stored.raw;
     let params;
     try { params = await loadParams(resolve(process.env.TAX_CONFIG_DIR ?? '../config/tax')); }
     catch (error) { console.error(error); throw new ServiceUnavailableException('Tax configuration unavailable'); }
@@ -60,6 +160,7 @@ export class TaxController {
   }
 
   @Post('demo/periods/:period_id/snapshot')
+  @HttpCode(200)
   async prepareDemoSnapshot(@CurrentUser() user: Principal, @Param('period_id') periodId: string) {
     assertTaxDemoEnvironment();
     if (user.role !== 'ADMIN') throw new ForbiddenException();
@@ -81,7 +182,18 @@ export class TaxController {
         disposition: `attachment; filename="tax-return-demo-${periodId}.xlsx"`,
       });
     }
-    throw new BadRequestException('format must be pdf or xlsx');
+    if (format === 'csv') {
+      return new StreamableFile(buildTaxDemoCsv(data), {
+        type: 'text/csv; charset=utf-8', disposition: `attachment; filename="tax-return-demo-${periodId}.csv"`,
+      });
+    }
+    throw new BadRequestException('format must be pdf, xlsx, or csv');
+  }
+
+  @Get('periods/:period_id/return-draft')
+  downloadPeriodReturn(@CurrentUser() user: Principal, @Param('period_id') periodId: string,
+    @Query('format') format = 'pdf') {
+    return this.downloadDemoReturn(user, periodId, format);
   }
 
   @Post('demo/threshold-preview')
@@ -108,5 +220,23 @@ export class TaxController {
   listDemoReminders(@CurrentUser() user: Principal) { return this.demo.listReminders(user); }
 }
 
-@Module({ imports: [LedgerModule], controllers: [TaxController], providers: [LedgerAuthGuard, TaxPeriodService, DraftSnapshotReader, TaxDemoService], exports: [TaxPeriodService] })
+@Controller('admin/tax-param-sets')
+@UseGuards(LedgerAuthGuard)
+export class TaxParameterAdminController {
+  constructor(private readonly parameters: TaxParameterAdminService) {}
+  @Get() list(@CurrentUser() user: Principal) { return this.parameters.list(user); }
+  @Post() create(@CurrentUser() user: Principal, @Body() body: TaxParameterAdminDto,
+    @Headers('idempotency-key') key: string) {
+    if (!key) throw new BadRequestException('Idempotency-Key is required');
+    return this.parameters.createDraft(user, body as unknown as Record<string, unknown>, key);
+  }
+  @Get(':parameter_id') get(@CurrentUser() user: Principal, @Param('parameter_id') id: string) {
+    return this.parameters.get(user, id);
+  }
+  @Get(':parameter_id/audit') audit(@CurrentUser() user: Principal, @Param('parameter_id') id: string) {
+    return this.parameters.audit(user, id);
+  }
+}
+
+@Module({ imports: [LedgerModule], controllers: [TaxController, TaxParameterAdminController], providers: [LedgerAuthGuard, TaxPeriodService, DraftSnapshotReader, TaxDemoService, TaxParameterAdminService], exports: [TaxPeriodService] })
 export class TaxModule {}

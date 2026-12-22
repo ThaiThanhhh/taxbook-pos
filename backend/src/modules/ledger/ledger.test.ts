@@ -95,6 +95,7 @@ before(async () => {
   await database.transaction(client => client.query(migration));
   await database.transaction(async client => client.query(await readFile(resolve('migrations/proposals/snapshot-list-index.sql'),'utf8')));
   await database.transaction(async client => client.query(await readFile(resolve('migrations/proposals/tax-demo-confirmation.sql'),'utf8')));
+  await database.transaction(async client => client.query(await readFile(resolve('migrations/proposals/tax-api-audit.sql'),'utf8')));
   app = await createApp(database);
   await app.listen(0, '127.0.0.1');
   base = `${await app.getUrl()}/api/v1`;
@@ -117,10 +118,162 @@ test('tax period API preserves OpenAPI states and isolates households', async ()
   await database.query("INSERT INTO tax_period (id,household_id,label,start_date,end_date) VALUES ($1,'period-house','2026-Q4','2026-10-01','2026-12-31')", [id]);
   const result = await request('/tax/periods', { household: 'period-house' });
   assert.equal(result.status, 200);
-  assert.deepEqual(result.body.items, [{ id, label: '2026-Q4', start_date: '2026-10-01', end_date: '2026-12-31', status: 'DRAFT' }]);
+  assert.deepEqual(result.body.items, [{ id, label: '2026-Q4', start_date: '2026-10-01', end_date: '2026-12-31', status: 'DRAFT', revenue_vnd: 0, vat_vnd: 0, pit_vnd: 0 }]);
+  assert.equal(result.body.next_cursor, null);
   assert.deepEqual((await request('/tax/periods', { household: 'other-house' })).body.items, []);
   assert.equal((await request('/tax/periods', { auth: null })).status, 401);
   assert.equal((await request('/tax/periods', { role: 'STAFF' })).status, 403);
+});
+
+test('tax period create is household-scoped, idempotent, paginated and auditable on PostgreSQL', async () => {
+  const body = { label: '2026-API-A', start_date: '2026-01-01', end_date: '2026-03-31' };
+  const key = randomUUID();
+  const created = await request('/tax/periods', { method: 'POST', body, key, household: 'tax-api-house', role: 'OWNER' });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.status, 'DRAFT');
+  assert.equal(created.body.official, false);
+  assert.deepEqual(await request('/tax/periods', { method: 'POST', body, key, household: 'tax-api-house', role: 'OWNER' }), created);
+  assert.equal((await request('/tax/periods', { method: 'POST', body, key: randomUUID(), household: 'tax-api-house' })).status, 409);
+  assert.equal((await request('/tax/periods', { method: 'POST', body, key: randomUUID(), role: 'STAFF' })).status, 403);
+  const detail = await request(`/tax/periods/${created.body.id}`, { household: 'tax-api-house' });
+  assert.equal(detail.status, 200);
+  assert.equal(detail.body.label, body.label);
+  assert.equal((await request(`/tax/periods/${created.body.id}`, { household: 'another-tax-house' })).status, 404);
+  const audit = await request(`/tax/periods/${created.body.id}/audit`, { household: 'tax-api-house' });
+  assert.equal(audit.status, 200);
+  assert.equal(audit.body.items[0].action, 'PERIOD_CREATED');
+  assert.equal((await request('/tax/periods', { method: 'POST', body: { label: '2026-API-B', start_date: '2026-04-01', end_date: '2026-06-30' }, key: randomUUID(), household: 'tax-api-house' })).status, 201);
+  const pageOne = await request('/tax/periods?limit=1', { household: 'tax-api-house' });
+  assert.equal(pageOne.status, 200);
+  assert.equal(pageOne.body.items.length, 1);
+  assert.equal(typeof pageOne.body.next_cursor, 'string');
+  const pageTwo = await request(`/tax/periods?limit=1&cursor=${encodeURIComponent(pageOne.body.next_cursor)}`, { household: 'tax-api-house' });
+  assert.equal(pageTwo.status, 200);
+  assert.equal(pageTwo.body.items.length, 1);
+  assert.notEqual(pageOne.body.items[0].id, pageTwo.body.items[0].id);
+});
+
+test('Admin parameter API stores only immutable-version drafts and exposes audit without household data', async () => {
+  const oldEnabled = process.env.TAX_DEMO_ENABLED; const oldUrl = process.env.DATABASE_URL;
+  process.env.TAX_DEMO_ENABLED = 'true';
+  process.env.DATABASE_URL = 'postgresql://127.0.0.1/taxbook_sales_test';
+  try {
+    const fixture = JSON.parse(await readFile(resolve('../config/tax/fixtures/tax-params.2026.2-draft.fixture.json'), 'utf8'));
+    fixture.version = `api-draft-${randomUUID()}`;
+    fixture.status = 'APPROVED'; fixture.approved_by = 'caller-must-not-approve';
+    const key = randomUUID();
+    const created = await request('/admin/tax-param-sets', { method: 'POST', body: fixture, key, role: 'ADMIN' });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(created.body.status, 'DRAFT_UNVERIFIED');
+    assert.equal(created.body.official, false);
+    assert.equal(created.body.approved_by, null);
+    assert.deepEqual(await request('/admin/tax-param-sets', { method: 'POST', body: fixture, key, role: 'ADMIN' }), created);
+    assert.equal((await request('/admin/tax-param-sets', { role: 'OWNER' })).status, 403);
+    const stored = await database.query('SELECT status,approved_by,payload FROM tax_param_set WHERE id=$1', [created.body.id]);
+    assert.equal(stored.rows[0].status, 'DRAFT_UNVERIFIED');
+    assert.equal(stored.rows[0].approved_by, null);
+    const audit = await request(`/admin/tax-param-sets/${created.body.id}/audit`, { role: 'ADMIN' });
+    assert.equal(audit.status, 200);
+    assert.equal(audit.body.items[0].action, 'PARAMETER_DRAFT_CREATED');
+    assert.equal((await request('/tax/params?as_of=2026-12-21')).status, 404);
+    const approvedId = randomUUID();
+    const approved = { ...fixture, id: approvedId, version: `approved-test-${approvedId}`, status: 'APPROVED', approved_by: 'test-fixture-only', effective_from: '2027-01-01' };
+    await database.query(`INSERT INTO tax_param_set(id,version,effective_from,effective_to,status,approved_by,payload)
+      VALUES ($1,$2,$3,$4,'APPROVED',$5,$6::jsonb)`, [approvedId, approved.version, approved.effective_from,
+      approved.effective_to, approved.approved_by, JSON.stringify(approved)]);
+    const selected = await request('/tax/params?as_of=2027-01-01');
+    assert.equal(selected.status, 200);
+    assert.equal(selected.body.version, approved.version);
+    assert.equal(selected.body.status, 'APPROVED');
+  } finally {
+    if (oldEnabled === undefined) delete process.env.TAX_DEMO_ENABLED; else process.env.TAX_DEMO_ENABLED = oldEnabled;
+    if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
+  }
+});
+
+test('Tax v2 draft lifecycle recalculates fresh Ledger input, refuses stale snapshots and confirms only in sandbox', async () => {
+  const oldEnabled = process.env.TAX_DEMO_ENABLED; const oldUrl = process.env.DATABASE_URL;
+  process.env.TAX_DEMO_ENABLED = 'true'; process.env.DATABASE_URL = 'postgresql://127.0.0.1/taxbook_sales_test';
+  try {
+    const fixture = JSON.parse(await readFile(resolve('../config/tax/fixtures/tax-params.2026.2-draft.fixture.json'), 'utf8'));
+    fixture.version = `period-v2-${randomUUID()}`;
+    const parameter = await request('/admin/tax-param-sets', { method: 'POST', key: randomUUID(), role: 'ADMIN', body: fixture });
+    assert.equal(parameter.status, 201);
+    const household = `tax-v2-api-${randomUUID()}`;
+    const period = await request('/tax/periods', { method: 'POST', key: randomUUID(), household, role: 'ADMIN',
+      body: { label: '2026-FY', start_date: '2026-01-01', end_date: '2026-12-31' } });
+    assert.equal(period.status, 201);
+    const pin = await request(`/tax/periods/${period.body.id}/parameter`, { method: 'POST', role: 'ADMIN', household,
+      body: { parameter_id: parameter.body.id } });
+    assert.equal(pin.status, 200);
+    const official = await request(`/tax/periods/${period.body.id}/calculate`, { method: 'POST', role: 'ADMIN', household });
+    assert.equal(official.status, 409);
+    assert.equal(official.body.error.code, 'TAX_POLICY_UNAPPROVED');
+    const ledger = app.get(LedgerService);
+    const saleOne = { sale_id: `sale-${randomUUID()}`, entry_date: '2026-10-01', amount_vnd: 2_000_000_000,
+      sector_code: 'SERVICE', payments: [{ method: 'CASH' as const, amount_vnd: 2_000_000_000 }] };
+    await ledger.recordSale(household, saleOne);
+    const snapshotOne = await request(`/tax/demo/periods/${period.body.id}/snapshot`, { method: 'POST', role: 'ADMIN', household });
+    assert.equal(snapshotOne.status, 200);
+    const makeInput = (saleIds: string[]) => ({ as_of: '2026-12-31', pit_method: 'RATIO',
+      ytd_revenue_by_activity: {}, ytd_eligible_expense_by_activity: {}, period_expenses: [],
+      period_revenue_events: saleIds.map((id, index) => ({ id, kind: 'SALE', activity_code: 'SERVICE', amount_vnd: index === 0 ? 2_000_000_000 : 100 })),
+      previously_declared_vat_vnd: 0, previously_declared_pit_vnd: 0 });
+    const preview = await request(`/tax/demo/periods/${period.body.id}/calculate`, { method: 'POST', role: 'ADMIN', household,
+      body: { snapshot_id: snapshotOne.body.id, parameter_id: parameter.body.id, calculation_input: makeInput([saleOne.sale_id]) } });
+    assert.equal(preview.status, 200);
+    assert.equal(preview.body.official, false);
+    assert.equal(preview.body.calculation.revenue_ytd_vnd, 2_000_000_000);
+    const saleTwo = { ...saleOne, sale_id: `sale-${randomUUID()}`, amount_vnd: 100,
+      payments: [{ method: 'CASH' as const, amount_vnd: 100 }] };
+    await ledger.recordSale(household, saleTwo);
+    const stale = await request(`/tax/demo/snapshots/${snapshotOne.body.id}`, { role: 'ADMIN', household });
+    assert.equal(stale.status, 200);
+    assert.equal(stale.body.stale, true);
+    assert.ok(stale.body.stale_reasons.includes('LEDGER_REVISION_CHANGED'));
+    const blocked = await request(`/tax/demo/periods/${period.body.id}/calculate`, { method: 'POST', role: 'ADMIN', household,
+      body: { snapshot_id: snapshotOne.body.id, parameter_id: parameter.body.id, calculation_input: makeInput([saleOne.sale_id]) } });
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.body.error.code, 'SNAPSHOT_STALE');
+    const snapshotTwo = await request(`/tax/demo/periods/${period.body.id}/snapshot`, { method: 'POST', role: 'ADMIN', household });
+    assert.equal(snapshotTwo.status, 200);
+    const calculationInput = makeInput([saleOne.sale_id, saleTwo.sale_id]);
+    const calculated = await request(`/tax/demo/periods/${period.body.id}/calculate`, { method: 'POST', role: 'ADMIN', household,
+      body: { snapshot_id: snapshotTwo.body.id, parameter_id: parameter.body.id, calculation_input: calculationInput } });
+    assert.equal(calculated.status, 200);
+    assert.equal(calculated.body.calculation.revenue_ytd_vnd, 2_000_000_100);
+    const confirmationBody = { snapshot_id: snapshotTwo.body.id, parameter_id: parameter.body.id, calculation_input: calculationInput };
+    const confirmKey = randomUUID();
+    const confirmed = await request(`/tax/demo/periods/${period.body.id}/confirm`, { method: 'POST', role: 'ADMIN', household,
+      key: confirmKey, body: confirmationBody });
+    assert.equal(confirmed.status, 200);
+    assert.equal(confirmed.body.status, 'DEMO_CONFIRMED');
+    assert.equal(confirmed.body.official, false);
+    assert.equal(confirmed.body.draft_input.pit_method, 'RATIO');
+    assert.equal(confirmed.body.draft_input.period_revenue_events.length, 2);
+    assert.deepEqual(await request(`/tax/demo/periods/${period.body.id}/confirm`, { method: 'POST', role: 'ADMIN', household,
+      key: confirmKey, body: confirmationBody }), confirmed);
+    const audit = await request(`/tax/periods/${period.body.id}/audit`, { role: 'ADMIN', household });
+    assert.ok(audit.body.items.some((event: any) => event.action === 'DEMO_TAX_CONFIRMED'));
+    const returned = await fetch(`${base}/tax/periods/${period.body.id}/return-draft?format=xlsx`, {
+      headers: { authorization: `Bearer ${token(household, 'ADMIN')}` },
+    });
+    assert.equal(returned.status, 200);
+    assert.match(returned.headers.get('content-type') ?? '', /spreadsheetml/);
+    const csvReturn = await fetch(`${base}/tax/periods/${period.body.id}/return-draft?format=csv`, {
+      headers: { authorization: `Bearer ${token(household, 'ADMIN')}` },
+    });
+    const csvText = Buffer.from(await csvReturn.arrayBuffer()).toString('utf8');
+    assert.equal(csvReturn.status, 200);
+    assert.match(csvReturn.headers.get('content-type') ?? '', /text\/csv/);
+    assert.equal(csvText.charCodeAt(0), 0xfeff);
+    assert.match(csvText, /BẢN NHÁP/);
+    assert.match(csvText, /sale-/);
+    await assert.rejects(() => ledger.recordSale(household, { ...saleTwo, sale_id: `post-confirm-${randomUUID()}` }));
+  } finally {
+    if (oldEnabled === undefined) delete process.env.TAX_DEMO_ENABLED; else process.env.TAX_DEMO_ENABLED = oldEnabled;
+    if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
+  }
 });
 
 test('manual expense posts once; idempotent retries return the same response', async () => {
@@ -235,8 +388,7 @@ test('confirmed tax period prevents new postings and OCR confirmation without pa
 
 test('unverified repository tax parameters are not published as official', async () => {
   const response = await request('/tax/params?as_of=2026-10-31');
-  assert.equal(response.status, 404);
-  assert.match(response.body.error.message, /approved/i);
+  assert.equal(response.status, 503);
   assert.equal((await request('/tax/params?as_of=2026-02-30')).status, 422);
 });
 
@@ -486,13 +638,16 @@ test('draft period snapshot is scoped, deterministic, non-official and refuses c
   assert.equal(withParams.tax_result, null);
   await assert.rejects(() => service.prepareSnapshot('another-house', id), (e: any) => e.getStatus?.() === 404);
   await assert.rejects(() => service.prepareSnapshot('summary-house', 'invalid'), (e: any) => e.getStatus?.() === 422);
-  // There is no approved tax policy; official HTTP calculate/confirm remain unavailable.
-  for (const action of ['calculate','confirm']) assert.equal((await request(`/tax/periods/${id}/${action}`, {
-    household: 'summary-house', method: 'POST', key: randomUUID(),
-  })).status, 404);
+  // There is no approved tax policy; official HTTP calculate/confirm are explicitly blocked.
+  for (const action of ['calculate','confirm']) {
+    const response = await request(`/tax/periods/${id}/${action}`, { household: 'summary-house', method: 'POST' });
+    assert.equal(response.status, 409);
+    assert.equal(response.body.error.code, 'TAX_POLICY_UNAPPROVED');
+  }
   await lockPeriod('summary-house', '2026-12-01', '2026-12-31');
   const confirmed = await database.query("SELECT id FROM tax_period WHERE household_id='summary-house' AND status='CONFIRMED'");
-  await assert.rejects(() => service.prepareSnapshot('summary-house', confirmed.rows[0].id), (e: any) => e.getResponse?.().code === 'PERIOD_LOCKED');
+  await assert.rejects(() => service.prepareSnapshot('summary-house', confirmed.rows[0].id), (e: any) =>
+    e.getStatus?.() === 409 && e.getResponse?.().code === 'PERIOD_LOCKED');
   assert.equal((await service.list('summary-house')).items.length, 2);
 });
 
@@ -584,7 +739,7 @@ test('sandbox tax confirmation API checks freshness, stores one demo result and 
     await database.query(`INSERT INTO ledger_entry(id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
       VALUES ($1,$2,'CASH','2026-12-10','REVENUE',100,'SALE','pre-confirm')`, [postedId,household]);
     const snapshot = await request(`/tax/demo/periods/${periodId}/snapshot`, { method: 'POST', household, role: 'ADMIN', body: {} });
-    assert.equal(snapshot.status, 201);
+    assert.equal(snapshot.status, 200);
     const key = randomUUID();
     const body = { period_id: periodId, snapshot_id: snapshot.body.id, parameter_id: parameterId,
       bases: [{ sector_code: 'SERVICE', vat_base_vnd: 100_000, pit_base_vnd: 100_000 }] };
@@ -602,7 +757,7 @@ test('sandbox tax confirmation API checks freshness, stores one demo result and 
     assert.equal(xlsxResponse.status, 200); assert.match(xlsxResponse.headers.get('content-type') ?? '', /spreadsheetml/);
     assert.equal(xlsx.subarray(0,2).toString(), 'PK');
     const sheet = Buffer.from(unzipSync(new Uint8Array(xlsx))['xl/worksheets/sheet1.xml']).toString();
-    assert.match(sheet, /DEMO DRAFT - NOT AN OFFICIAL TAX RETURN/);
+    assert.match(sheet, /BẢN NHÁP \/ DRAFT/);
     assert.equal((await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token('another-house', 'ADMIN')}` } })).status, 404);
     assert.equal((await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token(household, 'OWNER')}` } })).status, 403);
     const alerts = await request('/tax/demo/threshold-alerts', { method: 'POST', household, role: 'ADMIN',

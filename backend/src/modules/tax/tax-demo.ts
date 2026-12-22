@@ -7,6 +7,9 @@ import { TaxParams, validateParams } from './tax-params';
 import { date, hash, lockHousehold, money, uuid } from '../ledger/helpers';
 import { invalid } from '../../common/http';
 import type { TaxDemoReturnData } from './tax-demo-return';
+import type { V2TaxParameter } from './tax-parameter-config';
+import type { TaxEngineV2Input } from './tax-engine-v2';
+import { calculateDraftTaxV2 } from './tax-engine-v2';
 
 export function assertTaxDemoEnvironment() {
   if (process.env.NODE_ENV === 'production' || process.env.TAX_DEMO_ENABLED !== 'true') {
@@ -182,6 +185,85 @@ export class TaxDemoService {
         [response.id, principal.household_id, input.period_id, input.snapshot_id, parameter.id,
           parameter.version, snapshot.source_revision, idempotencyKey, requestFingerprint, JSON.stringify(response)],
       );
+      await client.query(`INSERT INTO tax_period_audit(id,household_id,period_id,actor_role,action,details)
+        VALUES ($1,$2,$3,$4,'DEMO_TAX_CONFIRMED',$5::jsonb)`, [randomUUID(), principal.household_id, input.period_id,
+        principal.role, JSON.stringify({ snapshot_id: input.snapshot_id, parameter_id: parameter.id,
+          parameter_version: parameter.version, source_revision: snapshot.source_revision })]);
+      return response;
+    });
+  }
+
+  async confirmDraftV2(principal: Principal, input: { period_id: string; snapshot_id: string; parameter_id: string;
+    calculation_input: TaxEngineV2Input }, parameter: V2TaxParameter, idempotencyKey: string) {
+    assertTaxDemoEnvironment();
+    if (principal.role !== 'ADMIN') throw new ForbiddenException();
+    uuid(input.period_id, 'period_id'); uuid(input.snapshot_id, 'snapshot_id'); uuid(input.parameter_id, 'parameter_id'); uuid(idempotencyKey, 'Idempotency-Key');
+    const fingerprint = hash({ household_id: principal.household_id, ...input });
+    return this.database.transaction(async client => {
+      await lockHousehold(client, principal.household_id);
+      const prior = await client.query<{ request_fingerprint: string; response: unknown }>(
+        'SELECT request_fingerprint,response FROM tax_demo_confirmation WHERE household_id=$1 AND idempotency_key=$2 FOR UPDATE',
+        [principal.household_id, idempotencyKey]);
+      if (prior.rows.length) {
+        if (prior.rows[0].request_fingerprint !== fingerprint) throw new ConflictException('Idempotency key reused with different input');
+        return prior.rows[0].response;
+      }
+      const old = await client.query<{ request_fingerprint: string; response: unknown }>(
+        'SELECT request_fingerprint,response FROM tax_demo_confirmation WHERE household_id=$1 AND period_id=$2 FOR UPDATE',
+        [principal.household_id, input.period_id]);
+      if (old.rows.length) {
+        if (old.rows[0].request_fingerprint === fingerprint) return old.rows[0].response;
+        throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Demo period was already confirmed with another draft' });
+      }
+      const period = await client.query<{ status: string; param_set_id: string | null; end_date: string }>(
+        'SELECT status,param_set_id,end_date::text FROM tax_period WHERE household_id=$1 AND id=$2 FOR UPDATE',
+        [principal.household_id, input.period_id]);
+      if (!period.rows.length) throw new NotFoundException('Tax period not found');
+      if (period.rows[0].status !== 'DRAFT') throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Period is already confirmed' });
+      if (period.rows[0].param_set_id !== input.parameter_id) throw new ConflictException('Parameter is not pinned to this period');
+      if (input.calculation_input.as_of !== period.rows[0].end_date) throw new ConflictException('Draft calculation as_of must equal period end_date');
+      const param = await client.query<{ version: string; status: string; payload: unknown }>(
+        'SELECT version,status,payload FROM tax_param_set WHERE id=$1 FOR SHARE', [input.parameter_id]);
+      if (!param.rows.length) throw new NotFoundException('Tax parameter set not found');
+      const storedPayload = typeof param.rows[0].payload === 'string' ? JSON.parse(param.rows[0].payload) : param.rows[0].payload;
+      if (param.rows[0].status !== 'DRAFT_UNVERIFIED' || param.rows[0].version !== parameter.version || hash(storedPayload) !== hash(parameter.raw)) {
+        throw new ConflictException({ code: 'PARAMETER_CHANGED', message: 'Draft parameter changed after preview' });
+      }
+      const snapshot = await client.query<{ param_set_id: string | null; param_version: string | null;
+        param_fingerprint: string | null; source_revision: string; revenue_vnd: number }>(`SELECT param_set_id,param_version,param_fingerprint,source_revision::text,revenue_vnd
+        FROM tax_draft_snapshot WHERE household_id=$1 AND period_id=$2 AND id=$3 FOR UPDATE`,
+      [principal.household_id, input.period_id, input.snapshot_id]);
+      if (!snapshot.rows.length) throw new NotFoundException('Draft snapshot not found');
+      const saved = snapshot.rows[0];
+      if (saved.param_set_id !== input.parameter_id || saved.param_version !== parameter.version ||
+          !saved.param_fingerprint || hash(storedPayload) !== saved.param_fingerprint) {
+        throw new ConflictException({ code: 'PARAMETER_MISMATCH', message: 'Snapshot parameter fingerprint does not match' });
+      }
+      const revision = await client.query<{ revision: string }>(
+        'SELECT ledger_revision::text AS revision FROM ledger_household_lock WHERE household_id=$1 FOR UPDATE', [principal.household_id]);
+      if (!revision.rows.length || revision.rows[0].revision !== saved.source_revision) {
+        throw new ConflictException({ code: 'SNAPSHOT_STALE', message: 'Rebuild the Ledger snapshot before confirmation' });
+      }
+      const calculation = calculateDraftTaxV2(parameter, input.calculation_input);
+      const periodRevenue = calculation.activity_lines.reduce((sum, line) => sum + line.period_revenue_vnd, 0);
+      if (periodRevenue !== Number(saved.revenue_vnd)) throw new ConflictException({ code: 'SNAPSHOT_INPUT_MISMATCH', message: 'Current-period revenue differs from the saved Ledger snapshot' });
+      const response = { id: randomUUID(), household_id: principal.household_id, period_id: input.period_id,
+        snapshot_id: input.snapshot_id, parameter_id: input.parameter_id, parameter_version: parameter.version,
+        source_revision: saved.source_revision, status: 'DEMO_CONFIRMED', confirmed: true, official: false, calculation,
+        draft_input: {
+          pit_method: input.calculation_input.pit_method,
+          period_revenue_events: input.calculation_input.period_revenue_events,
+          period_expenses: input.calculation_input.period_expenses,
+          previously_declared_vat_vnd: input.calculation_input.previously_declared_vat_vnd,
+          previously_declared_pit_vnd: input.calculation_input.previously_declared_pit_vnd,
+        } };
+      await client.query(`INSERT INTO tax_demo_confirmation
+        (id,household_id,period_id,snapshot_id,parameter_id,parameter_version,source_revision,idempotency_key,request_fingerprint,response)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)`, [response.id, principal.household_id, input.period_id,
+        input.snapshot_id, input.parameter_id, parameter.version, saved.source_revision, idempotencyKey, fingerprint, JSON.stringify(response)]);
+      await client.query(`INSERT INTO tax_period_audit(id,household_id,period_id,actor_role,action,details)
+        VALUES ($1,$2,$3,'ADMIN','DEMO_TAX_CONFIRMED',$4::jsonb)`, [randomUUID(), principal.household_id, input.period_id,
+        JSON.stringify({ snapshot_id: input.snapshot_id, parameter_id: input.parameter_id, source_revision: saved.source_revision })]);
       return response;
     });
   }
@@ -193,8 +275,8 @@ export class TaxDemoService {
     const result = await this.database.query<{
       household_id: string; period_id: string; start_date: string; end_date: string;
       revenue_vnd: string; expense_vnd: string; entry_count: string; parameter_version: string;
-      source_revision: string; created_at: string; response: unknown;
-    }>(`SELECT c.household_id,c.period_id,s.start_date::text,s.end_date::text,
+      source_revision: string; created_at: string; response: unknown; snapshot_id: string; parameter_id: string;
+    }>(`SELECT c.household_id,c.period_id,c.snapshot_id,c.parameter_id,s.start_date::text,s.end_date::text,
         s.revenue_vnd::text,s.expense_vnd::text,s.entry_count::text,c.parameter_version,
         c.source_revision::text,c.created_at::text,c.response
        FROM tax_demo_confirmation c JOIN tax_draft_snapshot s
@@ -203,11 +285,20 @@ export class TaxDemoService {
     if (!result.rows.length) throw new NotFoundException('Confirmed demo draft not found');
     const row = result.rows[0];
     const response = typeof row.response === 'string' ? JSON.parse(row.response) : row.response;
+    const savedResponse = response as { calculation: Record<string, unknown>; draft_input?: TaxDemoReturnData['draft_input'] };
+    const rawCalculation = savedResponse.calculation;
+    const calculation = 'vat_due_vnd' in rawCalculation ? {
+      ...rawCalculation,
+      vat_vnd: typeof rawCalculation.vat_due_vnd === 'number' ? rawCalculation.vat_due_vnd : null,
+      pit_vnd: Number(rawCalculation.pit_due_vnd ?? 0),
+      total_tax_vnd: rawCalculation.vat_due_vnd === null ? null : Number(rawCalculation.vat_due_vnd ?? 0) + Number(rawCalculation.pit_due_vnd ?? 0),
+    } : rawCalculation;
     return {
       household_id: row.household_id, period_id: row.period_id, start_date: row.start_date, end_date: row.end_date,
       revenue_vnd: Number(row.revenue_vnd), expense_vnd: Number(row.expense_vnd), entry_count: Number(row.entry_count),
+      snapshot_id: row.snapshot_id, parameter_id: row.parameter_id, draft_input: savedResponse.draft_input,
       parameter_version: row.parameter_version, source_revision: row.source_revision, confirmed_at: row.created_at,
-      calculation: (response as { calculation: TaxDemoReturnData['calculation'] }).calculation,
+      calculation: calculation as TaxDemoReturnData['calculation'],
     };
   }
 
