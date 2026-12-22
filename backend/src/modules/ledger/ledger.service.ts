@@ -4,7 +4,7 @@ import { Database, SqlClient } from '../../common/database';
 import { invalid } from '../../common/http';
 import { ExpenseInput, LedgerQuery } from './dto';
 import { assertOpen, cursor, date, hash, idempotent, lockHousehold, money, page, uuid } from './helpers';
-import type { SalePosting, SalesLedgerPort } from './sales-ledger.contract';
+import type { SalePosting, SaleRefundPosting, SalesLedgerPort } from './sales-ledger.contract';
 export type { SalePosting } from './sales-ledger.contract';
 
 const expenseColumns = "id, date::text, amount_vnd::float8, category, vendor, image_url, source, confirmed, confirmed_at";
@@ -136,11 +136,147 @@ export class LedgerService implements SalesLedgerPort {
       if (!original.rows.length) throw new NotFoundException('Posted sale not found');
       const previous = await client.query("SELECT id FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE_REVERSAL' AND ref_id=$2", [household, original.rows[0].id]);
       if (previous.rows.length) return { duplicate: true };
+      const priorRefunds = await client.query('SELECT sector_amounts,payments FROM ledger_sale_refund WHERE household_id=$1 AND sale_id=$2', [household, saleId]);
+      const refundedBySector = new Map<string, number>();
+      const refundedByPayment = new Map<string, number>();
+      for (const refund of priorRefunds.rows) {
+        const sectors = typeof refund.sector_amounts === 'string' ? JSON.parse(refund.sector_amounts) : refund.sector_amounts;
+        const payments = typeof refund.payments === 'string' ? JSON.parse(refund.payments) : refund.payments;
+        for (const line of sectors as Array<{ sector_code: string; amount_vnd: number }>) {
+          refundedBySector.set(line.sector_code, (refundedBySector.get(line.sector_code) ?? 0) + line.amount_vnd);
+        }
+        for (const payment of payments as Array<{ method: string; amount_vnd: number }>) {
+          const type = payment.method === 'CASH' ? 'CASH' : 'BANK';
+          refundedByPayment.set(type, (refundedByPayment.get(type) ?? 0) + payment.amount_vnd);
+        }
+      }
+      let reversedCount = 0;
       for (const row of original.rows) {
+        const refunded = row.book === 'REVENUE'
+          ? (refundedBySector.get(row.category ?? '') ?? 0)
+          : (refundedByPayment.get(row.book) ?? 0);
+        const remaining = row.amount_vnd - refunded;
+        if (remaining < 0) throw new ConflictException('Refund ledger exceeds original sale balance');
+        if (remaining === 0) continue;
         await assertOpen(client, household, row.entry_date);
         await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id,category,note)
           VALUES ($1,$2,$3,$4,$5,$6,'SALE_REVERSAL',$7,$8,$9)`,
-        [randomUUID(), household, row.book, row.entry_date, row.type, -row.amount_vnd, row.id, row.category, reason]);
+        [randomUUID(), household, row.book, row.entry_date, row.type, -remaining, row.id, row.category, reason]);
+        reversedCount++;
+      }
+      return { duplicate: reversedCount === 0 };
+    };
+    return transaction ? work(transaction) : this.database.transaction(work);
+  }
+
+  /** Append negative revenue/payment rows for an accepted Sales refund without editing the sale. */
+  async refundSale(household: string, input: SaleRefundPosting, transaction?: SqlClient) {
+    if (typeof household !== 'string' || !household.trim() || household.length > 200) invalid('household', 'Expected household identifier');
+    if (!input || typeof input.refund_id !== 'string' || !input.refund_id.trim() || input.refund_id.length > 200) invalid('refund_id', 'Expected refund identifier up to 200 characters');
+    if (typeof input.sale_id !== 'string' || !input.sale_id.trim() || input.sale_id.length > 200) invalid('sale_id', 'Expected sale identifier up to 200 characters');
+    date(input.entry_date); money(input.amount_vnd);
+    if (input.amount_vnd <= 0) invalid('amount_vnd', 'Refund amount must be positive');
+    if (typeof input.reason !== 'string' || !input.reason.trim() || input.reason.length > 500) invalid('reason', 'Expected 1–500 characters');
+    const allowedSectors = ['GOODS_DISTRIBUTION','SERVICE','PRODUCTION_TRANSPORT','RENTAL_AGENT','DIGITAL_CONTENT','OTHER'];
+    if (!Array.isArray(input.sector_amounts) || input.sector_amounts.length < 1 || input.sector_amounts.length > 6) invalid('sector_amounts', 'Expected 1–6 sector amounts');
+    const sectorSeen = new Set<string>();
+    let sectorTotal = 0;
+    for (const line of input.sector_amounts) {
+      if (!line || !allowedSectors.includes(line.sector_code) || sectorSeen.has(line.sector_code)) invalid('sector_amounts', 'Sector codes must be valid and unique');
+      sectorSeen.add(line.sector_code); money(line.amount_vnd);
+      if (line.amount_vnd <= 0) invalid('sector_amounts', 'Refund sector amounts must be positive');
+      sectorTotal += line.amount_vnd; money(sectorTotal);
+    }
+    if (sectorTotal !== input.amount_vnd) invalid('sector_amounts', 'Sector refunds must equal refund total');
+    if (!Array.isArray(input.payments) || input.payments.length < 1 || input.payments.length > 3) invalid('payments', 'Expected 1–3 refund payment allocations');
+    const methodSeen = new Set<string>();
+    let paymentTotal = 0;
+    for (const payment of input.payments) {
+      if (!payment || !['CASH','QR_TRANSFER','CARD'].includes(payment.method) || methodSeen.has(payment.method)) invalid('payments', 'Payment methods must be valid and unique');
+      methodSeen.add(payment.method); money(payment.amount_vnd);
+      if (payment.amount_vnd <= 0) invalid('payments', 'Refund payment allocations must be positive');
+      paymentTotal += payment.amount_vnd; money(paymentTotal);
+    }
+    if (paymentTotal !== input.amount_vnd) invalid('payments', 'Payment allocations must equal refund total');
+    const normalized: SaleRefundPosting = {
+      ...input,
+      sector_amounts: [...input.sector_amounts].sort((a, b) => a.sector_code.localeCompare(b.sector_code)),
+      payments: [...input.payments].sort((a, b) => a.method.localeCompare(b.method)),
+    };
+    const fingerprint = hash(normalized);
+    const work = async (client: SqlClient) => {
+      await lockHousehold(client, household);
+      const prior = await client.query('SELECT fingerprint FROM ledger_sale_refund WHERE household_id=$1 AND refund_id=$2', [household, input.refund_id]);
+      if (prior.rows.length) {
+        if (prior.rows[0].fingerprint !== fingerprint) throw new ConflictException('Refund ID reused with different input');
+        return { duplicate: true };
+      }
+      await assertOpen(client, household, input.entry_date);
+      const original = await client.query(`SELECT category, SUM(amount_vnd)::text AS amount_vnd
+        FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 AND type='REVENUE'
+          AND (ref_type='SALE' OR ref_type LIKE 'SALE_SECTOR:%') GROUP BY category`, [household, input.sale_id]);
+      if (!original.rows.length) throw new NotFoundException('Posted sale not found');
+      const originalIds = await client.query(`SELECT id::text AS id FROM ledger_entry WHERE household_id=$1 AND ref_id=$2
+        AND (ref_type='SALE' OR ref_type LIKE 'SALE_SECTOR:%')`, [household, input.sale_id]);
+      const cancelled = await client.query(`SELECT 1 FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE_REVERSAL'
+        AND ref_id=ANY($2::text[]) LIMIT 1`, [household, originalIds.rows.map(row => row.id)]);
+      if (cancelled.rows.length) throw new ConflictException('Cancelled sale cannot be refunded');
+
+      const originalBySector = new Map<string, number>();
+      for (const row of original.rows) originalBySector.set(String(row.category), Number(row.amount_vnd));
+      const originalTotal = [...originalBySector.values()].reduce((sum, amount) => sum + amount, 0);
+      money(originalTotal, 'sale_total_vnd');
+      const priorRefunds = await client.query('SELECT sector_amounts,payments FROM ledger_sale_refund WHERE household_id=$1 AND sale_id=$2', [household, input.sale_id]);
+      const refundedBySector = new Map<string, number>();
+      const refundedByPayment = new Map<string, number>();
+      const jsonArray = (value: unknown): Array<Record<string, unknown>> => typeof value === 'string' ? JSON.parse(value) : value as Array<Record<string, unknown>>;
+      for (const priorRefund of priorRefunds.rows) {
+        for (const line of jsonArray(priorRefund.sector_amounts)) {
+          const code = String(line.sector_code); refundedBySector.set(code, (refundedBySector.get(code) ?? 0) + Number(line.amount_vnd));
+        }
+        for (const payment of jsonArray(priorRefund.payments)) {
+          const type = payment.method === 'CASH' ? 'CASH' : 'BANK';
+          refundedByPayment.set(type, (refundedByPayment.get(type) ?? 0) + Number(payment.amount_vnd));
+        }
+      }
+      const refundTotal = priorRefunds.rows.reduce((sum, row) => sum + jsonArray(row.sector_amounts).reduce((lineSum, line) => lineSum + Number(line.amount_vnd), 0), 0);
+      if (input.amount_vnd > originalTotal - refundTotal) throw new ConflictException('Refund exceeds remaining sale amount');
+      for (const line of normalized.sector_amounts) {
+        const available = (originalBySector.get(line.sector_code) ?? 0) - (refundedBySector.get(line.sector_code) ?? 0);
+        if (line.amount_vnd > available) throw new ConflictException(`Refund exceeds remaining ${line.sector_code} sale amount`);
+      }
+
+      const originalPayments = await client.query(`SELECT type, SUM(amount_vnd)::text AS amount_vnd FROM ledger_entry
+        WHERE household_id=$1 AND ref_type='SALE_PAYMENT' AND ref_id=$2 AND type IN ('CASH','BANK') GROUP BY type`, [household, input.sale_id]);
+      const paidByType = new Map<string, number>(originalPayments.rows.map(row => [String(row.type), Number(row.amount_vnd)]));
+      for (const payment of normalized.payments) {
+        const type = payment.method === 'CASH' ? 'CASH' : 'BANK';
+        const allocated = normalized.payments.filter(line => (line.method === 'CASH' ? 'CASH' : 'BANK') === type)
+          .reduce((sum, line) => sum + line.amount_vnd, 0);
+        if (allocated + (refundedByPayment.get(type) ?? 0) > (paidByType.get(type) ?? 0)) {
+          throw new ConflictException(`Refund exceeds remaining ${type} payment amount`);
+        }
+      }
+
+      await client.query(`INSERT INTO ledger_sale_refund
+        (household_id,refund_id,sale_id,entry_date,amount_vnd,sector_amounts,payments,reason,fingerprint)
+        VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9)`,
+      [household, input.refund_id, input.sale_id, input.entry_date, input.amount_vnd,
+        JSON.stringify(normalized.sector_amounts), JSON.stringify(normalized.payments), input.reason.trim(), fingerprint]);
+      for (const line of normalized.sector_amounts) {
+        await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id,category,note)
+          VALUES ($1,$2,'REVENUE',$3,'REVENUE',$4,$5,$6,$7,$8)`,
+        [randomUUID(), household, input.entry_date, -line.amount_vnd, `SALE_REFUND_SECTOR:${line.sector_code}`, input.refund_id, line.sector_code, input.reason.trim()]);
+      }
+      const paymentByType = new Map<string, number>();
+      for (const payment of normalized.payments) {
+        const type = payment.method === 'CASH' ? 'CASH' : 'BANK';
+        paymentByType.set(type, (paymentByType.get(type) ?? 0) + payment.amount_vnd);
+      }
+      for (const [type, amount] of paymentByType) {
+        await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id,note)
+          VALUES ($1,$2,$3,$4,$3,$5,'SALE_REFUND_PAYMENT',$6,$7)`,
+        [randomUUID(), household, type, input.entry_date, -amount, input.refund_id, `${input.sale_id}: ${input.reason.trim()}`]);
       }
       return { duplicate: false };
     };
