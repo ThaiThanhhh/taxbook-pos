@@ -1,5 +1,5 @@
 async page => {
-  const origin = 'http://127.0.0.1:4317';
+  const origin = await page.evaluate(() => location.origin);
   const screenshots = 'backend/demo-web/screenshots';
   const errors = [];
   const issues = [];
@@ -219,8 +219,8 @@ async page => {
   }
   await view('tax');
   await page.getByText('Tax API sandbox · không chính thức').waitFor();
-  await page.getByText('2026.2-draft').waitFor();
-  await page.getByText('2027-02-01').waitFor();
+  await page.getByText('2026.2-draft', { exact: true }).first().waitFor();
+  await page.getByText('2027-02-01', { exact: true }).first().waitFor();
   const [pdf, pdfDownload] = await Promise.all([
     page.waitForResponse(response => response.url().includes('/tax/return-draft?format=pdf') && response.request().method() === 'GET'),
     page.waitForEvent('download'),
