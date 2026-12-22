@@ -108,7 +108,7 @@ await this.inventoryRepository.recordAcceptedSale(
     resolveAccountingContext: (
       sale: SyncSaleDto,
     ) => Promise<
-      Pick<SaleLedgerContext, 'entryDate' | 'sectorCode'>
+      Pick<SaleLedgerContext, 'entryDate' | 'sectorCode' | 'sectorAmounts'>
     >,
   ) {
     if (!householdId?.trim()) {
@@ -190,6 +190,7 @@ const receivedAt = new Date();
           householdId,
           entryDate: accounting.entryDate,
           sectorCode: accounting.sectorCode,
+          sectorAmounts: accounting.sectorAmounts,
         };
 
         // 4. Lưu Sales và Ledger cùng transaction.

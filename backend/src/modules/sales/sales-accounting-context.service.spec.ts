@@ -13,7 +13,7 @@ import { SalesAccountingContextService } from './sales-accounting-context.servic
 
 describe('SalesAccountingContextService', () => {
   const previousUrl = process.env.DATABASE_URL;
-  const sale = {} as SyncSaleDto;
+  const sale = { items: [{ product_id: 'p-001', qty: 1, unit_price_vnd: 10 }] } as SyncSaleDto;
 
   beforeEach(() => {
     process.env.DATABASE_URL =
@@ -37,12 +37,15 @@ describe('SalesAccountingContextService', () => {
       time_zone: 'Asia/Ho_Chi_Minh',
     },
     actualDb = 'taxbook_sales_test',
+    products: { id: string; sector_code: string }[] = [{ id: 'p-001', sector_code: 'GOODS_DISTRIBUTION' }],
   ) {
     const query = jest.fn(
       async (sql: string, _params?: unknown[]) => {
         if (sql.includes('current_database()')) {
           return { rows: [{ db: actualDb }] };
         }
+
+        if (sql.includes('FROM public.products')) return { rows: products };
 
         return { rows: config ? [config] : [] };
       },
@@ -66,6 +69,7 @@ describe('SalesAccountingContextService', () => {
     expect(result.sectorCode).toBe(
       'GOODS_DISTRIBUTION',
     );
+    expect(result.sectorAmounts).toEqual([{ sectorCode: 'GOODS_DISTRIBUTION', amountVnd: 10 }]);
 
     expect(result.entryDate).toMatch(
       /^\d{4}-\d{2}-\d{2}$/,
@@ -78,6 +82,33 @@ describe('SalesAccountingContextService', () => {
       ),
       ['invoice-cli-demo'],
     );
+  });
+
+  it('Phân bổ đơn nhiều ngành theo sản phẩm Catalog, bảo toàn tổng sau giảm giá', async () => {
+    const { service, query } = setup(undefined, 'taxbook_sales_test', [
+      { id: 'p-goods', sector_code: 'GOODS_DISTRIBUTION' },
+      { id: 'p-service', sector_code: 'SERVICE' },
+    ]);
+    const result = await service.resolve('multi-sector-house', {
+      items: [
+        { product_id: 'p-goods', qty: 2, unit_price_vnd: 100 },
+        { product_id: 'p-service', qty: 1, unit_price_vnd: 100 },
+      ],
+      discount_vnd: 1,
+    } as SyncSaleDto);
+    expect(result.sectorAmounts).toEqual([
+      { sectorCode: 'GOODS_DISTRIBUTION', amountVnd: 200 },
+      { sectorCode: 'SERVICE', amountVnd: 99 },
+    ]);
+    expect(result.sectorAmounts!.reduce((sum, item) => sum + item.amountVnd, 0)).toBe(299);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('WHERE household_id = $1 AND id = ANY'), [
+      'multi-sector-house', ['p-goods', 'p-service'],
+    ]);
+  });
+
+  it('Không lấy ngành sản phẩm từ household khác hoặc sản phẩm chưa hoạt động', async () => {
+    const { service } = setup(undefined, 'taxbook_sales_test', []);
+    await expect(service.resolve('multi-sector-house', sale)).rejects.toThrow(BadRequestException);
   });
 
   it('Từ chối hộ kinh doanh chưa cấu hình', async () => {

@@ -14,6 +14,8 @@ export type SectorCode =
   | 'GOODS_DISTRIBUTION'
   | 'SERVICE'
   | 'PRODUCTION_TRANSPORT'
+  | 'RENTAL_AGENT'
+  | 'DIGITAL_CONTENT'
   | 'OTHER';
 
 // Dữ liệu do backend xác định, không lấy trực tiếp từ Flutter
@@ -21,6 +23,7 @@ export interface SaleLedgerContext {
   householdId: string;
   entryDate: string;
   sectorCode: SectorCode;
+  sectorAmounts?: { sectorCode: SectorCode; amountVnd: number }[];
 }
 
 @Injectable()
@@ -62,6 +65,7 @@ export class SalesLedgerAdapter {
       entry_date: context.entryDate,
       amount_vnd: totalVnd,
       sector_code: context.sectorCode,
+      ...(context.sectorAmounts ? { sector_amounts: context.sectorAmounts.map((item) => ({ sector_code: item.sectorCode, amount_vnd: item.amountVnd })) } : {}),
       payments: sale.payments.map((payment) => ({
         method: payment.method,
         amount_vnd: payment.amount_vnd,

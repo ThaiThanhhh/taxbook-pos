@@ -6,6 +6,7 @@ import type { SqlClient } from '../../common/database';
  */
 export interface SalePosting {
   sale_id: string; entry_date: string; amount_vnd: number; sector_code: string;
+  sector_amounts?: { sector_code: string; amount_vnd: number }[];
   payments: { method: 'CASH' | 'QR_TRANSFER' | 'CARD'; amount_vnd: number }[];
 }
 export interface SalesLedgerPort {

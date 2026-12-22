@@ -652,6 +652,13 @@ test('Sales port validates input and serializes 10, 50 and 100 concurrent revenu
       (error: any) => error.getStatus?.() === 422);
   }
   assert.deepEqual((await request('/ledger', { household: 'sales-port' })).body.items, []);
+  for (const sector_code of ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER']) {
+    const household = `industry-${sector_code.toLowerCase()}`;
+    const posted = await service.recordSale(household, { ...input, sale_id: `industry-${sector_code}`, sector_code });
+    assert.equal(posted.duplicate, false, sector_code);
+    const rows = (await request('/ledger', { household })).body.items;
+    assert.equal(rows.find((row: any) => row.type === 'REVENUE')?.category, sector_code, sector_code);
+  }
   for (const requestCount of [10, 50, 100]) {
     const household = `sales-port-${requestCount}`;
     const sale = { ...input, sale_id: `concurrent-sale-${requestCount}` };
@@ -661,6 +668,31 @@ test('Sales port validates input and serializes 10, 50 and 100 concurrent revenu
   }
   await assert.rejects(() => service.reverseSale('sales-port', input.sale_id, 123 as unknown as string),
     (error: any) => error.getStatus?.() === 422);
+});
+
+test('Sales posting preserves a multi-sector breakdown and reverses each sector row', async () => {
+  const service = app.get(LedgerService);
+  const posting: SalePosting = {
+    sale_id: 'multi-sector-sale', entry_date: '2026-12-01', amount_vnd: 299,
+    sector_code: 'GOODS_DISTRIBUTION',
+    sector_amounts: [
+      { sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 200 },
+      { sector_code: 'SERVICE', amount_vnd: 99 },
+    ],
+    payments: [{ method: 'CASH', amount_vnd: 299 }],
+  };
+  assert.deepEqual(await service.recordSale('multi-sector', posting), { duplicate: false });
+  assert.deepEqual(await service.recordSale('multi-sector', posting), { duplicate: true });
+  const revenue = (await database.query("SELECT category,amount_vnd::float8 FROM ledger_entry WHERE household_id=$1 AND ref_type LIKE 'SALE_SECTOR:%' ORDER BY category", ['multi-sector'])).rows;
+  assert.deepEqual(revenue.map((row: any) => [row.category, row.amount_vnd]), [
+    ['GOODS_DISTRIBUTION', 200], ['SERVICE', 99],
+  ]);
+  assert.deepEqual(await service.reverseSale('multi-sector', posting.sale_id, 'test reversal'), { duplicate: false });
+  const totals = await database.query(`SELECT COALESCE(sum(amount_vnd),0)::float8 AS total FROM ledger_entry
+    WHERE household_id=$1 AND book='REVENUE' AND
+      (id IN (SELECT id FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 AND ref_type LIKE 'SALE_SECTOR:%')
+       OR ref_id IN (SELECT id::text FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 AND ref_type LIKE 'SALE_SECTOR:%'))`, ['multi-sector', posting.sale_id]);
+  assert.equal(totals.rows[0].total, 0);
 });
 
 test('HTTP CSV rejects invalid rows and upload limits without partial import', async () => {

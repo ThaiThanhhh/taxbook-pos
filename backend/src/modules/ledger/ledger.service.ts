@@ -103,9 +103,23 @@ export class LedgerService implements SalesLedgerPort {
     if (!input || typeof input.sale_id !== 'string' || !input.sale_id.trim() || input.sale_id.length > 200) invalid('sale_id', 'Expected sale identifier up to 200 characters');
     if (!Array.isArray(input.payments) || !input.payments.length) invalid('payments', 'At least one payment required');
     date(input.entry_date); money(input.amount_vnd);
-    if (!['GOODS_DISTRIBUTION','SERVICE','PRODUCTION_TRANSPORT','OTHER'].includes(input.sector_code)) {
+    if (!['GOODS_DISTRIBUTION','SERVICE','PRODUCTION_TRANSPORT','RENTAL_AGENT','DIGITAL_CONTENT','OTHER'].includes(input.sector_code)) {
       invalid('sector_code', 'Valid sector required');
     }
+    const sectorAmounts = input.sector_amounts ?? [{ sector_code: input.sector_code, amount_vnd: input.amount_vnd }];
+    if (!Array.isArray(sectorAmounts) || sectorAmounts.length < 1 || sectorAmounts.length > 6) invalid('sector_amounts', 'Expected 1–6 sector amounts');
+    const seenSectors = new Set<string>();
+    let sectorTotal = 0;
+    for (const item of sectorAmounts) {
+      if (!item || !['GOODS_DISTRIBUTION','SERVICE','PRODUCTION_TRANSPORT','RENTAL_AGENT','DIGITAL_CONTENT','OTHER'].includes(item.sector_code) || seenSectors.has(item.sector_code)) {
+        invalid('sector_amounts', 'Sector codes must be valid and unique');
+      }
+      seenSectors.add(item.sector_code);
+      money(item.amount_vnd);
+      sectorTotal += item.amount_vnd;
+      money(sectorTotal);
+    }
+    if (sectorTotal !== input.amount_vnd) invalid('sector_amounts', 'Sector amounts must equal sale total');
     let total = 0;
     for (const payment of input.payments) {
       if (!payment || typeof payment !== 'object') invalid('payments', 'Invalid payment');
@@ -118,16 +132,19 @@ export class LedgerService implements SalesLedgerPort {
     const work = async (client: SqlClient) => {
       await lockHousehold(client, household);
       // Deterministic fingerprint guards retries without relying on caller-generated UUIDs.
-      const prior = await client.query("SELECT note FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE' AND ref_id=$2", [household, input.sale_id]);
+      const prior = await client.query("SELECT note FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 AND (ref_type='SALE' OR ref_type LIKE 'SALE_SECTOR:%')", [household, input.sale_id]);
       const fingerprint = hash(input);
       if (prior.rows.length) {
-        if (prior.rows[0].note !== fingerprint) throw new ConflictException('Sale already posted with different data');
+        if (prior.rows.length !== sectorAmounts.length || prior.rows.some(row => row.note !== fingerprint)) throw new ConflictException('Sale already posted with different data');
         return { duplicate: true };
       }
       await assertOpen(client, household, input.entry_date);
-      await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id,category,note)
-        VALUES ($1,$2,'REVENUE',$3,'REVENUE',$4,'SALE',$5,$6,$7)`,
-      [randomUUID(), household, input.entry_date, input.amount_vnd, input.sale_id, input.sector_code, fingerprint]);
+      for (const sector of sectorAmounts) {
+        const refType = sectorAmounts.length === 1 ? 'SALE' : `SALE_SECTOR:${sector.sector_code}`;
+        await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id,category,note)
+          VALUES ($1,$2,'REVENUE',$3,'REVENUE',$4,$5,$6,$7,$8)`,
+        [randomUUID(), household, input.entry_date, sector.amount_vnd, refType, input.sale_id, sector.sector_code, fingerprint]);
+      }
       // Aggregate multiple payments of the same type to avoid duplicate payment entries.
       for (const type of ['CASH', 'BANK']) {
         const amount = input.payments.filter(p => (p.method === 'CASH' ? 'CASH' : 'BANK') === type).reduce((sum, p) => sum + p.amount_vnd, 0);
@@ -147,7 +164,7 @@ export class LedgerService implements SalesLedgerPort {
     const work = async (client: SqlClient) => {
       await lockHousehold(client, household);
       const original = await client.query(`SELECT ${ledgerColumns} FROM ledger_entry
-        WHERE household_id=$1 AND ref_id=$2 AND ref_type IN ('SALE','SALE_PAYMENT') ORDER BY id`, [household, saleId]);
+        WHERE household_id=$1 AND ref_id=$2 AND (ref_type IN ('SALE','SALE_PAYMENT') OR ref_type LIKE 'SALE_SECTOR:%') ORDER BY id`, [household, saleId]);
       if (!original.rows.length) throw new NotFoundException('Posted sale not found');
       const previous = await client.query("SELECT id FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE_REVERSAL' AND ref_id=$2", [household, original.rows[0].id]);
       if (previous.rows.length) return { duplicate: true };
