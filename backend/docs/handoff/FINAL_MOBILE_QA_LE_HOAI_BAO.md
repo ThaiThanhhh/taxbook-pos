@@ -105,7 +105,7 @@ Xem [FINAL_TEST_REPORT.md](FINAL_TEST_REPORT.md) cho số liệu test, benchmark
 
 ## Auth golden acceptance
 
-Đã kiểm tra trực quan đủ 21 PNG. CI checkpoint `3520188` xác nhận full suite base/proposal 777/782 pass. Tuy nhiên tài liệu BA mới nhất tìm được mô tả M-10 là phone + PIN, còn goldens hiện tại mô tả phone + SMS OTP; file Figma gốc không có trong Git branches/history. Vì vậy nghiệm thu kỹ thuật về tính tái lập đạt, nhưng chưa xác nhận fidelity với thiết kế được duyệt. Bảng từng ảnh và căn cứ nằm trong [FINAL_AUTH_GOLDEN_ACCEPTANCE.md](FINAL_AUTH_GOLDEN_ACCEPTANCE.md).
+Đã kiểm tra trực quan đủ 21 PNG. CI checkpoint `3520188` xác nhận full suite base/proposal 777/782 pass. Owner đã xác nhận phone+PIN rồi OTP là đúng nghiệp vụ; không còn conflict nghiệp vụ PIN/OTP. Tuy nhiên 21 golden harness hiện dựng route legacy `/login/phone` và không chụp route mới `/auth/login` phone+PIN. Còn một API contract gap: Mobile `AuthApi` gọi OTP legacy (phone+raw OTP), Backend yêu cầu challenge + Firebase ID token; Mobile thiếu Firebase client package/config và sandbox verifier không gửi SMS. Bảng ảnh cùng dẫn chứng integration này nằm trong [FINAL_AUTH_GOLDEN_ACCEPTANCE.md](FINAL_AUTH_GOLDEN_ACCEPTANCE.md).
 | `b0e3cb2` | Cập nhật FINAL_HANDOFF với kết quả mới nhất |
 
 ## Cần hỗ trợ / bước tiếp
