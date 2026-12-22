@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { Allow, ArrayMaxSize, IsArray, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { Allow, ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 
 export class TaxDemoParameterDto {
   @IsString() version!: string;
@@ -38,6 +38,25 @@ export class TaxDemoThresholdAlertsDto {
   @IsUUID() parameter_id!: string;
   @IsInt() @Min(2000) @Max(2100) tax_year!: number;
   @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER) threshold_vnd!: number;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(10) @IsInt({ each: true }) @Min(1, { each: true }) @Max(10000, { each: true })
+  threshold_ratios_percent!: number[];
+  @IsOptional() @IsArray() @ArrayMaxSize(32) @IsInt({ each: true }) @Min(1, { each: true }) @Max(Number.MAX_SAFE_INTEGER, { each: true })
+  bracket_boundaries_vnd?: number[];
+  @IsOptional() @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) household_established_on?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(366) new_household_grace_days?: number;
+}
+
+export class TaxDemoConfiguredThresholdAlertsDto {
+  @IsUUID() parameter_id!: string;
+  @IsInt() @Min(2000) @Max(2100) tax_year!: number;
+}
+
+export class TaxDemoConfiguredReminderDto {
+  @IsUUID() parameter_id!: string;
+  @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) period_end!: string;
+  @IsIn(['RATIO', 'INCOME']) @IsOptional() pit_method?: 'RATIO' | 'INCOME';
+  @IsString() @MinLength(1) @MaxLength(64) timezone!: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(366) @IsDateString({ strict: true }, { each: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/, { each: true }) holidays?: string[];
 }
 
 export class TaxDemoReminderScheduleDto {
@@ -45,8 +64,13 @@ export class TaxDemoReminderScheduleDto {
   @IsIn(['MONTH', 'QUARTER', 'YEAR']) filing_period!: 'MONTH' | 'QUARTER' | 'YEAR';
   @IsString() @MinLength(1) @MaxLength(32) period_label!: string;
   @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) due_on!: string;
-  @IsInt() @Min(0) @Max(90) days_before!: number;
+  @IsOptional() @IsInt() @Min(0) @Max(90) days_before?: number;
+  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(10) @IsInt({ each: true }) @Min(0, { each: true }) @Max(90, { each: true })
+  days_before_list?: number[];
   @IsString() @MinLength(1) @MaxLength(64) timezone!: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(366) @IsDateString({ strict: true }, { each: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/, { each: true }) holidays?: string[];
+  @IsOptional() @IsIn(['NONE', 'NEXT_CONFIGURED_BUSINESS_DAY', 'PREVIOUS_CONFIGURED_BUSINESS_DAY'])
+  holiday_adjustment?: 'NONE' | 'NEXT_CONFIGURED_BUSINESS_DAY' | 'PREVIOUS_CONFIGURED_BUSINESS_DAY';
 }
 
 export class TaxDemoConfirmDto {

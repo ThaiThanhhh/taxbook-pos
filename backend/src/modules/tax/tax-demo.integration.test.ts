@@ -66,6 +66,8 @@ after(async () => {
 });
 
 test('sandbox confirm persists once, exact replay is stable, and a different payload cannot reuse the key', async () => {
+  const pendingReminder = await service.createReminder(principal, { parameter_id: ids.parameter, filing_period: 'YEAR',
+    period_label: 'fixture', due_on: '2027-01-31', days_before: 7, timezone: 'Asia/Ho_Chi_Minh' }) as { id: string };
   const snapshot = await periods.prepareSnapshot(principal.household_id, ids.period);
   const key = randomUUID();
   const input = { period_id: ids.period, snapshot_id: snapshot.id, parameter_id: ids.parameter, bases };
@@ -79,6 +81,7 @@ test('sandbox confirm persists once, exact replay is stable, and a different pay
     "SELECT action,details FROM tax_period_audit WHERE period_id=$1 AND action='DEMO_TAX_CONFIRMED'", [ids.period]);
   assert.equal(audit.rows.length, 1);
   assert.equal(audit.rows[0].details.snapshot_id, snapshot.id);
+  assert.equal((await service.listReminders(principal)).items.find(item => item.id === pendingReminder.id)?.status, 'COMPLETED');
   await assert.rejects(() => service.confirmPeriod(principal, { ...input, bases: [{ ...bases[0], vat_base_vnd: 200_000 }] }, key),
     /Idempotency key reused with different input/);
 });
@@ -131,7 +134,8 @@ test('sandbox annual threshold alerts are deduplicated and reminder schedules re
     (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
     VALUES ($1,$2,'REVENUE','2026-06-01','REVENUE',$3,'SALE',$4)`, [randomUUID(), household, amount, ref]);
   await revenueRow('below-80', 850_000);
-  const input = { parameter_id: ids.parameter, tax_year: 2026, threshold_vnd: 1_000_000 };
+  const input = { parameter_id: ids.parameter, tax_year: 2026, threshold_vnd: 1_000_000,
+    threshold_ratios_percent: [80, 100], bracket_boundaries_vnd: [1_000_001] };
   const first = await service.createThresholdAlerts({ ...principal, household_id: household }, input);
   assert.deepEqual(first.items.map((item: { alert_level: string }) => item.alert_level), ['AT_80_PERCENT']);
   assert.equal(first.items[0].created_now, true);
@@ -139,23 +143,85 @@ test('sandbox annual threshold alerts are deduplicated and reminder schedules re
   assert.equal(replay.items.length, 1); assert.equal(replay.items[0].created_now, false);
   await revenueRow('at-100', 150_000);
   const at100 = await service.createThresholdAlerts({ ...principal, household_id: household }, input);
-  assert.deepEqual(at100.items.map((item: { alert_level: string }) => item.alert_level), ['AT_100_PERCENT', 'AT_80_PERCENT']);
+  assert.deepEqual(at100.items.filter((item: { alert_level: string }) => item.alert_level.startsWith('AT_'))
+    .map((item: { alert_level: string }) => item.alert_level).sort(), ['AT_100_PERCENT', 'AT_80_PERCENT']);
   await revenueRow('above-100', 1);
   const above = await service.createThresholdAlerts({ ...principal, household_id: household }, input);
-  assert.equal(above.items.length, 3);
   assert.equal(above.items.some((item: { alert_level: string }) => item.alert_level === 'ABOVE_100_PERCENT'), true);
+  assert.equal(above.items.some((item: { alert_level: string }) => item.alert_level === 'BRACKET_CHANGED'), true);
   assert.equal((await service.createThresholdAlerts({ ...principal, household_id: 'other-alert-house' }, input)).items.length, 0);
+  await database.query("DELETE FROM ledger_entry WHERE ref_id='above-100'");
+  const afterRefund = await service.createThresholdAlerts({ ...principal, household_id: household }, input);
+  assert.equal(afterRefund.items.find((item: { alert_level: string }) => item.alert_level === 'ABOVE_100_PERCENT')?.status, 'CLOSED');
+  assert.equal((await service.listThresholdAlerts({ ...principal, household_id: household })).items.length, afterRefund.items.length);
+  await revenueRow('above-100', 1);
+  const afterRebound = await service.createThresholdAlerts({ ...principal, household_id: household }, input);
+  const reopened = afterRebound.items.find((item: { alert_level: string }) => item.alert_level === 'ABOVE_100_PERCENT');
+  assert.equal(reopened?.status, 'OPEN'); assert.equal(reopened?.created_now, true);
+  assert.equal(afterRebound.items.filter((item: { alert_level: string }) => item.alert_level === 'BRACKET_CHANGED').length, 3);
+  const history = await service.listThresholdAlertHistory({ ...principal, household_id: household });
+  assert.deepEqual(history.items.filter(item => item.alert_id === reopened?.id).map(item => item.action), ['CREATED', 'CLOSED', 'REOPENED']);
+  assert.equal(history.items.filter(item => afterRebound.items.some(alert => alert.alert_level === 'BRACKET_CHANGED' && alert.id === item.alert_id)).length, 3);
 
   const reminderInput = { parameter_id: ids.parameter, filing_period: 'QUARTER' as const, period_label: '2026-Q4',
-    due_on: '2027-01-30', days_before: 7, timezone: 'Asia/Ho_Chi_Minh' };
-  const scheduled = await service.createReminder({ ...principal, household_id: household }, reminderInput);
-  assert.equal(scheduled.remind_on, '2027-01-23'); assert.equal(scheduled.delivered, false);
-  const sameSchedule = await service.createReminder({ ...principal, household_id: household }, reminderInput);
-  assert.equal(sameSchedule.id, scheduled.id); assert.equal(sameSchedule.created_now, false);
+    due_on: '2027-01-30', days_before: 7, days_before_list: [7, 3, 1], timezone: 'Asia/Ho_Chi_Minh' };
+  const scheduled = await service.createReminder({ ...principal, household_id: household }, reminderInput) as {
+    items: Array<{ id: string; days_before: number; remind_on: string }>; delivered: boolean;
+  };
+  assert.equal(scheduled.items.length, 3);
+  assert.equal(scheduled.items.find(item => item.days_before === 7)?.remind_on, '2027-01-23'); assert.equal(scheduled.delivered, false);
+  const sameSchedule = await service.createReminder({ ...principal, household_id: household }, reminderInput) as {
+    items: Array<{ id: string; created_now: boolean }>;
+  };
+  assert.equal(sameSchedule.items.length, 3); assert.equal(sameSchedule.items.every(item => !item.created_now), true);
   await assert.rejects(() => service.createReminder({ ...principal, household_id: household },
     { ...reminderInput, due_on: '2027-02-01' }), error => (error as { response?: { code?: string } }).response?.code === 'REMINDER_SCHEDULE_EXISTS');
-  assert.equal((await service.listReminders({ ...principal, household_id: household })).items.length, 1);
+  const listed = await service.listReminders({ ...principal, household_id: household });
+  assert.equal(listed.items.length, 3);
+  await service.completeReminder({ ...principal, household_id: household }, scheduled.items[0].id);
+  assert.equal((await service.listReminders({ ...principal, household_id: household })).items.filter(item => item.status === 'COMPLETED').length, 1);
+  await assert.rejects(() => service.completeReminder({ ...principal, household_id: 'other-alert-house' }, scheduled.items[1].id), /Demo reminder not found/);
+  const holidaySchedule = await service.createReminder({ ...principal, household_id: household }, {
+    ...reminderInput, period_label: '2027-01', due_on: '2027-01-12', days_before: 0, days_before_list: [0],
+    holidays: ['2027-01-12', '2027-01-13'], holiday_adjustment: 'NEXT_CONFIGURED_BUSINESS_DAY',
+  }) as { items: Array<{ remind_on: string }> };
+  assert.equal(holidaySchedule.items[0].remind_on, '2027-01-14');
   assert.equal((await service.listReminders({ ...principal, household_id: 'other-alert-house' })).items.length, 0);
+});
+
+test('configured alert ratios do not use fixed percentage thresholds and new-household alerts are idempotent', async () => {
+  const household = 'draft-config-alert-house';
+  await database.query(`INSERT INTO ledger_entry(id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
+    VALUES ($1,$2,'REVENUE','2026-06-01','REVENUE',250,'SALE','custom-ratio')`, [randomUUID(), household]);
+  const input = { parameter_id: ids.parameter, tax_year: 2026, threshold_vnd: 1_000,
+    threshold_ratios_percent: [25], household_established_on: new Date().toISOString().slice(0, 10), new_household_grace_days: 3 };
+  const result = await service.createThresholdAlerts({ ...principal, household_id: household }, input);
+  assert.equal(result.items.some((item: { alert_level: string }) => item.alert_level === 'AT_25_PERCENT'), true);
+  assert.equal(result.items.some((item: { alert_level: string }) => item.alert_level === 'NEW_HOUSEHOLD'), true);
+  const replay = await service.createThresholdAlerts({ ...principal, household_id: household }, input);
+  assert.equal(replay.items.filter((item: { alert_level: string }) => item.alert_level === 'NEW_HOUSEHOLD').length, 1);
+});
+
+test('BA v2 configured alert and reminder APIs use annual Ledger totals and keep all outputs draft-only', async () => {
+  const household = 'ba-v2-calendar-house';
+  await database.query(`INSERT INTO ledger_entry(id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
+    VALUES ($1,$2,'REVENUE','2026-12-30','REVENUE',1500000000,'SALE','ba-v2-sale')`, [randomUUID(), household]);
+  const alerts = await service.createBaV2ThresholdAlerts({ ...principal, household_id: household },
+    { parameter_id: ids.parameter, tax_year: 2026 });
+  assert.equal(alerts.policy_version, '2026.2-draft');
+  assert.equal(alerts.revenue_vnd, '1500000000');
+  assert.equal(alerts.items.some(item => item.alert_level === 'AT_80_PERCENT' && item.status === 'OPEN'), true);
+  assert.equal(alerts.items.some(item => item.alert_level === 'AT_100_PERCENT' && item.status === 'OPEN'), true);
+  const reminders = await service.createBaV2ReminderSchedule({ ...principal, household_id: household }, {
+    parameter_id: ids.parameter, period_end: '2026-12-31', timezone: 'Asia/Ho_Chi_Minh', pit_method: 'RATIO',
+  });
+  assert.equal(reminders.policy_version, '2026.2-draft');
+  assert.equal(reminders.bracket_code, 'B1');
+  assert.equal(reminders.annual_revenue_vnd, '1500000000');
+  assert.equal(reminders.schedules[0].due_on, '2027-02-01');
+  assert.deepEqual(reminders.schedules[0].reminder_records.map(item => item.days_before), [7, 3, 1]);
+  assert.equal(reminders.delivered, false);
+  assert.equal(reminders.official, false);
 });
 
 test('confirm rejects stale snapshots and changed parameter content without writing a confirmation', async () => {

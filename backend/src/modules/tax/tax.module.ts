@@ -8,7 +8,7 @@ import { IsDateString, IsOptional, Matches } from 'class-validator';
 import { resolve } from 'node:path';
 import { loadParams, selectParams } from './tax-params';
 import { assertTaxDemoEnvironment, TaxDemoService } from './tax-demo';
-import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoReminderScheduleDto, TaxDemoThresholdAlertsDto, TaxDemoThresholdDto, TaxParameterAdminDto, TaxPeriodCalculateDto, TaxPeriodCreateDto, TaxPeriodPinParameterDto } from './tax-demo.dto';
+import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoConfiguredReminderDto, TaxDemoConfiguredThresholdAlertsDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoReminderScheduleDto, TaxDemoThresholdAlertsDto, TaxDemoThresholdDto, TaxParameterAdminDto, TaxPeriodCalculateDto, TaxPeriodCreateDto, TaxPeriodPinParameterDto } from './tax-demo.dto';
 import { TaxParameterAdminService } from './tax-parameter-admin.service';
 import { calculateDraftTaxV2 } from './tax-engine-v2';
 import { buildTaxDemoCsv, buildTaxDemoPdf, buildTaxDemoXlsx } from './tax-demo-return';
@@ -211,13 +211,45 @@ export class TaxController {
     return this.demo.createThresholdAlerts(user, body);
   }
 
+  @Get('demo/threshold-alerts')
+  listDemoThresholdAlerts(@CurrentUser() user: Principal) { return this.demo.listThresholdAlerts(user); }
+
+  @Get('demo/threshold-alerts/history')
+  listDemoThresholdAlertHistory(@CurrentUser() user: Principal) { return this.demo.listThresholdAlertHistory(user); }
+
+  @Post('demo/threshold-alerts/from-ba-config')
+  createDemoThresholdAlertsFromBaConfig(@CurrentUser() user: Principal, @Body() body: TaxDemoConfiguredThresholdAlertsDto) {
+    return this.demo.createBaV2ThresholdAlerts(user, body);
+  }
+
   @Post('demo/reminders')
   createDemoReminder(@CurrentUser() user: Principal, @Body() body: TaxDemoReminderScheduleDto) {
+    if (body.days_before === undefined || body.days_before_list !== undefined) {
+      throw new BadRequestException('days_before is required for a single reminder; use the schedule endpoint for a list');
+    }
     return this.demo.createReminder(user, body);
+  }
+
+  @Post('demo/reminders/schedule')
+  createDemoReminderSchedule(@CurrentUser() user: Principal, @Body() body: TaxDemoReminderScheduleDto) {
+    if (!Array.isArray(body.days_before_list) || body.days_before_list.length === 0) {
+      throw new BadRequestException('days_before_list is required for batch reminder scheduling');
+    }
+    return this.demo.createReminder(user, body);
+  }
+
+  @Post('demo/reminders/from-ba-config')
+  createDemoRemindersFromBaConfig(@CurrentUser() user: Principal, @Body() body: TaxDemoConfiguredReminderDto) {
+    return this.demo.createBaV2ReminderSchedule(user, body);
   }
 
   @Get('demo/reminders')
   listDemoReminders(@CurrentUser() user: Principal) { return this.demo.listReminders(user); }
+
+  @Post('demo/reminders/:reminder_id/complete')
+  completeDemoReminder(@CurrentUser() user: Principal, @Param('reminder_id') reminderId: string) {
+    return this.demo.completeReminder(user, reminderId);
+  }
 }
 
 @Controller('admin/tax-param-sets')
