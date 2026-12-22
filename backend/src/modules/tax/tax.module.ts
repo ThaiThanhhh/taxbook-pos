@@ -8,7 +8,7 @@ import { IsDateString, IsOptional, Matches } from 'class-validator';
 import { resolve } from 'node:path';
 import { loadParams, selectParams } from './tax-params';
 import { assertTaxDemoEnvironment, TaxDemoService } from './tax-demo';
-import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoReminderScheduleDto, TaxDemoThresholdAlertsDto, TaxDemoThresholdDto, TaxParameterAdminDto, TaxPeriodCalculateDto, TaxPeriodCreateDto, TaxPeriodPinParameterDto } from './tax-demo.dto';
+import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoConfiguredReminderDto, TaxDemoConfiguredThresholdAlertsDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoReminderScheduleDto, TaxDemoThresholdAlertsDto, TaxDemoThresholdDto, TaxParameterAdminDto, TaxPeriodCalculateDto, TaxPeriodCreateDto, TaxPeriodPinParameterDto } from './tax-demo.dto';
 import { TaxParameterAdminService } from './tax-parameter-admin.service';
 import { calculateDraftTaxV2 } from './tax-engine-v2';
 import { buildTaxDemoCsv, buildTaxDemoPdf, buildTaxDemoXlsx } from './tax-demo-return';
@@ -214,6 +214,14 @@ export class TaxController {
   @Get('demo/threshold-alerts')
   listDemoThresholdAlerts(@CurrentUser() user: Principal) { return this.demo.listThresholdAlerts(user); }
 
+  @Get('demo/threshold-alerts/history')
+  listDemoThresholdAlertHistory(@CurrentUser() user: Principal) { return this.demo.listThresholdAlertHistory(user); }
+
+  @Post('demo/threshold-alerts/from-ba-config')
+  createDemoThresholdAlertsFromBaConfig(@CurrentUser() user: Principal, @Body() body: TaxDemoConfiguredThresholdAlertsDto) {
+    return this.demo.createBaV2ThresholdAlerts(user, body);
+  }
+
   @Post('demo/reminders')
   createDemoReminder(@CurrentUser() user: Principal, @Body() body: TaxDemoReminderScheduleDto) {
     if (body.days_before === undefined || body.days_before_list !== undefined) {
@@ -228,6 +236,11 @@ export class TaxController {
       throw new BadRequestException('days_before_list is required for batch reminder scheduling');
     }
     return this.demo.createReminder(user, body);
+  }
+
+  @Post('demo/reminders/from-ba-config')
+  createDemoRemindersFromBaConfig(@CurrentUser() user: Principal, @Body() body: TaxDemoConfiguredReminderDto) {
+    return this.demo.createBaV2ReminderSchedule(user, body);
   }
 
   @Get('demo/reminders')

@@ -46,6 +46,19 @@ export class TaxDemoThresholdAlertsDto {
   @IsOptional() @IsInt() @Min(0) @Max(366) new_household_grace_days?: number;
 }
 
+export class TaxDemoConfiguredThresholdAlertsDto {
+  @IsUUID() parameter_id!: string;
+  @IsInt() @Min(2000) @Max(2100) tax_year!: number;
+}
+
+export class TaxDemoConfiguredReminderDto {
+  @IsUUID() parameter_id!: string;
+  @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) period_end!: string;
+  @IsIn(['RATIO', 'INCOME']) @IsOptional() pit_method?: 'RATIO' | 'INCOME';
+  @IsString() @MinLength(1) @MaxLength(64) timezone!: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(366) @IsDateString({ strict: true }, { each: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/, { each: true }) holidays?: string[];
+}
+
 export class TaxDemoReminderScheduleDto {
   @IsUUID() parameter_id!: string;
   @IsIn(['MONTH', 'QUARTER', 'YEAR']) filing_period!: 'MONTH' | 'QUARTER' | 'YEAR';

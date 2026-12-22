@@ -1107,6 +1107,57 @@ paths:
                         official: { type: boolean, enum: [false] }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /tax/demo/threshold-alerts/from-ba-config:
+    post:
+      tags: [Tax]
+      summary: Create sandbox alerts using the pinned BA v2 draft threshold policy
+      description: Reads threshold and warning ratios from tax/tax-params.v1.json (2026.2-draft, DRAFT_UNVERIFIED); annual revenue is read from the authenticated household Ledger. No notification is delivered and policy is not official.
+      operationId: createTaxDemoThresholdAlertsFromBaConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parameter_id, tax_year]
+              properties:
+                parameter_id: { type: string, format: uuid }
+                tax_year: { type: integer, minimum: 2000, maximum: 2100 }
+      responses:
+        '201':
+          description: Deduplicated household-scoped draft alerts; delivered=false
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [policy_version, official, delivered, items]
+                properties:
+                  policy_version: { type: string, example: 2026.2-draft }
+                  official: { type: boolean, enum: [false] }
+                  delivered: { type: boolean, enum: [false] }
+                  items: { type: array, items: { type: object } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tax/demo/threshold-alerts/history:
+    get:
+      tags: [Tax]
+      summary: List household-scoped sandbox threshold alert history
+      description: Returns CREATED, REOPENED and CLOSED state changes; no notification was delivered.
+      operationId: listTaxDemoThresholdAlertHistory
+      responses:
+        '200':
+          description: Alert history for the authenticated household
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, official, delivered]
+                properties:
+                  items: { type: array, items: { type: object } }
+                  official: { type: boolean, enum: [false] }
+                  delivered: { type: boolean, enum: [false] }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /tax/demo/reminders:
     get:
       tags: [Tax]
@@ -1242,6 +1293,50 @@ paths:
                         days_before: { type: integer }
                         status: { type: string, enum: [OPEN, COMPLETED] }
                         created_now: { type: boolean }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /tax/demo/reminders/from-ba-config:
+    post:
+      tags: [Tax]
+      summary: Build a draft filing reminder schedule from BA v2 and household Ledger revenue
+      description: Selects B0-B3 from annual household Ledger revenue, applies configured filing frequency and 7/3/1-day reminder offsets, and shifts deadline for weekends plus explicit holiday dates supplied in the request. The configuration is DRAFT_UNVERIFIED; this does not send notifications or assert a legally approved deadline.
+      operationId: createTaxDemoRemindersFromBaConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parameter_id, period_end, timezone]
+              properties:
+                parameter_id: { type: string, format: uuid }
+                period_end: { type: string, format: date }
+                pit_method: { type: string, enum: [RATIO, INCOME] }
+                timezone: { type: string, example: Asia/Ho_Chi_Minh }
+                holidays:
+                  type: array
+                  maxItems: 366
+                  description: Explicit configured holiday dates. No public holiday calendar is inferred.
+                  items: { type: string, format: date }
+      responses:
+        '201':
+          description: Persisted draft schedules and reminder previews, all undelivered and non-official
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [policy_version, bracket_code, pit_method, annual_revenue_vnd, official, delivered, filing, schedules]
+                properties:
+                  policy_version: { type: string }
+                  bracket_code: { type: string, enum: [B0, B1, B2, B3] }
+                  pit_method: { type: string }
+                  annual_revenue_vnd: { type: string }
+                  official: { type: boolean, enum: [false] }
+                  delivered: { type: boolean, enum: [false] }
+                  filing: { type: array, items: { type: object } }
+                  schedules: { type: array, items: { type: object } }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }

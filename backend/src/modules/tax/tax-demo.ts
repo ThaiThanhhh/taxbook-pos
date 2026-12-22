@@ -1,6 +1,6 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { Database } from '../../common/database';
+import { Database, SqlClient } from '../../common/database';
 import type { Principal } from '../../common/http';
 import { calculateTax, TaxBases } from './tax-engine';
 import { TaxParams, validateParams } from './tax-params';
@@ -11,6 +11,7 @@ import type { V2TaxParameter } from './tax-parameter-config';
 import type { TaxEngineV2Input } from './tax-engine-v2';
 import { calculateDraftTaxV2 } from './tax-engine-v2';
 import { reminderDate } from './reminder-schedule';
+import { baV2ThresholdPolicy, buildDraftFilingReminderPlan } from './tax-filing-calendar';
 
 export function assertTaxDemoEnvironment() {
   if (process.env.NODE_ENV === 'production' || process.env.TAX_DEMO_ENABLED !== 'true') {
@@ -27,6 +28,12 @@ export function assertTaxDemoEnvironment() {
 @Injectable()
 export class TaxDemoService {
   constructor(private readonly database: Database) {}
+
+  private async recordAlertEvent(client: SqlClient, householdId: string, alertId: string, action: string,
+    status: 'OPEN' | 'CLOSED', revenueVnd: string) {
+    await client.query(`INSERT INTO tax_demo_threshold_alert_event(id,household_id,alert_id,action,status,revenue_vnd)
+      VALUES ($1,$2,$3,$4,$5,$6)`, [randomUUID(), householdId, alertId, action, status, revenueVnd]);
+  }
 
   async createDraft(principal: Principal, raw: unknown) {
     assertTaxDemoEnvironment();
@@ -120,8 +127,8 @@ export class TaxDemoService {
         throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Demo period was already confirmed with different inputs' });
       }
 
-      const periodResult = await client.query<{ id: string; status: string }>(
-        'SELECT id,status FROM tax_period WHERE household_id=$1 AND id=$2 FOR UPDATE',
+      const periodResult = await client.query<{ id: string; status: string; label: string }>(
+        'SELECT id,status,label FROM tax_period WHERE household_id=$1 AND id=$2 FOR UPDATE',
         [principal.household_id, input.period_id],
       );
       if (!periodResult.rows.length) throw new NotFoundException('Tax period not found');
@@ -190,6 +197,8 @@ export class TaxDemoService {
         VALUES ($1,$2,$3,$4,'DEMO_TAX_CONFIRMED',$5::jsonb)`, [randomUUID(), principal.household_id, input.period_id,
         principal.role, JSON.stringify({ snapshot_id: input.snapshot_id, parameter_id: parameter.id,
           parameter_version: parameter.version, source_revision: snapshot.source_revision })]);
+      await client.query(`UPDATE tax_demo_reminder SET status='COMPLETED'
+        WHERE household_id=$1 AND period_label=$2 AND status='OPEN'`, [principal.household_id, periodResult.rows[0].label]);
       return response;
     });
   }
@@ -216,8 +225,8 @@ export class TaxDemoService {
         if (old.rows[0].request_fingerprint === fingerprint) return old.rows[0].response;
         throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Demo period was already confirmed with another draft' });
       }
-      const period = await client.query<{ status: string; param_set_id: string | null; end_date: string }>(
-        'SELECT status,param_set_id,end_date::text FROM tax_period WHERE household_id=$1 AND id=$2 FOR UPDATE',
+      const period = await client.query<{ status: string; param_set_id: string | null; end_date: string; label: string }>(
+        'SELECT status,param_set_id,end_date::text,label FROM tax_period WHERE household_id=$1 AND id=$2 FOR UPDATE',
         [principal.household_id, input.period_id]);
       if (!period.rows.length) throw new NotFoundException('Tax period not found');
       if (period.rows[0].status !== 'DRAFT') throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Period is already confirmed' });
@@ -265,6 +274,8 @@ export class TaxDemoService {
       await client.query(`INSERT INTO tax_period_audit(id,household_id,period_id,actor_role,action,details)
         VALUES ($1,$2,$3,'ADMIN','DEMO_TAX_CONFIRMED',$4::jsonb)`, [randomUUID(), principal.household_id, input.period_id,
         JSON.stringify({ snapshot_id: input.snapshot_id, parameter_id: input.parameter_id, source_revision: saved.source_revision })]);
+      await client.query(`UPDATE tax_demo_reminder SET status='COMPLETED'
+        WHERE household_id=$1 AND period_label=$2 AND status='OPEN'`, [principal.household_id, period.rows[0].label]);
       return response;
     });
   }
@@ -336,11 +347,12 @@ export class TaxDemoService {
       const levels = ratios.filter(ratio => revenue * 100n >= threshold * BigInt(ratio))
         .map(ratio => ratio === 100 ? 'AT_100_PERCENT' : `AT_${ratio}_PERCENT`);
       if (revenue > threshold) levels.push('ABOVE_100_PERCENT');
-      await client.query(`UPDATE tax_demo_threshold_alert SET status='CLOSED'
+      const closed = await client.query<{ id: string; revenue_vnd: string }>(`UPDATE tax_demo_threshold_alert SET status='CLOSED',revenue_vnd=$6
         WHERE household_id=$1 AND parameter_id=$2 AND tax_year=$3
           AND (alert_level LIKE 'AT_%_PERCENT' OR alert_level='ABOVE_100_PERCENT')
-          AND (threshold_vnd<>$4 OR NOT (alert_level=ANY($5::text[])))`,
-      [principal.household_id, input.parameter_id, input.tax_year, input.threshold_vnd, levels]);
+          AND status='OPEN' AND (threshold_vnd<>$4 OR NOT (alert_level=ANY($5::text[]))) RETURNING id,revenue_vnd::text`,
+      [principal.household_id, input.parameter_id, input.tax_year, input.threshold_vnd, levels, revenue.toString()]);
+      for (const row of closed.rows) await this.recordAlertEvent(client, principal.household_id, row.id, 'CLOSED', 'CLOSED', row.revenue_vnd);
       const created: string[] = [];
       for (const level of levels) {
         const previousAlert = await client.query<{ id: string; status: string }>(`SELECT id,status FROM tax_demo_threshold_alert
@@ -350,6 +362,7 @@ export class TaxDemoService {
           if (previousAlert.rows[0].status === 'CLOSED') {
             await client.query(`UPDATE tax_demo_threshold_alert SET status='OPEN',revenue_vnd=$2 WHERE id=$1`,
               [previousAlert.rows[0].id, revenue.toString()]);
+            await this.recordAlertEvent(client, principal.household_id, previousAlert.rows[0].id, 'REOPENED', 'OPEN', revenue.toString());
             created.push(previousAlert.rows[0].id);
           }
         } else {
@@ -357,7 +370,10 @@ export class TaxDemoService {
             (id,household_id,parameter_id,tax_year,alert_level,revenue_vnd,threshold_vnd)
             VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id`,
           [randomUUID(), principal.household_id, input.parameter_id, input.tax_year, level, revenue.toString(), input.threshold_vnd]);
-          if (row.rows.length) created.push(row.rows[0].id);
+          if (row.rows.length) {
+            await this.recordAlertEvent(client, principal.household_id, row.rows[0].id, 'CREATED', 'OPEN', revenue.toString());
+            created.push(row.rows[0].id);
+          }
         }
       }
       if (boundaries.length) {
@@ -375,7 +391,10 @@ export class TaxDemoService {
             (id,household_id,parameter_id,tax_year,alert_level,revenue_vnd,threshold_vnd)
             VALUES ($1,$2,$3,$4,'BRACKET_CHANGED',$5,$6) ON CONFLICT DO NOTHING RETURNING id`,
           [randomUUID(), principal.household_id, input.parameter_id, input.tax_year, revenue.toString(), changedBoundary]);
-          if (alert.rows.length) created.push(alert.rows[0].id);
+          if (alert.rows.length) {
+            await this.recordAlertEvent(client, principal.household_id, alert.rows[0].id, 'CREATED', 'OPEN', revenue.toString());
+            created.push(alert.rows[0].id);
+          }
         }
         await client.query(`UPDATE tax_demo_revenue_observation SET revenue_vnd=$4,bracket_index=$5,observed_at=now()
           WHERE household_id=$1 AND parameter_id=$2 AND tax_year=$3`,
@@ -389,11 +408,16 @@ export class TaxDemoService {
             (id,household_id,parameter_id,tax_year,alert_level,revenue_vnd,threshold_vnd)
             VALUES ($1,$2,$3,$4,'NEW_HOUSEHOLD',$5,$6) ON CONFLICT DO NOTHING RETURNING id`,
           [randomUUID(), principal.household_id, input.parameter_id, input.tax_year, revenue.toString(), input.threshold_vnd]);
-          if (row.rows.length) created.push(row.rows[0].id);
+          if (row.rows.length) {
+            await this.recordAlertEvent(client, principal.household_id, row.rows[0].id, 'CREATED', 'OPEN', revenue.toString());
+            created.push(row.rows[0].id);
+          }
         } else {
-          await client.query(`UPDATE tax_demo_threshold_alert SET status='CLOSED'
-            WHERE household_id=$1 AND parameter_id=$2 AND tax_year=$3 AND alert_level='NEW_HOUSEHOLD'`,
-          [principal.household_id, input.parameter_id, input.tax_year]);
+          const noLongerNew = await client.query<{ id: string; revenue_vnd: string }>(`UPDATE tax_demo_threshold_alert SET status='CLOSED',revenue_vnd=$4
+            WHERE household_id=$1 AND parameter_id=$2 AND tax_year=$3 AND alert_level='NEW_HOUSEHOLD' AND status='OPEN'
+            RETURNING id,revenue_vnd::text`,
+          [principal.household_id, input.parameter_id, input.tax_year, revenue.toString()]);
+          for (const row of noLongerNew.rows) await this.recordAlertEvent(client, principal.household_id, row.id, 'CLOSED', 'CLOSED', row.revenue_vnd);
         }
       }
       const saved = await client.query<{ id: string; alert_level: string; revenue_vnd: string; threshold_vnd: string; status: string;
@@ -416,11 +440,25 @@ export class TaxDemoService {
     return { items: result.rows };
   }
 
+  async createBaV2ThresholdAlerts(principal: Principal, input: { parameter_id: string; tax_year: number }) {
+    const policy = baV2ThresholdPolicy();
+    const result = await this.createThresholdAlerts(principal, { ...input, ...policy });
+    return { ...result, policy_version: policy.policy_version };
+  }
+
+  async listThresholdAlertHistory(principal: Principal) {
+    assertTaxDemoEnvironment();
+    if (principal.role !== 'ADMIN') throw new ForbiddenException();
+    const result = await this.database.query(`SELECT id,alert_id,action,status,revenue_vnd::text,created_at::text
+      FROM tax_demo_threshold_alert_event WHERE household_id=$1 ORDER BY created_at,id`, [principal.household_id]);
+    return { items: result.rows, official: false as const, delivered: false as const };
+  }
+
   async createReminder(principal: Principal, input: {
     parameter_id: string; filing_period: 'MONTH' | 'QUARTER' | 'YEAR'; period_label: string;
     due_on: string; days_before?: number; days_before_list?: number[]; timezone: string; holidays?: string[];
     holiday_adjustment?: 'NONE' | 'NEXT_CONFIGURED_BUSINESS_DAY' | 'PREVIOUS_CONFIGURED_BUSINESS_DAY';
-  }) {
+  }, transaction?: SqlClient) {
     assertTaxDemoEnvironment();
     if (principal.role !== 'ADMIN') throw new ForbiddenException();
     uuid(input.parameter_id, 'parameter_id'); date(input.due_on, 'due_on');
@@ -434,7 +472,7 @@ export class TaxDemoService {
     if (!Array.isArray(requestedLeads)) invalid('days_before_list', 'Must be an array of configured reminder offsets');
     const leads = [...new Set(requestedLeads)].sort((left, right) => right - left);
     if (!leads.length || leads.some(value => !Number.isInteger(value) || value < 0 || value > 90)) invalid('days_before_list', 'Must contain configured integer values from 0 to 90');
-    return this.database.transaction(async client => {
+    const work = async (client: SqlClient) => {
       await lockHousehold(client, principal.household_id);
       const parameter = await client.query<{ status: string; version: string }>(
         'SELECT status,version FROM tax_param_set WHERE id=$1 FOR SHARE', [input.parameter_id]);
@@ -467,6 +505,34 @@ export class TaxDemoService {
         parameter_version: parameter.rows[0].version, official: false as const, delivered: false as const };
       if (input.days_before_list === undefined) return { ...schedules[0], ...common };
       return { ...common, items: schedules };
+    };
+    return transaction ? work(transaction) : this.database.transaction(work);
+  }
+
+  async createBaV2ReminderSchedule(principal: Principal, input: { parameter_id: string; period_end: string;
+    pit_method?: 'RATIO' | 'INCOME'; timezone: string; holidays?: string[] }) {
+    assertTaxDemoEnvironment();
+    if (principal.role !== 'ADMIN') throw new ForbiddenException();
+    uuid(input.parameter_id, 'parameter_id');
+    const year = Number(input.period_end.slice(0, 4));
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) invalid('period_end', 'Year must be between 2000 and 2100');
+    return this.database.transaction(async client => {
+      await lockHousehold(client, principal.household_id);
+      const total = await client.query<{ revenue: string }>(`SELECT COALESCE(sum(amount_vnd),0)::text AS revenue
+        FROM ledger_entry WHERE household_id=$1 AND type='REVENUE' AND entry_date >= make_date($2,1,1)
+          AND entry_date < make_date($2+1,1,1)`, [principal.household_id, year]);
+      const annualRevenueVnd = Number(total.rows[0].revenue);
+      if (!Number.isSafeInteger(annualRevenueVnd)) invalid('annual_revenue_vnd', 'Annual total exceeds the safe integer VND range');
+      const plan = buildDraftFilingReminderPlan({ annualRevenueVnd: Math.max(0, annualRevenueVnd), periodEnd: input.period_end,
+        pitMethod: input.pit_method, holidays: input.holidays ?? [] });
+      const schedules = [];
+      for (const filing of plan.filing) {
+        const result = await this.createReminder(principal, { parameter_id: input.parameter_id,
+          filing_period: filing.filing_period, period_label: filing.period_label, due_on: filing.due_on,
+          days_before_list: filing.days_before, timezone: input.timezone, holidays: input.holidays, holiday_adjustment: 'NONE' }, client);
+        schedules.push({ ...filing, reminder_records: 'items' in result ? result.items : [result] });
+      }
+      return { ...plan, annual_revenue_vnd: String(annualRevenueVnd), schedules };
     });
   }
 
