@@ -292,7 +292,7 @@ async function openSession() {
         return tax.readSnapshot(A, snapshotId);
       },
       async taxconfirm() {
-        const prepared = await request(`/tax/demo/periods/${period}/snapshot`, { role: 'ADMIN', method: 'POST', status: 201 });
+        const prepared = await request(`/tax/demo/periods/${period}/snapshot`, { role: 'ADMIN', method: 'POST', status: 200 });
         const result = await request('/tax/demo/confirm', { role: 'ADMIN', method: 'POST', status: 201,
           key: taxConfirmationKey, body: { period_id: period, snapshot_id: prepared.id, parameter_id: taxParameter.id,
             bases: [{ sector_code: 'SERVICE', vat_base_vnd: 150000, pit_base_vnd: 150000 }] } });
@@ -450,7 +450,7 @@ async function openSession() {
     const taxConfirmationKey = randomUUID();
     let taxConfirmation = null, taxAlerts = null, taxReminders = null;
     async function returnDraft(format, household = A) {
-      if (!['pdf','xlsx'].includes(format)) throw Object.assign(new Error('format must be pdf or xlsx'), { status: 400 });
+      if (!['pdf','xlsx','csv'].includes(format)) throw Object.assign(new Error('format must be pdf, xlsx, or csv'), { status: 400 });
       if (household !== A) throw Object.assign(new Error('Tax return drafts are available only for demo household A.'), { status: 403 });
       requireStep(taxConfirmation, 'Confirm the sandbox period before exporting a draft.');
       const response = await fetch(`${base}/tax/demo/periods/${period}/return-draft?format=${format}`, {
