@@ -13,7 +13,7 @@ import { createApp } from '../../app';
 import { Database, SqlClient } from '../../common/database';
 import { LedgerService } from './ledger.service';
 import { parseBankCsv } from './bank.service';
-import type { SalePosting, SalesLedgerPort } from './sales-ledger.contract';
+import type { SalePosting, SaleRefundPosting, SalesLedgerPort } from './sales-ledger.contract';
 import { LedgerSummaryService } from './ledger-summary.service';
 import { TaxPeriodService } from '../tax/tax-period.service';
 
@@ -412,6 +412,181 @@ test('sale cancellation creates balancing entries exactly once without deleting 
   assert.equal(revenues.reduce((sum: number, row: any) => sum + row.amount_vnd, 0), 0);
   assert.equal(rows.filter((row: any) => row.ref_type === 'SALE').length, 1);
   await assert.rejects(() => service.reverseSale('house-b', 'sale-01', 'Wrong household'));
+});
+
+test('10, 50 and 100 concurrent cancellation retries create one balanced reversal set', async () => {
+  const service = app.get(LedgerService);
+  for (const requestCount of [10, 50, 100]) {
+    const household = `cancel-race-${requestCount}`;
+    const saleId = `cancel-sale-${requestCount}`;
+    await service.recordSale(household, { sale_id: saleId, entry_date: '2026-10-31', amount_vnd: 100,
+      sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 60 }, { method: 'QR_TRANSFER', amount_vnd: 40 }] });
+    const results = await Promise.all(Array.from({ length: requestCount }, () => service.reverseSale(household, saleId, 'Stress test retry')));
+    assert.equal(results.filter(result => !result.duplicate).length, 1);
+    const rows = (await request(`/ledger?limit=50`, { household })).body.items;
+    const originals = rows.filter((row: any) => ['SALE', 'SALE_PAYMENT'].includes(row.ref_type) && row.ref_id === saleId);
+    const originalIds = new Set(originals.map((row: any) => row.id));
+    const reversals = rows.filter((row: any) => row.ref_type === 'SALE_REVERSAL' && originalIds.has(row.ref_id));
+    assert.equal(originals.length, 3);
+    assert.equal(reversals.length, 3);
+    assert.equal([...originals, ...reversals].reduce((sum: number, row: any) => sum + row.amount_vnd, 0), 0);
+  }
+});
+
+test('cancelling a split payment preserves originals and dates, and respects a confirmed period', async () => {
+  const household = 'qa-cancel-split';
+  const other = 'qa-cancel-split-other';
+  const service = app.get(LedgerService);
+  const sale: SalePosting = {
+    sale_id: 'same-sale-id', entry_date: '2026-10-31', amount_vnd: 15000, sector_code: 'SERVICE',
+    payments: [{ method: 'CASH', amount_vnd: 5000 }, { method: 'QR_TRANSFER', amount_vnd: 10000 }],
+  };
+  await service.recordSale(household, sale);
+  await service.recordSale(other, sale);
+  const read = async (id: string) => {
+    const response = await request('/ledger', { household: id });
+    assert.equal(response.status, 200);
+    return response.body.items as { id: string; ref_id: string; ref_type: string; entry_date: string;
+      book: string; type: string; amount_vnd: number }[];
+  };
+  const originals = await read(household);
+  const otherOriginals = await read(other);
+  assert.equal(originals.length, 3);
+  assert.equal(otherOriginals.length, 3);
+
+  assert.deepEqual(await service.reverseSale(household, sale.sale_id, 'Customer cancelled'), { duplicate: false });
+  const afterCancellation = await read(household);
+  assert.equal(afterCancellation.length, originals.length * 2);
+  for (const original of originals) {
+    assert.deepEqual(afterCancellation.find(row => row.id === original.id), original);
+    const reversals = afterCancellation.filter(row => row.ref_type === 'SALE_REVERSAL' && row.ref_id === original.id);
+    assert.equal(reversals.length, 1);
+    const [reversal] = reversals;
+    assert.deepEqual([reversal.entry_date, reversal.book, reversal.type, reversal.amount_vnd],
+      [sale.entry_date, original.book, original.type, -original.amount_vnd]);
+  }
+  assert.deepEqual(await service.reverseSale(household, sale.sale_id, 'Customer cancelled'), { duplicate: true });
+  assert.deepEqual(await read(household), afterCancellation);
+  assert.deepEqual(await read(other), otherOriginals);
+
+  await lockPeriod(other, sale.entry_date, sale.entry_date);
+  await assert.rejects(() => service.reverseSale(other, sale.sale_id, 'Closed period'), {
+    status: 409, response: { code: 'PERIOD_LOCKED', message: 'Tax period is locked' },
+  });
+  assert.deepEqual(await read(other), otherOriginals);
+});
+
+test('partial and full refund postings preserve original split-sale rows, update net totals, and stale tax snapshots', async () => {
+  const household = 'refund-multiple';
+  const ledger = app.get(LedgerService);
+  const periods = app.get(TaxPeriodService);
+  const periodId = randomUUID();
+  await database.query("INSERT INTO tax_period (id,household_id,label,start_date,end_date) VALUES ($1,$2,'refund-period','2026-11-01','2026-11-30')", [periodId, household]);
+  const sale: SalePosting = { sale_id: 'split-sale', entry_date: '2026-11-10', amount_vnd: 1000,
+    sector_code: 'SERVICE',
+    payments: [{ method: 'CASH', amount_vnd: 300 }, { method: 'QR_TRANSFER', amount_vnd: 700 }] };
+  await ledger.recordSale(household, sale);
+  const first: SaleRefundPosting = { refund_id: 'refund-one', sale_id: sale.sale_id, entry_date: '2026-11-20', amount_vnd: 200,
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 200 }],
+    payments: [{ method: 'CASH', amount_vnd: 100 }, { method: 'QR_TRANSFER', amount_vnd: 100 }], reason: 'Partial return one' };
+  await assert.rejects(() => ledger.refundSale('another-household', first), /Posted sale not found/);
+  const originals = (await database.query('SELECT id,amount_vnd,book,type,ref_type,ref_id,category FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows;
+  const snapshot = await periods.prepareSnapshot(household, periodId);
+  assert.deepEqual(await ledger.refundSale(household, first), { duplicate: false });
+  assert.deepEqual(await ledger.refundSale(household, first), { duplicate: true });
+  await assert.rejects(() => ledger.refundSale(household, { ...first, reason: 'changed payload' }), /different input/);
+  const second: SaleRefundPosting = { refund_id: 'refund-two', sale_id: sale.sale_id, entry_date: '2026-11-22', amount_vnd: 300,
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 300 }],
+    payments: [{ method: 'CASH', amount_vnd: 50 }, { method: 'CARD', amount_vnd: 250 }], reason: 'Partial return two' };
+  assert.deepEqual(await ledger.refundSale(household, second), { duplicate: false });
+  assert.equal((await periods.readSnapshot(household, snapshot.id)).stale, true);
+  const rows = (await database.query('SELECT id,amount_vnd,book,type,ref_type,ref_id,category FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows;
+  assert.equal(rows.filter(row => row.ref_type === 'SALE').length, 1);
+  assert.equal(rows.filter(row => row.ref_type === 'SALE_PAYMENT').length, 2);
+  assert.equal(rows.filter(row => row.ref_type.startsWith('SALE_REFUND_SECTOR:')).length, 2);
+  assert.equal(rows.filter(row => row.ref_type === 'SALE_REFUND_PAYMENT').length, 4);
+  assert.equal(rows.filter(row => row.type === 'REVENUE').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 500);
+  assert.equal(rows.filter(row => row.type === 'CASH').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 150);
+  assert.equal(rows.filter(row => row.type === 'BANK').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 350);
+  await assert.rejects(() => ledger.refundSale(household, { ...second, refund_id: 'refund-over-sector', amount_vnd: 401,
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 401 }], payments: [{ method: 'CASH', amount_vnd: 401 }] }), /exceeds remaining/);
+  assert.deepEqual((await database.query('SELECT id,amount_vnd,book,type,ref_type,ref_id,category FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows, rows);
+
+  assert.deepEqual(await ledger.reverseSale(household, sale.sale_id, 'Cancel remaining balance'), { duplicate: false });
+  const afterCancel = (await database.query('SELECT id,amount_vnd,book,type,ref_type,ref_id,category FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows;
+  assert.deepEqual(afterCancel.filter(row => originals.some(original => original.id === row.id)), originals);
+  assert.equal(afterCancel.filter(row => row.type === 'REVENUE').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 0);
+  assert.equal(afterCancel.filter(row => row.type === 'CASH').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 0);
+  assert.equal(afterCancel.filter(row => row.type === 'BANK').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 0);
+});
+
+test('retrying cancellation after one original row was fully refunded does not duplicate remaining reversals', async () => {
+  const household = 'refund-reversal-retry';
+  const ledger = app.get(LedgerService);
+  await ledger.recordSale(household, { sale_id: 'partially-returned-sale', entry_date: '2026-11-10', amount_vnd: 200,
+    sector_code: 'SERVICE',
+    payments: [{ method: 'CASH', amount_vnd: 100 }, { method: 'QR_TRANSFER', amount_vnd: 100 }] });
+  const firstOriginal = (await database.query('SELECT book,category FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 AND ref_type LIKE \'SALE%\' AND book=\'CASH\' ORDER BY id LIMIT 1', [household, 'partially-returned-sale'])).rows[0];
+  const sector = 'SERVICE';
+  const paymentMethod = firstOriginal.book === 'CASH' ? 'CASH' : 'QR_TRANSFER';
+  await ledger.refundSale(household, { refund_id: 'refund-first-original', sale_id: 'partially-returned-sale', entry_date: '2026-11-12', amount_vnd: 100,
+    sector_amounts: [{ sector_code: sector, amount_vnd: 100 }],
+    payments: [{ method: paymentMethod, amount_vnd: 100 }], reason: 'Return fully covers first original row' });
+
+  assert.deepEqual(await ledger.reverseSale(household, 'partially-returned-sale', 'Cancel remainder'), { duplicate: false });
+  const firstReversalCount = (await database.query("SELECT COUNT(*)::int AS count FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE_REVERSAL'", [household])).rows[0].count;
+  assert.ok(firstReversalCount > 0);
+  assert.deepEqual(await ledger.reverseSale(household, 'partially-returned-sale', 'Cancel remainder'), { duplicate: true });
+  const retryReversalCount = (await database.query("SELECT COUNT(*)::int AS count FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE_REVERSAL'", [household])).rows[0].count;
+  assert.equal(retryReversalCount, firstReversalCount);
+});
+
+test('refund supports one-request full return, rejects payout over original method, and serializes concurrent refunds', async () => {
+  const ledger = app.get(LedgerService);
+  const fullHousehold = 'refund-full';
+  await ledger.recordSale(fullHousehold, { sale_id: 'full-sale', entry_date: '2026-11-10', amount_vnd: 120,
+    sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 50 }, { method: 'QR_TRANSFER', amount_vnd: 70 }] });
+  const full: SaleRefundPosting = { refund_id: 'full-return', sale_id: 'full-sale', entry_date: '2026-11-11', amount_vnd: 120,
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 120 }],
+    payments: [{ method: 'CASH', amount_vnd: 50 }, { method: 'QR_TRANSFER', amount_vnd: 70 }], reason: 'Full return' };
+  assert.deepEqual(await ledger.refundSale(fullHousehold, full), { duplicate: false });
+  assert.deepEqual(await ledger.refundSale(fullHousehold, full), { duplicate: true });
+  assert.deepEqual(await ledger.reverseSale(fullHousehold, 'full-sale', 'cancel already fully refunded'), { duplicate: true });
+  const fullTotals = await app.get(LedgerSummaryService).range(fullHousehold, { from: '2026-11-10', to: '2026-11-11' });
+  assert.equal(fullTotals.revenue_vnd, 0);
+
+  const raceHousehold = 'refund-race';
+  await ledger.recordSale(raceHousehold, { sale_id: 'race-sale', entry_date: '2026-11-10', amount_vnd: 500,
+    sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 250 }, { method: 'QR_TRANSFER', amount_vnd: 250 }] });
+  const request = (refund_id: string): SaleRefundPosting => ({ refund_id, sale_id: 'race-sale', entry_date: '2026-11-12', amount_vnd: 300,
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 300 }],
+    payments: [{ method: 'CASH', amount_vnd: 150 }, { method: 'QR_TRANSFER', amount_vnd: 150 }], reason: 'Concurrent return' });
+  const outcomes = await Promise.allSettled([ledger.refundSale(raceHousehold, request('race-refund-a')),
+    ledger.refundSale(raceHousehold, request('race-refund-b'))]);
+  assert.equal(outcomes.filter(value => value.status === 'fulfilled').length, 1);
+  assert.equal(outcomes.filter(value => value.status === 'rejected').length, 1);
+  assert.equal((await app.get(LedgerSummaryService).range(raceHousehold, { from: '2026-11-10', to: '2026-11-12' })).revenue_vnd, 200);
+  await assert.rejects(() => ledger.refundSale(raceHousehold, { ...request('payout-too-large'), amount_vnd: 200,
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 200 }], payments: [{ method: 'CASH', amount_vnd: 200 }] }), /exceeds remaining CASH payment amount/);
+});
+
+test('locked refund period and transaction failure leave refund and Ledger unchanged', async () => {
+  const household = 'refund-locked-rollback';
+  const ledger = app.get(LedgerService);
+  const sale: SalePosting = { sale_id: 'refund-sale', entry_date: '2026-11-10', amount_vnd: 100,
+    sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 100 }] };
+  await ledger.recordSale(household, sale);
+  const refund: SaleRefundPosting = { refund_id: 'locked-refund', sale_id: sale.sale_id, entry_date: '2026-11-20', amount_vnd: 25,
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 25 }], payments: [{ method: 'CASH', amount_vnd: 25 }], reason: 'Locked-period test' };
+  await lockPeriod(household, '2026-11-01', '2026-11-30');
+  await assert.rejects(() => ledger.refundSale(household, refund), { status: 409, response: { code: 'PERIOD_LOCKED', message: 'Tax period is locked' } });
+  const before = (await database.query('SELECT id,amount_vnd,ref_type,ref_id FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows;
+  await assert.rejects(() => database.transaction(async client => {
+    await ledger.refundSale(household, { ...refund, refund_id: 'rollback-refund', entry_date: '2026-12-01' }, client);
+    throw new Error('refund caller rollback');
+  }), /refund caller rollback/);
+  assert.deepEqual((await database.query('SELECT refund_id FROM ledger_sale_refund WHERE household_id=$1', [household])).rows, []);
+  assert.deepEqual((await database.query('SELECT id,amount_vnd,ref_type,ref_id FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows, before);
 });
 
 test('Sales adapter can participate in caller transaction and roll back all ledger entries', async () => {

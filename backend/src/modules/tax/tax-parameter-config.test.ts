@@ -8,9 +8,11 @@ import {
   selectApprovedTaxParameter,
   validateTaxParameterSet,
 } from './tax-parameter-config';
+import { adaptBaTaxParameterV2 } from './tax-parameter-ba-v2';
 
 async function v2Fixture(): Promise<Record<string, unknown>> {
-  return JSON.parse(await readFile(resolve('../config/tax/fixtures/tax-params.2026.2-draft.fixture.json'), 'utf8'));
+  const source = JSON.parse(await readFile(resolve('../tax/tax-params.v1.json'), 'utf8'));
+  return structuredClone(adaptBaTaxParameterV2(source).raw) as Record<string, unknown>;
 }
 
 function legacyV1(): Record<string, unknown> {
@@ -37,12 +39,31 @@ test('schema v2 parses six groups, four brackets and special agent activity mapp
     'DIGITAL_CONTENT', 'GOODS_DISTRIBUTION', 'OTHER', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'SERVICE',
   ]);
   assert.deepEqual(parsed.brackets.map(bracket => bracket.code), ['B0', 'B1', 'B2', 'B3']);
-  assert.equal(parsed.activity_codes.INSURANCE_AGENT.industry_group, 'RENTAL_AGENT');
-  assert.equal(parsed.activity_codes.LOTTERY_AGENT.industry_group, 'RENTAL_AGENT');
-  assert.equal(parsed.activity_codes.MULTILEVEL_AGENT.industry_group, 'RENTAL_AGENT');
-  assert.equal(parsed.activity_codes.DIGITAL_CONTENT_GENERAL.industry_group, 'DIGITAL_CONTENT');
-  assert.equal(parsed.industry_groups.RENTAL_AGENT.vat_rate, null);
+  assert.equal(parsed.activity_codes.AGENT_INSURANCE.industry_group, 'RENTAL_AGENT');
+  assert.equal(parsed.activity_codes.AGENT_LOTTERY.industry_group, 'RENTAL_AGENT');
+  assert.equal(parsed.activity_codes.AGENT_MULTI_LEVEL.industry_group, 'RENTAL_AGENT');
+  assert.equal(parsed.industry_groups.RENTAL_AGENT.vat_rate, 0.05);
+  assert.equal(parsed.industry_groups.DIGITAL_CONTENT.vat_rate, 0.05);
+  assert.equal(parsed.activity_codes.AGENT_INSURANCE.vat_rate_override, 0);
+  assert.equal(parsed.calculation_policy.rounding, 'FLOOR');
+  assert.equal(parsed.calculation_policy.unallocated_revenue, 'HIGHEST_CONFIGURED_RATE');
+  assert.equal(parsed.calculation_policy.unallocated_expense, 'REJECT');
   assert.equal(parsed.fixture_context?.verified, false);
+});
+
+test('Ngoc Thai BA source file 2026.2-draft adapts to the engine without becoming approved', async () => {
+  const source = JSON.parse(await readFile(resolve('../tax/tax-params.v1.json'), 'utf8'));
+  const adapted = adaptBaTaxParameterV2(source);
+  assert.equal(adapted.version, '2026.2-draft');
+  assert.equal(adapted.status, 'DRAFT_UNVERIFIED');
+  assert.equal(adapted.fixture_context?.verified, false);
+  assert.equal(adapted.brackets.length, 4);
+  assert.equal(adapted.industry_groups.RENTAL_AGENT.vat_rate, 0.05);
+  assert.equal(adapted.activity_codes.AGENT_LOTTERY.vat_rate_override, 0);
+  assert.throws(() => adaptBaTaxParameterV2({ ...source, status: 'APPROVED' }), /Invalid BA v2 tax parameter schema/);
+  const missingGroup = structuredClone(source);
+  delete missingGroup.sectors.OTHER;
+  assert.throws(() => adaptBaTaxParameterV2(missingGroup), /Invalid BA v2 tax parameter schema/);
 });
 
 test('v0 pit_revenue and v1 pit_ratio normalize to the same read-only meaning', async () => {

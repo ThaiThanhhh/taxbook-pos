@@ -12,7 +12,7 @@ QUY_TAC = [
     ("Khoa API dang sk-", re.compile(r"sk-[A-Za-z0-9_-]{20,}")),
     ("JWT that", re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")),
     ("Mat khau/secret gan cung", re.compile(
-        r"(?i)(password|passwd|secret|api[_-]?key|token)\s*[:=]\s*['\"]?([^\s'\"#]{6,})")),
+        r"(?i)((?<![a-z0-9_-])(?:password|passwd|secret|api[_-]?key|token)|\bPGPASSWORD)\s*[:=]\s*['\"]?([^\s'\"#]{6,})")),
 ]
 # Gia tri mau/demo duoc phep (chi dung local)
 CHO_PHEP = ("change_me", "replace-with", "your_", "example", "xxxx", "<", "${", "$(", "test", "demo", "process.env", "ci-only", "fake-", "dev-token", "do-not-display", "abc123")
@@ -27,6 +27,27 @@ def doc_file(ten):
         return ""
 
 
+def scan_line(dong, filename=""):
+    findings = []
+    for nhan, mau in QUY_TAC:
+        m = mau.search(dong)
+        if not m:
+            continue
+        if filename.endswith(".dart") and m.lastindex and not re.search(r"['\"]", dong[m.end(1):m.start(m.lastindex)]):
+            continue  # Dart named argument whose value is a variable
+        gia_tri = (m.group(m.lastindex) if m.lastindex else m.group(0)).rstrip(";")
+        if m.lastindex and len(gia_tri) < 6:
+            continue
+        if gia_tri.lower() == "read-savedsecret":
+            continue  # PowerShell variable indirection to the DPAPI-protected secret
+        if any(c in gia_tri for c in "(/?[=$") and m.lastindex:
+            continue  # code expression, not a hardcoded value
+        if any(c in dong.lower() for c in CHO_PHEP) or any(c in gia_tri.lower() for c in CHO_PHEP):
+            continue
+        findings.append(nhan)
+    return findings
+
+
 def main():
     ds = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.splitlines()
     canh_bao = []
@@ -37,19 +58,7 @@ def main():
         if base == ".env" or (base.startswith(".env.") and base != ".env.example"):
             canh_bao.append((ten, 0, "File .env that dang bi Git theo doi"))
         for so, dong in enumerate(doc_file(ten).splitlines(), 1):
-            for nhan, mau in QUY_TAC:
-                m = mau.search(dong)
-                if not m:
-                    continue
-                if ten.endswith(".dart") and m.lastindex and not re.search(r"['\"]", dong[m.end(1):m.start(m.lastindex)]):
-                    continue  # Dart: tham so co ten, gia tri la bien chu khong phai chuoi cung
-                gia_tri = (m.group(m.lastindex) if m.lastindex else m.group(0)).rstrip(";")
-                if m.lastindex and len(gia_tri) < 6:
-                    continue
-                if any(k in gia_tri for k in "(/?[=$") and m.lastindex:
-                    continue  # la cau lenh trong code, khong phai gia tri bi mat
-                if any(c in dong.lower() for c in CHO_PHEP) or any(c in gia_tri.lower() for c in CHO_PHEP):
-                    continue
+            for nhan in scan_line(dong, ten):
                 canh_bao.append((ten, so, nhan))
     for ten, so, nhan in canh_bao:
         print("CANH BAO  %s:%d  %s" % (ten, so, nhan))

@@ -1,27 +1,50 @@
 # Nghiệm thu và bằng chứng Ledger & Tax
 
-## V10 update — 21/12/2026
+## V10 evidence — 21/12/2026
 
-**Implementation checked:** PR #77 HEAD `9fc37828bb11c808511c5b129ffdc22f29a7ba09`.
-PR #77 is still Draft. Its latest GitHub checks (Backend Ledger and Tax, CI tests,
-OpenAPI lint) all passed. These results are self-verification evidence, not human
-acceptance. Tax confirmation, PDF/XLSX, threshold alerts, and reminders are sandbox-only:
-`official=false`, no official notifications, and no production migration.
+PR #77 HEAD `68884d65c22f0e8fce687f80e69d9b8fc2e391fd` is Draft. Backend, test and
+OpenAPI GitHub checks all pass on that exact SHA. Sandbox-only additions (tax
+confirmation, PDF/XLSX drafts, threshold alerts, reminders) use `official=false`,
+send no notifications and add no production migration. The latest fix preserves the
+generated parameter UUID in the API response and has a regression assertion.
 
-| V10 area | Evidence at this HEAD | Acceptance limit |
+| Check | Result | Boundary |
 | --- | --- | --- |
-| Tax confirm | PostgreSQL-backed integration covers snapshot freshness, parameter fingerprint/version, idempotent replay and changed-payload conflict, concurrent same-period confirmation, household isolation, rollback, and period Ledger lock | Test fixture only; legal policy and official confirm workflow remain unapproved |
-| Return draft | HTTP PDF/XLSX export tests validate response type, generated file structure/content, household scoping and ADMIN access | Files are explicitly marked DEMO/DRAFT, not official forms |
-| Threshold alert | PostgreSQL/HTTP test persists 80%, 100%, and over-threshold levels with duplicate suppression and household-scoped lookup | Threshold is supplied by the caller; no BA-approved legal threshold or notification delivery |
-| Reminder | PostgreSQL/HTTP test covers explicit period label, due date, lead time, timezone, deduplication, listing and household scope | No official filing calendar, notification channel, or scheduled delivery |
-| Backend verification | Fresh PostgreSQL test run: unit 101; Ledger/Tax 61; migrations 3; Ledger demo PASS. Integrated cross-branch run: unit 259; Ledger/Tax 68; reports PostgreSQL 1/1; migrations 3; Ledger demo PASS | Local test container only; no production DB used |
-| CSV benchmark | Integrated lab generated 100/500/1,000/5,000 rows with known unique matches, ambiguous collisions, missing/extra lines, retries and invalid imports. Precision 100%; unique unambiguous recall 100%; recall including deliberately ambiguous rows 85.7%; auto-confirmed rows 0; retry/invalid added rows 0 | The 80% UAT denominator/meaning remains subject to BA approval; suggestions require manual confirmation |
-| Ledger benchmark | On integrated local PostgreSQL: 100k rows, list p50/p95 26.19/28.99 ms; aggregate 18.28/19.33 ms; snapshot 25.88/27.60 ms. `EXPLAIN ANALYZE` showed sequential scan + sort at 50k/100k | Local test container and synthetic data; not a production SLO. No index changed from this run |
+| PostgreSQL backend (V10 web worktree) | Jest 27 suites / 126 passed; Ledger/Tax 61/61; migrations 3/3 including 12 migration prefix/replay/checksum and legacy upgrade; Ledger demo PASS (150,000 revenue, 50,000 expense, 5 entries, revision 8→9) | Separate local test container; no production DB |
+| Web Demo | 23-event run; Daily Profit, Top Products and Cashflow HTTP reports; confirm `DEMO_CONFIRMED`; three alert levels; one reminder; PDF 200/1,981 bytes and XLSX 200/2,014 bytes; both downloaded in Chrome | Disposable PostgreSQL schema; fixture Sales/Catalog rows; `official=false`, `delivered=false` |
+| CSV benchmark | 100/500/1,000/5,000 rows. Precision 100%; unique unambiguous recall 100%; recall including ambiguous candidates 85.7%; auto-confirm 0; retry/invalid added rows 0 | BA still must define the ≥80% UAT denominator; suggestions are not confirmations |
+| Ledger 100k | list p50/p95 26.19/28.99 ms; aggregate 18.28/19.33 ms; snapshot 25.88/27.60 ms. Sequential scan and sort at 50k/100k in EXPLAIN ANALYZE | Synthetic local benchmark, no production SLO or index change |
+| Reports API | Real PostgreSQL integration 1/1 PASS with household isolation, daily profit, top products, and cashflow demo rules | DEMO semantics only; not accounting policy approval |
+| Mobile PR #78 | Targeted CI PASS. Full Flutter test fails 21 Auth golden-image tests on both base and proposal; 716 pass | Auth golden assets require owner fix; no tests were removed or weakened |
 
-PR #78 targeted CI passes, but Flutter full-suite CI fails on the same 21 missing Auth
-golden image files on both base and proposal. Those Auth tests were not removed or weakened.
-The integrated benchmark and Reports PostgreSQL test were run in the local cross-branch
-lab against the isolated PostgreSQL test container, not on PR #77's isolated workflow.
+This evidence includes local cross-branch integration runs and is distinct from GitHub
+CI. `npm ci` completed; production audit is 0 vulnerabilities. Full dependency audit
+reports 20 remaining dev-tree advisories (19 moderate, 1 low; no high/critical). Lint
+passes with one existing unused `deviceId` warning in a Sales integration test. Do not
+treat this evidence as human approval or official tax acceptance.
+
+The Web Demo branch includes the existing personal demo, V10 sandbox tax UI and report
+API calls. PR #76 remains the source of the Reports service proposal; its real
+PostgreSQL test uses the Catalog schema from Dũng's branch. This Web Demo uses isolated
+synthetic Sales/Catalog rows and does not change Sales source. PR #77/#78 and the Web
+Demo PR remain Draft pending human review.
+
+## Trạng thái hiện tại — 13/12/2026
+
+- PR #6 đã merge vào main; PR #7–#9 đã merge lần lượt vào chuỗi tích hợp.
+- Main mới nhất được fetch: `722436eaf2507d9799cfe1ba61623de9854c1d40`; CI
+  [49003575250](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/49003575250) SUCCESS.
+- PR #4 của Bảo vẫn OPEN, base main, HEAD `eae1efa571c999139691483067481c343fb6263f`,
+  GitHub báo `CONFLICTING`, không có review. Check xanh gần nhất là 31/10 và không
+  chứng minh trạng thái hiện tại. Đây là PR nền cũ đã được thay thế bởi #6–#9; không
+  merge bản cũ lên main. Chủ PR/nhóm trưởng cần đóng PR #4 hoặc nêu cụ thể phần nào
+  cần giữ. Đây là nút thắt GitHub còn lại phía tài khoản Bảo.
+- PR #55 Mobile: OPEN, APPROVED, base `integration/mobile`, chưa merge. PR #58 Sales
+  của Dũng: OPEN/Draft. Đây là dependency nhóm, không phải lỗi Ledger core.
+- Build/lint, 41 PostgreSQL tests, 3 rehearsal tests, audit và demo 11/11 được ghi
+  trong [TEST-REPORT](../../demo-web/docs/TEST-REPORT.md) trên nhánh demo. Lần tái
+  chạy `npm ci` trên worktree main mới trong ngày này không hoàn tất, nên không khẳng
+  định test local PASS trên SHA main mới.
 
 Chủ phần việc: Lê Hoài Bảo (`052205001004`). Ngày kiểm tra GitHub: 06/11/2026.
 Implementation đã đồng bộ/kiểm thử: [4499d5418a0037ab3869448f8b35557a7be9a779](https://github.com/ThaiThanhhh/taxbook-pos/commit/4499d5418a0037ab3869448f8b35557a7be9a779),

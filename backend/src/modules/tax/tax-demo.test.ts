@@ -8,7 +8,8 @@ const params: TaxParams = {
   version: 'fixture-v1', status: 'DRAFT_UNVERIFIED', effective_from: '2026-01-01', threshold_vnd: 0,
   vat_base: 'FULL_REVENUE', pit_methods: ['RATIO_REVENUE'], filing_period: 'TO_BE_CONFIRMED',
   rates: { GOODS_DISTRIBUTION: { vat: 0.01, pit_revenue: 0.005 }, SERVICE: { vat: 0.05, pit_revenue: 0.02 },
-    PRODUCTION_TRANSPORT: { vat: 0.03, pit_revenue: 0.015 }, OTHER: { vat: 0.02, pit_revenue: 0.01 } },
+    PRODUCTION_TRANSPORT: { vat: 0.03, pit_revenue: 0.015 }, RENTAL_AGENT: { vat: 0.05, pit_revenue: 0.05 },
+    DIGITAL_CONTENT: { vat: 0.05, pit_revenue: 0.05 }, OTHER: { vat: 0.02, pit_revenue: 0.01 } },
   legal_basis: ['UNAPPROVED_TEST_FIXTURE'],
 };
 const principal = { household_id: 'demo-house', role: 'ADMIN' as const };
@@ -73,6 +74,17 @@ test('threshold preview uses explicit fixture values and reports both boundaries
     });
     assert.equal(service.thresholdPreview(1000, 1000).at_100_percent, true);
     assert.throws(() => service.thresholdPreview(1, 0), /positive demo threshold/);
+});
+
+test('demo calculation accepts each BA v2 industry and aggregates mixed-industry amounts', () => {
+    setDemoEnv();
+    const sectors = ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER'];
+    const bases = sectors.map(sector_code => ({ sector_code, vat_base_vnd: 100_000, pit_base_vnd: 100_000 }));
+    const result = service.calculate(params, bases);
+    assert.deepEqual(result.lines.map(line => line.sector_code), sectors);
+    assert.equal(result.vat_vnd, 21_000);
+    assert.equal(result.pit_vnd, 15_000);
+    assert.equal(result.official, false);
 });
 
 test('reminder preview is a date arithmetic preview only', () => {

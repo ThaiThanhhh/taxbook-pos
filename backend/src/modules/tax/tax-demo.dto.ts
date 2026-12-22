@@ -14,14 +14,14 @@ export class TaxDemoParameterDto {
 }
 
 export class TaxDemoBaseDto {
-  @IsString() sector_code!: string;
+  @IsIn(['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER']) sector_code!: string;
   @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) vat_base_vnd!: number;
   @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) pit_base_vnd!: number;
 }
 
 export class TaxDemoCalculationDto {
   @ValidateNested() @Type(() => TaxDemoParameterDto) params!: TaxDemoParameterDto;
-  @IsArray() @ArrayMaxSize(4) @ValidateNested({ each: true }) @Type(() => TaxDemoBaseDto) bases!: TaxDemoBaseDto[];
+  @IsArray() @ArrayMaxSize(6) @ValidateNested({ each: true }) @Type(() => TaxDemoBaseDto) bases!: TaxDemoBaseDto[];
 }
 
 export class TaxDemoThresholdDto {
@@ -77,7 +77,7 @@ export class TaxDemoConfirmDto {
   @IsUUID() period_id!: string;
   @IsUUID() snapshot_id!: string;
   @IsUUID() parameter_id!: string;
-  @IsArray() @ArrayMaxSize(4) @ValidateNested({ each: true }) @Type(() => TaxDemoBaseDto) bases!: TaxDemoBaseDto[];
+  @IsArray() @ArrayMaxSize(6) @ValidateNested({ each: true }) @Type(() => TaxDemoBaseDto) bases!: TaxDemoBaseDto[];
 }
 
 export class TaxPeriodCreateDto {

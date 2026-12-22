@@ -1,18 +1,32 @@
 # Demo Ledger & Tax trước mentor Chung Zen — 3 phút
 
-## Bổ sung V10 (21/12/2026)
+## Bổ sung V10 — 21/12/2026
 
-PR #77 HEAD `9fc37828bb11c808511c5b129ffdc22f29a7ba09` adds test-only tax confirmation,
-PDF/XLSX draft export, threshold alerts, and reminders. These endpoints require the
-sandbox/test context, return `official=false`, and do not send notifications. Present
-them only as technical previews using fixtures; do not call the output a legally valid
-tax calculation, filing, or confirmation. Current PR CI: backend, test, and OpenAPI all
-passed on this HEAD. Cross-branch PostgreSQL evidence and CSV/performance benchmark
-figures must reflect the latest runs before presentation.
+PR #77 HEAD `68884d6` has green backend, test and OpenAPI checks and remains Draft.
+It adds sandbox confirmation, PDF/XLSX draft export, threshold-alert records and
+reminder schedules. All use unverified fixture parameters, remain `official=false`,
+and send no notifications. The separate Web Demo branch now calls these HTTP APIs;
+open `http://127.0.0.1:4318/#tax` for the running local demo. Do not describe its
+fixture as an official calculation or filing. The Reports page calls Daily Profit,
+Top Products and Cashflow endpoints with disposable Ledger/Sales fixtures; these are
+demo assumptions, not approved accounting semantics. See [ACCEPTANCE](ACCEPTANCE.md)
+for test evidence and limits.
 
-PR #78 mobile offline queue proposal remains Draft. Targeted CI passes; full Flutter
-suite fails on the same missing Auth golden assets on both base and proposal. Do not
-present full mobile integration as passed.
+PR #78 targeted CI passes. Full Flutter CI fails on 21 missing Auth golden assets on
+both base and proposal (716 tests passed). Offline queue target tests passed, but do
+not claim full Mobile integration until the baseline golden tests are repaired and the
+API/mobile workflow is exercised together.
+
+## Mốc bàn giao mới nhất — 13/12/2026
+
+- Main: `722436eaf2507d9799cfe1ba61623de9854c1d40`; GitHub Actions CI
+  [49003575250](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/49003575250) SUCCESS.
+- PR #6 và PR #7–#9 đã merged. PR #4 cũ vẫn OPEN/CONFLICTING, không có review;
+  không dùng PR #4 để merge lại code nền đã được thay thế.
+- PR #55 Mobile đang OPEN/APPROVED, chưa merge; PR #58 Sales của Dũng còn Draft.
+- Kết quả demo 11/11 và kiểm thử cục bộ nằm trên nhánh demo cá nhân, xem
+  [TEST-REPORT](../../demo-web/docs/TEST-REPORT.md). Chưa tái chạy thành công toàn bộ
+  suite trên main SHA mới trong lần rà soát này.
 
 Bằng chứng cập nhật 06/11/2026: implementation `4499d54`, [PR CI SUCCESS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/42215866913)
 và [push CI SUCCESS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/42215862263).

@@ -2,7 +2,7 @@
 
 **Sinh viên:** Lê Hoài Bảo — GitHub 052205001004.
 **Vai trò:** Backend Developer phụ trách Ledger & Tax, dự án TaxBook POS.
-**Ngày chốt hồ sơ:** 06/11/2026. Đây là báo cáo đã chuẩn bị, chưa tự gửi mentor.
+**Cập nhật trạng thái:** 13/12/2026, đối chiếu GitHub và source mới nhất. Đây là hồ sơ bàn giao, chưa tự gửi mentor.
 
 ## 1. Nhiệm vụ và mức độ hoàn thành
 
@@ -16,8 +16,12 @@ thức hoặc toàn bộ API Tax/Reports của dự án; các phần phụ thu�
 trong [ma trận yêu cầu](REQUIREMENTS_STATUS.md). Em đã đối chiếu cả SRS v1/backlog/UAT
 dự thảo trên nhánh BA 0119d73, dù các file này chưa nằm trong nhánh tích hợp.
 
-Kết luận đề nghị nghiệm thu: phần kỹ thuật nháp đã đủ hồ sơ bàn giao và trình bày
-mentor; cần Dũng/Tấn Tài xác nhận bằng tài khoản thật, chưa có approval thay người review.
+Kết luận kỹ thuật: phần Ledger & Tax nháp, migration rehearsal và Web Demo cá nhân đã
+có code/test/bằng chứng trình bày. PR #6 cùng #7–#9 đã merge vào main; main hiện tại
+`722436eaf2507d9799cfe1ba61623de9854c1d40` có CI xanh. Tuy nhiên PR #4 cũ của Bảo
+vẫn OPEN, đang CONFLICTING và có comment “Hoài bảo chỉnh lại nha”; đây là việc GitHub
+cá nhân cần dọn theo xác nhận của nhóm, không phải code Ledger mới còn thiếu. Chưa có
+human sign-off từ mentor/Dũng/Tấn Tài thay cho kết quả test tự động.
 
 ## 2. Chức năng đã phát triển
 
@@ -48,12 +52,20 @@ Các commit tài liệu đóng gói sau đó không đổi runtime; xem [Checks 
 
 | Kiểm tra | Kết quả trên implementation 4499d54 |
 | --- | --- |
-| npm ci, build, lint | PASS |
+| npm ci, build, lint | PASS trên implementation 4499d54 |
 | PostgreSQL local 17.10 | 41/41 (1 Jest + 40 node:test), không skip |
 | Migration rehearsal | 3/3 PASS, gồm legacy upgrade/rollback và 12 migration |
 | Ledger demo | PASS; trên CI chạy hai lần |
 | Production audit | 0 vulnerabilities; full dev audit còn 26 cảnh báo đã ghi nhận |
 | CI Node 22/PostgreSQL 16 | [PR SUCCESS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/42215866913), [push SUCCESS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/42215862263) |
+
+Main CI mới nhất được xác minh riêng: [run 49003575250](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/49003575250),
+SUCCESS tại SHA `722436eaf2507d9799cfe1ba61623de9854c1d40`. 41 PostgreSQL tests,
+3 rehearsal tests, audit và Web Demo 11/11 ở trên là kết quả đã ghi nhận tại
+[TEST-REPORT](../../demo-web/docs/TEST-REPORT.md) trên nhánh demo, không phải lần chạy
+lại trên main SHA mới. Lần tái chạy `npm ci` trong worktree main ngày 13/12 không hoàn
+tất: npm dừng sau khi đọc registry/advisory, không có exit 0; vì vậy chưa xác nhận lại
+toàn bộ test cục bộ trên SHA mới.
 
 Demo cho household A: revenue 150000 VND, expense 50000 VND, 5 relevant entries.
 Đóng app/pool rồi đọc snapshot từ PostgreSQL vẫn giữ tổng tiền; sửa note không đổi
@@ -73,9 +85,15 @@ tiền làm revision 8→9 và stale. Household B vẫn fresh; các thao tác ch
 | 9ea0d80 | Bộ nghiệm thu, mentor demo và integration requirements |
 | 4499d54 | Merge nền Dũng f09690d, xử lý package/lockfile/env conflicts |
 
-PR #6 hiện Ready, chưa merge; requests tới NguyenQuangDung0309/Taiphan05, reviews
-chưa có. #5 của Dũng vẫn Draft/OPEN, chưa có CI và chưa merge. Em không sửa #5/main,
-không tạo PR mới hoặc force-push. Mobile sau đồng bộ giống nhánh Dũng.
+Trạng thái GitHub ngày 13/12: PR #6 [đã MERGED](https://github.com/ThaiThanhhh/taxbook-pos/pull/6)
+vào main ngày 06/11; #7, #8, #9 cũng đã merged vào chuỗi tích hợp. PR #4
+[vẫn OPEN](https://github.com/ThaiThanhhh/taxbook-pos/pull/4), HEAD
+`eae1efa571c999139691483067481c343fb6263f`, base main, `CONFLICTING`, không có review;
+check xanh cuối cùng từ 31/10 đã cũ. Main hiện có backend Sales của Dũng; PR #58 của
+Dũng vẫn Draft. PR #55 của Mobile đang OPEN trên `integration/mobile`, đã APPROVED,
+chưa merge. PR #4 là commit nền cũ, không phải tổ tiên của main; không merge bản cũ
+đè lên chuỗi #6–#9. Cần chủ PR/nhóm trưởng quyết định đóng PR #4 hoặc nêu phần code cụ
+thể cần giữ; không tạo PR mới hay nhận quyết định review thay nhóm.
 
 ## 5. Khó khăn và cách xử lý
 
@@ -97,16 +115,20 @@ không tạo PR mới hoặc force-push. Mobile sau đồng bộ giống nhánh 
 
 ## 6. Công việc còn chờ nhóm và đề nghị xác nhận
 
-**Dũng:** review backend/SQL/transaction; cung cấp Sales/Auth/Household contracts và
-chọn shared client hoặc outbox; chuẩn hóa migration production; CI/review/merge hợp lệ #5.
-**Tấn Tài:** review CI/tests, chạy/quan sát demo lặp và ghi run/SHA vào phiếu nghiệm thu.
+**Bảo + nhóm trưởng:** xử lý PR #4 cũ theo comment của maintainer (đóng PR đã bị thay
+thế, hoặc yêu cầu cụ thể nếu còn code cần giữ); hiện chưa có lỗi source mới được chứng
+minh trong PR này.
+**Dũng:** chốt hợp đồng Sales/Auth/Household, transaction/outbox và migration production;
+PR #58 Sales còn Draft. Sales HTTP sync trên main đã gọi Ledger nhưng chưa thay thế nghiệm
+thu đầy đủ lifecycle/offline/cancel.
+**Tấn Tài/QA:** ghi nhận UAT trên main hiện tại, chạy test tích hợp PostgreSQL và review CI.
 **BA/Ngọc Thái:** SRS/BR, approved params và quy tắc bases/ngưỡng/làm tròn/phân bổ,
 PROFIT_15, chốt/điều chỉnh kỳ, mẫu sổ/tờ khai, report semantics và lịch nhắc hạn.
-**Nhóm mobile/AI:** tích hợp UI/OCR thật theo contract của từng thành viên; em chưa
-nghiệm thu thay các phần này.
+**Mobile (PR #55) / AI:** hoàn tất và nghiệm thu luồng UI/API, OCR extraction riêng;
+demo cá nhân là Web Demo kỹ thuật, không phải UI sản phẩm chung.
 
 Em đề nghị mentor xem [demo 3 phút](MENTOR_DEMO.md), [checklist/sign-off](ACCEPTANCE.md)
-và [đầu vào tích hợp](DUNG_INTEGRATION.md). Hồ sơ có thể bàn giao ngay; full Tax business
-scope và việc merge main vẫn chưa hoàn tất. Theo xác nhận tích hợp chung của tác giả,
-#6 đã retarget main và bao gồm nền #5; còn kiểm tra diff/conflicts/CI và human approval/
-protection trước merge. Sau merge cần xác minh code và trạng thái #5, tránh merge trùng.
+và [đầu vào tích hợp](DUNG_INTEGRATION.md). Có thể bàn giao ngay phần kỹ thuật đã hoàn
+thành và demo được. Chưa thể kết luận toàn bộ phạm vi Tax/production đã xong: còn PR #4
+cần dọn, human sign-off, một lần kiểm thử cục bộ đầy đủ trên main mới nhất, tích hợp
+UI/AI/Sales thật và quyết định nghiệp vụ thuế của BA.

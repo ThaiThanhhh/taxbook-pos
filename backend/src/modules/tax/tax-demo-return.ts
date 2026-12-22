@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit';
 import { zipSync, strToU8 } from 'fflate';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 export interface TaxDemoReturnData {
@@ -27,39 +28,74 @@ export interface TaxDemoReturnData {
 
 export interface DraftFormProfile {
   code: string;
-  kind: 'TAX_DECLARATION' | 'SUPPORTING_REGISTER';
+  kind: 'TAX_DECLARATION' | 'SUPPORTING_REGISTER' | 'SUPPORTING_NOTICE';
   reason: string;
   verification: 'DRAFT_UNVERIFIED';
 }
 
-const FORM_SOURCE = 'docs/tax-rules/tax-rules.md v1.1 and config/tax/tax-params.v1-draft.json on ngoc-thai/BA-lead; both DRAFT_UNVERIFIED. Declaration-form mappings are derived assumptions.';
-const ledgers = ['S2b-HKD', 'S2c-HKD', 'S2d-HKD', 'S2e-HKD'];
+const FORM_SOURCE = 'tax/tax-params.v1.json v2, version 2026.2-draft (Ngọc Thái, 2026-12-21); DRAFT_UNVERIFIED, sandbox only.';
+
+interface DraftTaxConfig {
+  schema_version: number;
+  status: string;
+  version: string;
+  brackets: Array<{
+    id: string;
+    filing_form: string;
+    settlement_form?: string;
+    annual_settlement: boolean | 'ONLY_IF_PROFIT_METHOD';
+    pit: string[];
+    ledger: string[] | Record<string, string[]>;
+  }>;
+  returns: Record<string, { used_by?: string[] }>;
+}
+
+function loadDraftTaxConfig(): DraftTaxConfig {
+  const path = resolve(__dirname, '../../../../tax/tax-params.v1.json');
+  const config = JSON.parse(readFileSync(path, 'utf8')) as DraftTaxConfig;
+  if (config.schema_version !== 2 || config.version !== '2026.2-draft' || config.status !== 'DRAFT_UNVERIFIED') {
+    throw new Error(`Tax draft export requires BA schema v2 / 2026.2-draft in ${path}`);
+  }
+  return config;
+}
 
 export function selectDraftForms(bracket: string, pitMethod: string): DraftFormProfile[] {
-  let codes: Array<[string, DraftFormProfile['kind'], string]>;
-  if (bracket === 'B0') codes = [
-    ['01/TKN-CNKD', 'TAX_DECLARATION', 'Draft candidate for B0; not present in BA form mapping'],
-    ['S1a-HKD', 'SUPPORTING_REGISTER', 'BA draft maps <=1 tỷ to S1a-HKD'],
+  const config = loadDraftTaxConfig();
+  const bracketConfig = config.brackets.find(item => item.id === bracket);
+  if (!bracketConfig) return config.returns['01/BK-STK'] ? [{
+    code: '01/BK-STK', kind: 'SUPPORTING_NOTICE', reason: `Khung ${bracket} chưa có trong cấu hình BA v2; chỉ đưa thông báo dùng chung ALL.`, verification: 'DRAFT_UNVERIFIED',
+  }] : [];
+  const normalizedMethod = pitMethod === 'RATIO' || pitMethod === 'RATIO_REVENUE' ? 'RATIO_OVER_THRESHOLD'
+    : pitMethod === 'INCOME' ? bracketConfig.pit.find(method => method.startsWith('PROFIT_'))
+      : pitMethod;
+  const ledgerForms = Array.isArray(bracketConfig.ledger)
+    ? bracketConfig.ledger
+    : bracketConfig.ledger[normalizedMethod ?? ''] ?? [];
+  const isProfitMethod = Boolean(normalizedMethod?.startsWith('PROFIT_'));
+  const codes: Array<[string, DraftFormProfile['kind'], string]> = [
+    [bracketConfig.filing_form, 'TAX_DECLARATION', `Mẫu khai cấu hình cho ${bracket}; DRAFT_UNVERIFIED.`],
+    ...((bracketConfig.annual_settlement === true || (bracketConfig.annual_settlement === 'ONLY_IF_PROFIT_METHOD' && isProfitMethod)) && bracketConfig.settlement_form
+      ? [[bracketConfig.settlement_form, 'TAX_DECLARATION', 'Quyết toán theo cấu hình BA v2; DRAFT_UNVERIFIED.'] as [string, DraftFormProfile['kind'], string]] : []),
+    ...ledgerForms.map(code => [code, 'SUPPORTING_REGISTER', `Sổ cấu hình cho ${bracket}/${normalizedMethod ?? 'unresolved'}; DRAFT_UNVERIFIED.`] as [string, DraftFormProfile['kind'], string]),
   ];
-  else if (bracket === 'B1' && pitMethod === 'RATIO') codes = [
-    ['01/CNKD', 'TAX_DECLARATION', 'Draft candidate; exact legal form mapping is not specified by BA'],
-    ['01/BK-STK', 'SUPPORTING_REGISTER', 'Draft candidate; exact legal form mapping is not specified by BA'],
-    ['S2a-HKD', 'SUPPORTING_REGISTER', 'BA draft maps the ratio method in 1–3 tỷ to S2a-HKD'],
-  ];
-  else if (bracket === 'B1') codes = [
-    ['01/CNKD', 'TAX_DECLARATION', 'Draft candidate; exact legal form mapping is not specified by BA'],
-    ['02/CNKD-TNCN-QTT', 'TAX_DECLARATION', 'BA draft says only profit method has annual settlement'],
-    ['01/BK-STK', 'SUPPORTING_REGISTER', 'Draft candidate; exact legal form mapping is not specified by BA'],
-    ['S2b-HKD', 'SUPPORTING_REGISTER', 'BA draft maps profit method to S2b–S2e'],
-    ['S2c-HKD', 'SUPPORTING_REGISTER', 'BA draft maps profit method to S2b–S2e'],
-  ];
-  else codes = [
-    ['01/CNKD', 'TAX_DECLARATION', 'Draft candidate; exact legal form mapping is not specified by BA'],
-    ['02/CNKD-TNCN-QTT', 'TAX_DECLARATION', 'BA draft marks annual settlement required above B1'],
-    ['01/BK-STK', 'SUPPORTING_REGISTER', 'Draft candidate; exact legal form mapping is not specified by BA'],
-    ...ledgers.map(code => [code, 'SUPPORTING_REGISTER', 'BA draft maps >3 tỷ to S2b–S2e'] as [string, DraftFormProfile['kind'], string]),
-  ];
+  for (const [code, definition] of Object.entries(config.returns)) {
+    if (definition.used_by?.includes('ALL') && !codes.some(item => item[0] === code)) {
+      codes.push([code, 'SUPPORTING_NOTICE', 'Thông báo cấu hình dùng chung cho mọi khung; DRAFT_UNVERIFIED.']);
+    }
+  }
   return codes.map(([code, kind, reason]) => ({ code, kind, reason, verification: 'DRAFT_UNVERIFIED' }));
+}
+
+function selectFormsForData(data: TaxDemoReturnData): DraftFormProfile[] {
+  const config = loadDraftTaxConfig();
+  const ytdRevenue = Number(data.calculation.revenue_ytd_vnd ?? data.revenue_vnd);
+  const bracket = String(data.calculation.bracket_code ?? config.brackets.find(item => {
+    const source = item as DraftTaxConfig['brackets'][number] & { revenue_from_exclusive: number | null; revenue_to_inclusive: number | null };
+    return (source.revenue_from_exclusive === null || ytdRevenue > source.revenue_from_exclusive) &&
+      (source.revenue_to_inclusive === null || ytdRevenue <= source.revenue_to_inclusive);
+  })?.id ?? 'UNMAPPED');
+  const method = data.draft_input?.pit_method ?? String(data.calculation.pit_method ?? data.calculation.method ?? 'UNSPECIFIED');
+  return selectDraftForms(bracket, method);
 }
 
 type ExportRow = [section: string, code: string, label: string, value: string, amountVnd: number | '', source: string];
@@ -67,8 +103,7 @@ const vnd = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
 const formatVnd = (value: number | null | undefined) => value === null || value === undefined ? 'Chưa xác định' : `${vnd.format(value)} ₫`;
 
 export function taxDraftExportRows(data: TaxDemoReturnData): ExportRow[] {
-  const forms = selectDraftForms(String(data.calculation.bracket_code ?? 'UNMAPPED'),
-    data.draft_input?.pit_method ?? String(data.calculation.pit_method ?? 'UNSPECIFIED'));
+  const forms = selectFormsForData(data);
   const out: ExportRow[] = [
     ['STATUS', '', 'Trạng thái hồ sơ', 'BẢN NHÁP / DRAFT — CHƯA XÁC MINH BIỂU MẪU PHÁP LÝ', '', FORM_SOURCE],
     ['STATUS', '', 'Official', 'false', '', 'Chưa có xác nhận nghiệp vụ và biểu mẫu chính thức'],
@@ -87,8 +122,12 @@ export function taxDraftExportRows(data: TaxDemoReturnData): ExportRow[] {
   for (const form of forms) out.push(['FORM', form.code, form.kind, form.reason, '', FORM_SOURCE]);
   const activityLines = Array.isArray(data.calculation.activity_lines) ? data.calculation.activity_lines as Array<Record<string, unknown>> : [];
   for (const line of activityLines) out.push(['ACTIVITY', String(line.industry_group ?? ''), 'Tổng hợp doanh thu/chi phí theo ngành',
-    `Doanh thu kỳ ${formatVnd(Number(line.period_revenue_vnd ?? 0))}; doanh thu lũy kế ${formatVnd(Number(line.revenue_ytd_vnd ?? 0))}; chi phí đủ điều kiện lũy kế ${formatVnd(Number(line.eligible_expense_ytd_vnd ?? 0))}`,
+    `Doanh thu kỳ ${formatVnd(Number(line.period_revenue_vnd ?? 0))}; doanh thu lũy kế ${formatVnd(Number(line.revenue_ytd_vnd ?? 0))}; chi phí đủ điều kiện lũy kế ${formatVnd(Number(line.eligible_expense_ytd_vnd ?? 0))}; GTGT ${formatVnd(line.vat_ytd_vnd === null ? null : Number(line.vat_ytd_vnd ?? 0))}; TNCN ${formatVnd(Number(line.pit_ytd_vnd ?? 0))}`,
     Number(line.period_revenue_vnd ?? 0), 'Tax Engine draft input; revenue period total checked against snapshot']);
+  for (const line of activityLines) {
+    out.push(['TAX_BY_SECTOR', String(line.industry_group ?? ''), 'GTGT theo ngành', formatVnd(line.vat_ytd_vnd === null ? null : Number(line.vat_ytd_vnd ?? 0)), line.vat_ytd_vnd === null ? '' : Number(line.vat_ytd_vnd ?? 0), 'Tax Engine sandbox; DRAFT_UNVERIFIED']);
+    out.push(['TAX_BY_SECTOR', String(line.industry_group ?? ''), 'TNCN theo ngành', formatVnd(Number(line.pit_ytd_vnd ?? 0)), Number(line.pit_ytd_vnd ?? 0), 'Tax Engine sandbox; DRAFT_UNVERIFIED']);
+  }
   for (const event of data.draft_input?.period_revenue_events ?? []) out.push(['REVENUE_EVENT', String(event.id ?? ''), String(event.kind ?? ''),
     `${String(event.activity_code ?? 'CHƯA GÁN NGÀNH')} — ${formatVnd(Number(event.amount_vnd ?? 0))}`,
     Number(event.amount_vnd ?? 0), 'Client-supplied demo detail; aggregate period revenue matched to snapshot']);
@@ -105,10 +144,18 @@ export function taxDraftExportRows(data: TaxDemoReturnData): ExportRow[] {
   out.push(['TAX_SUMMARY', '', 'TNCN đã khai', formatVnd(Number(calc.previously_declared_pit_vnd ?? data.draft_input?.previously_declared_pit_vnd ?? 0)), Number(calc.previously_declared_pit_vnd ?? data.draft_input?.previously_declared_pit_vnd ?? 0), 'Draft calculation input']);
   out.push(['TAX_SUMMARY', '', 'GTGT dự thảo còn phải nộp', formatVnd(data.calculation.vat_vnd), data.calculation.vat_vnd ?? '', 'Not official; may be unspecified']);
   out.push(['TAX_SUMMARY', '', 'TNCN dự thảo còn phải nộp', formatVnd(data.calculation.pit_vnd), data.calculation.pit_vnd, 'Not official']);
-  out.push(['TAX_SUMMARY', '', 'Tổng thuế dự thảo', formatVnd(data.calculation.total_tax_vnd ?? (data.calculation.vat_vnd === null ? null : data.calculation.vat_vnd + data.calculation.pit_vnd)),
-    data.calculation.total_tax_vnd ?? (data.calculation.vat_vnd === null ? '' : data.calculation.vat_vnd + data.calculation.pit_vnd), 'Not official']);
+  const taxSum = data.calculation.vat_vnd === null ? null : safeMoneySum(data.calculation.vat_vnd, data.calculation.pit_vnd);
+  out.push(['TAX_SUMMARY', '', 'Tổng thuế dự thảo', formatVnd(data.calculation.total_tax_vnd ?? taxSum),
+    data.calculation.total_tax_vnd ?? (taxSum ?? ''), 'Not official']);
   out.push(['SOURCE', '', 'Snapshot created revision', data.source_revision, '', `Generated ${data.confirmed_at}`]);
   return out;
+}
+
+function safeMoneySum(left: number, right: number): number {
+  if (!Number.isSafeInteger(left) || !Number.isSafeInteger(right)) throw new RangeError('Tax export amounts must be safe integer VND');
+  const sum = BigInt(left) + BigInt(right);
+  if (sum > BigInt(Number.MAX_SAFE_INTEGER) || sum < BigInt(Number.MIN_SAFE_INTEGER)) throw new RangeError('Tax export total exceeds safe integer VND');
+  return Number(sum);
 }
 
 function activityExcluded(calculation: TaxDemoReturnData['calculation']): Array<[string, string]> {
@@ -119,7 +166,7 @@ function activityExcluded(calculation: TaxDemoReturnData['calculation']): Array<
 export function buildTaxDemoCsv(data: TaxDemoReturnData): Buffer {
   const escape = (value: string | number) => {
     let text = String(value);
-    if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+    if (typeof value === 'string' && /^[=+\-@]/.test(text.trimStart())) text = `'${text}`;
     return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
   };
   const all: Array<Array<string | number>> = [['section', 'code', 'label', 'value', 'amount_vnd', 'source'], ...taxDraftExportRows(data)];
@@ -161,7 +208,7 @@ export async function buildTaxDemoPdf(data: TaxDemoReturnData): Promise<Buffer> 
   document.text(`Phiên bản tham số: ${data.parameter_version} | Parameter ID: ${data.parameter_id ?? 'N/A'}`);
   document.text(`Doanh thu snapshot: ${formatVnd(data.revenue_vnd)} | Chi phí snapshot: ${formatVnd(data.expense_vnd)} | Bút toán: ${data.entry_count}`);
   document.moveDown().fontSize(13).text('Mẫu dự thảo tham khảo');
-  for (const form of selectDraftForms(String(data.calculation.bracket_code ?? 'UNMAPPED'), data.draft_input?.pit_method ?? String(data.calculation.pit_method ?? 'UNSPECIFIED')))
+  for (const form of selectFormsForData(data))
     document.fontSize(9).text(`${form.code} — ${form.reason}`);
   document.moveDown().fontSize(13).text('Tổng hợp thuế dự thảo');
   document.fontSize(10).text(`GTGT đã khai: ${formatVnd(Number(data.calculation.previously_declared_vat_vnd ?? 0))}`);
