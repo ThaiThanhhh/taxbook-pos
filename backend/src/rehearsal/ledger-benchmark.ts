@@ -168,14 +168,25 @@ async function run() {
       let correct = 0;
       let falseSuggestions = 0;
       let suggestions = 0;
+      let suggestionsOnNonAmbiguousRows = 0;
+      let ambiguousRowsAbstained = 0;
       for (const expected of csvData.truth) {
         const suggestion = actualByDescription.get(expected.description) ?? null;
         if (suggestion) suggestions++;
         if (suggestion && suggestion === expected.expectedLedgerId) correct++;
         if (suggestion && suggestion !== expected.expectedLedgerId) falseSuggestions++;
+        if (expected.kind === 'ambiguous_exact_pair' && suggestion === null) ambiguousRowsAbstained++;
+        if (expected.kind !== 'ambiguous_exact_pair' && suggestion !== null) suggestionsOnNonAmbiguousRows++;
       }
       const uniquePositives = csvData.truth.filter(item => item.kind === 'unique_exact').length;
+      const ambiguousRows = csvData.truth.filter(item => item.kind === 'ambiguous_exact_pair').length;
       const allGroundTruthPositives = csvData.truth.filter(item => item.expectedLedgerId !== null).length;
+      const coverageAllRows = suggestions / csvData.truth.length;
+      const coverageNonAmbiguousRows = suggestionsOnNonAmbiguousRows / (csvData.truth.length - ambiguousRows);
+      const ambiguousAbstentionRate = ambiguousRows ? ambiguousRowsAbstained / ambiguousRows : null;
+      assert.equal(coverageAllRows, 0.6);
+      assert.equal(coverageNonAmbiguousRows, 2 / 3);
+      assert.equal(ambiguousAbstentionRate, 1);
       const metrics: Record<string, unknown> = {
         total_statement_rows: csvData.truth.length,
         ground_truth_unique_positive: uniquePositives,
@@ -183,7 +194,10 @@ async function run() {
         suggestions,
         correct_suggestions: correct,
         false_suggestions: falseSuggestions,
-        ambiguous_rows_abstained: csvData.truth.filter(item => item.kind === 'ambiguous_exact_pair').length,
+        suggestion_coverage_all_statement_rows: coverageAllRows,
+        suggestion_coverage_non_ambiguous_statement_rows: coverageNonAmbiguousRows,
+        ambiguous_rows_abstained: ambiguousRowsAbstained,
+        ambiguous_abstention_rate: ambiguousAbstentionRate,
         missing_ledger_lines: Math.floor(rowCount * 0.05),
         extra_statement_lines: csvData.truth.filter(item => item.kind === 'extra_bank_line').length,
         same_amount_wrong_date: csvData.truth.filter(item => item.kind === 'same_amount_wrong_date').length,
