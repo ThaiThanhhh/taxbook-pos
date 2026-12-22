@@ -35,7 +35,8 @@ const params: TaxParams = {
   version: 'fixture-v10', status: 'DRAFT_UNVERIFIED', effective_from: '2026-01-01', threshold_vnd: 0,
   vat_base: 'FULL_REVENUE', pit_methods: ['RATIO_REVENUE'], filing_period: 'TO_BE_CONFIRMED',
   rates: { GOODS_DISTRIBUTION: { vat: 0.01, pit_revenue: 0.005 }, SERVICE: { vat: 0.05, pit_revenue: 0.02 },
-    PRODUCTION_TRANSPORT: { vat: 0.03, pit_revenue: 0.015 }, OTHER: { vat: 0.02, pit_revenue: 0.01 } },
+    PRODUCTION_TRANSPORT: { vat: 0.03, pit_revenue: 0.015 }, RENTAL_AGENT: { vat: 0.05, pit_revenue: 0.05 },
+    DIGITAL_CONTENT: { vat: 0.05, pit_revenue: 0.05 }, OTHER: { vat: 0.02, pit_revenue: 0.01 } },
   legal_basis: ['UNAPPROVED_TEST_FIXTURE'],
 };
 const bases = [{ sector_code: 'SERVICE', vat_base_vnd: 100_000, pit_base_vnd: 100_000 }];

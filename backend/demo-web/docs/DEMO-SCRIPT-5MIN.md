@@ -21,9 +21,9 @@ Trên cùng trang Snapshot kỳ thuế, chạy **Xác nhận kỳ demo**, **Tạ
 Nêu rõ đây là API sandbox với tham số giả lập chưa được BA duyệt, không phải tờ khai,
 thông báo hay kết luận thuế chính thức. Các endpoint đích là API HTTP backend thật.
 
-**Giới hạn cần nói rõ:** API sandbox hiện nhận bốn mã ngành (`GOODS_DISTRIBUTION`,
-`SERVICE`, `PRODUCTION_TRANSPORT`, `OTHER`). `RENTAL_AGENT` và `DIGITAL_CONTENT`
-hiện bị vô hiệu hóa vì backend Ledger chưa nhận hai mã này. Khung `B0`–`B3` được
+**Giới hạn cần nói rõ:** API sandbox nhận đủ sáu mã ngành theo fixture BA v2 (`GOODS_DISTRIBUTION`,
+`SERVICE`, `PRODUCTION_TRANSPORT`, `RENTAL_AGENT`, `DIGITAL_CONTENT`, `OTHER`). Fixture giữ trạng thái
+`DRAFT_UNVERIFIED`; các phép tính chỉ minh họa sandbox, không phải kết quả thuế chính thức. Khung `B0`–`B3` được
 liệt kê để chỉ ra phạm vi nhưng API sandbox chưa có ngưỡng/công thức cấu hình cho chúng.
 Demo hủy giao dịch bằng reversal toàn phần; chưa mô phỏng hoàn tiền một phần.
 

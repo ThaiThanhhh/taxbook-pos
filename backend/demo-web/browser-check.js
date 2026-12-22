@@ -163,8 +163,9 @@ async page => {
   ensure(concurrent.result.filter(item => item.duplicate).length === 1, 'Concurrent duplicate check failed');
   ensure((await act('migration')).result.tests === 3, 'Migration suite not green');
   await view('sales');
-  ensure(await page.locator('select[name="sector"] option[value="RENTAL_AGENT"]').isDisabled(), 'Unsupported industry should be disabled');
-  ensure(await page.locator('select[name="sector"] option[value="DIGITAL_CONTENT"]').isDisabled(), 'Unsupported industry should be disabled');
+  for (const code of ['GOODS_DISTRIBUTION','SERVICE','PRODUCTION_TRANSPORT','RENTAL_AGENT','DIGITAL_CONTENT','OTHER']) {
+    ensure(!(await page.locator('select[name="sector"] option[value="' + code + '"]').isDisabled()), code + ' must be enabled in sandbox');
+  }
   await page.getByLabel('Cửa hàng mô phỏng').selectOption('repair');
   ensure(await page.getByLabel('Nhóm ngành').inputValue() === 'SERVICE', 'Repair shop sector mapping missing');
   await page.getByLabel('Cửa hàng mô phỏng').selectOption('grocery');
