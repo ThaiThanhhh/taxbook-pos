@@ -123,8 +123,9 @@ Thêm màn mới: thêm hằng số vào `AppRoutes`, thêm `GoRoute` trong
 `core/router/app_router.dart`. Các test trong `test/app_smoke_test.dart` kiểm tra
 mọi route trong `AppRoutes` đều đã được khai báo.
 
-Auth golden PNGs were regenerated with Flutter 3.50.4 using the app's `AppTheme`,
-BeVietnamPro and the pinned Material Icons font asset in `assets/fonts`; the font's
+Auth golden PNGs were regenerated on the pinned Linux CI runner with Flutter 3.50.4
+using the app's `AppTheme`, BeVietnamPro and the pinned Material Icons font asset in
+`assets/fonts`; the font's
 Attribution 4.0 license is included beside it (Material Icons by Google). The login
 harness disables the debug banner to match `Dt13App`. They are **proposed baselines**
 derived from the current UI code, not visual approval from the Mobile owners. CI does not auto-update golden files:
