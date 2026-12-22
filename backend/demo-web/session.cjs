@@ -114,14 +114,12 @@ async function openSession() {
       return result;
     }
     const taxParameter = await request('/tax/demo/params', { role: 'ADMIN', method: 'POST', status: 201, body: {
-      version: 'WEB_DEMO_FIXTURE', effective_from: range.from, effective_to: range.to,
+      version: 'WEB_DEMO_2026.2_DRAFT', effective_from: range.from, effective_to: range.to,
       threshold_vnd: 100000, vat_base: 'FULL_REVENUE', pit_methods: ['RATIO_REVENUE'],
-      rates: {
-        GOODS_DISTRIBUTION: { vat: 0.01, pit_revenue: 0.005 },
-        SERVICE: { vat: 0.05, pit_revenue: 0.02 },
-        PRODUCTION_TRANSPORT: { vat: 0.03, pit_revenue: 0.015 },
-        OTHER: { vat: 0.02, pit_revenue: 0.01 },
-      }, filing_period: 'MONTH', legal_basis: ['Synthetic demo fixture; not BA-approved'],
+      rates: Object.fromEntries(Object.entries(JSON.parse(await readFile(resolve(__dirname,
+        '../../config/tax/fixtures/tax-params.2026.2-draft.fixture.json'), 'utf8')).industry_groups)
+        .map(([group, rate]) => [group, { vat: rate.vat_rate, pit_revenue: rate.pit_ratio }])),
+      filing_period: 'MONTH', legal_basis: ['Ngoc Thai BA 2026.2-draft fixture; sandbox only; not approved'],
     } });
     await db.query('UPDATE tax_period SET param_set_id=$1 WHERE id=$2 AND household_id=$3', [taxParameter.id, period, A]);
     async function postSale(household, posting, fail = false) {
@@ -293,9 +291,17 @@ async function openSession() {
       },
       async taxconfirm() {
         const prepared = await request(`/tax/demo/periods/${period}/snapshot`, { role: 'ADMIN', method: 'POST', status: 200 });
+        const industries = ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER'];
+        const revenue = await db.query(`SELECT category AS sector_code, SUM(amount_vnd)::float8 AS amount_vnd
+          FROM ledger_entry WHERE household_id=$1 AND book='REVENUE' AND entry_date BETWEEN $2 AND $3
+            AND category=ANY($4::text[]) GROUP BY category HAVING SUM(amount_vnd)>0 ORDER BY category`,
+        [A, range.from, range.to, industries]);
+        const bases = revenue.rows.map(row => ({ sector_code: row.sector_code,
+          vat_base_vnd: Number(row.amount_vnd), pit_base_vnd: Number(row.amount_vnd) }));
+        assert.ok(bases.length > 0 && bases.length <= industries.length, 'Expected actual Ledger revenue grouped by industry');
         const result = await request('/tax/demo/confirm', { role: 'ADMIN', method: 'POST', status: 201,
           key: taxConfirmationKey, body: { period_id: period, snapshot_id: prepared.id, parameter_id: taxParameter.id,
-            bases: [{ sector_code: 'SERVICE', vat_base_vnd: 150000, pit_base_vnd: 150000 }] } });
+            bases } });
         taxConfirmation = result;
         return result;
       },

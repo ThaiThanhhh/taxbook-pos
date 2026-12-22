@@ -167,8 +167,8 @@ const demoIndustries = [
   ['GOODS_DISTRIBUTION', 'Phân phối hàng hóa', true],
   ['SERVICE', 'Dịch vụ', true],
   ['PRODUCTION_TRANSPORT', 'Sản xuất, vận tải', true],
-  ['RENTAL_AGENT', 'Cho thuê, đại lý', false],
-  ['DIGITAL_CONTENT', 'Nội dung số', false],
+  ['RENTAL_AGENT', 'Cho thuê, đại lý', true],
+  ['DIGITAL_CONTENT', 'Nội dung số', true],
   ['OTHER', 'Ngành khác', true],
 ];
 const demoShopNames = { grocery: 'Tạp hóa Hoa Mai', rice: 'Quán cơm Bếp Nhà', repair: 'Tiệm sửa xe Minh Phát' };
