@@ -134,7 +134,8 @@ export class LedgerService implements SalesLedgerPort {
       const original = await client.query(`SELECT ${ledgerColumns} FROM ledger_entry
         WHERE household_id=$1 AND ref_id=$2 AND ref_type IN ('SALE','SALE_PAYMENT') ORDER BY id`, [household, saleId]);
       if (!original.rows.length) throw new NotFoundException('Posted sale not found');
-      const previous = await client.query("SELECT id FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE_REVERSAL' AND ref_id=$2", [household, original.rows[0].id]);
+      const originalIds = original.rows.map(row => String(row.id));
+      const previous = await client.query("SELECT id FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE_REVERSAL' AND ref_id=ANY($2::text[]) LIMIT 1", [household, originalIds]);
       if (previous.rows.length) return { duplicate: true };
       const priorRefunds = await client.query('SELECT sector_amounts,payments FROM ledger_sale_refund WHERE household_id=$1 AND sale_id=$2', [household, saleId]);
       const refundedBySector = new Map<string, number>();
