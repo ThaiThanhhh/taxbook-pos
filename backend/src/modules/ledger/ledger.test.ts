@@ -614,6 +614,28 @@ test('partial and full refund postings preserve original split-sale rows, update
   assert.equal(afterCancel.filter(row => row.type === 'BANK').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 0);
 });
 
+test('retrying cancellation after one original row was fully refunded does not duplicate remaining reversals', async () => {
+  const household = 'refund-reversal-retry';
+  const ledger = app.get(LedgerService);
+  await ledger.recordSale(household, { sale_id: 'partially-returned-sale', entry_date: '2026-11-10', amount_vnd: 200,
+    sector_code: 'GOODS_DISTRIBUTION',
+    sector_amounts: [{ sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 100 }, { sector_code: 'SERVICE', amount_vnd: 100 }],
+    payments: [{ method: 'CASH', amount_vnd: 100 }, { method: 'QR_TRANSFER', amount_vnd: 100 }] });
+  const firstOriginal = (await database.query('SELECT book,category FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 AND ref_type LIKE \'SALE%\' ORDER BY id LIMIT 1', [household, 'partially-returned-sale'])).rows[0];
+  const sector = firstOriginal.book === 'REVENUE' ? firstOriginal.category : 'GOODS_DISTRIBUTION';
+  const paymentMethod = firstOriginal.book === 'CASH' ? 'CASH' : 'QR_TRANSFER';
+  await ledger.refundSale(household, { refund_id: 'refund-first-original', sale_id: 'partially-returned-sale', entry_date: '2026-11-12', amount_vnd: 100,
+    sector_amounts: [{ sector_code: sector, amount_vnd: 100 }],
+    payments: [{ method: paymentMethod, amount_vnd: 100 }], reason: 'Return fully covers first original row' });
+
+  assert.deepEqual(await ledger.reverseSale(household, 'partially-returned-sale', 'Cancel remainder'), { duplicate: false });
+  const firstReversalCount = (await database.query("SELECT COUNT(*)::int AS count FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE_REVERSAL'", [household])).rows[0].count;
+  assert.ok(firstReversalCount > 0);
+  assert.deepEqual(await ledger.reverseSale(household, 'partially-returned-sale', 'Cancel remainder'), { duplicate: true });
+  const retryReversalCount = (await database.query("SELECT COUNT(*)::int AS count FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE_REVERSAL'", [household])).rows[0].count;
+  assert.equal(retryReversalCount, firstReversalCount);
+});
+
 test('refund supports one-request full return, rejects payout over original method, and serializes concurrent refunds', async () => {
   const ledger = app.get(LedgerService);
   const fullHousehold = 'refund-full';
