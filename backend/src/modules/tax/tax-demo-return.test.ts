@@ -10,7 +10,7 @@ const data = (overrides: Partial<TaxDemoReturnData> = {}): TaxDemoReturnData => 
   calculation: {
     bracket_code: 'B1', pit_method: 'INCOME', vat_vnd: 12_000_000, pit_vnd: 1_000_000, total_tax_vnd: 13_000_000,
     revenue_ytd_vnd: 1_200_000_000, previously_declared_vat_vnd: 2_000_000, previously_declared_pit_vnd: 500_000,
-    activity_lines: [{ industry_group: 'SERVICE', period_revenue_vnd: 1_200_000_000, revenue_ytd_vnd: 1_200_000_000, eligible_expense_ytd_vnd: 235_000_000 }],
+    activity_lines: [{ industry_group: 'SERVICE', period_revenue_vnd: 1_200_000_000, revenue_ytd_vnd: 1_200_000_000, eligible_expense_ytd_vnd: 235_000_000, vat_ytd_vnd: 60_000_000, pit_ytd_vnd: 1_000_000 }],
     excluded_expense_ids: [{ id: 'expense-x', reason: 'NOT_DOCUMENTED' }],
   },
   draft_input: {
@@ -29,15 +29,22 @@ test('draft form profiles cover every requested code and label assumptions as un
     'S2a-HKD', 'S2b-HKD', 'S2c-HKD', 'S2d-HKD', 'S2e-HKD'];
   for (const code of requested) assert.ok(profiles.some(profile => profile.code === code), `missing ${code}`);
   assert.ok(profiles.every(profile => profile.verification === 'DRAFT_UNVERIFIED'));
-  assert.deepEqual(selectDraftForms('B1', 'RATIO').map(form => form.code), ['01/CNKD', '01/BK-STK', 'S2a-HKD']);
+  assert.deepEqual(selectDraftForms('B0', 'NONE').map(form => form.code), ['01/TKN-CNKD', 'S1a-HKD', '01/BK-STK']);
+  assert.deepEqual(selectDraftForms('B1', 'RATIO').map(form => form.code), ['01/CNKD', 'S2a-HKD', '01/BK-STK']);
   assert.ok(selectDraftForms('B1', 'INCOME').some(form => form.code === '02/CNKD-TNCN-QTT'));
   assert.ok(!selectDraftForms('B1', 'RATIO').some(form => form.code === '02/CNKD-TNCN-QTT'));
+  assert.deepEqual(selectDraftForms('B1', 'INCOME').filter(form => form.kind === 'SUPPORTING_REGISTER').map(form => form.code), ['S2b-HKD', 'S2c-HKD', 'S2d-HKD', 'S2e-HKD']);
+  assert.deepEqual(selectDraftForms('B2', 'INCOME').filter(form => form.kind === 'SUPPORTING_REGISTER').map(form => form.code), ['S2b-HKD', 'S2c-HKD', 'S2d-HKD', 'S2e-HKD']);
+  assert.deepEqual(selectDraftForms('B3', 'INCOME').filter(form => form.kind === 'SUPPORTING_REGISTER').map(form => form.code), ['S2b-HKD', 'S2c-HKD', 'S2d-HKD', 'S2e-HKD']);
+  assert.deepEqual(selectDraftForms('UNKNOWN', 'INCOME').map(form => form.code), ['01/BK-STK']);
 });
 
 test('draft export rows include source/version, industry, expense and already-declared totals', () => {
   const rows = taxDraftExportRows(data());
   assert.ok(rows.some(row => row[0] === 'SOURCE' && row[2] === 'Ledger source revision' && row[3] === '42'));
   assert.ok(rows.some(row => row[0] === 'ACTIVITY' && row[1] === 'SERVICE'));
+  assert.ok(rows.some(row => row[0] === 'TAX_BY_SECTOR' && row[2] === 'GTGT theo ngành' && row[4] === 60_000_000));
+  assert.ok(rows.some(row => row[0] === 'TAX_BY_SECTOR' && row[2] === 'TNCN theo ngành' && row[4] === 1_000_000));
   assert.ok(rows.some(row => row[0] === 'EXPENSE' && row[1] === 'expense-x' && row[2] === 'NOT_DOCUMENTED'));
   assert.ok(rows.some(row => row[0] === 'TAX_SUMMARY' && row[2] === 'GTGT đã khai' && row[4] === 2_000_000));
   assert.ok(rows.some(row => row[0] === 'STATUS' && row[2] === 'Official' && row[3] === 'false'));
@@ -48,6 +55,7 @@ test('CSV is UTF-8 with BOM, preserves Vietnamese and escapes commas, quotes and
     period_expenses: [
       { id: 'chi-1', activity_code: 'dịch vụ, "đủ"\ndòng', amount_vnd: 100 },
       { id: 'formula', activity_code: '=HYPERLINK("https://invalid")', amount_vnd: 50 },
+      { id: 'leading-space-formula', activity_code: '  =1+1', amount_vnd: 10 },
     ],
   } }));
   const csv = output.toString('utf8');
@@ -55,6 +63,7 @@ test('CSV is UTF-8 with BOM, preserves Vietnamese and escapes commas, quotes and
   assert.match(csv, /BẢN NHÁP/);
   assert.match(csv, /"dịch vụ, ""đủ""\ndòng — 100 ₫"/);
   assert.match(csv, /'=HYPERLINK/);
+  assert.match(csv, /'  =1\+1/);
   assert.match(csv, /1\.200\.000\.000/);
 });
 
@@ -88,4 +97,10 @@ test('large draft exports handle all bounded rows', () => {
   const xlsx = buildTaxDemoXlsx(source);
   assert.ok(csv.length > 100_000);
   assert.ok(xlsx.length > 20_000);
+});
+
+test('tax total refuses unsafe integer VND arithmetic', () => {
+  assert.throws(() => taxDraftExportRows(data({ calculation: {
+    bracket_code: 'B1', pit_method: 'RATIO', vat_vnd: Number.MAX_SAFE_INTEGER, pit_vnd: 1,
+  } })), /safe integer VND/);
 });
