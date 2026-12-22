@@ -314,21 +314,24 @@ failed on 21 missing Auth golden assets each; `flutter analyze` passed. Current 
 adds explicit demo config coverage and all-six-sector/household browser regression.
 Final Actions statuses must be read again after these commits are pushed.
 
-Flutter 3.50.4 is now pinned in the candidate workflow/documentation to make baseline
-rendering repeatable. The host has no Flutter SDK and no matching PNG baseline exists in
-the fetched history. CI candidate images must be inspected and committed as proposed
-assets; they still require Gia Bảo/Mai Trinh to confirm the intended design. Do not treat
-the generated image itself as design approval. Once candidate files are committed, the
-temporary CI artifact-generation steps should be removed and the clean-checkout full
-suite re-run with tracked assets.
+Flutter 3.50.4 is pinned in CI/documentation. No matching PNGs existed in fetched Git
+history, so the 21 candidate PNGs were rendered in GitHub Actions under that pinned
+runner and committed as **proposed baselines**. They are not visually approved by Gia
+Bảo/Mai Trinh. CI does not auto-update them: the base and proposal suites compare against
+the same tracked candidate images. Visual changes remain measurable, and the Mobile
+owners still need to confirm that these are the intended design states.
 
 ### Current files/checkpoints
 
 - `8ed84cd24e111899b92431772f2547044cbb1e33` — source JSON six-sector rate regression.
 - `f17afe4f3043a59beece226d362ebdd08dca441` — API-provided BA v2 tax coverage in demo.
-- Pending at time of writing: browser UI comparison, six-sector/payment and household
-  E2E, two screenshots, demo README, pinned Flutter candidate workflow and docs. Final
-  commit SHAs and Actions links must be appended after push/CI completion.
+- `7d1743f` — browser UI comparison, all-six-sector/payment and household E2E, two
+  screenshots.
+- `a36260d` — demo README, browser evidence report, BA statement and handoff addendum.
+- `0553df4` — pin Flutter 3.50.4 and create a temporary golden-render workflow.
+- `ccbaf2f` — add 21 proposed Auth golden images rendered by the pinned GitHub runner.
+- Current pending commit: remove auto-update CI and compare both base/proposal against
+  the tracked candidate assets. Verify its CI before recording final result.
 
 Remaining release blockers are unchanged: required peer review, official legal/rule
 approval and form validation, Flutter golden visual confirmation, and cross-team

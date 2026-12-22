@@ -7,40 +7,8 @@ on:
       - ".github/workflows/mobile.yml"
 
 jobs:
-  capture-auth-goldens:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.50.4'
-          cache: true
-      - name: Install Flutter dependencies
-        working-directory: mobile
-        run: flutter pub get
-      - name: Generate Riverpod and Drift sources
-        working-directory: mobile
-        run: dart run build_runner build --delete-conflicting-outputs
-      - name: Render candidate Auth golden baselines
-        working-directory: mobile
-        run: >-
-          flutter test --update-goldens
-          test/features/auth/presentation/login_golden_test.dart
-          test/features/auth/presentation/login_error_golden_test.dart
-          test/features/auth/presentation/register_golden_test.dart
-          test/features/auth/presentation/m10ef_golden_test.dart
-      - uses: actions/upload-artifact@v4
-        with:
-          name: auth-golden-candidates-linux-flutter-3.50.4
-          path: mobile/test/features/auth/presentation/goldens/*.png
-          if-no-files-found: error
-
   flutter:
     if: github.event_name == 'pull_request'
-    needs: capture-auth-goldens
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -55,10 +23,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ matrix.ref }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+        if: matrix.revision == 'base'
         with:
-          name: auth-golden-candidates-linux-flutter-3.50.4
-          path: mobile/test/features/auth/presentation/goldens
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: .proposal
+      - name: Use proposed Auth baselines when checking base code
+        if: matrix.revision == 'base'
+        run: |
+          mkdir -p mobile/test/features/auth/presentation/goldens
+          cp .proposal/mobile/test/features/auth/presentation/goldens/*.png mobile/test/features/auth/presentation/goldens/
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.4'
