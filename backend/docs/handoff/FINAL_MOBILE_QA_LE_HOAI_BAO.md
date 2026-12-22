@@ -2,7 +2,7 @@
 
 Repository: [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)  
 PR: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)  
-HEAD code được CI kiểm thử: `b0e3cb2f39edc6ef910b6ffdacc9243cfd0b972b`; báo cáo được cập nhật ở commit `27727df`  
+HEAD code được CI kiểm thử: `b0e3cb2f39edc6ef910b6ffdacc9243cfd0b972b`; báo cáo được tạo ở commit `27727df`.
 Nhánh: `codex/integration-ledger-tax-reports`
 
 ## Tóm tắt kết quả
