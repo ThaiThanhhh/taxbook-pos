@@ -50,6 +50,14 @@ test('draft export rows include source/version, industry, expense and already-de
   assert.ok(rows.some(row => row[0] === 'STATUS' && row[2] === 'Official' && row[3] === 'false'));
 });
 
+test('legacy sandbox result automatically selects its BA v2 revenue bracket for draft forms', () => {
+  const legacy = data({ revenue_vnd: 800_000_000, calculation: {
+    method: 'RATIO_REVENUE', vat_vnd: 0, pit_vnd: 0,
+  } });
+  const forms = taxDraftExportRows(legacy).filter(row => row[0] === 'FORM').map(row => row[1]);
+  assert.deepEqual(forms, ['01/TKN-CNKD', 'S1a-HKD', '01/BK-STK']);
+});
+
 test('CSV is UTF-8 with BOM, preserves Vietnamese and escapes commas, quotes and newlines', () => {
   const output = buildTaxDemoCsv(data({ draft_input: {
     period_expenses: [
