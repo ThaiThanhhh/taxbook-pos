@@ -37,11 +37,13 @@ test('schema v2 parses six groups, four brackets and special agent activity mapp
     'DIGITAL_CONTENT', 'GOODS_DISTRIBUTION', 'OTHER', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'SERVICE',
   ]);
   assert.deepEqual(parsed.brackets.map(bracket => bracket.code), ['B0', 'B1', 'B2', 'B3']);
-  assert.equal(parsed.activity_codes.INSURANCE_AGENT.industry_group, 'RENTAL_AGENT');
-  assert.equal(parsed.activity_codes.LOTTERY_AGENT.industry_group, 'RENTAL_AGENT');
-  assert.equal(parsed.activity_codes.MULTILEVEL_AGENT.industry_group, 'RENTAL_AGENT');
+  assert.equal(parsed.activity_codes.AGENT_INSURANCE.industry_group, 'RENTAL_AGENT');
+  assert.equal(parsed.activity_codes.AGENT_LOTTERY.industry_group, 'RENTAL_AGENT');
+  assert.equal(parsed.activity_codes.AGENT_MULTI_LEVEL.industry_group, 'RENTAL_AGENT');
+  assert.equal(parsed.activity_codes.AGENT_INSURANCE.vat_rate_override, 0);
   assert.equal(parsed.activity_codes.DIGITAL_CONTENT_GENERAL.industry_group, 'DIGITAL_CONTENT');
-  assert.equal(parsed.industry_groups.RENTAL_AGENT.vat_rate, null);
+  assert.equal(parsed.industry_groups.RENTAL_AGENT.vat_rate, 0.05);
+  assert.equal(parsed.industry_groups.DIGITAL_CONTENT.vat_rate, 0.05);
   assert.equal(parsed.fixture_context?.verified, false);
 });
 
@@ -88,6 +90,12 @@ test('duplicate versions, overlapping approved dates and missing sets are reject
   const approved = { ...fixture, id: 'fixture-id', approved_by: 'test-only-reviewer', status: 'APPROVED' };
   const overlap = { ...approved, version: 'fixture-next', effective_from: '2026-12-01' };
   assert.throws(() => validateTaxParameterSet([approved, overlap]), /overlap/);
+});
+
+test('special activity VAT overrides must be valid configured ratios', async () => {
+  const invalid = await v2Fixture() as Record<string, any>;
+  invalid.activity_codes.AGENT_LOTTERY.vat_rate_override = 1.01;
+  assert.throws(() => parseTaxParameter(invalid), /Invalid v2 tax parameter schema/);
 });
 
 test('draft is not selectable; existing period pin resolves its original parameter version', async () => {

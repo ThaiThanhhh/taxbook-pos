@@ -40,7 +40,7 @@ export interface V2TaxParameter {
   effective_to: string | null;
   annual_exemption_threshold_vnd: number;
   industry_groups: Readonly<Record<IndustryGroup, ActivityRate>>;
-  activity_codes: Readonly<Record<string, { industry_group: IndustryGroup }>>;
+  activity_codes: Readonly<Record<string, { industry_group: IndustryGroup; vat_rate_override?: number | null }>>;
   brackets: readonly Readonly<Record<string, unknown>>[];
   calculation_policy: Readonly<TaxCalculationPolicy>;
   legal_basis: readonly string[];

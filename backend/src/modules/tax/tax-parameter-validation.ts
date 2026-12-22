@@ -12,6 +12,13 @@ function rangeBounds(bracket: Bracket): { low: number; high: number } {
 
 /** JSON Schema covers shape; these checks cover domain invariants over integer VND ranges. */
 export function validateV2TaxParameterSemantics(parameter: V2TaxParameter): void {
+  for (const [code, mapping] of Object.entries(parameter.activity_codes)) {
+    if (!code.trim()) throw new Error('Activity code cannot be empty');
+    if (mapping.vat_rate_override !== undefined && mapping.vat_rate_override !== null &&
+        (!Number.isFinite(mapping.vat_rate_override) || mapping.vat_rate_override < 0 || mapping.vat_rate_override > 1)) {
+      throw new Error(`Invalid VAT override for activity ${code}`);
+    }
+  }
   const expectedCodes = ['B0', 'B1', 'B2', 'B3'];
   const codes = parameter.brackets.map(bracket => bracket.code);
   if (codes.length !== 4 || new Set(codes).size !== 4 || expectedCodes.some(code => !codes.includes(code))) {

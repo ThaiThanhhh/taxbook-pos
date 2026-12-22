@@ -140,7 +140,7 @@ test('DV-13: duplicate reversals, invalid amounts and unspecified VAT do not pro
     { id: 'cancel-2', kind: 'CANCELLATION', activity_code: 'SERVICE', amount_vnd: 1, reverses_id: 'sale' },
   ] })), /cancelled more than once/);
   assert.throws(() => calculateDraftTaxV2(params, input({ period_revenue_events: [sale('unsafe', 'SERVICE', Number.MAX_SAFE_INTEGER + 1)] })), /safe integer/);
-  assert.throws(() => calculateDraftTaxV2(params, input({ period_revenue_events: [sale('agent', 'INSURANCE_AGENT', 1_500_000_000)] })), /VAT rate is unspecified/);
+  assert.equal(calculateDraftTaxV2(params, input({ period_revenue_events: [sale('agent', 'AGENT_INSURANCE', 1_500_000_000)] })).vat_ytd_vnd, 0);
 });
 
 test('DV-14: policy may reject unallocated revenue rather than invent an industry', async () => {
@@ -159,9 +159,13 @@ test('DV-15: policy may reject threshold allocation across multiple activities',
 
 test('DV-16: report an unspecified VAT rate as unknown instead of silently using zero', async () => {
   const params = await parameterWithPolicy({ null_vat: 'REPORT_UNSPECIFIED' });
-  const result = calculateDraftTaxV2(params, input({ period_revenue_events: [sale('rental', 'PROPERTY_RENTAL', 1_500_000_000)] }));
+  const raw = structuredClone(params.raw) as Record<string, any>;
+  raw.industry_groups.DIGITAL_CONTENT.vat_rate = null;
+  const parsed = parseTaxParameter(raw);
+  if (parsed.legacy) throw new Error('v2 fixture expected');
+  const result = calculateDraftTaxV2(parsed, input({ period_revenue_events: [sale('rental', 'DIGITAL_CONTENT_GENERAL', 1_500_000_000)] }));
   assert.equal(result.vat_ytd_vnd, null);
-  assert.deepEqual(result.vat_unspecified_groups, ['RENTAL_AGENT']);
+  assert.deepEqual(result.vat_unspecified_groups, ['DIGITAL_CONTENT']);
 });
 
 test('DV-17: configured rounding is exact at a half-unit tax boundary', async () => {
@@ -202,5 +206,37 @@ test('DV-19: configurable OTHER mapping is explicit for unallocated revenue and 
   }));
   assert.equal(result.activity_lines.find(line => line.industry_group === 'OTHER')?.revenue_ytd_vnd, 1_500_000_000);
   assert.equal(result.activity_lines.find(line => line.industry_group === 'OTHER')?.eligible_expense_ytd_vnd, 1);
+});
+
+test('BA v2 draft: every configured industry group calculates from its own configured rates', async () => {
+  const params = await parameter();
+  const groups = ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER'];
+  for (const group of groups) {
+    const result = calculateDraftTaxV2(params, input({ period_revenue_events: [sale(`group-${group}`, group, 2_000_000_000)] }));
+    const line = result.activity_lines.find(value => value.industry_group === group)!;
+    assert.equal(line.revenue_ytd_vnd, 2_000_000_000, group);
+    assert.notEqual(line.vat_ytd_vnd, null, group);
+    assert.ok(line.pit_ytd_vnd > 0, group);
+    assert.equal(result.official, false);
+  }
+});
+
+test('BA v2 draft: special agent activity codes override rental-agent VAT to zero', async () => {
+  const params = await parameter();
+  for (const code of ['AGENT_LOTTERY', 'AGENT_INSURANCE', 'AGENT_MULTI_LEVEL']) {
+    const result = calculateDraftTaxV2(params, input({ period_revenue_events: [sale(code, code, 2_000_000_000)] }));
+    const line = result.activity_lines.find(value => value.industry_group === 'RENTAL_AGENT')!;
+    assert.equal(line.vat_ytd_vnd, 0, code);
+    assert.equal(line.pit_ytd_vnd, 50_000_000, code);
+  }
+});
+
+test('BA v2 draft: household revenue across all six activities is conserved and calculated by sector', async () => {
+  const groups = ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER'];
+  const result = calculateDraftTaxV2(await parameter(), input({ period_revenue_events: groups.map((group, index) =>
+    sale(`multi-${index}`, group, 200_000_000)) }));
+  assert.equal(result.revenue_ytd_vnd, 1_200_000_000);
+  assert.equal(result.activity_lines.reduce((sum, line) => sum + line.revenue_ytd_vnd, 0), 1_200_000_000);
+  assert.equal(result.activity_lines.length, 6);
 });
 

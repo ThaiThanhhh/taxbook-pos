@@ -9,15 +9,15 @@
     "GOODS_DISTRIBUTION": { "vat_rate": 0.01, "pit_ratio": 0.005 },
     "SERVICE": { "vat_rate": 0.05, "pit_ratio": 0.02 },
     "PRODUCTION_TRANSPORT": { "vat_rate": 0.03, "pit_ratio": 0.015 },
-    "RENTAL_AGENT": { "vat_rate": null, "pit_ratio": 0.05 },
-    "DIGITAL_CONTENT": { "vat_rate": null, "pit_ratio": 0.05 },
+    "RENTAL_AGENT": { "vat_rate": 0.05, "pit_ratio": 0.05 },
+    "DIGITAL_CONTENT": { "vat_rate": 0.05, "pit_ratio": 0.05 },
     "OTHER": { "vat_rate": 0.02, "pit_ratio": 0.01 }
   },
   "activity_codes": {
     "PROPERTY_RENTAL": { "industry_group": "RENTAL_AGENT" },
-    "INSURANCE_AGENT": { "industry_group": "RENTAL_AGENT" },
-    "LOTTERY_AGENT": { "industry_group": "RENTAL_AGENT" },
-    "MULTILEVEL_AGENT": { "industry_group": "RENTAL_AGENT" },
+    "AGENT_INSURANCE": { "industry_group": "RENTAL_AGENT", "vat_rate_override": 0 },
+    "AGENT_LOTTERY": { "industry_group": "RENTAL_AGENT", "vat_rate_override": 0 },
+    "AGENT_MULTI_LEVEL": { "industry_group": "RENTAL_AGENT", "vat_rate_override": 0 },
     "DIGITAL_CONTENT_GENERAL": { "industry_group": "DIGITAL_CONTENT" }
   },
   "brackets": [
@@ -79,14 +79,13 @@
     "TT 152/2025/TT-BTC (citation copied from BA draft; full text not verified)"
   ],
   "fixture_context": {
-    "source_document": "docs/tax-rules/tax-rules.md v1.1 (Ngoc Thai, DRAFT_UNVERIFIED), config/tax/tax-params.v1-draft.json and docs/test-plan/tax-test-vectors.csv TV-01..TV-06",
+    "source_document": "origin/ngoc-thai/BA-lead@e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9:tax/tax-params.v1.json (schema_version 2, 2026.2-draft, DRAFT_UNVERIFIED), docs/tax-rules/tax-rules.md v2.0",
     "verified": false,
     "assumptions": [
-      "No BA v2.0 or 2026.2 JSON was present on fetched refs; this is an isolated technical fixture, not an approved parameter file.",
+      "This is a V2 engine fixture adapted from the BA v2 JSON because the BA source schema differs from the engine schema. It is an isolated technical fixture, not an approved parameter file.",
       "B0 is interpreted as revenue <= 1,000,000,000 VND; B1 is > 1,000,000,000 and <= 3,000,000,000; B2 is > 3,000,000,000 and <= 50,000,000,000; B3 is > 50,000,000,000.",
-      "The special activity codes PROPERTY_RENTAL, INSURANCE_AGENT, LOTTERY_AGENT and MULTILEVEL_AGENT are a technical mapping from labels in the BA draft; exact activity-code names and tax treatment need BA confirmation.",
+      "AGENT_LOTTERY, AGENT_INSURANCE and AGENT_MULTI_LEVEL use the BA-documented 0 VAT override. Other activity codes map to the configured sector rate.",
       "The 15 percent profit option for B1 and the group rates are copied from the BA draft; they are unverified and are not enabled as official calculations.",
-      "VAT null for RENTAL_AGENT and DIGITAL_CONTENT means unspecified in the BA draft, not a confirmed zero rate.",
       "Allocation among activities, unassigned transactions, refunds, threshold transitions, expense eligibility, loss carry-forward and rounding are draft-selectable engineering policies because the BA draft leaves them unresolved.",
       "Fixture defaults recompute year-to-date liability and subtract declared tax; split the exemption threshold pro rata; allocate unassigned flows pro rata; carry losses within an activity; and use HALF_UP rounding. These are test assumptions only.",
       "The effective start date is copied from the BA draft; effective_end is open because the BA draft does not provide a replacement date."

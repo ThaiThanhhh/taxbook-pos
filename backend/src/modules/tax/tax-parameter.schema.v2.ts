@@ -45,7 +45,10 @@ export const TAX_PARAMETER_SCHEMA_V2 = {
     activity_codes: {
       type: 'object', minProperties: 1, additionalProperties: {
         type: 'object', additionalProperties: false, required: ['industry_group'],
-        properties: { industry_group: { enum: ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER'] } },
+        properties: {
+          industry_group: { enum: ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER'] },
+          vat_rate_override: { anyOf: [{ $ref: '#/$defs/rate' }, { type: 'null' }] },
+        },
       },
     },
     brackets: { type: 'array', minItems: 4, maxItems: 4, items: { $ref: '#/$defs/bracket' } },
