@@ -2,7 +2,7 @@
 
 Repository: [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)  
 PR: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)  
-HEAD code được CI kiểm thử: `b0e3cb2f39edc6ef910b6ffdacc9243cfd0b972b`; báo cáo được tạo ở commit `27727df`.
+Lịch sử các checkpoint CI được ghi bên dưới. Cập nhật nghiệm thu mới nhất nằm ở cuối file; CI gần nhất được kiểm tra gắn với HEAD `75386abe2e9754daf438d9e48208f64f2a14d05e` trước commit ảnh/tài liệu mới.
 Nhánh: `codex/integration-ledger-tax-reports`
 
 ## Tóm tắt kết quả
@@ -92,6 +92,16 @@ Các commit tiếp tục trên nhánh sau checkpoint `60afd1a`, đều dùng Git
 | `4b65b3a` | Thêm 21 PNG Linux-rendered candidate |
 | `fdd3577` | Dùng cùng Auth harness khi so base/proposal |
 | `8e80f12` | Ghi CI và giới hạn AVD |
+
+## Cập nhật nghiệm thu mới nhất (2026-12-23)
+
+Kết quả trên các checkpoint `8e80f12` và `b0e3cb2` ở trên là lịch sử. PR #92 có CI xanh trên code HEAD `75386abe2e9754daf438d9e48208f64f2a14d05e`: [Mobile 51183595982](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51183595982), [CI/OpenAPI 51183595985](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51183595985), [Sales/Inventory 51183595872](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51183595872), [Backend Ledger/Tax 51183596030](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51183596030). Mobile: base 777/777 và proposal 782/782, analyze pass. Commit `5667537` chỉ cập nhật ảnh nghiệm thu; workflow cho commit mới cần được kiểm tra sau push.
+
+Trong browser demo thật, nút tạo giao dịch được bấm với Tạp hóa Hoa Mai, `GOODS_DISTRIBUTION`, 150.000 VND, 0 tiền mặt và 150.000 chuyển khoản. API trả HTTP 200, `duplicate=false`; sau reload giao dịch còn trong state PostgreSQL-backed. Gửi lại cùng request trả `duplicate=true`, doanh thu và entry count không đổi. Browser acceptance đạt 12/12 trên PostgreSQL test schemas. Ảnh nằm trong `backend/demo-web/screenshots/`, gồm `11-sales-150k-transfer.png`.
+
+Kết quả này là web sandbox, không phải Mobile E2E. Giới hạn emulator, không có backend trên cổng 3000 và Fake Auth/Sync trong `mobile/config/env/dev.json` vẫn còn như phần trên. 21 ảnh Auth là candidate chờ chủ Mobile duyệt. PR #92 vẫn Draft; không có approval nào được suy diễn.
+
+Xem [FINAL_TEST_REPORT.md](FINAL_TEST_REPORT.md) cho số liệu test, benchmark, audit và skip; xem [FINAL_ACCEPTANCE_LE_HOAI_BAO.md](FINAL_ACCEPTANCE_LE_HOAI_BAO.md) cho ma trận nghiệm thu.
 | `b0e3cb2` | Cập nhật FINAL_HANDOFF với kết quả mới nhất |
 
 ## Cần hỗ trợ / bước tiếp

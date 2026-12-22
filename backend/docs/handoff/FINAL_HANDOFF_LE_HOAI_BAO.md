@@ -1,5 +1,7 @@
 # Bàn giao cuối — Lê Hoài Bảo · Ledger & Tax
 
+> **Cập nhật hiện hành:** nội dung đầu tài liệu ghi nhận các checkpoint trước. Phần “Cập nhật hoàn tất cuối” ở cuối tài liệu supersedes trạng thái cũ về PR, CI và browser demo.
+
 **Chốt kiểm tra:** 21/12/2026 · **Tài khoản GitHub:** `052205001004`
 **Repository:** [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)
 **PR demo:** [#83 — feat(demo): add Ledger & Tax mentor web demo](https://github.com/ThaiThanhhh/taxbook-pos/pull/83)
@@ -470,4 +472,14 @@ Continuation commits after the merge checkpoint, all authored as Lê Hoài Bảo
 | `4b65b3a` | Replace 21 screenshots with Linux-rendered proposals. |
 | `fdd3577` | Compare base and proposal with the same Auth test harness. |
 | `8e80f12` | Record final Mobile CI and emulator limits. |
+
+## Cập nhật hoàn tất cuối (2026-12-23)
+
+PR #92 is the active integration PR; its code HEAD `75386abe2e9754daf438d9e48208f64f2a14d05e` had green CI for CI/OpenAPI, Sales/Inventory, Backend Ledger/Tax, and Mobile. The latest results and exact URLs are documented in [FINAL_TEST_REPORT.md](FINAL_TEST_REPORT.md). Evidence commit `5667537` follows that tested code and contains refreshed browser screenshots; CI must be rechecked on the new PR HEAD after push. PR #92 is not merged; no reviewer approval is claimed.
+
+The live browser demo at `http://127.0.0.1:4317/#sales` passed the exact QR-only scenario: Tạp hóa Hoa Mai, 150,000 VND total, cash 0, transfer 150,000. It was created once, survived page reload, and retry was deduplicated without changing ledger totals. Full browser acceptance passed 12/12 against isolated PostgreSQL schemas; see [FINAL_ACCEPTANCE_LE_HOAI_BAO.md](FINAL_ACCEPTANCE_LE_HOAI_BAO.md). Screenshots are stored in `backend/demo-web/screenshots/`.
+
+The Ledger/Tax, migration and sandbox results are technically verified within the cited test scope. Mobile real-device E2E is still blocked by AVD disk allocation and the lack of a backend listener on port 3000; the development config uses fake Auth/Sync. The 21 Auth goldens remain candidate baselines awaiting Mobile owner sign-off. Production dependencies passed the audit command; 20 moderate development/tooling advisories remain. Draft tax settings, reminders and return templates are not presented as legally approved. See [FINAL_MOBILE_QA_LE_HOAI_BAO.md](FINAL_MOBILE_QA_LE_HOAI_BAO.md) for Mobile limits.
+
+Commit `5667537b5dce2020b087652139442d3b4612fe50` refreshed eight demo screenshots, including `11-sales-150k-transfer.png`. Final test/benchmark and exact pass/skip accounting is in [FINAL_TEST_REPORT.md](FINAL_TEST_REPORT.md).
 
