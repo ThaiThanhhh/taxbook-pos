@@ -21,10 +21,10 @@ Trên cùng trang Snapshot kỳ thuế, chạy **Xác nhận kỳ demo**, **Tạ
 Nêu rõ đây là API sandbox với tham số giả lập chưa được BA duyệt, không phải tờ khai,
 thông báo hay kết luận thuế chính thức. Các endpoint đích là API HTTP backend thật.
 
-**Giới hạn cần nói rõ:** API sandbox nhận đủ sáu mã ngành theo fixture BA v2 (`GOODS_DISTRIBUTION`,
-`SERVICE`, `PRODUCTION_TRANSPORT`, `RENTAL_AGENT`, `DIGITAL_CONTENT`, `OTHER`). Fixture giữ trạng thái
-`DRAFT_UNVERIFIED`; các phép tính chỉ minh họa sandbox, không phải kết quả thuế chính thức. Khung `B0`–`B3` được
-liệt kê để chỉ ra phạm vi nhưng API sandbox chưa có ngưỡng/công thức cấu hình cho chúng.
+**Giới hạn cần nói rõ:** Tax Engine sandbox tính preview B0–B3 qua backend với doanh thu lịch sử
+giả lập, trong khi giao dịch Ledger thật của demo vẫn được dùng riêng cho kỳ thực tế. Fixture giữ
+trạng thái `DRAFT_UNVERIFIED`; mọi phép tính chỉ minh họa sandbox, `official=false`, không phải
+kết quả thuế chính thức và không ghi dữ liệu giả vào Ledger. Sáu mã ngành được đọc từ cấu hình BA v2.
 Demo hủy giao dịch bằng reversal toàn phần; chưa mô phỏng hoàn tiền một phần.
 
 Để giữ thời lượng, chuẩn bị sẵn cửa sổ Web Demo và cửa sổ báo cáo kiểm thử. [Câu hỏi mentor](MENTOR-QA.md)

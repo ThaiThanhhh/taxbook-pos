@@ -49,10 +49,11 @@ khung doanh thu, hạn dự thảo, lịch nhắc 7/3/1 và lịch sử đổi t
 thông báo thật và không coi hạn hiển thị là tư vấn pháp lý.
 
 Trang **Doanh thu bán hàng** nhận giao dịch qua Ledger API backend. Chọn Tạp hóa Hoa Mai,
-Quán cơm Bếp Nhà hoặc Tiệm sửa xe Minh Phát; giao dịch hỗ trợ chọn một trong bốn mã ngành
-được API nhận và chia tổng tiền giữa tiền mặt/chuyển khoản. Hai mã `RENTAL_AGENT` và
-`DIGITAL_CONTENT` bị vô hiệu hóa do Ledger API hiện chưa hỗ trợ. Màn thuế liệt kê sáu nhóm
-ngành và B0–B3 để trình bày phạm vi, nhưng không tính thuế cho các cấu hình thiếu.
+Quán cơm Bếp Nhà hoặc Tiệm sửa xe Minh Phát; luồng Sales mẫu hỗ trợ các mã ngành đã có
+trong fixture giao dịch và chia tổng tiền giữa tiền mặt/chuyển khoản. Màn thuế đọc cấu hình
+BA v2 và gọi Tax Engine sandbox để tính preview cho cả sáu nhóm ngành và các khung B0–B3.
+Preview khung dùng doanh thu lịch sử giả lập, không thay đổi Ledger, mang nhãn `official=false`
+và không phải kết quả khai thuế.
 Reversal hiện là hủy toàn phần; hoàn tiền một phần chưa nằm trong API sandbox demo.
 
 - [3 phút](docs/DEMO-SCRIPT-3MIN.md) · [5 phút](docs/DEMO-SCRIPT-5MIN.md) · [10 phút](docs/DEMO-SCRIPT-10MIN.md)

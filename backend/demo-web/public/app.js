@@ -258,19 +258,26 @@ function taxDemoCard(demo) {
     row.period_label, row.due_on, row.remind_on, row.timezone, String(row.delivered),
   ]), 'Chưa tạo lịch nhắc fixture.'));
   panel.append(table('Bảng tính thuế dự thảo', ['Ngành', 'Thuế GTGT', 'Thuế TNCN', 'Chế độ'],
-    items(demo?.confirmation?.calculation?.lines).map(line => [line.sector_code, money(line.vat_vnd), money(line.pit_vnd), 'DEMO · official=false']),
+    items(demo?.confirmation?.calculation?.activity_lines).map(line => [line.industry_group,
+      line.vat_ytd_vnd == null ? 'Chưa cấu hình' : money(line.vat_ytd_vnd), money(line.pit_ytd_vnd), 'DEMO · official=false']),
     'Chạy “Xác nhận kỳ demo” để gọi API sandbox và tạo bảng tính minh họa. Dữ liệu này không phải kết quả khai thuế.'));
   return panel;
 }
 
-function taxCoverageCard() {
+function taxCoverageCard(bracketPreviews) {
   const industryRows = demoIndustries.map(([code, name, supported]) => {
     const status = tag(supported ? 'API demo hiện hỗ trợ' : 'API chưa hỗ trợ', supported ? 'success' : 'warning');
     return [element('code', code), name, status];
   });
   const industries = table('Sáu nhóm ngành trong phạm vi trình bày', ['Mã ngành', 'Tên nhóm', 'Trạng thái'], industryRows);
-  const bands = table('Khung doanh thu năm', ['Mã khung', 'Trạng thái'], ['B0','B1','B2','B3'].map(code => [element('code', code), 'Chưa có ngưỡng được cấu hình trong API sandbox này']));
-  const note = element('p', 'PR #83 hiện cấu hình 4 mã ngành demo, không chứa ngưỡng doanh thu đã duyệt; hai ngành cho thuê/đại lý và nội dung số chưa được Ledger API chấp nhận. Không suy ra thuế cho các phần này.', 'muted');
+  const bands = table('Khung doanh thu năm', ['Mã khung', 'Doanh thu giả lập', 'GTGT dự thảo', 'TNCN dự thảo'],
+    ['B0','B1','B2','B3'].map(code => {
+      const preview = items(bracketPreviews).find(row => row.expected_bracket === code);
+      return [element('code', code), preview ? money(preview.revenue_ytd_vnd) : 'Chạy xác nhận demo để tính',
+        preview?.vat_ytd_vnd == null ? 'Chưa cấu hình' : money(preview.vat_ytd_vnd),
+        preview ? money(preview.pit_ytd_vnd) : '—'];
+    }));
+  const note = element('p', 'B0–B3 được tính qua API Tax Engine v2 bằng các kịch bản doanh thu lịch sử giả lập. Đây là tham số BA DRAFT_UNVERIFIED, không phải kết quả kê khai chính thức.', 'muted');
   return card('Phạm vi cấu hình thuế demo', industries, bands, note);
 }
 
@@ -535,7 +542,7 @@ function render() {
       table('Lợi nhuận ngày', ['Ngày', 'Doanh thu', 'Chi phí', 'Lợi nhuận'], state?.reports ? [[state.reports.dailyProfit.date, money(state.reports.dailyProfit.revenue_vnd), money(state.reports.dailyProfit.expense_vnd), money(state.reports.dailyProfit.profit_vnd)]] : []),
       table('Sản phẩm bán chạy', ['Sản phẩm', 'Số lượng', 'Doanh thu'], items(state?.reports?.topProducts).map(row => [row.name, value(row.qty), money(row.revenue_vnd)])),
       table('Dòng tiền', ['Ngày', 'Tiền vào', 'Tiền ra'], items(state?.reports?.cashflow).map(row => [row.date, money(row.inflow_vnd), money(row.outflow_vnd)]))],
-    tax: () => [card('Hộ kinh doanh', householdChooser()), snapshotCard(state?.snapshot), taxDemoCard(state?.tax_demo), taxCoverageCard()],
+    tax: () => [card('Hộ kinh doanh', householdChooser()), snapshotCard(state?.snapshot), taxDemoCard(state?.tax_demo), taxCoverageCard(state?.tax_demo?.bracket_previews)],
     security: () => [card('Hộ kinh doanh', householdChooser()), ...acceptancePanel(), eventTable('Kiểm tra đã chạy', events.filter(event => ['security', 'isolation', 'concurrent', 'rollback', 'locked', 'migration'].includes(event.action)))],
     auto: () => [eventTable('Nhật ký chạy demo', events)],
   };

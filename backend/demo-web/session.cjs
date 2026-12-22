@@ -113,15 +113,11 @@ async function openSession() {
       assert.equal(response.status, status, JSON.stringify(result));
       return result;
     }
-    const taxParameter = await request('/tax/demo/params', { role: 'ADMIN', method: 'POST', status: 201, body: {
-      version: 'WEB_DEMO_2026.2_DRAFT', effective_from: range.from, effective_to: range.to,
-      threshold_vnd: 100000, vat_base: 'FULL_REVENUE', pit_methods: ['RATIO_REVENUE'],
-      rates: Object.fromEntries(Object.entries(JSON.parse(await readFile(resolve(__dirname,
-        '../../config/tax/fixtures/tax-params.2026.2-draft.fixture.json'), 'utf8')).industry_groups)
-        .map(([group, rate]) => [group, { vat: rate.vat_rate, pit_revenue: rate.pit_ratio }])),
-      filing_period: 'MONTH', legal_basis: ['Ngoc Thai BA 2026.2-draft fixture; sandbox only; not approved'],
-    } });
-    await db.query('UPDATE tax_period SET param_set_id=$1 WHERE id=$2 AND household_id=$3', [taxParameter.id, period, A]);
+    const taxParameterFixture = JSON.parse(await readFile(resolve(__dirname,
+      '../../config/tax/fixtures/tax-params.2026.2-draft.fixture.json'), 'utf8'));
+    const taxParameter = await request('/admin/tax-param-sets', { role: 'ADMIN', method: 'POST', status: 201, body: taxParameterFixture });
+    await request(`/tax/periods/${period}/parameter`, { role: 'ADMIN', method: 'POST', status: 200,
+      body: { parameter_id: taxParameter.id } });
     async function postSale(household, posting, fail = false) {
       return db.transaction(async client => {
         await client.query("INSERT INTO fake_sale VALUES ($1,$2,'ACCEPTED') ON CONFLICT DO NOTHING", [household,posting.sale_id]);
@@ -292,18 +288,43 @@ async function openSession() {
       async taxconfirm() {
         const prepared = await request(`/tax/demo/periods/${period}/snapshot`, { role: 'ADMIN', method: 'POST', status: 200 });
         const industries = ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER'];
-        const revenue = await db.query(`SELECT category AS sector_code, SUM(amount_vnd)::float8 AS amount_vnd
+        const rows = await db.query(`SELECT id,ref_type,ref_id,category,amount_vnd::float8 AS amount_vnd
           FROM ledger_entry WHERE household_id=$1 AND book='REVENUE' AND entry_date BETWEEN $2 AND $3
-            AND category=ANY($4::text[]) GROUP BY category HAVING SUM(amount_vnd)>0 ORDER BY category`,
+            AND category=ANY($4::text[])
+            AND (ref_type IN ('SALE','SALE_REVERSAL') OR ref_type LIKE 'SALE_SECTOR:%') ORDER BY entry_date,id`,
         [A, range.from, range.to, industries]);
-        const bases = revenue.rows.map(row => ({ sector_code: row.sector_code,
-          vat_base_vnd: Number(row.amount_vnd), pit_base_vnd: Number(row.amount_vnd) }));
-        assert.ok(bases.length > 0 && bases.length <= industries.length, 'Expected actual Ledger revenue grouped by industry');
-        const result = await request('/tax/demo/confirm', { role: 'ADMIN', method: 'POST', status: 201,
-          key: taxConfirmationKey, body: { period_id: period, snapshot_id: prepared.id, parameter_id: taxParameter.id,
-            bases } });
+        const periodRevenueEvents = rows.rows.map(row => {
+          const cancellation = row.ref_type === 'SALE_REVERSAL';
+          return { id: row.id, activity_code: row.category, kind: cancellation ? 'CANCELLATION' : 'SALE',
+            amount_vnd: Math.abs(Number(row.amount_vnd)), ...(cancellation ? { reverses_id: row.ref_id } : {}) };
+        });
+        const periodRevenue = periodRevenueEvents.reduce((total, event) =>
+          total + (event.kind === 'CANCELLATION' ? -event.amount_vnd : event.amount_vnd), 0);
+        assert.ok(periodRevenueEvents.length > 0 && periodRevenue === prepared.totals.revenue_vnd,
+          'Tax Engine input must reflect the saved Ledger snapshot');
+        const targets = [
+          { bracket: 'B0', revenue_vnd: 999_999_999, pit_method: 'RATIO' },
+          { bracket: 'B1', revenue_vnd: 2_000_000_000, pit_method: 'RATIO' },
+          { bracket: 'B2', revenue_vnd: 20_000_000_000, pit_method: 'INCOME' },
+          { bracket: 'B3', revenue_vnd: 60_000_000_000, pit_method: 'INCOME' },
+        ];
+        const calculationInput = (targetRevenue, pitMethod) => ({ as_of: range.to, pit_method: pitMethod,
+          ytd_revenue_by_activity: targetRevenue === null ? {} : { SERVICE: targetRevenue - periodRevenue },
+          ytd_eligible_expense_by_activity: {}, period_revenue_events: periodRevenueEvents, period_expenses: [],
+          previously_declared_vat_vnd: 0, previously_declared_pit_vnd: 0 });
+        bracketPreviews = [];
+        for (const target of targets) {
+          const preview = await request(`/tax/demo/periods/${period}/calculate`, { role: 'ADMIN', method: 'POST', status: 200,
+            body: { snapshot_id: prepared.id, parameter_id: taxParameter.id,
+              calculation_input: calculationInput(target.revenue_vnd, target.pit_method) } });
+          assert.equal(preview.calculation.bracket_code, target.bracket, `BA bracket preview ${target.bracket}`);
+          bracketPreviews.push({ ...preview.calculation, expected_bracket: target.bracket });
+        }
+        const result = await request(`/tax/demo/periods/${period}/confirm`, { role: 'ADMIN', method: 'POST', status: 200,
+          key: taxConfirmationKey, body: { snapshot_id: prepared.id, parameter_id: taxParameter.id,
+            calculation_input: calculationInput(null, 'RATIO') } });
         taxConfirmation = result;
-        return result;
+        return { ...result, bracket_previews: bracketPreviews };
       },
       async taxalerts() {
         requireStep(taxParameter?.id, 'Demo parameter was not created.');
@@ -447,7 +468,7 @@ async function openSession() {
       ]);
       return { ledger: entries.items, totals, day, month, bank: bank.items, snapshot, household,
         household_name: householdInfo.name, households: householdList,
-        tax_demo: household === A ? { parameter: taxParameter, confirmation: taxConfirmation, alerts: taxAlerts,
+        tax_demo: household === A ? { parameter: taxParameter, confirmation: taxConfirmation, bracket_previews: bracketPreviews, alerts: taxAlerts,
           alert_history: taxAlertHistory, reminders: taxReminders, reminder_plan: taxReminderPlan } : null,
         reports: household === A ? reportsResult : null,
         sales: household === A ? [...sales].map(([id, value]) => ({ id, amount_vnd: value.amount_vnd,
@@ -455,7 +476,7 @@ async function openSession() {
         ocrEntries: household === A ? [...ocrEntries.values()] : [], expense: household === A ? expense : null, ocr: household === A ? ocr : null, matchedLine: household === A ? matchedLine : null, events: household === A ? events.slice(-100) : [] };
     }
     const taxConfirmationKey = randomUUID();
-    let taxConfirmation = null, taxAlerts = null, taxAlertHistory = null, taxReminders = null, taxReminderPlan = null;
+    let taxConfirmation = null, bracketPreviews = null, taxAlerts = null, taxAlertHistory = null, taxReminders = null, taxReminderPlan = null;
     async function returnDraft(format, household = A) {
       if (!['pdf','xlsx','csv'].includes(format)) throw Object.assign(new Error('format must be pdf, xlsx, or csv'), { status: 400 });
       if (household !== A) throw Object.assign(new Error('Tax return drafts are available only for demo household A.'), { status: 403 });

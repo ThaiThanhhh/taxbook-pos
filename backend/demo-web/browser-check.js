@@ -245,9 +245,20 @@ async page => {
     await csvDownload.failure() === null && csvDownload.suggestedFilename().endsWith('.csv'), 'CSV draft download failed');
   const taxTable = page.getByRole('table', { name: 'Bảng tính thuế dự thảo' });
   const taxCells = await taxTable.locator('tbody').innerText();
-  for (const line of all.state.tax_demo.confirmation.calculation.lines) {
-    ensure(taxCells.includes(line.sector_code) && taxCells.includes(vnd(line.vat_vnd)) && taxCells.includes(vnd(line.pit_vnd)),
+  ensure(all.state.tax_demo.confirmation.calculation.bracket_code === 'B0', 'Actual Ledger demo period should be in B0');
+  for (const line of all.state.tax_demo.confirmation.calculation.activity_lines) {
+    ensure(taxCells.includes(line.industry_group) &&
+      (line.vat_ytd_vnd == null || taxCells.includes(vnd(line.vat_ytd_vnd))) && taxCells.includes(vnd(line.pit_ytd_vnd)),
       'Displayed tax draft does not match API: ' + JSON.stringify(line));
+  }
+  ensure(all.state.tax_demo.bracket_previews.map(row => row.bracket_code).join(',') === 'B0,B1,B2,B3',
+    'Tax Engine API did not calculate every configured bracket');
+  const bracketCells = await page.getByRole('table', { name: 'Khung doanh thu năm' }).locator('tbody').innerText();
+  for (const preview of all.state.tax_demo.bracket_previews) {
+    ensure(bracketCells.includes(preview.bracket_code) && bracketCells.includes(vnd(preview.revenue_ytd_vnd)) &&
+      bracketCells.includes(preview.pit_ytd_vnd == null ? '—' : vnd(preview.pit_ytd_vnd)) &&
+      (preview.vat_ytd_vnd == null ? bracketCells.includes('Chưa cấu hình') : bracketCells.includes(vnd(preview.vat_ytd_vnd))),
+    'Displayed bracket preview does not match Tax Engine API: ' + JSON.stringify(preview));
   }
   for (const code of ['GOODS_DISTRIBUTION','SERVICE','PRODUCTION_TRANSPORT','RENTAL_AGENT','DIGITAL_CONTENT','OTHER']) {
     await page.getByRole('table', { name: 'Sáu nhóm ngành trong phạm vi trình bày' }).getByText(code).waitFor();
