@@ -211,13 +211,32 @@ export class TaxController {
     return this.demo.createThresholdAlerts(user, body);
   }
 
+  @Get('demo/threshold-alerts')
+  listDemoThresholdAlerts(@CurrentUser() user: Principal) { return this.demo.listThresholdAlerts(user); }
+
   @Post('demo/reminders')
   createDemoReminder(@CurrentUser() user: Principal, @Body() body: TaxDemoReminderScheduleDto) {
+    if (body.days_before === undefined || body.days_before_list !== undefined) {
+      throw new BadRequestException('days_before is required for a single reminder; use the schedule endpoint for a list');
+    }
+    return this.demo.createReminder(user, body);
+  }
+
+  @Post('demo/reminders/schedule')
+  createDemoReminderSchedule(@CurrentUser() user: Principal, @Body() body: TaxDemoReminderScheduleDto) {
+    if (!Array.isArray(body.days_before_list) || body.days_before_list.length === 0) {
+      throw new BadRequestException('days_before_list is required for batch reminder scheduling');
+    }
     return this.demo.createReminder(user, body);
   }
 
   @Get('demo/reminders')
   listDemoReminders(@CurrentUser() user: Principal) { return this.demo.listReminders(user); }
+
+  @Post('demo/reminders/:reminder_id/complete')
+  completeDemoReminder(@CurrentUser() user: Principal, @Param('reminder_id') reminderId: string) {
+    return this.demo.completeReminder(user, reminderId);
+  }
 }
 
 @Controller('admin/tax-param-sets')
