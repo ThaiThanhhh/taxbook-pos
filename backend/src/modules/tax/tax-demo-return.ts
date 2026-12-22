@@ -65,7 +65,7 @@ export function selectDraftForms(bracket: string, pitMethod: string): DraftFormP
   if (!bracketConfig) return config.returns['01/BK-STK'] ? [{
     code: '01/BK-STK', kind: 'SUPPORTING_NOTICE', reason: `Khung ${bracket} chưa có trong cấu hình BA v2; chỉ đưa thông báo dùng chung ALL.`, verification: 'DRAFT_UNVERIFIED',
   }] : [];
-  const normalizedMethod = pitMethod === 'RATIO' ? 'RATIO_OVER_THRESHOLD'
+  const normalizedMethod = pitMethod === 'RATIO' || pitMethod === 'RATIO_REVENUE' ? 'RATIO_OVER_THRESHOLD'
     : pitMethod === 'INCOME' ? bracketConfig.pit.find(method => method.startsWith('PROFIT_'))
       : pitMethod;
   const ledgerForms = Array.isArray(bracketConfig.ledger)
@@ -86,13 +86,24 @@ export function selectDraftForms(bracket: string, pitMethod: string): DraftFormP
   return codes.map(([code, kind, reason]) => ({ code, kind, reason, verification: 'DRAFT_UNVERIFIED' }));
 }
 
+function selectFormsForData(data: TaxDemoReturnData): DraftFormProfile[] {
+  const config = loadDraftTaxConfig();
+  const ytdRevenue = Number(data.calculation.revenue_ytd_vnd ?? data.revenue_vnd);
+  const bracket = String(data.calculation.bracket_code ?? config.brackets.find(item => {
+    const source = item as DraftTaxConfig['brackets'][number] & { revenue_from_exclusive: number | null; revenue_to_inclusive: number | null };
+    return (source.revenue_from_exclusive === null || ytdRevenue > source.revenue_from_exclusive) &&
+      (source.revenue_to_inclusive === null || ytdRevenue <= source.revenue_to_inclusive);
+  })?.id ?? 'UNMAPPED');
+  const method = data.draft_input?.pit_method ?? String(data.calculation.pit_method ?? data.calculation.method ?? 'UNSPECIFIED');
+  return selectDraftForms(bracket, method);
+}
+
 type ExportRow = [section: string, code: string, label: string, value: string, amountVnd: number | '', source: string];
 const vnd = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
 const formatVnd = (value: number | null | undefined) => value === null || value === undefined ? 'Chưa xác định' : `${vnd.format(value)} ₫`;
 
 export function taxDraftExportRows(data: TaxDemoReturnData): ExportRow[] {
-  const forms = selectDraftForms(String(data.calculation.bracket_code ?? 'UNMAPPED'),
-    data.draft_input?.pit_method ?? String(data.calculation.pit_method ?? 'UNSPECIFIED'));
+  const forms = selectFormsForData(data);
   const out: ExportRow[] = [
     ['STATUS', '', 'Trạng thái hồ sơ', 'BẢN NHÁP / DRAFT — CHƯA XÁC MINH BIỂU MẪU PHÁP LÝ', '', FORM_SOURCE],
     ['STATUS', '', 'Official', 'false', '', 'Chưa có xác nhận nghiệp vụ và biểu mẫu chính thức'],
@@ -197,7 +208,7 @@ export async function buildTaxDemoPdf(data: TaxDemoReturnData): Promise<Buffer> 
   document.text(`Phiên bản tham số: ${data.parameter_version} | Parameter ID: ${data.parameter_id ?? 'N/A'}`);
   document.text(`Doanh thu snapshot: ${formatVnd(data.revenue_vnd)} | Chi phí snapshot: ${formatVnd(data.expense_vnd)} | Bút toán: ${data.entry_count}`);
   document.moveDown().fontSize(13).text('Mẫu dự thảo tham khảo');
-  for (const form of selectDraftForms(String(data.calculation.bracket_code ?? 'UNMAPPED'), data.draft_input?.pit_method ?? String(data.calculation.pit_method ?? 'UNSPECIFIED')))
+  for (const form of selectFormsForData(data))
     document.fontSize(9).text(`${form.code} — ${form.reason}`);
   document.moveDown().fontSize(13).text('Tổng hợp thuế dự thảo');
   document.fontSize(10).text(`GTGT đã khai: ${formatVnd(Number(data.calculation.previously_declared_vat_vnd ?? 0))}`);
