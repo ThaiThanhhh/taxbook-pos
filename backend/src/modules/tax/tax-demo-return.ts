@@ -12,7 +12,7 @@ export interface TaxDemoReturnData {
   parameter_version: string;
   source_revision: string;
   confirmed_at: string;
-  calculation: { vat_vnd: number; pit_vnd: number; total_tax_vnd?: number; [key: string]: unknown };
+  calculation: { vat_vnd: number | null; pit_vnd: number; total_tax_vnd?: number | null; [key: string]: unknown };
 }
 
 function rows(data: TaxDemoReturnData): Array<[string, string | number]> {
@@ -25,9 +25,9 @@ function rows(data: TaxDemoReturnData): Array<[string, string | number]> {
     ['Ledger entries', data.entry_count],
     ['Tax parameter version', data.parameter_version],
     ['Ledger source revision', data.source_revision],
-    ['Demo VAT result (VND)', data.calculation.vat_vnd],
+    ['Demo VAT result (VND)', data.calculation.vat_vnd ?? 'UNSPECIFIED'],
     ['Demo PIT result (VND)', data.calculation.pit_vnd],
-    ['Demo total result (VND)', data.calculation.total_tax_vnd ?? data.calculation.vat_vnd + data.calculation.pit_vnd],
+    ['Demo total result (VND)', data.calculation.total_tax_vnd ?? (data.calculation.vat_vnd === null ? 'UNSPECIFIED' : data.calculation.vat_vnd + data.calculation.pit_vnd)],
     ['Demo confirmed at', data.confirmed_at],
     ['Household reference', data.household_id],
     ['Period reference', data.period_id],
@@ -67,9 +67,10 @@ export async function buildTaxDemoPdf(data: TaxDemoReturnData): Promise<Buffer> 
   document.text(`Revenue (VND): ${data.revenue_vnd.toLocaleString('en-US')}`);
   document.text(`Expense (VND): ${data.expense_vnd.toLocaleString('en-US')}`);
   document.text(`Ledger entries: ${data.entry_count}`);
-  document.moveDown().text(`Demo VAT result (VND): ${data.calculation.vat_vnd.toLocaleString('en-US')}`);
+  document.moveDown().text(`Demo VAT result (VND): ${data.calculation.vat_vnd === null ? 'UNSPECIFIED' : data.calculation.vat_vnd.toLocaleString('en-US')}`);
   document.text(`Demo PIT result (VND): ${data.calculation.pit_vnd.toLocaleString('en-US')}`);
-  document.text(`Demo total result (VND): ${(data.calculation.total_tax_vnd ?? data.calculation.vat_vnd + data.calculation.pit_vnd).toLocaleString('en-US')}`);
+  const total = data.calculation.total_tax_vnd ?? (data.calculation.vat_vnd === null ? null : data.calculation.vat_vnd + data.calculation.pit_vnd);
+  document.text(`Demo total result (VND): ${total === null ? 'UNSPECIFIED' : total.toLocaleString('en-US')}`);
   document.moveDown().fontSize(9).fillColor('#555555').text(`Synthetic sandbox output. Household ${data.household_id}; period ${data.period_id}. Created ${data.confirmed_at}.`);
   document.end();
   return complete;

@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { Allow, ArrayMaxSize, IsArray, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 
 export class TaxDemoParameterDto {
   @IsString() version!: string;
@@ -54,4 +54,73 @@ export class TaxDemoConfirmDto {
   @IsUUID() snapshot_id!: string;
   @IsUUID() parameter_id!: string;
   @IsArray() @ArrayMaxSize(4) @ValidateNested({ each: true }) @Type(() => TaxDemoBaseDto) bases!: TaxDemoBaseDto[];
+}
+
+export class TaxPeriodCreateDto {
+  @IsString() @MinLength(1) @MaxLength(64) label!: string;
+  @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) start_date!: string;
+  @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) end_date!: string;
+}
+
+/** The service validates the supplied parameter against the schema version. */
+export class TaxParameterAdminDto {
+  @Allow() schema_version?: unknown;
+  @Allow() version?: unknown;
+  @Allow() status?: unknown;
+  @Allow() id?: unknown;
+  @Allow() approved_by?: unknown;
+  @Allow() effective_from?: unknown;
+  @Allow() effective_to?: unknown;
+  @Allow() threshold_vnd?: unknown;
+  @Allow() vat_base?: unknown;
+  @Allow() pit_methods?: unknown;
+  @Allow() rates?: unknown;
+  @Allow() filing_period?: unknown;
+  @Allow() legal_basis?: unknown;
+  @Allow() annual_exemption_threshold_vnd?: unknown;
+  @Allow() industry_groups?: unknown;
+  @Allow() activity_codes?: unknown;
+  @Allow() brackets?: unknown;
+  @Allow() calculation_policy?: unknown;
+  @Allow() fixture_context?: unknown;
+}
+
+export class TaxPeriodPinParameterDto {
+  @IsUUID() parameter_id!: string;
+}
+
+export class TaxEngineRevenueEventDto {
+  @IsString() id!: string;
+  @IsOptional() @IsString() activity_code?: string;
+  @IsIn(['SALE','DISCOUNT','REFUND','CANCELLATION']) kind!: string;
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) amount_vnd!: number;
+  @IsOptional() @IsString() reverses_id?: string;
+}
+
+export class TaxEngineExpenseEventDto {
+  @IsString() id!: string;
+  @IsOptional() @IsString() activity_code?: string;
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) amount_vnd!: number;
+  @IsIn([true,false]) business_related!: boolean;
+  @IsIn([true,false]) documented!: boolean;
+  @IsIn(['CASH','NON_CASH']) payment_method!: string;
+  @IsIn(['POSTED','CANCELLED']) status!: string;
+}
+
+export class TaxEngineV2InputDto {
+  @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) as_of!: string;
+  @IsIn(['RATIO','INCOME']) pit_method!: string;
+  @IsObject() ytd_revenue_by_activity!: Record<string, number>;
+  @IsObject() ytd_eligible_expense_by_activity!: Record<string, number>;
+  @IsOptional() @IsObject() opening_loss_carryforward_by_activity?: Record<string, number>;
+  @IsArray() @ArrayMaxSize(10000) @ValidateNested({ each: true }) @Type(() => TaxEngineRevenueEventDto) period_revenue_events!: TaxEngineRevenueEventDto[];
+  @IsArray() @ArrayMaxSize(10000) @ValidateNested({ each: true }) @Type(() => TaxEngineExpenseEventDto) period_expenses!: TaxEngineExpenseEventDto[];
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) previously_declared_vat_vnd!: number;
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) previously_declared_pit_vnd!: number;
+}
+
+export class TaxPeriodCalculateDto {
+  @IsUUID() snapshot_id!: string;
+  @IsUUID() parameter_id!: string;
+  @ValidateNested() @Type(() => TaxEngineV2InputDto) calculation_input!: TaxEngineV2InputDto;
 }

@@ -1,0 +1,93 @@
+{
+  "schema_version": 2,
+  "version": "2026.2-draft",
+  "status": "DRAFT_UNVERIFIED",
+  "effective_from": "2026-01-01",
+  "effective_to": null,
+  "annual_exemption_threshold_vnd": 1000000000,
+  "industry_groups": {
+    "GOODS_DISTRIBUTION": { "vat_rate": 0.01, "pit_ratio": 0.005 },
+    "SERVICE": { "vat_rate": 0.05, "pit_ratio": 0.02 },
+    "PRODUCTION_TRANSPORT": { "vat_rate": 0.03, "pit_ratio": 0.015 },
+    "RENTAL_AGENT": { "vat_rate": 0.05, "pit_ratio": 0.05 },
+    "DIGITAL_CONTENT": { "vat_rate": 0.05, "pit_ratio": 0.05 },
+    "OTHER": { "vat_rate": 0.02, "pit_ratio": 0.01 }
+  },
+  "activity_codes": {
+    "AGENT_INSURANCE": { "industry_group": "RENTAL_AGENT", "vat_rate_override": 0 },
+    "AGENT_LOTTERY": { "industry_group": "RENTAL_AGENT", "vat_rate_override": 0 },
+    "AGENT_MULTI_LEVEL": { "industry_group": "RENTAL_AGENT", "vat_rate_override": 0 }
+  },
+  "brackets": [
+    {
+      "code": "B0", "revenue_min_vnd": 0, "revenue_min_inclusive": true,
+      "revenue_max_vnd": 1000000000, "revenue_max_inclusive": true,
+      "vat_formula": { "method": "NONE" }, "pit_formula": { "method": "NONE" },
+      "filing_period": "YEARLY_BY_31_JAN", "annual_settlement": "NONE"
+    },
+    {
+      "code": "B1", "revenue_min_vnd": 1000000000, "revenue_min_inclusive": false,
+      "revenue_max_vnd": 3000000000, "revenue_max_inclusive": true,
+      "vat_formula": { "method": "REVENUE_TIMES_ACTIVITY_RATE", "base": "FULL_REVENUE" },
+      "pit_formula": {
+        "method": "CHOICE",
+        "threshold_ref": "annual_exemption_threshold_vnd",
+        "rate_ref": "industry_groups.pit_ratio",
+        "profit_rate": 0.15,
+        "alternatives": ["EXCESS_REVENUE_TIMES_ACTIVITY_RATIO", "PROFIT_TIMES_RATE"]
+      },
+      "filing_period": "QUARTERLY_END_OF_NEXT_MONTH", "annual_settlement": "PROFIT_METHOD_ONLY"
+    },
+    {
+      "code": "B2", "revenue_min_vnd": 3000000000, "revenue_min_inclusive": false,
+      "revenue_max_vnd": 50000000000, "revenue_max_inclusive": true,
+      "vat_formula": { "method": "REVENUE_TIMES_ACTIVITY_RATE", "base": "FULL_REVENUE" },
+      "pit_formula": { "method": "PROFIT_TIMES_RATE", "rate": 0.17 },
+      "filing_period": "QUARTERLY", "annual_settlement": "REQUIRED"
+    },
+    {
+      "code": "B3", "revenue_min_vnd": 50000000000, "revenue_min_inclusive": false,
+      "revenue_max_vnd": null, "revenue_max_inclusive": false,
+      "vat_formula": { "method": "REVENUE_TIMES_ACTIVITY_RATE", "base": "FULL_REVENUE" },
+      "pit_formula": { "method": "PROFIT_TIMES_RATE", "rate": 0.20 },
+      "filing_period": "MONTHLY_BY_20TH", "annual_settlement": "REQUIRED"
+    }
+  ],
+  "calculation_policy": {
+    "status": "DRAFT_UNVERIFIED",
+    "rounding": "FLOOR",
+    "threshold_transition": "RECOMPUTE_YTD_SUBTRACT_DECLARED",
+    "threshold_allocation": "PRO_RATA_NET_REVENUE",
+    "unallocated_revenue": "HIGHEST_CONFIGURED_RATE",
+    "unallocated_expense": "REJECT",
+    "negative_profit": "FLOOR_ZERO",
+    "negative_revenue": "FLOOR_ZERO",
+    "null_vat": "REJECT",
+    "deductible_expense": {
+      "require_business_related": true,
+      "require_documentation": true,
+      "non_cash_threshold_vnd": 5000000
+    }
+  },
+  "legal_basis": [
+    "NQ 198/2025/QH15",
+    "ND 68/2026/ND-CP (citation copied from BA draft; full text not verified)",
+    "ND 141/2026/ND-CP (citation copied from BA draft; full text not verified)",
+    "TT 18/2026/TT-BTC (citation copied from BA draft; full text not verified)",
+    "TT 152/2025/TT-BTC (citation copied from BA draft; full text not verified)"
+  ],
+  "fixture_context": {
+    "source_document": "Ngọc Thái BA branch tax/tax-params.v1.json (2026.2-draft, schema_version 2), source commit e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9",
+    "verified": false,
+    "assumptions": [
+      "Source is DRAFT_UNVERIFIED and its cited legal texts have not been verified; this fixture is sandbox-only.",
+      "B0 is interpreted as revenue <= 1,000,000,000 VND; B1 is > 1,000,000,000 and <= 3,000,000,000; B2 is > 3,000,000,000 and <= 50,000,000,000; B3 is > 50,000,000,000.",
+      "ADR-019, ADR-020 and ADR-021 are PROPOSED and remain draft policies, not approved tax rules.",
+      "The source specifies agent activity VAT exemption; it is represented as a zero VAT override while retaining the RENTAL_AGENT PIT ratio.",
+      "Unallocated expenses are rejected because the source does not specify an expense allocation method.",
+      "HIGHEST_RATE_SECTOR is interpreted as the active sector with greatest max(configured VAT rate, PIT ratio); ties use sector-code order. BA must confirm this interpretation.",
+      "Negative profit is floored at zero based on the draft note that loss carry-forward is not included; BA/lecturer confirmation is still required.",
+      "The source CSV currently contains TV-01 through TV-06 only despite the rules document naming TV-01 through TV-17; derived tests must not be labelled official vectors."
+    ]
+  }
+}
