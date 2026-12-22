@@ -338,3 +338,62 @@ approval and form validation, Flutter golden visual confirmation, and cross-team
 Sales refund/offline/Auth-Mobile contracts. No main merge or production action was
 performed.
 
+### Commits in this continuation
+
+All seven commits below are on `codex/integration-ledger-tax-reports` / PR #92 and use
+the configured Lê Hoài Bảo Git identity:
+
+| Commit | Change |
+|---|---|
+| [`8ed84cd24e111899b92431772f2547044cbb1e33`](https://github.com/ThaiThanhhh/taxbook-pos/commit/8ed84cd24e111899b92431772f2547044cbb1e33) | Regression asserts all BA v2 rates from source JSON. |
+| [`f17afe40f3043a59beece226d362ebdd08dca441`](https://github.com/ThaiThanhhh/taxbook-pos/commit/f17afe40f3043a59beece226d362ebdd08dca441) | Backend exposes validated BA tax coverage in demo state; UI renders it. |
+| [`7d1743f4c48d3714bf4523f6676386da00828a9d`](https://github.com/ThaiThanhhh/taxbook-pos/commit/7d1743f4c48d3714bf4523f6676386da00828a9d) | Browser E2E for all six sectors, payment cases, config/UI agreement, and household isolation; screenshot evidence. |
+| [`a36260d991dd3138fd7574f1d42a7a86566d386a`](https://github.com/ThaiThanhhh/taxbook-pos/commit/a36260d991dd3138fd7574f1d42a7a86566d386a) | Handoff and demo evidence records. |
+| [`0553df413633040bf506a295f51991f3591d3201`](https://github.com/ThaiThanhhh/taxbook-pos/commit/0553df413633040bf506a295f51991f3591d3201) | Pin Flutter 3.50.4 and render temporary baseline candidates. |
+| [`ccbaf2febda6f60c29bd6b350f725b3297b5c586`](https://github.com/ThaiThanhhh/taxbook-pos/commit/ccbaf2febda6f60c29bd6b350f725b3297b5c586) | Track 21 candidate Auth goldens generated on pinned CI runner; pending visual owner sign-off. |
+| [`48de7ce9bdd4905c4f41eba0065747f2d632af09`](https://github.com/ThaiThanhhh/taxbook-pos/commit/48de7ce9bdd4905c4f41eba0065747f2d632af09) | Stop auto-updating goldens; compare base and proposal against tracked candidates. |
+
+### Exact local verification for this head
+
+`backend/demo-web/RUN-TESTS.ps1 -SkipInstall` created a fresh disposable database in
+the demo PostgreSQL cluster, ran checks, and dropped only that new database. Build
+passed; lint exited 0 with the pre-existing Sales `deviceId` warning; Jest was 32/32
+suites, 268 pass and 93 existing skips; Ledger/Tax PostgreSQL tests were 132 pass,
+0 fail, 0 skip; Reports were 4 pass, 0 fail, 1 DB-dependent skip; migration rehearsal
+was 3/3, including 12-migration history ordering, gap/reorder/replay/checksum, rollback,
+concurrency and legacy schema upgrade; demo rehearsal passed with 150,000 VND revenue,
+50,000 VND expense and a stale-snapshot transition; `npm audit --omit=dev` found 0
+vulnerabilities. Full `npm audit` reports 20 moderate issues in development dependencies
+(glob/minimatch/semver/terser/Jest tooling). The proposed bulk `npm audit fix --dry-run`
+would change/downgrade dozens of tooling packages, so no unreviewed dependency change
+was made.
+
+Browser evidence was repeated on port 4318 (automated suite) and the user's open Chrome
+tab on port 4317 (direct UI). The direct UI reset succeeded, the exact 150,000 VND,
+0-cash/150,000-transfer sale returned HTTP 200 and appeared in its API-derived UI rows,
+then duplicate retry returned HTTP 200 with `duplicate=true`, unchanged 150,000 VND
+revenue and unchanged entry count 1. Web process was restarted from current source; the
+PostgreSQL cluster remains running. Chrome is left on the Sales screen for inspection.
+
+Latest GitHub Actions at the time of this addendum are attached to PR #92 HEAD
+`48de7ce9bdd4905c4f41eba0065747f2d632af09`: [CI/OpenAPI run
+51140677173](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51140677173) and
+[Backend Sales run 51140676717](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51140676717)
+passed; [Backend Ledger/Tax run
+51140676716](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51140676716) and
+[Mobile Flutter run
+51140676718](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51140676718) were
+also passed. Mobile full suites: 768 base tests and 782 proposal tests; both analyze jobs
+passed. These counts include the 21 proposed Auth goldens and those PNGs still need
+visual review by the Mobile owner.
+
+The completed Mobile run on this head reports **768 tests passed on base** and **782
+passed on proposal**, with Flutter analyze successful for both. The full run used the
+tracked proposed Auth images, not owner-approved designs.
+
+From Ledger/Tax Actions benchmark run 51140676716 (isolated PostgreSQL, 20 repeats),
+Ledger page p50/p95 was 0.99/1.38 ms at 1,000 rows, 4.71/4.82 ms at 10,000,
+22.09/28.65 ms at 50,000 and 30.16/30.74 ms at 100,000. Aggregation at 100,000 rows
+was 21.08/21.61 ms; snapshot was 26.20/27.39 ms. PostgreSQL EXPLAIN ANALYZE output was
+also captured. These are one-runner measurements, not a production SLA.
+
