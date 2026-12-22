@@ -10,6 +10,7 @@ const { Database } = require('../dist/common/database');
 const { LedgerService } = require('../dist/modules/ledger/ledger.service');
 const { LedgerSummaryService } = require('../dist/modules/ledger/ledger-summary.service');
 const { TaxPeriodService } = require('../dist/modules/tax/tax-period.service');
+const { adaptBaTaxParameterV2 } = require('../dist/modules/tax/tax-parameter-ba-v2');
 const { lockHousehold } = require('../dist/modules/ledger/helpers');
 const { migrate, migrationPlan } = require('../dist/rehearsal/migrations');
 const { sandbox } = require('../dist/rehearsal/sandbox');
@@ -24,6 +25,30 @@ const manual = { date, amount_vnd: 20000, category: 'supplies' };
 
 async function openSession() {
   const fixture = await sandbox();
+  const baTaxSource = JSON.parse(await readFile(resolve(__dirname, '../../tax/tax-params.v1.json'), 'utf8'));
+  const baTaxParams = adaptBaTaxParameterV2(baTaxSource);
+  const taxConfigSummary = {
+    schema_version: baTaxParams.schema_version,
+    version: baTaxParams.version,
+    status: baTaxParams.status,
+    threshold_vnd: baTaxParams.annual_exemption_threshold_vnd,
+    sectors: Object.entries(baTaxSource.sectors).map(([code, sector]) => ({
+      code,
+      label: sector.label,
+      vat_rate: baTaxParams.industry_groups[code].vat_rate,
+      pit_ratio: baTaxParams.industry_groups[code].pit_ratio,
+    })),
+    brackets: baTaxParams.brackets.map(bracket => ({
+      code: bracket.code,
+      revenue_min_vnd: bracket.revenue_min_vnd,
+      revenue_min_inclusive: bracket.revenue_min_inclusive,
+      revenue_max_vnd: bracket.revenue_max_vnd,
+      revenue_max_inclusive: bracket.revenue_max_inclusive,
+      vat_formula: bracket.vat_formula,
+      pit_formula: bracket.pit_formula,
+      filing_period: bracket.filing_period,
+    })),
+  };
   let app, db, snapshotPool;
   async function close() {
     try {
@@ -483,6 +508,7 @@ async function openSession() {
       ]);
       return { ledger: entries.items, totals, day, month, bank: bank.items, snapshot, household,
         household_name: householdInfo.name, households: householdList,
+        tax_config: taxConfigSummary,
         tax_demo: household === A ? { parameter: taxParameter, confirmation: taxConfirmation, alerts: taxAlerts,
           alert_history: taxAlertHistory, reminders: taxReminders, reminder_plan: taxReminderPlan } : null,
         reports: household === A ? reportsResult : null,
