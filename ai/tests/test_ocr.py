@@ -21,7 +21,7 @@ def test_health_check():
 
 
 def test_upload_invalid_file_type_returns_422():
-    files = {"file": ("test.txt", b"dummy content", "text/plain")}
+    files = {"image": ("test.txt", b"dummy content", "text/plain")}
     response = client.post("/ai/expense-ocr", files=files)
     assert response.status_code == 422
     body = response.json()
@@ -30,7 +30,7 @@ def test_upload_invalid_file_type_returns_422():
 
 
 def test_upload_empty_file_returns_422():
-    files = {"file": ("empty.jpg", b"", "image/jpeg")}
+    files = {"image": ("empty.jpg", b"", "image/jpeg")}
     response = client.post("/ai/expense-ocr", files=files)
     assert response.status_code == 422
     assert response.json()["code"] == "VALIDATION_FAILED"
@@ -38,20 +38,20 @@ def test_upload_empty_file_returns_422():
 
 def test_upload_too_large_returns_422(monkeypatch):
     monkeypatch.setenv("OCR_MAX_BYTES", "10")
-    files = {"file": ("big.jpg", b"x" * 11, "image/jpeg")}
+    files = {"image": ("big.jpg", b"x" * 11, "image/jpeg")}
     response = client.post("/ai/expense-ocr", files=files)
     assert response.status_code == 422
 
 
 def test_upload_corrupted_image_returns_422():
-    files = {"file": ("bad.png", b"not_an_image", "image/png")}
+    files = {"image": ("bad.png", b"not_an_image", "image/png")}
     response = client.post("/ai/expense-ocr", files=files)
     assert response.status_code == 422
 
 
 def test_ocr_engine_failure_returns_provider_unavailable():
     with patch.object(OCRService, "process_invoice", side_effect=OcrEngineError("tesseract missing")):
-        files = {"file": ("invoice.jpg", b"fake", "image/jpeg")}
+        files = {"image": ("invoice.jpg", b"fake", "image/jpeg")}
         response = client.post("/ai/expense-ocr", files=files)
     assert response.status_code == 503
     assert response.json()["code"] == "PROVIDER_UNAVAILABLE"
@@ -74,7 +74,7 @@ def test_upload_valid_image_returns_draft_needing_confirmation():
     Ngày xuất: 11/11/2026
     Tổng cộng tiền thanh toán: 2.500.000 VNĐ"""
     with patch.object(OCRService, "extract_raw_text", return_value=text):
-        files = {"file": ("invoice.png", _sharp_image_bytes(), "image/png")}
+        files = {"image": ("invoice.png", _sharp_image_bytes(), "image/png")}
         response = client.post("/ai/expense-ocr", files=files)
     assert response.status_code == 200
     data = response.json()
