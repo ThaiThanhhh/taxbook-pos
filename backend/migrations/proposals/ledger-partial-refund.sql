@@ -1,6 +1,6 @@
 -- Proposal owned by Ledger. Do not apply to production until the team assigns a migration number
 -- and approves Sales refund IDs, date basis, activity allocation, and payment mapping.
-CREATE TABLE ledger_sale_refund (
+CREATE TABLE IF NOT EXISTS ledger_sale_refund (
   household_id text NOT NULL,
   refund_id text NOT NULL,
   sale_id text NOT NULL,
@@ -13,4 +13,4 @@ CREATE TABLE ledger_sale_refund (
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (household_id, refund_id)
 );
-CREATE INDEX ledger_sale_refund_sale_idx ON ledger_sale_refund (household_id, sale_id, entry_date, refund_id);
+CREATE INDEX IF NOT EXISTS ledger_sale_refund_sale_idx ON ledger_sale_refund (household_id, sale_id, entry_date, refund_id);

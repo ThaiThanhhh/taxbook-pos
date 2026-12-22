@@ -34,20 +34,20 @@ function Start-DemoDatabase {
     $script:PgBin = Find-PgBin
     New-Item -ItemType Directory -Path $Runtime -Force | Out-Null
     if (-not (Test-Path (Join-Path $Cluster 'PG_VERSION'))) {
-        $password = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+        $clusterCredential = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
         $temp = New-TemporaryFile
         try {
-            Set-Content -LiteralPath $temp.FullName -Value $password -Encoding ascii
+            Set-Content -LiteralPath $temp.FullName -Value $clusterCredential -Encoding ascii
             Invoke-Checked (Join-Path $PgBin 'initdb.exe') @('-D', $Cluster, '-U', 'demo_owner', '--auth=scram-sha-256', '--encoding=UTF8', '--locale=C', "--pwfile=$($temp.FullName)")
-            Save-Secret $password $PasswordFile
+            Save-Secret $clusterCredential $PasswordFile
         } finally { Remove-Item -LiteralPath $temp.FullName -Force }
     }
-    $password = Read-SavedSecret $PasswordFile
+    $clusterCredential = Read-SavedSecret $PasswordFile
     $status = & (Join-Path $PgBin 'pg_ctl.exe') status -D $Cluster
     if ($LASTEXITCODE -ne 0) {
         Invoke-Checked (Join-Path $PgBin 'pg_ctl.exe') @('start','-D',$Cluster,'-l',(Join-Path $Runtime 'postgres.log'),'-o',"-h 127.0.0.1 -p $PgPort",'-w')
     }
-    $env:PGPASSWORD = $password
+    $env:PGPASSWORD = $clusterCredential
     try {
         $psql = Join-Path $PgBin 'psql.exe'
         $common = @('-X','-h','127.0.0.1','-p',"$PgPort",'-U','demo_owner','-d','postgres','-v','ON_ERROR_STOP=1')
@@ -59,7 +59,7 @@ function Start-DemoDatabase {
         if ($LASTEXITCODE -ne 0) { throw 'Không kiểm tra được database demo.' }
         if ($exists -ne 'taxbook_sales_test') { Invoke-Checked $psql ($common + @('-c','CREATE DATABASE taxbook_sales_test')) }
     } finally { Remove-Item Env:PGPASSWORD }
-    $env:TEST_DATABASE_URL = "postgresql://demo_owner:${password}@127.0.0.1:${PgPort}/taxbook_sales_test"
+    $env:TEST_DATABASE_URL = "postgresql://demo_owner:${clusterCredential}@127.0.0.1:${PgPort}/taxbook_sales_test"
 }
 function Stop-DemoDatabase {
     if (-not (Test-Path (Join-Path $Cluster 'PG_VERSION'))) { return }

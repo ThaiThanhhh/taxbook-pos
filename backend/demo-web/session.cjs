@@ -36,6 +36,8 @@ async function openSession() {
   }
   try {
     const migration = await migrate(fixture.pool, await migrationPlan());
+    // Sandbox-only proposal: production still requires a migration number and review.
+    await fixture.pool.query(await readFile(resolve(__dirname, '../migrations/proposals/ledger-partial-refund.sql'), 'utf8'));
     await fixture.pool.query(await readFile(resolve(__dirname, '../migrations/proposals/tax-demo-confirmation.sql'), 'utf8'));
     process.env.DATABASE_URL = fixture.connectionString;
     process.env.TAX_DEMO_ENABLED = 'true';
@@ -189,6 +191,44 @@ async function openSession() {
         assert.ok(entries.some(row => row.type === 'REVENUE' && row.amount_vnd === sale.amount_vnd));
         assert.ok(entries.some(row => row.type === 'REVENUE' && row.amount_vnd === -sale.amount_vnd));
         return { ...reversed, entries };
+      },
+      async refund({ id, amount_vnd } = {}) {
+        const sale = sales.get(id);
+        requireStep(sale, 'Chọn giao dịch cần hoàn tiền.');
+        requireStep(!sale.cancelled, 'Giao dịch đã hủy không thể hoàn tiền.');
+        const prior = await db.query('SELECT amount_vnd::text,payments FROM ledger_sale_refund WHERE household_id=$1 AND sale_id=$2', [A,id]);
+        const refundedTotal = prior.rows.reduce((sum, row) => sum + Number(row.amount_vnd), 0);
+        const remainingSale = sale.amount_vnd - refundedTotal;
+        const refundAmount = amount_vnd ?? Math.floor(remainingSale / 2);
+        if (!Number.isSafeInteger(refundAmount) || refundAmount < 1 || refundAmount > remainingSale) {
+          throw Object.assign(new Error('Số tiền hoàn phải là số nguyên dương và không vượt số tiền còn lại.'), { status: 422 });
+        }
+        const originalByType = { CASH: 0, BANK: 0 };
+        for (const paymentLine of sale.payments) {
+          const kind = paymentLine.method === 'CASH' ? 'CASH' : 'BANK';
+          originalByType[kind] += paymentLine.amount_vnd;
+        }
+        const refundedByType = { CASH: 0, BANK: 0 };
+        for (const row of prior.rows) {
+          const allocations = typeof row.payments === 'string' ? JSON.parse(row.payments) : row.payments;
+          for (const allocation of allocations) refundedByType[allocation.method === 'CASH' ? 'CASH' : 'BANK'] += allocation.amount_vnd;
+        }
+        const cashAmount = Math.min(refundAmount, originalByType.CASH - refundedByType.CASH);
+        const bankAmount = refundAmount - cashAmount;
+        const payments = [
+          ...(cashAmount ? [{ method: 'CASH', amount_vnd: cashAmount }] : []),
+          ...(bankAmount ? [{ method: 'QR_TRANSFER', amount_vnd: bankAmount }] : []),
+        ];
+        const refundId = randomUUID();
+        const posted = await db.transaction(client => ledger.refundSale(A, {
+          refund_id: refundId, sale_id: id, entry_date: sale.entry_date, amount_vnd: refundAmount,
+          sector_amounts: [{ sector_code: sale.sector_code, amount_vnd: refundAmount }],
+          payments, reason: 'Demo partial refund',
+        }, client));
+        sale.refunded_vnd = refundedTotal + refundAmount;
+        const totals = await summary.range(A, range);
+        return { ...posted, refund_id: refundId, amount_vnd: refundAmount, totals,
+          original_amount_vnd: sale.amount_vnd, refunded_vnd: sale.refunded_vnd };
       },
       async expense({ input, fixture = false } = {}) {
         const body = input ? { date: input.date, amount_vnd: input.amount_vnd, category: input.category,
@@ -472,7 +512,8 @@ async function openSession() {
           alert_history: taxAlertHistory, reminders: taxReminders, reminder_plan: taxReminderPlan } : null,
         reports: household === A ? reportsResult : null,
         sales: household === A ? [...sales].map(([id, value]) => ({ id, amount_vnd: value.amount_vnd,
-          sector_code: value.sector_code, payments: value.payments, profile: value.profile, cancelled: value.cancelled })) : [],
+          sector_code: value.sector_code, payments: value.payments, profile: value.profile, cancelled: value.cancelled,
+          refunded_vnd: value.refunded_vnd ?? 0 })) : [],
         ocrEntries: household === A ? [...ocrEntries.values()] : [], expense: household === A ? expense : null, ocr: household === A ? ocr : null, matchedLine: household === A ? matchedLine : null, events: household === A ? events.slice(-100) : [] };
     }
     const taxConfirmationKey = randomUUID();
