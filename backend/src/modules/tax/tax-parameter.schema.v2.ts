@@ -45,7 +45,10 @@ export const TAX_PARAMETER_SCHEMA_V2 = {
     activity_codes: {
       type: 'object', minProperties: 1, additionalProperties: {
         type: 'object', additionalProperties: false, required: ['industry_group'],
-        properties: { industry_group: { enum: ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER'] } },
+        properties: {
+          industry_group: { enum: ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER'] },
+          vat_rate_override: { anyOf: [{ $ref: '#/$defs/rate' }, { type: 'null' }] },
+        },
       },
     },
     brackets: { type: 'array', minItems: 4, maxItems: 4, items: { $ref: '#/$defs/bracket' } },
@@ -62,7 +65,7 @@ export const TAX_PARAMETER_SCHEMA_V2 = {
         rounding: { enum: ['FLOOR', 'HALF_UP'] },
         threshold_transition: { const: 'RECOMPUTE_YTD_SUBTRACT_DECLARED' },
         threshold_allocation: { enum: ['PRO_RATA_NET_REVENUE', 'LOWEST_ACTIVITY_CODE_FIRST', 'REJECT_MULTI_ACTIVITY'] },
-        unallocated_revenue: { enum: ['PRO_RATA_GROSS_CLASSIFIED', 'MAP_TO_OTHER', 'REJECT'] },
+        unallocated_revenue: { enum: ['PRO_RATA_GROSS_CLASSIFIED', 'HIGHEST_CONFIGURED_RATE', 'MAP_TO_OTHER', 'REJECT'] },
         unallocated_expense: { enum: ['PRO_RATA_NET_REVENUE', 'MAP_TO_OTHER', 'REJECT'] },
         negative_profit: { enum: ['FLOOR_ZERO', 'CARRY_FORWARD_WITHIN_ACTIVITY'] },
         negative_revenue: { enum: ['FLOOR_ZERO', 'REPORT_CREDIT'] },

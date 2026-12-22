@@ -2,14 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { parse as parseCsv } from 'csv-parse/sync';
 import { parseTaxParameter, V2TaxParameter } from './tax-parameter-config';
+import { adaptBaTaxParameterV2 } from './tax-parameter-ba-v2';
 import { calculateDraftTaxV2, ExpenseEvent, RevenueEvent } from './tax-engine-v2';
 
 async function parameter(): Promise<V2TaxParameter> {
-  const raw = JSON.parse(await readFile(resolve('../config/tax/fixtures/tax-params.2026.2-draft.fixture.json'), 'utf8'));
-  const parsed = parseTaxParameter(raw);
-  if (parsed.legacy) throw new Error('v2 fixture expected');
-  return parsed;
+  const source = JSON.parse(await readFile(resolve('../tax/tax-params.v1.json'), 'utf8'));
+  return adaptBaTaxParameterV2(source);
 }
 async function parameterWithPolicy(overrides: Partial<V2TaxParameter['calculation_policy']>): Promise<V2TaxParameter> {
   const base = await parameter();
@@ -36,10 +36,15 @@ function expense(id: string, activity_code: string, amount_vnd: number): Expense
   return { id, activity_code, amount_vnd, business_related: true, documented: true, payment_method: 'NON_CASH', status: 'POSTED' };
 }
 
-// TV-01..TV-06 inputs and expected columns are copied from Ngoc Thai's
-// origin/ngoc-thai/BA-lead:docs/test-plan/tax-test-vectors.csv (v1.1 draft).
+// The published source CSV currently contains TV-01..TV-06; tests compare their
+// values to that BA file and do not label derived cases as official vectors.
 test('BA TV-01 through TV-06 draft vectors match configured arithmetic', async () => {
   const params = await parameter();
+  const sourceCsv = await readFile(resolve('../docs/test-plan/tax-test-vectors.csv'), 'utf8');
+  const sourceRows = parseCsv(sourceCsv) as string[][];
+  const officialRows = sourceRows.slice(1).filter(row => row[0]?.startsWith('TV-'));
+  assert.deepEqual(officialRows.map(row => row[0]), ['TV-01', 'TV-02', 'TV-03', 'TV-04', 'TV-05', 'TV-06']);
+  assert.equal(officialRows.length, 6, 'the current BA CSV supplies only TV-01 through TV-06');
   const vectors = [
     { id: 'TV-01', group: 'GOODS_DISTRIBUTION', revenue: 2_400_000_000, expense: 2_200_000_000, method: 'RATIO' as const, vat: 24_000_000, pit: 7_000_000 },
     { id: 'TV-02', group: 'PRODUCTION_TRANSPORT', revenue: 1_800_000_000, expense: 1_500_000_000, method: 'RATIO' as const, vat: 54_000_000, pit: 12_000_000 },
@@ -49,6 +54,13 @@ test('BA TV-01 through TV-06 draft vectors match configured arithmetic', async (
     { id: 'TV-06', group: 'GOODS_DISTRIBUTION', revenue: 4_000_000_000, expense: 3_500_000_000, method: 'INCOME' as const, vat: 40_000_000, pit: 85_000_000 },
   ];
   for (const vector of vectors) {
+    const sourceRow = officialRows.find(row => row[0] === vector.id);
+    assert.ok(sourceRow, `${vector.id} must exist in Ngoc Thai's source CSV`);
+    assert.equal(sourceRow[2], vector.group, `${vector.id} sector from source CSV`);
+    assert.equal(Number(sourceRow[3]), vector.revenue, `${vector.id} revenue from source CSV`);
+    assert.equal(Number(sourceRow[4]), vector.expense, `${vector.id} expense from source CSV`);
+    assert.equal(Number(sourceRow[5]), vector.vat, `${vector.id} VAT from source CSV`);
+    assert.equal(Number(sourceRow[vector.method === 'RATIO' ? 6 : 7]), vector.pit, `${vector.id} PIT from source CSV`);
     const result = calculateDraftTaxV2(params, input({
       pit_method: vector.method,
       period_revenue_events: [sale(vector.id, vector.group, vector.revenue)],
@@ -67,6 +79,28 @@ test('DV-07: multi-activity threshold allocation conserves exactly one configure
   assert.equal(result.bracket_code, 'B1');
   assert.equal(result.activity_lines.reduce((sum, line) => sum + line.allocated_threshold_vnd, 0), 1_000_000_000);
   assert.equal(result.pit_ytd_vnd, 11_000_000);
+});
+
+test('BA v2 draft rates cover all six sectors without treating special agent commission as taxable VAT', async () => {
+  const result = calculateDraftTaxV2(await parameter(), input({ period_revenue_events: [
+    sale('goods', 'GOODS_DISTRIBUTION', 200_000_000), sale('service', 'SERVICE', 200_000_000),
+    sale('production', 'PRODUCTION_TRANSPORT', 200_000_000), sale('rental', 'RENTAL_AGENT', 200_000_000),
+    sale('digital', 'DIGITAL_CONTENT', 200_000_000), sale('other', 'OTHER', 200_000_000),
+  ] }));
+  assert.equal(result.bracket_code, 'B1');
+  assert.equal(result.vat_ytd_vnd, 42_000_000);
+  assert.deepEqual(result.activity_lines.map(line => line.industry_group), [
+    'GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER',
+  ]);
+});
+
+test('draft unallocated revenue follows BA highest-rate rule across active classified sectors', async () => {
+  const result = calculateDraftTaxV2(await parameter(), input({ period_revenue_events: [
+    sale('goods', 'GOODS_DISTRIBUTION', 600_000_000), sale('service', 'SERVICE', 600_000_000),
+    { id: 'unassigned', kind: 'SALE', amount_vnd: 200_000_000 },
+  ] }));
+  assert.equal(result.activity_lines.find(line => line.industry_group === 'SERVICE')?.revenue_ytd_vnd, 800_000_000);
+  assert.equal(result.activity_lines.find(line => line.industry_group === 'GOODS_DISTRIBUTION')?.revenue_ytd_vnd, 600_000_000);
 });
 
 test('DV-08: unallocated revenue follows configured pro-rata allocation', async () => {
@@ -121,14 +155,14 @@ test('DV-11: expense qualification uses configured business, evidence and non-ca
   assert.equal(result.pit_ytd_vnd, 223_500_000);
 });
 
-test('DV-12: negative profit is reported and carried only by configured draft policy', async () => {
+test('draft v2: negative profit is reported but loss is not carried forward by the BA source policy', async () => {
   const result = calculateDraftTaxV2(await parameter(), input({ pit_method: 'INCOME',
     period_revenue_events: [sale('service', 'SERVICE', 1_200_000_000)],
     period_expenses: [expense('loss-expense', 'SERVICE', 1_400_000_000)],
   }));
   const line = result.activity_lines.find(value => value.industry_group === 'SERVICE')!;
   assert.equal(line.loss_ytd_vnd, 200_000_000);
-  assert.equal(line.loss_carryforward_vnd, 200_000_000);
+  assert.equal(line.loss_carryforward_vnd, 0);
   assert.equal(line.pit_base_ytd_vnd, 0);
   assert.equal(result.pit_ytd_vnd, 0);
 });
@@ -140,7 +174,9 @@ test('DV-13: duplicate reversals, invalid amounts and unspecified VAT do not pro
     { id: 'cancel-2', kind: 'CANCELLATION', activity_code: 'SERVICE', amount_vnd: 1, reverses_id: 'sale' },
   ] })), /cancelled more than once/);
   assert.throws(() => calculateDraftTaxV2(params, input({ period_revenue_events: [sale('unsafe', 'SERVICE', Number.MAX_SAFE_INTEGER + 1)] })), /safe integer/);
-  assert.throws(() => calculateDraftTaxV2(params, input({ period_revenue_events: [sale('agent', 'INSURANCE_AGENT', 1_500_000_000)] })), /VAT rate is unspecified/);
+  const agent = calculateDraftTaxV2(params, input({ period_revenue_events: [sale('agent', 'AGENT_INSURANCE', 1_500_000_000)] }));
+  assert.equal(agent.vat_ytd_vnd, 0, 'BA v2 draft declares special agent commission VAT-exempt');
+  assert.deepEqual(agent.vat_unspecified_groups, []);
 });
 
 test('DV-14: policy may reject unallocated revenue rather than invent an industry', async () => {
@@ -157,18 +193,21 @@ test('DV-15: policy may reject threshold allocation across multiple activities',
   ] })), /Threshold allocation across multiple activities/);
 });
 
-test('DV-16: report an unspecified VAT rate as unknown instead of silently using zero', async () => {
-  const params = await parameterWithPolicy({ null_vat: 'REPORT_UNSPECIFIED' });
-  const result = calculateDraftTaxV2(params, input({ period_revenue_events: [sale('rental', 'PROPERTY_RENTAL', 1_500_000_000)] }));
-  assert.equal(result.vat_ytd_vnd, null);
-  assert.deepEqual(result.vat_unspecified_groups, ['RENTAL_AGENT']);
+test('draft v2: property rental keeps the group VAT rate while agent commissions use the exemption override', async () => {
+  const params = await parameter();
+  const result = calculateDraftTaxV2(params, input({ period_revenue_events: [
+    sale('rental', 'RENTAL_AGENT', 1_500_000_000),
+    sale('insurance-commission', 'AGENT_INSURANCE', 1_000_000_000),
+  ] }));
+  assert.equal(result.vat_ytd_vnd, 75_000_000);
+  assert.equal(result.activity_lines.find(line => line.industry_group === 'RENTAL_AGENT')?.pit_ytd_vnd, 75_000_000);
 });
 
 test('DV-17: configured rounding is exact at a half-unit tax boundary', async () => {
   const params = await parameter();
-  const rounded = calculateDraftTaxV2(params, input({ period_revenue_events: [sale('half', 'GOODS_DISTRIBUTION', 1_000_000_050)] }));
-  const floored = calculateDraftTaxV2(await parameterWithPolicy({ rounding: 'FLOOR' }), input({
-    period_revenue_events: [sale('half-floor', 'GOODS_DISTRIBUTION', 1_000_000_050)],
+  const floored = calculateDraftTaxV2(params, input({ period_revenue_events: [sale('half-floor', 'GOODS_DISTRIBUTION', 1_000_000_050)] }));
+  const rounded = calculateDraftTaxV2(await parameterWithPolicy({ rounding: 'HALF_UP' }), input({
+    period_revenue_events: [sale('half', 'GOODS_DISTRIBUTION', 1_000_000_050)],
   }));
   assert.equal(rounded.vat_ytd_vnd, 10_000_001);
   assert.equal(floored.vat_ytd_vnd, 10_000_000);
