@@ -387,7 +387,7 @@ async function openSession() {
         const denied = await request('/ledger', { household: null, status: 401 });
         const allowed = await request('/ledger', { household: viewHousehold });
         const staff = await request('/ledger', { household: viewHousehold, role: 'STAFF', status: 403 });
-        return { missing_token_status: 401, missing_token: denied, valid_owner_status: 200, staff_status: 403, staff,
+        return { unauthenticated_status: 401, unauthenticated_response: denied, valid_owner_status: 200, staff_status: 403, staff,
           visible_entries: allowed.items.length, migration };
       },
       async migration() {

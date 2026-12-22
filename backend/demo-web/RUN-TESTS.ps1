@@ -13,7 +13,7 @@ $common = @('-X','-h','127.0.0.1','-p',"$PgPort",'-U','demo_owner','-d','postgre
 $created = $false
 Push-Location $Backend
 try {
-    $env:PGPASSWORD = Read-SavedSecret $PasswordFile
+    Set-Item Env:PGPASSWORD -Value (Read-SavedSecret $PasswordFile)
     Invoke-Checked $psql ($common + @('-c',"CREATE DATABASE $name TEMPLATE template0"))
     $created = $true
     $env:PGPASSWORD = $previousPgPassword
@@ -25,7 +25,7 @@ try {
 } finally {
     try {
         if ($created) {
-            $env:PGPASSWORD = Read-SavedSecret $PasswordFile
+            Set-Item Env:PGPASSWORD -Value (Read-SavedSecret $PasswordFile)
             Invoke-Checked $psql ($common + @('-c',"DROP DATABASE $name WITH (FORCE)"))
         }
     } finally {

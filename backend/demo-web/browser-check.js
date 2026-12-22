@@ -136,7 +136,7 @@ async page => {
 
   await view('security');
   const jwt = await act('security');
-  ensure(jwt.result.staff_status === 403 && jwt.result.missing_token_status === 401 && jwt.result.valid_owner_status === 200, 'JWT statuses wrong');
+  ensure(jwt.result.staff_status === 403 && jwt.result.unauthenticated_status === 401 && jwt.result.valid_owner_status === 200, 'JWT statuses wrong');
   const other = await act('isolation');
   ensure(other.result.household_b.revenue_vnd === 990000 && other.result.cross_snapshot_status === 404, 'Household check failed');
   ensure(other.result.household_a_stale && other.result.household_b_stale === false, 'Freshness isolation failed');
