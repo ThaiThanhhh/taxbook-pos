@@ -169,6 +169,8 @@ async page => {
     ensure(verified.ok(), 'Acceptance ' + id + ': ' + JSON.stringify(await verified.json()));
     await page.getByRole('heading', { name: 'Nghiệm thu ' + id + '/12', exact: true }).waitFor();
   }
+  const acceptanceTable = page.getByRole('table', { name: 'Kiểm tra trên PostgreSQL cô lập' });
+  await acceptanceTable.getByText('Schema PostgreSQL sạch, độc lập với phiên demo đang mở').first().waitFor();
   await capture('06-acceptance');
   const concurrent = await act('concurrent');
   ensure(concurrent.result.filter(item => item.duplicate).length === 1, 'Concurrent duplicate check failed');
@@ -273,11 +275,59 @@ async page => {
   await page.setViewportSize({ width: 390, height: 844 });
   ensure(await page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth), 'Mobile page overflows horizontally');
   await capture('05-mobile');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await view('sales');
+  await page.getByLabel('Cửa hàng mô phỏng').selectOption('grocery');
+  await page.getByLabel('Nhóm ngành').selectOption('GOODS_DISTRIBUTION');
+  await page.getByLabel('Tổng giao dịch VNĐ').fill('150000');
+  await page.getByLabel('Tiền mặt VNĐ').fill('0');
+  await page.getByLabel('Chuyển khoản VNĐ').fill('150000');
+  const beforeLockedSale = await (await page.request.get(origin + '/state?household=demo-a')).json();
+  const [lockedSaleResponse] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/action/sale'),
+    page.getByRole('button', { name: 'Tạo giao dịch mẫu', exact: true }).click(),
+  ]);
+  const lockedSale = await lockedSaleResponse.json();
+  ensure(lockedSaleResponse.status() === 409 && lockedSale.code === 'PERIOD_LOCKED' &&
+    /kỳ thuế demo đã chốt/i.test(lockedSale.error), 'Locked-period write did not return an actionable conflict: ' +
+      JSON.stringify({ status: lockedSaleResponse.status(), body: lockedSale }));
+  await page.locator('#feedback[data-kind=error]').filter({ hasText: 'Kỳ thuế demo đã chốt' }).waitFor();
+  const afterLockedSale = await (await page.request.get(origin + '/state?household=demo-a')).json();
+  ensure(afterLockedSale.totals.entry_count === beforeLockedSale.totals.entry_count &&
+    afterLockedSale.totals.revenue_vnd === beforeLockedSale.totals.revenue_vnd, 'Locked sale changed PostgreSQL Ledger');
+  await capture('10-locked-period-sale');
+  const clean = await act('reset');
+  ensure(clean.state.totals.entry_count === 0, 'Reset on the sales screen did not create a clean PostgreSQL session');
+  await view('security');
+  await page.getByRole('heading', { name: 'Nghiệm thu 0/12', exact: true }).waitFor();
+  await page.getByText('Mỗi nút tạo schema PostgreSQL mới riêng. PASS chỉ xác nhận schema đó, không xác nhận phiên demo đang mở.').waitFor();
+  await view('sales');
+  await view('sales');
+  await page.getByLabel('Cửa hàng mô phỏng').selectOption('grocery');
+  await page.getByLabel('Nhóm ngành').selectOption('GOODS_DISTRIBUTION');
+  await page.getByLabel('Tổng giao dịch VNĐ').fill('150000');
+  await page.getByLabel('Tiền mặt VNĐ').fill('0');
+  await page.getByLabel('Chuyển khoản VNĐ').fill('150000');
+  const exactSale = await act('sale');
+  ensure(exactSale.result.amount_vnd === 150000 && exactSale.state.totals.revenue_vnd === 150000 &&
+    exactSale.state.sales.filter(row => row.id === exactSale.result.sale_id).length === 1 &&
+    exactSale.state.sales.find(row => row.id === exactSale.result.sale_id).payments.some(payment =>
+      payment.method === 'QR_TRANSFER' && payment.amount_vnd === 150000), 'Exact QR-only sale did not persist once in PostgreSQL');
+  const exactDuplicate = await act('duplicate');
+  ensure(exactDuplicate.result.duplicate && exactDuplicate.state.totals.revenue_vnd === 150000 &&
+    exactDuplicate.state.totals.entry_count === exactSale.state.totals.entry_count, 'Exact sale retry created a duplicate ledger posting');
+  await view('overview');
+  await page.locator('.metric-value').getByText('150.000 ₫').waitFor();
+  await capture('11-sales-150k-transfer');
   const expectedRejections = issues.filter(issue => issue === '422 ' + origin + '/action/sale?household=demo-a');
-  const unexpectedIssues = issues.filter(issue => !expectedRejections.includes(issue));
-  const unexpectedErrors = errors.filter(message => !message.includes('422'));
-  ensure(expectedRejections.length === 1 && unexpectedErrors.length === 0 && unexpectedIssues.length === 0,
+  const expectedLockedRejections = issues.filter(issue => issue === '409 ' + origin + '/action/sale?household=demo-a');
+  const unexpectedIssues = issues.filter(issue => !expectedRejections.includes(issue) && !expectedLockedRejections.includes(issue));
+  const unexpectedErrors = errors.filter(message => !/responded with a status of (?:409|422) \(/.test(message));
+  ensure(expectedRejections.length === 1 && expectedLockedRejections.length === 1 && unexpectedErrors.length === 0 && unexpectedIssues.length === 0,
     'Browser errors: ' + JSON.stringify({ errors, issues }));
-  return { outcome: 'PASS', actions, routes: 15, acceptance: '12/12', taxDemo: 'confirm/alerts/reminders/PDF/XLSX/CSV PASS', expectedRejections, errors: unexpectedErrors, issues: unexpectedIssues, totals: all.result.totals,
+  return { outcome: 'PASS', actions, routes: 17, acceptance: '12/12 on isolated PostgreSQL schemas',
+    exactSale: '150000 VND, 0 cash, 150000 QR transfer, persisted once and retry deduplicated',
+    lockedPeriod: '409 PERIOD_LOCKED, no Ledger change', taxDemo: 'confirm/alerts/reminders/PDF/XLSX/CSV PASS',
+    expectedRejections, expectedLockedRejections, errors: unexpectedErrors, issues: unexpectedIssues, totals: all.result.totals,
     revisions: [all.result.source_revision, all.result.current_revision] };
 }
