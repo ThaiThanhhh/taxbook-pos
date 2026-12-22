@@ -59,6 +59,7 @@ app.*.map.json
 # Ảnh golden sinh bởi `flutter test --update-goldens`: chỉ để kiểm tra cục bộ,
 # phụ thuộc máy/platform nên không commit. Test chạy ở máy khác cần sinh lại.
 test/**/goldens/
+!test/features/auth/presentation/goldens/*.png
 
 # Ảnh diff Flutter tự sinh khi golden test fail (_isolatedDiff, _maskedDiff,
 # _masterImage, _testImage). Tạo lại mỗi lần test fail, không phải source.
