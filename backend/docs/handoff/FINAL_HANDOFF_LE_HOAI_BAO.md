@@ -1,0 +1,263 @@
+# Bàn giao cuối — Lê Hoài Bảo · Ledger & Tax
+
+**Chốt kiểm tra:** 21/12/2026 · **Tài khoản GitHub:** `052205001004`
+**Repository:** [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)
+**PR demo:** [#83 — feat(demo): add Ledger & Tax mentor web demo](https://github.com/ThaiThanhhh/taxbook-pos/pull/83)
+**Main đã fetch:** `d457a2cf15ee5085e2779caa6e982d3d20c42338`
+**CI main:** [CI run 50776297431](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50776297431) — success.
+**PR #83 source HEAD đã kiểm thử:** `c7c8ff7a86b82e001f0b72abd33611129268e864`; backend, CI và OpenAPI đều SUCCESS. Sau đó chỉ cập nhật tài liệu handoff ở commit `e73ebee87f0f6249bfce69366cc87caf4119f876`.
+
+## Kết luận
+
+Nền Ledger, migration rehearsal, snapshot và demo sandbox có bằng chứng kiểm thử tự động; PR #5, #6, #71 và #74 đã merge. Demo PR #83 được mở rộng trên nhánh riêng, dùng HTTP API NestJS và PostgreSQL test thật cho Ledger, Tax sandbox và Reports. Browser E2E cuối cùng PASS, xác minh split-payment/reversal, 11/11 acceptance checks và tải file PDF/XLSX.
+
+Chưa thể kết luận toàn bộ phạm vi Ledger & Tax đã xong 100%. Tax chính thức và nhiều tích hợp liên nhóm còn phụ thuộc policy BA, Sales/Auth thật, các PR đang mở và review của con người. PR #83 vẫn Draft, base là `codex/v8-tax-demo` (HEAD `68884d65`), chưa base trực tiếp lên main; không có review/approval hoặc comment tại lần kiểm tra. Giữ Draft do PR còn phụ thuộc #77 và diff lớn hơn khuyến nghị review nhỏ của CONTRIBUTING. Không merge và không tuyên bố nghiệm thu thay reviewer.
+
+## Ma trận yêu cầu và trạng thái
+
+| Yêu cầu | Trạng thái | Bằng chứng hoặc phần còn thiếu |
+|---|---|---|
+| Dashboard tổng quan | DONE_SELF_VERIFIED | Số tổng hợp đọc từ backend Ledger; ảnh `demo-web/screenshots/01-dashboard.png`. |
+| Sổ thu chi, lọc ngày/loại, tổng hợp theo kỳ | DONE_SELF_VERIFIED | `GET /api/v1/ledger`, summary service và test Ledger; tiền CASH/BANK không bị cộng lần hai. |
+| Nhập giao dịch | DONE_DEMO_VERIFIED | Form gọi backend sandbox; chọn Tạp hóa/Quán cơm/Tiệm sửa xe, chọn ngành API hỗ trợ, số tiền VND nguyên. Fake Sales chỉ là nguồn demo, chưa phải Sales sync production. |
+| Split-payment | DONE_DEMO_VERIFIED | Giao dịch 100.000 = CASH 40.000 + QR 60.000; API Ledger ghi dòng thanh toán riêng; browser kiểm tra cả hai dòng. |
+| Hủy và reversal | DONE_SELF_VERIFIED | Giữ bút toán gốc, reversal cân bằng và retry không ghi trùng. Hủy demo là toàn phần; refund một phần chưa có API demo. |
+| Đối soát CSV | DONE_SELF_VERIFIED | Import/replay, gợi ý, xác nhận/bỏ khớp và khóa kỳ có test. CSV browser tải lên thật. Không coi gợi ý là auto-confirm. |
+| Tax snapshot và freshness | DONE_SELF_VERIFIED | Lưu PostgreSQL, đọc qua pool mới, revision 8→9 khi sửa Ledger; `official=false`, `tax_result=null`. |
+| Tính/chốt kỳ thuế thử nghiệm | DONE_DEMO_VERIFIED | API sandbox có tính một fixture ngành/kỳ và ghi quyết định demo; trạng thái `official=false`, không phải API khai thuế/chốt pháp lý. |
+| Sáu nhóm ngành | PARTIAL | Demo liệt kê đủ sáu; backend Ledger/Tax config hiện nhận `GOODS_DISTRIBUTION`, `SERVICE`, `PRODUCTION_TRANSPORT`, `OTHER`. `RENTAL_AGENT`, `DIGITAL_CONTENT` bị vô hiệu hóa ở UI và chưa được schema/API hỗ trợ. |
+| B0, B1, B2, B3 | BLOCKED_MISSING_POLICY | Demo liệt kê mã để review, không gán ngưỡng hoặc công thức. Config API sandbox hiện không cung cấp các khung này. |
+| Bảng tính thuế dự thảo | DONE_DEMO_VERIFIED | Bảng thuế GTGT/TNCN đọc dòng tính từ Tax sandbox; hiện chỉ minh họa fixture cấu hình, không phải số thuế chính thức. |
+| Cảnh báo ngưỡng, nhắc hạn | DONE_DEMO_VERIFIED | API sandbox với fixture ngưỡng 100.000 và doanh thu 150.000; reminder lưu `delivered=false`, không gửi người dùng. Lịch pháp lý chưa được phê duyệt. |
+| PDF/XLSX | DONE_DEMO_VERIFIED | Tải file do backend tạo trong Chrome, HTTP 200, đúng MIME/đuôi file. Các mẫu pháp lý chưa được xác minh. CSV draft đang thuộc PR #87, chưa có trong nhánh PR #83. |
+| Daily Profit / Top Products / Cashflow | DONE_DEMO_VERIFIED | Ba endpoint Reports thật đọc Ledger và Sales/Catalog fixture PostgreSQL. Cách tính hiện là DEMO, chưa phải quy tắc kế toán được BA duyệt. |
+| Dữ liệu ba cửa hàng | PARTIAL | Có profile và mapping demo; có thể tạo nhiều giao dịch/ngành và split payment trong phiên sandbox. Tên cửa hàng là ngữ cảnh fixture ở phiên, không phải household/account production độc lập. |
+| Tích hợp Sales, Auth/Household và Mobile | WAITING_TEAM_INTEGRATION | Sales thật, quyền thành viên production, outbox/mobile retry và nghiệm thu xuyên ứng dụng không được Web Demo giả lập thay thế. Xem dependency bên dưới. |
+| Migration production | BLOCKED_TEAM_DB_REVIEW | Rehearsal PostgreSQL sạch/upgrade đạt; chưa có numbering, rollout, backup/restore và migration production được DBA/nhóm duyệt. |
+
+Đối chiếu nguồn: [SRS index](../../../docs/srs/README.md), [OpenAPI](../../../api/openapi.yaml), [CONTRIBUTING](../../../CONTRIBUTING.md), [acceptance evidence](ACCEPTANCE.md), [requirement history](REQUIREMENTS_STATUS.md). Trên nhánh BA mới nhất `ngoc-thai/BA-lead` (`e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9`) có SRS v1, ADR, tax rules v2.0, `tax/tax-params.v1.json` schema 2/version `2026.2-draft` và TV-01…TV-17. Tài liệu/config đều ghi `DRAFT_UNVERIFIED`; chưa được dùng như policy pháp lý đã duyệt. Các ADR hiện ở trạng thái đề xuất/chờ chốt.
+
+## API và dữ liệu
+
+| Nhóm | API đang có trong PR #83 | Dữ liệu chính |
+|---|---|---|
+| Ledger | `GET /ledger`; `POST /expenses`; `POST /expenses/{id}/confirm`; `POST /bank-statements/import`; `GET /bank-statements/matches`; `POST /bank-statements/{id}/match` | `ledger_entry`, `ledger_household_lock`, `ledger_idempotency`, `expense`, `bank_statement_line` |
+| Tax core | `GET /tax/periods`; `GET /tax/params?as_of=...` chỉ trả bộ được duyệt | `tax_period`, `tax_param_set`, `tax_draft_snapshot`; version tham số của kỳ được giữ. |
+| Tax demo | `/tax/demo/params`, `/calculate`, `/confirm-preview`, `/confirm`, `/periods/{id}/snapshot`, `/periods/{id}/return-draft`, `/threshold-preview`, `/reminder-preview`, `/threshold-alerts`, `/reminders` | `tax_demo_confirmation`, `tax_demo_threshold_alert`, `tax_demo_reminder`; ràng buộc `official=false`, `delivered=false`. |
+| Reports | `GET /reports/daily-profit`, `GET /reports/top-products`, `GET /reports/cashflow` | Đọc Ledger thật; dữ liệu Sales/Catalog là fixture test trong demo, không sửa source Sales của Dũng. |
+
+Không có endpoint calculate/confirm thuế chính thức, API hoàn tiền một phần hoặc dữ liệu Sales/Mobile production được demo này bổ sung.
+
+## Kiểm thử thực tế trên thay đổi demo
+
+| Kiểm tra | Kết quả | Ghi chú |
+|---|---|---|
+| Build | PASS | `npm run build` / NestJS. |
+| Lint | PASS | Một warning có sẵn về `deviceId` chưa dùng trong Sales integration test; không thuộc file demo. |
+| Jest | 101 passed, 25 skipped | 5 bộ PostgreSQL Sales/Invoice bỏ qua do sandbox nhóm không có trong local harness. |
+| Ledger/Tax tests | 61/61 PASS, 0 skip | Bao gồm idempotency, reversal, household, tax sandbox, freshness và concurrency. |
+| Reports unit/property | 4 PASS, 1 skipped trong runner tổng | Reports PostgreSQL tách riêng chạy 1/1 PASS sau khi bootstrap Ledger và tạo Sales fixture tables trên DB demo riêng. |
+| Migration rehearsal | 3/3 PASS | PostgreSQL thật; 12 migration, prefix order, replay, checksum, rollback, concurrent runner và legacy upgrade. |
+| `demo:ledger` | PASS | 150.000 doanh thu, 50.000 chi phí, 5 entry, snapshot revision 8→9. |
+| Browser E2E Chrome | PASS | 11/11 acceptance; report APIs, split-payment 40k/60k, reversal, PDF/XLSX download success; không có browser/API lỗi bất ngờ. Một HTTP 422 với giao dịch 0 đồng là test âm tính dự kiến. |
+| Production dependency audit | PASS | `npm audit --omit=dev`: 0 vulnerabilities. |
+| Full dependency audit | FAIL/WARNING | 11 dev/tooling advisories: 1 low, 10 moderate (glob/minimatch/Jest/Nest CLI chain). `npm audit fix --dry-run` thay nhiều dependency nhưng vẫn báo lỗi; không chạy fix/force để tránh lockfile change lớn chưa review. |
+
+`npm ci --no-fund` PASS, cài 827 packages theo lockfile; npm báo 11 dev/tooling advisories. Mốc benchmark được ghi nhận trước đó trong [ACCEPTANCE](ACCEPTANCE.md): 100k Ledger, list p50/p95 26.19/28.99 ms; aggregation 18.28/19.33 ms; snapshot 25.88/27.60 ms. Đây là fixture local, không production SLO; benchmark không chạy lại vì thay đổi lần này tập trung UI/demo harness.
+
+Ảnh browser E2E mới: `demo-web/screenshots/07-tax-scope.png` và `08-split-payment-reversal.png`; các ảnh dashboard/bank/snapshot/acceptance cũng được tái tạo. Chrome tải thành công PDF và XLSX thật trong folder download của runner.
+
+## Pull requests, lịch sử và CI
+
+| PR | Trạng thái lúc fetch | CI/review và dependency |
+|---|---|---|
+| #5 | MERGED → main | Nền Sales/NestJS của Quang Dũng; merge 06/11/2026. |
+| #6 | MERGED → main | Ledger & Tax integration; merge 06/11/2026. |
+| #71 | MERGED → main | Ledger QA/reconciliation, CI xanh. |
+| #74 | MERGED → main | Backend dev dependency security, CI xanh. |
+| #73 | OPEN, non-draft | Có backend attempt FAILURE cùng backend SUCCESS; test/OpenAPI checks xanh. Chưa review/merge. |
+| #75 | OPEN Draft | Tax property/invariants; CI xanh; phụ thuộc nhánh QA #71. |
+| #76 | OPEN Draft | Reports sandbox, CI xanh; base là nhánh Sales của Dũng. |
+| #77 | OPEN Draft | Tax demo workflow, CI xanh; base #75. Đây là base của #83. |
+| #78 | OPEN Draft | Mobile Issue #72 proposal; Flutter full suite lỗi 21 Auth golden tests ở base lẫn proposal. |
+| #82 | OPEN non-draft | Mobile issue #72 follow-up; targeted CI xanh, chưa có approval/merge. Cùng issue với #78. |
+| #83 | OPEN Draft | Source HEAD `c7c8ff7a86b82e001f0b72abd33611129268e864` đã xanh: [CI 50924946582](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924946582), [Backend 50924946577](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50924946577). Commit tiếp theo `e73ebee` chỉ sửa handoff; checks cho commit tài liệu đang chạy. Base #77, không phải main; chưa có review/comment/approval. |
+| #84 → #85 → #86 | OPEN Draft | Contract Tax → lifecycle implementation → return-export contract; checks xanh. Các PR đang chờ review; #83 chỉ trình diễn sandbox API hiện có và không thay thế chuỗi này. |
+| #87 → #88 → #89 | OPEN Draft | Draft return PDF/XLSX/CSV → alerts/reminders contract → implementation; checks hiện xanh, stacked dependency chain. PR83 chỉ có PDF/XLSX sandbox cũ. |
+| #90 → #91 | OPEN Draft | Ledger filter contract/implementation; checks xanh. Chưa tích hợp vào PR83. |
+| #92 | OPEN Draft, base main | Backend/OpenAPI pass; Sales test và Flutter base/proposal fail. Không dùng PR92 làm bằng chứng CI xanh cho demo. |
+| #58 / #81 | OPEN Draft / OPEN non-draft | #58 Sales offline/lock của Dũng có CI xanh; #81 Mobile UI có targeted CI xanh. Không sửa hoặc thay thế phần của chủ sở hữu. |
+
+PR #76 và #83 cùng chứa các file Reports backend; so sánh nội dung module cho thấy source `backend/src/modules/reports/*` hiện giống nhau. #76 còn có workflow Sales/Catalog riêng, #83 có UI/browser demo. Trước khi merge cần chọn một nguồn module Reports hoặc retarget/rebase để tránh đưa cùng code hai lần; không tạo thêm PR Reports.
+
+CI main mới nhất khi kiểm tra: [run 50776297431](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50776297431) SUCCESS trên main SHA `d457a2c`. PR #83 chưa có reviewer, comment hoặc approval. Theo CONTRIBUTING, PR cần ít nhất một review, CI xanh; PR lớn hơn khuyến nghị 400 dòng nên cần reviewer xác nhận phạm vi/chunking. Giữ PR #83 Draft và không merge.
+
+Git author được xác minh: `Lê Hoài Bảo <lehoaibao.090105@gmail.com>`. Trên refs hiện fetch, Git đếm 255 commit objects có email author này trên tất cả refs; `origin/main` chứa 40; phạm vi PR #83 từ base hiện tại có 42 commit, và cả 42 đều có author `lehoaibao.090105@gmail.com`. Đây là số liệu commit Git (không phải số lượng dòng code hay số PR đã merge). Xem [42 commit của PR #83](https://github.com/ThaiThanhhh/taxbook-pos/pull/83/commits) và [commit list của GitHub author](https://github.com/ThaiThanhhh/taxbook-pos/commits?author=052205001004). Các checkpoint demo gần nhất:
+
+- [52dd9d1c46d4f7e98560b28315947442ad419e9c](https://github.com/ThaiThanhhh/taxbook-pos/commit/52dd9d1c46d4f7e98560b28315947442ad419e9c) — input split-payment và hiển thị tax scope.
+- [2081371eb8d9049f724035541e7441fe9468cef1](https://github.com/ThaiThanhhh/taxbook-pos/commit/2081371eb8d9049f724035541e7441fe9468cef1) — Chrome E2E và ảnh nghiệm thu.
+- [d44de8a6631c652bc47223133293c45027f2c277](https://github.com/ThaiThanhhh/taxbook-pos/commit/d44de8a6631c652bc47223133293c45027f2c277) — báo cáo handoff ban đầu.
+- [12a8e6a5451700af89b013c00b439d37844ea86e](https://github.com/ThaiThanhhh/taxbook-pos/commit/12a8e6a5451700af89b013c00b439d37844ea86e) — chỉnh format tài liệu.
+- [a20efa010c0ba8e96e847c230e063eea6153b0aa](https://github.com/ThaiThanhhh/taxbook-pos/commit/a20efa010c0ba8e96e847c230e063eea6153b0aa) — cập nhật SHA/CI trong handoff.
+- [234c5ad8bf86da67a6ecc0930f91253626f81983](https://github.com/ThaiThanhhh/taxbook-pos/commit/234c5ad8bf86da67a6ecc0930f91253626f81983) — kiểm tra UI so với payload report/tax API.
+- [328c1ab06f242ad4d9bdff8fe8196e8fefeb9ba6](https://github.com/ThaiThanhhh/taxbook-pos/commit/328c1ab06f242ad4d9bdff8fe8196e8fefeb9ba6) và [c7c8ff7a86b82e001f0b72abd33611129268e864](https://github.com/ThaiThanhhh/taxbook-pos/commit/c7c8ff7a86b82e001f0b72abd33611129268e864) — chốt SHA/CI và làm rõ revision code đã kiểm thử.
+
+## Hướng dẫn chạy demo
+
+Điều kiện: Windows, Node.js 22+, npm và PostgreSQL tools. Script khởi chạy một PostgreSQL cluster riêng, không dùng DB production hay DB nhóm.
+
+```powershell
+cd backend
+npm ci
+powershell -NoProfile -ExecutionPolicy Bypass -File .\demo-web\START-DEMO.ps1
+```
+
+Mở [http://127.0.0.1:4317](http://127.0.0.1:4317). Trên **Kịch bản tự động**, dùng **Khôi phục dữ liệu demo** để bắt đầu sạch hoặc **Chạy toàn bộ demo** để chạy end-to-end. Hướng dẫn đầy đủ: [README-DEMO](../../demo-web/README-DEMO.md), [kịch bản 5 phút](../../demo-web/docs/DEMO-SCRIPT-5MIN.md), [kịch bản 10 phút](../../demo-web/docs/DEMO-SCRIPT-10MIN.md). Dùng `RUN-TESTS.ps1` để chạy build/lint/test/rehearsal/ledger demo/audit; không dùng script này để thao tác database production.
+
+## Dependency còn chờ và thông tin cần cung cấp
+
+- **Ngọc Thái/BA:** bản parameter set v2 được duyệt và mapping đủ sáu ngành; ngưỡng B0–B3/biên mốc doanh thu; VAT/PIT method và base, phân bổ giảm trừ, nhiều ngành, refund/discount/cancel, năm/period semantics, legal basis, mẫu tờ khai chính thức, lịch kê khai/ngày nghỉ/nhắc hạn. Cần nêu rõ BR/ADR nào là approved và test vector chính thức nào dùng để xác nhận.
+- **Quang Dũng:** Sales API/transaction/outbox contract production; sale ID/idempotency semantics; event date/timezone/offline retry; activity/product mapping; split-payment/refund/cancellation mapping; Auth JWT claims, household membership, roles; Catalog schema/migration number và baseline production. Demo Fake Sales không thay thế các phần này.
+- **Mai Trinh/Gia Bảo:** Mobile model/endpoint wiring và retry/pagination/offline acceptance; #78/#82 issue #72 overlap cần một phương án tích hợp duy nhất. Flutter Auth golden failures cần chủ sở hữu Mobile xử lý; không xóa/skip test.
+- **Tấn Tài:** review evidence của CSV/PG/migration/browser theo checklist và xác nhận test scope/CI. Review/approval phải được ghi trên GitHub; báo cáo này không phải approval.
+- **DB owner/mentor:** migration production plan, review/approval PR #83 và các PR stacked theo dependency; mentor có thể xem demo sandbox nhưng không xem đó là tax/legal acceptance.
+
+Không cần chờ các bên trên để xem/chạy Web Demo. Cần họ để bật API/nghiệp vụ chính thức, hợp nhất dependency, chạy E2E hệ thống và đưa PR vào main.
+
+## Cập nhật xác minh — 22/12/2026
+
+### BA Tax v2 và PR #85
+
+Đã nhập nguyên trạng nguồn BA mới nhất `ngoc-thai/BA-lead` tại commit `e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9` vào đúng đường dẫn `tax/tax-params.v1.json` (SHA-256 `404049E6535FDAE8BBB944C2051DDD69B2538900E004B77629E67C28CA7C63BD`). Bộ test vector được lấy từ `docs/test-plan/tax-test-vectors.csv` (SHA-256 `975E3FDF3A337596F9DE10F883049C10A1E540D288B9C608F34028EFFB142EB6`). CSV nguồn có TV-01 đến TV-06; TV-07 đến TV-17 không có trong file này, nên không được báo là vector BA đã xác minh. Những ca còn lại mang nhãn DV và là ca dẫn xuất.
+
+PR #85 hiện vẫn Draft, base `codex/tax-api-contract-pr`, head `bbee268aef37b19f1ea7c5ded4cddd08457649c5`. Hai commit mới đã push:
+
+- `36031a2085165403ca7bd4df465634832ac904ab` — nhập cấu hình và vectors BA nguyên trạng.
+- `bbee268aef37b19f1ea7c5ded4cddd08457649c5` — adapter schema v2 cho engine, test sáu nhóm ngành, B0–B3 và activity đặc biệt.
+
+Adapter giữ `DRAFT_UNVERIFIED`, không gán phê duyệt pháp lý. Các chính sách chưa được BA chốt (phân bổ doanh thu chưa phân ngành, lỗ, chi phí thiếu ngành) được ghi thành giả định draft có thể cấu hình. Chưa có state/contract đủ căn cứ để tuyên bố khóa phương pháp qua ranh giới khung hoặc cadence kê khai B3 đã hoàn tất.
+
+CI trên đúng head `bbee268aef37b19f1ea7c5ded4cddd08457649c5` đã xanh: [backend run 51017955817](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51017955817) và [CI run 51017955825](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51017955825). Kiểm thử local trên PostgreSQL cô lập: build PASS; lint PASS (có một warning có sẵn `deviceId` chưa dùng trong Sales review test); Jest 126/126; Ledger + Tax network PostgreSQL 93/93; migration rehearsal 3/3; `npm audit --omit=dev --audit-level=moderate` 0 vulnerability. OpenAPI lint PASS với 22 warning vốn có trên toàn hợp đồng.
+
+### Demo Chrome và giới hạn tích hợp
+
+Ngày 22/12, Chrome đã mở `http://127.0.0.1:4317`; port 4317 tiếp tục được giữ hoạt động. Chạy nút **Chạy toàn bộ demo** trả HTTP 200 và `verified=true`; tổng thu 150.000₫, chi 50.000₫, 5 bút toán. Response xác nhận reversal, replay không ghi trùng, CSV match do người dùng xác nhận, snapshot đọc lại từ pool PostgreSQL rồi thành stale sau chỉnh Ledger, household B không đọc được dữ liệu hộ A, cảnh báo/reminder không gửi (`delivered=false`) và reports demo. Đây là backend demo hiện tại của PR #83; nó chưa lấy adapter mới của #85 vào Tax UI và vẫn dùng `WEB_DEMO_FIXTURE` cũ với bốn nhóm ngành. Không mô tả giao diện hiện tại như đã trình diễn sáu nhóm hoặc B0–B3; việc đó cần tích hợp #85 vào nhánh demo và chạy Browser E2E lại.
+
+Ảnh chụp toàn trang đã được hiển thị trong phiên làm việc. Chrome mở hai link xuất PDF/XLSX; cả hai trả HTTP 200, `Content-Disposition: attachment` và MIME tương ứng (`application/pdf`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`). CDP không cung cấp body của response dạng download, vì vậy lượt này xác minh HTTP/header chứ không xác minh bytes của file đã ghi xuống đĩa. Full UI E2E sau khi tích hợp #85 và Flutter suite chưa được chạy lại. Không có thay đổi nào được push vào main, không merge PR và không sửa code Sales/Mobile.
+
+### Bổ sung CSV và BA v2 — 22/12/2026
+
+Đã nối màn Tax của PR #83 thêm tải CSV thật từ backend cạnh PDF/XLSX. Browser E2E sau khi tích hợp nhánh #87 chạy PASS, acceptance 11/11; tải ba định dạng đúng MIME/đuôi file, không có lỗi browser/API ngoài 422 âm tính dự kiến. File CSV đã ghi xuống được kiểm tra byte đầu UTF-8 BOM; nội dung có tiếng Việt, `BẢN NHÁP`, `official=false`, nguồn/version và số liệu snapshot. Do service demo hiện còn dùng `WEB_DEMO_FIXTURE`, việc chọn biểu mẫu chỉ suy luận khung từ doanh thu và method, không thay đổi hoặc tuyên bố xác nhận phép tính thuế. Với fixture hiện tại 150.000 ₫, output chọn B0 cùng `01/TKN-CNKD`, `S1a-HKD`, `01/BK-STK`; test unit bao phủ các mapping B0–B3 và hai phương pháp theo file BA v2. Tất cả vẫn `DRAFT_UNVERIFIED`.
+
+Phát hiện và sửa adapter demo kỳ vọng HTTP 201 trong khi route snapshot khai báo trả HTTP 200. Backend export: build PASS, lint PASS (một warning cũ trong Sales test), 8/8 export unit tests và 6/6 demo integration tests PASS (14 tổng); production audit 0 vulnerability. Integration test xác nhận route export chỉ cho ADMIN, query theo household scope và trả 404 khi đọc chéo hộ. Chạy Chrome test làm mới các ảnh acceptance trong `backend/demo-web/screenshots`; Web Demo tiếp tục chạy tại `http://127.0.0.1:4317`.
+
+Các commit mới trên nhánh #87: `07507e8` (docs BA v2), `e3cf077` (mapping biểu mẫu và export hardening), `592771e` (suy luận khung dự thảo từ ranh giới doanh thu BA), `eb839e8` (test quyền và household isolation). Các commit demo PR #83: `5295493` (sửa snapshot status contract), `c329e02` (UI CSV và browser E2E), `b0ef8de` (hướng dẫn/checklist), `8d4e419` (kết quả browser), `a08b558` (handoff), `fe24b01` (access-control evidence), `609c700` (final handoff). Tại thời điểm ghi nhận, #83 HEAD `609c700` có CI/backend PASS ở [51023677289](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51023677289) và [51023677483](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51023677483); #87 HEAD `eb839e8` có CI/OpenAPI/backend PASS ở [51023503193](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51023503193) và [51023503152](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51023503152). PR #83/#87 vẫn Draft và chưa merge; PR #86 HEAD `6c83a85` vẫn Draft, CI/OpenAPI PASS ở [51020476304](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51020476304).
+
+## Xác minh cuối kỳ 22/12/2026 — kết quả mới nhất
+
+Phần này cập nhật và **ghi đè các trạng thái cũ ở trên** khi có khác biệt. PR #83 đang mở và Draft; HEAD GitHub `366f80cfbd67c31256143074cdb10245bf77a0c4`, base `codex/tax-alerts-reminders-impl` (`3d1330d0`). CI hiện có trên HEAD #83: CI/OpenAPI và Backend Ledger/Tax đều SUCCESS. Chưa có review decision/approval. Không merge.
+
+### Nguồn BA và độ đầy đủ vector
+
+Đã đọc `docs/tax-rules/tax-rules.md` cùng `tax/tax-params.v1.json` trên `origin/ngoc-thai/BA-lead`. JSON khai báo `schema_version=2`, `version=2026.2-draft`, `status=DRAFT_UNVERIFIED`, hiệu lực từ `2026-01-01`; đây là cấu hình BA nháp. Tệp test vector ở cùng nhánh chỉ có **TV-01…TV-06** (6 dòng dữ liệu), không có TV-07…TV-17. Vì vậy không ghi nhận 17 vector BA đã được chạy hoặc xác minh. Các test engine bổ sung của backend là regression/derived tests và không được gắn nhãn vector BA chính thức.
+
+### Đối chiếu pháp lý — trạng thái nguồn chính thức
+
+Cổng văn bản Chính phủ xác nhận số hiệu, ngày ban hành/hiệu lực và file ký số của các văn bản dưới đây. PDF đính kèm tải được nhưng phần nội dung là scan, không có text layer có thể trích xuất trong môi trường kiểm tra này. Do đó, các điều/khoản cụ thể bên dưới chỉ là ánh xạ **BA đang tuyên bố**, chưa phải kết luận đã đối chiếu toàn văn. Không dùng bảng này làm tư vấn thuế hoặc bật tính thuế chính thức.
+
+| Chủ đề | Quy tắc/điều khoản BA nêu | Nguồn chính thức và hiệu lực được portal xác nhận | Vector BA hiện có | Trạng thái kỹ thuật/nghiệp vụ |
+|---|---|---|---|---|
+| Ngưỡng doanh thu | 1 tỷ đồng/năm; NĐ68 Điều 3–6; NĐ141 sửa ngưỡng | [NĐ68/2026](https://vanban.chinhphu.vn/?classid=1&docid=217111&pageid=27160), hiệu lực 05/03/2026; [NĐ141/2026](https://vanban.chinhphu.vn/?docid=217960&pageid=27160), hiệu lực ghi trên portal 01/01/2026 | TV-04, TV-05; mốc 3/50 tỷ chưa có vector BA trong file hiện tại | BA draft; điều khoản/mốc và hiệu lực hồi tố cần người phụ trách pháp lý xác nhận từ toàn văn |
+| Thuế GTGT, tỷ lệ theo ngành | Công thức doanh thu × tỷ lệ; BA nêu NĐ68 Điều 3 | [NĐ68/2026](https://vanban.chinhphu.vn/?classid=1&docid=217111&pageid=27160); [Luật GTGT sửa đổi 149/2025](https://vanban.chinhphu.vn/?classid=1&docid=216588&orggroupid=1&pageid=27160), hiệu lực 01/01/2026; [NĐ421/2026](https://vanban.chinhphu.vn/) thay Phụ lục II NĐ181 theo danh mục văn bản portal ngày 26/11/2026 | TV-01…03, TV-05…06 (các ngành hàng hóa/dịch vụ/sản xuất-vận tải) | Tỷ lệ sáu nhóm chưa được đối chiếu pháp lý theo danh mục hoạt động và thay đổi phụ lục GTGT mới |
+| TNCN theo tỷ lệ / thu nhập | BA nêu NĐ68 Điều 4; các mức và công thức trong tài liệu BA | [Luật TNCN 109/2025](https://vanban.chinhphu.vn/?docid=216495&pageid=27160), hiệu lực 01/07/2026; [NĐ253/2026](https://vanban.chinhphu.vn/?classid=1&docid=218684&orggroupid=2&pageid=27160) và [TT87/2026](https://vanban.chinhphu.vn/?classid=1&docid=218772&orggroupid=4&pageid=27160), cùng hiệu lực 01/07/2026; [NĐ398/2026](https://vanban.chinhphu.vn/?docid=220138&pageid=27160&typegroupid=4), hiệu lực 29/10/2026, cần đánh giá phạm vi áp dụng | TV-01…06 có cột PIT của BA, nhưng không đủ căn cứ pháp lý; TV-06 không có PIT ratio | Chỉ chạy sandbox/draft. Cần BA/giảng viên giải thích tác động luật và văn bản cuối năm |
+| Sáu nhóm ngành và đại lý đặc biệt | `GOODS_DISTRIBUTION`, `SERVICE`, `PRODUCTION_TRANSPORT`, `RENTAL_AGENT`, `DIGITAL_CONTENT`, `OTHER`; activity_code đại lý | BA dẫn NĐ68; không xác nhận được điều/khoản hoặc bảng tỷ lệ từ text của PDF scan | Chỉ TV-01…03 có ba nhóm; không có vector đại lý/RENTAL_AGENT/DIGITAL_CONTENT/OTHER | Enum/config có thể biểu diễn; phân loại đúng ngành và miễn GTGT đại lý vẫn là DRAFT |
+| Bốn khung B0–B3 | B0 ≤1 tỷ; B1 >1–≤3 tỷ; B2 >3–≤50 tỷ; B3 >50 tỷ; BA đề xuất `UPPER_INCLUSIVE` | NĐ141 là nguồn BA dẫn cho ngưỡng; chưa xác minh được toàn văn/ngưỡng và cách chọn kỳ | TV-04/05 quanh 1 tỷ; TV-06 4 tỷ; không thấy TV cho đúng/trên 3 tỷ và 50 tỷ trong file BA | Backend có test ranh giới dẫn xuất; không coi là pháp lý đã xác nhận |
+| Chi phí được trừ | BA nêu NĐ68 Điều 6, chứng từ/thanh toán không tiền mặt từ ngưỡng BA ghi | NĐ68 portal metadata xác nhận hiệu lực 05/03/2026; nội dung điều khoản chưa đọc được từ scan | TV-01…03, TV-05…06 chứa số chi phí, chưa bao phủ chứng từ/phương thức thanh toán | Validation và cách tính thử nghiệm; điều kiện hợp lệ/5 triệu cần đối chiếu toàn văn và hướng dẫn hiện hành |
+| Làm tròn | ADR-017: floor từng sắc thuế × ngành × kỳ; đây là quyết định BA/dự án | Chưa xác nhận là quy tắc pháp luật chỉ từ metadata các văn bản | Test backend số nguyên/BigInt và rounding; BA TV-15 không có trong file vector hiện tại | Kỹ thuật có regression; chưa gán hiệu lực pháp lý cho ADR |
+| Nhiều ngành/không tách được doanh thu | ADR-019 phân bổ mức trừ theo tỷ trọng; ngành không tách dùng tỷ lệ cao nhất | Không thấy căn cứ pháp lý trực tiếp được BA trích | Không có TV-14 trong file BA hiện tại; test dự án là derived | Đề xuất policy; chờ BA/giảng viên duyệt |
+| Vượt ngưỡng giữa năm và trừ số đã khai | ADR-020 tính lũy kế/nộp bù, chuyển kỳ; BA nêu NĐ68 Điều 8, 12 | NĐ68 metadata đã xác nhận, nhưng NĐ141 và quy định TNCN 2026 cần đọc hợp nhất | Không có TV-16/17 trong file BA hiện tại; có regression engine nội bộ | Đề xuất; chờ BA/giảng viên xác nhận cách nộp bù, kỳ và khóa phương pháp |
+| Kỳ kê khai, quyết toán, ngày hạn/nghỉ | BA nêu NĐ68 Điều 8 và TT18; TT50 sửa TT18 | [TT18/2026](https://vanban.chinhphu.vn/?classid=1&docid=217174&orggroupid=4&pageid=27160), hiệu lực 05/03/2026; [TT50/2026](https://vanban.chinhphu.vn/?classid=1&docid=218092&orggroupid=4&pageid=27160), hiệu lực 13/05/2026 | Không có vector kỳ/hạn trong TV-01…06 | Ngày/hạn demo phải gắn nháp; cần kiểm tra điều khoản đã sửa và lịch nghỉ của năm cụ thể |
+| Biểu mẫu tờ khai/sổ | BA liệt kê 01/TKN-CNKD, 01/CNKD, 02/CNKD-TNCN-QTT, 01/BK-STK; S1a/S2a–S2e | TT18 và TT50 là nguồn hồ sơ BA nêu; [TT152/2025](https://vanban.chinhphu.vn/?docid=216533&orggroupid=4&pageid=27160) hiệu lực 01/01/2026. File mẫu chính thức chưa được đối chiếu từng trường/phiên bản | Không có vector biểu mẫu | PDF/XLSX/CSV ghi DRAFT, `official=false`; chưa tuyên bố là biểu mẫu pháp lý chính thức |
+
+Điểm nguồn bổ sung: trong khi BA doc ghi chưa đối chiếu toàn văn, portal liệt kê các văn bản 2026 ban hành sau ngày cấu hình BA, trong đó có [NĐ398](https://vanban.chinhphu.vn/?docid=220138&pageid=27160&typegroupid=4) và văn bản thay thế phụ lục GTGT NĐ421. Cần Ngọc Thái/giảng viên quyết định có ảnh hưởng đến hộ kinh doanh, nhóm ngành, thuế suất, mẫu và kỳ nào. Mục NĐ421 cần được thay bằng URL chi tiết khi chủ trì pháp lý gửi hoặc xác nhận bản hợp nhất.
+
+### Kết quả kiểm thử, tích hợp và demo
+
+| Bộ kiểm tra | Kết quả thực tế gần nhất | Giới hạn |
+|---|---|---|
+| Backend Ledger/Tax | CI PASS ở run [51052735631](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51052735631); Jest cục bộ 268 pass, 93 skipped / 9 skipped suites; Ledger/Tax suite 131/131 PASS | 93 skip chủ yếu các suite có điều kiện PostgreSQL/nhánh module; không quy kết tất cả là lỗi. |
+| PostgreSQL/migration | PostgreSQL 16 CI PASS; migration rehearsal 3/3, bao gồm prefix/replay/checksum/rollback/legacy upgrade; demo CLI PASS | Không chạy trên DB production. |
+| OpenAPI/CI | run [51052735537](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51052735537) PASS; PR #83 check OpenAPI/CI SUCCESS tại HEAD #83 | Chưa phải phủ mọi response của mọi API/ứng dụng Mobile. |
+| Lint/build/audit | Build và lint PASS; `npm audit --omit=dev` 0 production vulnerabilities | Lint có cảnh báo Sales unused `deviceId`; không sửa module Sales. Audit dev/tooling không được gọi là sạch toàn bộ. |
+| Backend Sales/Catalog | run [51052735572](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51052735572) FAIL: cleanup test bị DB trigger chặn xóa tax param APPROVED; Invoice outbox test nhận record ID khác | Lỗi trong module/fixture của nhóm khác, hiện có từ run trước; chuyển Dũng xử lý. |
+| Mobile | run [51052735564](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51052735564) FAIL 21 golden UI assertions; `flutter analyze` PASS, 761 tests PASS | Không chỉnh Mobile; giao Gia Bảo/Mai Trinh xác nhận expected images/CI. |
+| Chrome E2E demo | Bài `backend/demo-web/browser-check.js` chạy với Chrome ở `http://127.0.0.1:4317`; xác minh refund 40.000₫ từ sale split 40.000₫ CASH + 60.000₫ transfer, reversal/sổ, tổng hợp, tải PDF/XLSX/CSV; ảnh tại `backend/demo-web/screenshots/` | Đây là sandbox PostgreSQL fixture, không phải Sales refund endpoint production hoặc khai thuế thật. E2E assertion kiểm tra số hiển thị so với response. |
+| Hiệu năng | Benchmark CI run [50691415560](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/50691415560): 100k ledger page p50 25.58ms / p95 25.79ms; aggregation p50 13.82 / p95 14.12ms; snapshot p50 17.62 / p95 24.17ms | Một runner PostgreSQL 16, mẫu ít; không phải SLA. CSV 1k: precision 100%, recall unique 100%, recall tính cả ambiguous 85.71%, coverage 60%; không xác nhận tiêu chí ≥80% vì BA chưa chốt mẫu số. |
+
+Demo đang chạy tại [http://127.0.0.1:4317](http://127.0.0.1:4317) và đã mở Chrome. Backend demo dùng PostgreSQL loopback riêng theo `backend/demo-web/DEMO-ENV.ps1`; giữ cửa sổ Chrome và server mở. Hướng dẫn chạy lại: [README-DEMO.md](../../demo-web/README-DEMO.md), kịch bản mentor 5 phút: [DEMO-SCRIPT-5MIN.md](../../demo-web/docs/DEMO-SCRIPT-5MIN.md). Không gọi `STOP-DEMO.ps1` khi người dùng còn đang xem vì script đó dừng cả PostgreSQL cluster demo.
+
+### API/schema và giới hạn bàn giao
+
+Backend tích hợp hiện có Ledger CRUD/list/filter/cursor, Sales accounting adapter/idempotency/reversal/refund sandbox, CSV statement import/suggestions/confirm/unmatch, period summary, persisted Tax Draft Snapshot/freshness, tax config parser v2/Tax Engine sandbox, tax period/export/alerts/reminders sandbox, Reports endpoints và migration rehearsal. Schema PostgreSQL được quản lý bằng migration của repo; không chạy migration production. API được đối chiếu trong `api/openapi.yaml`, các endpoint nháp và sandbox giữ trạng thái draft.
+
+PR #83 vẫn Draft và không được review/approve. PR #92 (`codex/integration-ledger-tax-reports`, HEAD `cb10425c666f27cd360f6b7a69e5698ad4349588`) cũng Draft; các test CI Backend/OpenAPI thành công, nhưng pipeline tổng thể còn fail ở Sales/Catalog và Mobile như bảng trên. Không thể coi toàn hệ thống đã xanh hoặc công việc cá nhân 100% hoàn tất.
+
+### Các xác nhận còn cần thiết
+
+- **Ngọc Thái (BA):** gửi bản hợp nhất/rule table có phê duyệt, mapping 6 nhóm + activity_code, tính B0–B3, chi phí, rounding, multi-sector, vượt ngưỡng giữa năm, kỳ/hạn và mẫu; xác nhận TV-07…TV-17 hoặc cập nhật file để có các vector còn thiếu; đánh giá NĐ398/NĐ421 và văn bản sửa đổi mới.
+- **Giảng viên/chủ trì nghiệp vụ:** xác nhận các ADR-019/020/021, xử lý đúng mốc, công thức/chi phí và số đã khai; xác nhận biểu mẫu pháp lý cần xuất.
+- **Quang Dũng:** sửa/giải thích hai lỗi test Sales/Invoice; chốt contract Sales refund/outbox, sector/product/payment/offline timestamp và Auth/Household claims.
+- **Mai Trinh/Gia Bảo:** review Mobile golden failures, contract model/refresh/retry.
+- **Tấn Tài:** review PR #83/#92 và xác nhận test evidence; không có approval nào do tác giả tự tạo.
+
+**Kết luận:** phần Ledger & Tax demo và kỹ thuật có evidence tốt để mentor review. Chưa đủ căn cứ kết luận nghiệp vụ thuế chính thức, chưa đủ để claim full acceptance/merge, vì rule-to-law clause mapping và vector BA còn thiếu, PR đang Draft, và hai nhóm CI liên quan Sales/Catalog + Mobile còn fail.
+
+### Cập nhật cuối phiên — 22/12/2026, Chrome E2E và refund
+
+Bổ sung kiểm chứng sau checkpoint trước: demo sandbox PR #83 đã được khởi động lại trên `http://127.0.0.1:4317` với PostgreSQL riêng; Chrome vẫn mở và server được giữ chạy. Đã sửa khởi tạo proposal refund chạy lặp bằng DDL idempotent, mở route nghiệm thu case 12 và đồng bộ assertion trạng thái JWT với response backend. Đây là sửa lỗi setup/test demo, không thay đổi module Sales.
+
+Browser E2E Chrome chạy PASS trên chính demo này: 15 route; 12/12 kiểm tra giao diện; hoàn 40.000₫ từ giao dịch split CASH 40.000₫ + chuyển khoản 60.000₫; dòng bán gốc còn nguyên, refund/reversal phản ánh doanh thu ròng; Ledger filter, CSV replay/match/unmatch, OCR, snapshot fresh→stale, JWT/RBAC, household isolation, concurrent idempotency, migration rehearsal và Reports được kiểm tra. UI báo cáo và bảng tax đối chiếu với payload API. PDF, XLSX, CSV đều trả HTTP 200, MIME/đuôi file phù hợp và browser xác nhận download thành công; dữ liệu giữ nhãn `BẢN NHÁP`, `official=false`. Không có lỗi JS, HTTP/API bất ngờ; HTTP 422 của sale 0₫ là từ chối mong đợi. Ảnh mới ở `backend/demo-web/screenshots/01-dashboard.png`, `02-bank.png`, `03-snapshot-fresh.png`, `04-snapshot-stale.png`, `05-mobile.png`, `06-acceptance.png`, `07-tax-scope.png`, `08-split-payment-reversal.png`, `09-refund.png`.
+
+Kiểm thử backend Ledger/Tax chạy lại sau thay đổi đạt 115 PASS / 0 FAIL / 2 SKIP (117 tổng). Hai skip là test PostgreSQL disposable schema được guarded theo biến cấu hình riêng; suite đang chạy dùng PostgreSQL test fixture cho các test thực tế, gồm concurrency/refund/rollback/Tax. Build PASS (được gọi bởi `npm run test:ledger`); test này không bao gồm lại toàn bộ lint, unit suites, reports, migration command và audit. Lần gần nhất full `RUN-TESTS.ps1` đã đạt theo bảng ở trên; lint có cảnh báo không thuộc phạm vi về biến `deviceId` của Sales. Không có bằng chứng CI GitHub mới cho commit local này cho đến khi push và workflow hoàn tất.
+
+Bảng trạng thái cũ ở các mục trước tài liệu phản ánh checkpoint lịch sử và có ghi một số đánh giá cũ rằng demo còn 4 ngành/chưa có refund. **Mục này là trạng thái demo hiện hành tại checkpoint Chrome cuối:** sáu nhóm và preview B0–B3 đã có trong PR #83, refund có adapter sandbox, nhưng không phải production Sales refund contract. Phần pháp lý vẫn chưa được xác minh từ toàn văn điều khoản: nguồn BA giữ `DRAFT_UNVERIFIED`; portal metadata không đủ để khẳng định công thức/biểu mẫu; BA vector TV-07…TV-17 còn thiếu. Không bật phép tính chính thức và không coi Browser E2E là nghiệm thu pháp lý.
+
+## V16 checkpoint — PR #92 integration and final blockers
+
+### Source/PR state
+
+All remote branches were fetched at this checkpoint (64 remote branches). Latest BA branch `origin/ngoc-thai/BA-lead` remains at `e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9`; `tax/tax-params.v1.json` is schema 2, version `2026.2-draft`, status `DRAFT_UNVERIFIED`. The BA vector CSV has a header and TV-01…TV-06 only; TV-07…TV-17 are absent from the fetched BA refs. No code or document promotes the parameter set to approved.
+
+Open PRs reviewed include #58, #73, #75–#92. PR #92 remains Draft, base `main`, current head `df3f1eb1c4d3fb3dc9071448b9a1022a6ce25e1c`; no review was fabricated. The integrated branch contains the existing Sales/Auth/Invoice/Catalog, Reports, Tax v2, export, alerts/reminders, Ledger refund and demo work. PR #83 remains a separate Draft demo PR on `codex/tax-alerts-reminders-impl`; its head at the last push is `2edbfaa570799532c5cd31dd73bcd8501808f526`. PR #76/#83 Reports and #78/#82 Mobile overlap remain integration review items; this checkpoint does not create new PRs or merge to main.
+
+### PR #92 regression fixes
+
+- `d53a9d2f5def5f78c150690e60adb7f3c2aba30a` changes the Sales integration fixture from `APPROVED` to `DRAFT_UNVERIFIED` and removes only the fixture draft. This preserves the DB guard that makes approved parameter rows immutable; the test is for Ledger writes in a confirmed period, not tax approval.
+- `df3f1eb1c4d3fb3dc9071448b9a1022a6ce25e1c` makes the Invoice outbox claim integration test deterministic against a shared queue: it makes its fixture job oldest due, then checks its own lease predicate instead of claiming and mutating an unrelated queue item.
+- Both changes were exercised against a separate PostgreSQL 16 test container. The Backend Sales and Inventory CI workflow passed at [run 51118851833](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51118851833); CI/OpenAPI passed at [run 51118851671](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51118851671). Backend Ledger/Tax is [run 51118852116](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51118852116) and includes PostgreSQL 16, production audit, migration rehearsal, demo and benchmark. Confirm each status on the link before treating it as final.
+
+### Mobile Golden status
+
+The fetched refs and Git object history contain no PNG baseline matching the Auth golden paths. `mobile/.gitignore` deliberately excludes `test/**/goldens/` and `test/**/failures/`; CI reports missing comparison files for the Auth golden tests, not a visual pixel mismatch. Flutter SDK is unavailable in the local Windows environment, so no baselines were generated without a Flutter render or design comparison, and no ignore rule was weakened. The PR #92 Mobile workflow runs `flutter analyze` and full tests; current run is [51118852098](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51118852098). The proposal job fails on missing golden files; the base job was still running at the time of this note. This needs Mobile owner review and a reproducible baseline capture under the workflow's pinned Flutter/font/screen environment. Do not commit failure diffs or auto-update goldens in CI.
+
+### Tax/legal and production boundaries
+
+Technical Tax Engine support remains sandbox-only for BA v2 draft policies. The fetched BA source is a secondary summary; the official portal metadata links and effective dates are documented above, but the portal PDFs available in this audit were scanned and their complete clauses/rate tables could not be text-verified. The 2026 amendments, exact sector mappings/rates, threshold crossing, expense eligibility, due dates and official form revisions still need BA/lecturer or legal confirmation. Production Sales refund contract, shared migration numbering, offline timestamp basis, and Auth/Household claim contract need Quang Dũng. Mobile model/retry contract and Golden baselines need Mai Trinh/Gia Bảo. Tấn Tài should review test evidence and PR changes; none of that review is implied by this handoff.
+
+### Remaining acceptance work
+
+1. Obtain and record BA-approved rules and complete official vectors (including TV-07…TV-17), then independently compare applicable full legal texts and current amendments before any official tax mode.
+2. Capture and review the missing Mobile Auth Golden baselines in the pinned Flutter environment, add only approved baseline files and run clean-checkout Flutter tests.
+3. Verify final GitHub Actions on the exact PR #92 head and get required peer review; PR stays Draft until then.
+4. Coordinate production migration sequence/numbering and confirm Sales/Auth/Household contracts. No production migration or deployment was performed.
+
+
+### Kết quả Actions đã hoàn tất trên PR #92 — HEAD `df3f1eb1c4d3fb3dc9071448b9a1022a6ce25e1c`
+
+- [CI/OpenAPI run 51118851671](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51118851671): PASS.
+- [Backend Sales and Inventory run 51118851833](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51118851833): PASS. Cả test cleanup tham số tax và claim Invoice Outbox từng lỗi đều qua; workflow cũng chạy PostgreSQL fixture, Sales/Invoice/Catalog/Auth, Reports integration và Auth constraints.
+- [Backend Ledger and Tax run 51118852116](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51118852116): PASS, gồm lint/build, test, PostgreSQL 16, production dependency audit, migration rehearsal, Ledger demo hai lần và benchmark CSV/Ledger scale.
+- [Mobile Flutter run 51118852098](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51118852098): Flutter analyze PASS ở cả hai job; full test chưa đạt. Base: **747 pass / 21 fail**; proposal: **761 pass / 21 fail**. 21 lỗi là file golden Auth không tồn tại (`goldens/*.png`), không phải so sánh pixel thất bại. PR #92 vẫn Draft và không đủ điều kiện review-ready đến khi team xử lý baseline.
+
+PR #92 có hai commit sửa test: `d53a9d2f5def5f78c150690e60adb7f3c2aba30a` và `df3f1eb1c4d3fb3dc9071448b9a1022a6ce25e1c`. PR #83 vẫn HEAD `2edbfaa570799532c5cd31dd73bcd8501808f526`, Draft; CI, Backend Ledger/Tax và OpenAPI PASS. Web Demo vẫn nghe ở 4317.
+
