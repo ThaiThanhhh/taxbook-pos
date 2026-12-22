@@ -14,7 +14,7 @@ const icons = {
 
 const views = {
   overview: { title: 'Tổng quan', subtitle: 'Hộ A · Kỳ demo tháng 10/2026', actions: ['run'] },
-  sales: { title: 'Doanh thu bán hàng', subtitle: 'Fixture Sales ghi sổ cùng transaction. Hoàn tiền ghi điều chỉnh âm; hủy giao dịch tạo reversal.', actions: ['sale', 'duplicate', 'rollback', 'refund', 'cancel'] },
+  sales: { title: 'Doanh thu bán hàng', subtitle: 'Fixture Sales ghi sổ cùng transaction. Hoàn tiền ghi điều chỉnh âm; hủy giao dịch tạo reversal.', actions: ['sale', 'duplicate', 'rollback', 'refund', 'cancel', 'reset'] },
   ledger: { title: 'Sổ thu chi', subtitle: 'Bút toán đã ghi trong kỳ demo của hộ A', actions: [] },
   expense: { title: 'Quản lý chi phí', subtitle: 'Khoản chi thủ công 20.000 VNĐ được ghi sổ ngay.', actions: ['expense'] },
   ocr: { title: 'Xác nhận OCR', subtitle: 'Dữ liệu OCR mẫu 30.000 VNĐ chỉ vào sổ sau khi xác nhận.', actions: ['ocr', 'confirm'] },
@@ -425,20 +425,23 @@ function acceptancePanel() {
   progress.max = acceptance.length;
   progress.value = passed;
   progress.setAttribute('aria-label', 'Tiến độ nghiệm thu');
-  return [card('Nghiệm thu ' + passed + '/12', progress), table('Kiểm tra trên PostgreSQL',
-    ['Chức năng','Thao tác','Trạng thái','Mong đợi','Thực tế / lỗi'], acceptance.map((test, index) => {
+  return [card('Nghiệm thu ' + passed + '/12', progress,
+    element('p', 'Mỗi nút tạo schema PostgreSQL mới riêng. PASS chỉ xác nhận schema đó, không xác nhận phiên demo đang mở.')),
+    table('Kiểm tra trên PostgreSQL cô lập',
+    ['Chức năng','Thao tác','Trạng thái','Mong đợi','Phạm vi chạy','Thực tế / lỗi'], acceptance.map((test, index) => {
       const button = element('button', 'Chạy kiểm tra ' + (index + 1));
       button.disabled = busy;
       button.dataset.verify = index + 1;
       button.addEventListener('click', () => void verifyCase(index));
       const result = test.actual ? element('code', JSON.stringify(test.actual)) : test.error;
-      return [test.name,button,tag(test.status, test.status === 'PASS' ? 'success' : 'warning'),test.expected,result];
+      return [test.name,button,tag(test.status, test.status === 'PASS' ? 'success' : 'warning'),test.expected,
+        test.scope ?? 'Chưa chạy',result];
     }))];
 }
 
 async function verifyCase(index) {
   const test = acceptance[index];
-  Object.assign(test, { status: 'Đang chạy', error: null, actual: null });
+  Object.assign(test, { status: 'Đang chạy', error: null, actual: null, scope: null });
   await request('/verify/' + (index + 1), 'POST', false, {}, test);
 }
 
@@ -514,7 +517,7 @@ function render() {
         money(sale.amount_vnd), money(sale.payments.filter(payment => payment.method === 'CASH').reduce((sum, payment) => sum + payment.amount_vnd, 0)),
         money(sale.payments.filter(payment => payment.method !== 'CASH').reduce((sum, payment) => sum + payment.amount_vnd, 0)),
         sale.cancelled ? tag('Đã hủy · có reversal', 'warning') : sale.refunded_vnd ? tag('Đã hoàn ' + money(sale.refunded_vnd), 'warning') : tag('Đã ghi sổ', 'success')]);
-      return [form, card('Dữ liệu cửa hàng demo', element('p', 'Tạp hóa Hoa Mai: phân phối hàng hóa · Quán cơm Bếp Nhà: dịch vụ · Tiệm sửa xe Minh Phát: dịch vụ. Có thể ghi nhiều giao dịch ở các nhóm ngành được hỗ trợ và chia một giao dịch giữa tiền mặt/chuyển khoản. Dữ liệu chỉ ở PostgreSQL sandbox.')),
+      return [form, card('Dữ liệu cửa hàng demo', element('p', 'Tạp hóa Hoa Mai: phân phối hàng hóa · Quán cơm Bếp Nhà: dịch vụ · Tiệm sửa xe Minh Phát: dịch vụ. Có thể ghi nhiều giao dịch ở các nhóm ngành được hỗ trợ và chia một giao dịch giữa tiền mặt/chuyển khoản. Dữ liệu chỉ ở PostgreSQL sandbox. Nếu kỳ demo đã chốt, chọn Khôi phục dữ liệu demo để mở schema sạch; thao tác này xóa toàn bộ dữ liệu của phiên hiện tại.')),
         table('Giao dịch theo cửa hàng', ['Cửa hàng', 'Ngành', 'Tổng', 'Tiền mặt', 'Chuyển khoản', 'Trạng thái'], salesRows),
         ledgerTable('Bút toán bán hàng, thanh toán và reversal', ledger.filter(row => /SALE|REVERSAL/.test(row.ref_type) || /SALE|REVERSAL/.test(row.type)))];
     },
@@ -591,7 +594,7 @@ async function request(path, method = 'GET', filterRequest = false, body = {}, t
       const reason = payload.message ?? payload.error;
       throw new Error(typeof reason === 'string' ? reason : `Yêu cầu thất bại (HTTP ${response.status})`);
     }
-    if (test) Object.assign(test, { status: 'PASS', actual: payload.actual });
+    if (test) Object.assign(test, { status: 'PASS', actual: payload.actual, scope: payload.scope });
     else if (filterRequest === 'ledger') filteredLedger = payload.ledger;
     else if (filterRequest) rangeState = payload.state ?? payload;
     else {
