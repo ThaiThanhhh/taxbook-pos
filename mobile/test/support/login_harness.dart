@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/router/auth_redirect.dart';
@@ -32,22 +30,8 @@ import 'package:go_router/go_router.dart';
 import 'auth_fakes.dart';
 
 Future<void> loadAuthGoldenFonts() async {
-  final separator = Platform.pathSeparator;
-  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
-  if (flutterRoot == null || flutterRoot.isEmpty) {
-    throw StateError(
-      'FLUTTER_ROOT is required to load the pinned Material Icons font.',
-    );
-  }
-  final materialIconsPath =
-      '$flutterRoot${separator}bin${separator}cache${separator}artifacts'
-      '${separator}material_fonts${separator}materialicons-regular.otf';
   final icons = FontLoader('MaterialIcons')
-    ..addFont(
-      File(
-        materialIconsPath,
-      ).readAsBytes().then<ByteData>(ByteData.sublistView),
-    );
+    ..addFont(rootBundle.load('assets/fonts/materialicons-regular.otf'));
   await icons.load();
 
   final loader = FontLoader('BeVietnamPro')

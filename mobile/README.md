@@ -124,8 +124,9 @@ Thêm màn mới: thêm hằng số vào `AppRoutes`, thêm `GoRoute` trong
 mọi route trong `AppRoutes` đều đã được khai báo.
 
 Auth golden PNGs were regenerated with Flutter 3.50.4 using the app's `AppTheme`,
-BeVietnamPro and Material Icons; the login harness also disables the debug banner to
-match `Dt13App`. They are **proposed baselines** derived from the current UI code, not
-visual approval from the Mobile owners. CI does not auto-update golden files: the base
-and proposal suites compare their renders against these same tracked proposals so
-visual changes remain visible.
+BeVietnamPro and the pinned Material Icons font asset in `assets/fonts`; the font's
+Attribution 4.0 license is included beside it (Material Icons by Google). The login
+harness disables the debug banner to match `Dt13App`. They are **proposed baselines**
+derived from the current UI code, not visual approval from the Mobile owners. CI does not auto-update golden files:
+the base and proposal suites compare their renders against these same tracked proposals
+so visual changes remain visible.
