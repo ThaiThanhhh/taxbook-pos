@@ -413,16 +413,16 @@ the `FLUTTER_ROOT` environment set by Flutter. `flutter analyze
 --no-fatal-infos --no-fatal-warnings` exited 0 and reported 146 existing info-level
 diagnostics (mostly Flutter Material package deprecation notices).
 
-Running the app on the available Pixel 7 emulator exposed a real Android build gate:
-AGP 9.1.0 was rejected by Flutter 3.50.4, whose minimum is 9.1.1. `mobile/android/settings.gradle.kts`
-was updated to 9.1.1. The next build passed that gate but stopped during native/JNI
-configuration because another process held a generated CMake metadata file. A subsequent
-x86_64 APK build reached `:app:mergeDebugNativeLibs` and failed because the C: drive ran
-out of space. The generated `mobile/build` output was cleaned; available disk space was
-still below what a complete APK build needs. No app was installed or launched, and no
-mobile-to-Backend/PostgreSQL E2E is claimed. The emulator is available, but the current
-`config/env/dev.json` enables Fake Auth and Fake Sync; no backend is listening on port
-3000. The already-running listeners on 4317 and 5432 were left untouched.
+Running the app on the available Pixel 7 emulator exposed an Android build gate:
+AGP 9.1.0 was rejected by Flutter 3.50.4, whose minimum is 9.1.1. After updating
+`mobile/android/settings.gradle.kts`, the first build passed that gate but stopped on a
+generated CMake metadata file lock. Another attempt ran out of disk space. After
+pre-caching Android and Windows host artifacts, the debug x86_64 APK built successfully.
+The Pixel 7 AVD itself did not start: the emulator required 7,372.8 MB free for its data
+partition and reported only 7,217 MB. The APK was saved outside `mobile/build`, but was
+not installed or launched. No mobile-to-Backend/PostgreSQL E2E is claimed. Also, the
+current `config/env/dev.json` enables Fake Auth and Fake Sync, and no backend is listening
+on port 3000. The existing listeners on 4317 and 5432 were left untouched.
 
 The last GitHub Actions result checked before these local-only edits was green on the
 merge checkpoint `60afd1a`: backend, Sales/Inventory, OpenAPI/CI, and both Mobile Flutter
@@ -430,11 +430,11 @@ base/proposal jobs passed. Actions must be checked again after these commits are
 
 ## Final Mobile CI result for the current PR head
 
-The CI results on `fdd3577f29b3823da93c3843b1cd8ba237a51663` are green: [CI/OpenAPI run
-51162857457](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51162857457),
-[Sales/Inventory run 51162857633](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51162857633),
-[Ledger/Tax run 51162857400](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51162857400),
-and [Mobile run 51162857357](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51162857357).
+The CI results on current PR #92 HEAD `8e80f1212fe5d67e19729f1f504241a6842c0f7f` are
+green: [CI/OpenAPI run 51163953135](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51163953135),
+[Sales/Inventory run 51163953147](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51163953147),
+[Ledger/Tax run 51163953271](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51163953271),
+and [Mobile run 51163953155](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51163953155).
 Mobile reports **782/782 proposal tests passed** and **777/777 base tests passed**, with
 analyze successful in both jobs. The base job uses the proposed golden test harness,
 font asset and images against base application source so it checks the UI revision with
@@ -449,12 +449,11 @@ artifact path. These CI-proposed images are visually inspected examples but stil
 the Mobile owner's design sign-off.
 
 PR #92 remains Draft, open, mergeable and without recorded review approval. No production
-merge was performed. A local Pixel 7 AVD booted, but installing the app remains
-unverified: the first Android build exposed AGP 9.1.0 as below Flutter's 9.1.1 minimum,
-so the version was corrected; subsequent native build attempts stopped due to a file
-lock and then C: disk exhaustion. The local environment has no backend on port 3000,
-and `dev.json` intentionally enables fake Auth and Sync, so no real mobile-to-PostgreSQL
-E2E is claimed. The existing demo/web and PostgreSQL listeners were left untouched.
+merge was performed. The debug APK build passed, but the Pixel 7 AVD could not reserve
+its required data partition, so no app was installed or launched. The local environment
+has no backend on port 3000 and `dev.json` intentionally enables fake Auth and Sync, so
+no real mobile-to-PostgreSQL E2E is claimed. The existing demo/web and PostgreSQL
+listeners were left untouched.
 
 Continuation commits after the merge checkpoint, all authored as Lê Hoài Bảo:
 
@@ -470,4 +469,5 @@ Continuation commits after the merge checkpoint, all authored as Lê Hoài Bảo
 | `39c16ee` | Add manual Linux golden candidate workflow. |
 | `4b65b3a` | Replace 21 screenshots with Linux-rendered proposals. |
 | `fdd3577` | Compare base and proposal with the same Auth test harness. |
+| `8e80f12` | Record final Mobile CI and emulator limits. |
 
