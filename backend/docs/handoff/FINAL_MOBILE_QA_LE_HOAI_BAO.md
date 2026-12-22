@@ -2,14 +2,14 @@
 
 Repository: [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)  
 PR: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)  
-HEAD tại lần ghi báo cáo: `b0e3cb2f39edc6ef910b6ffdacc9243cfd0b972b`  
+HEAD code được CI kiểm thử: `b0e3cb2f39edc6ef910b6ffdacc9243cfd0b972b`; báo cáo được cập nhật ở commit `27727df`  
 Nhánh: `codex/integration-ledger-tax-reports`
 
 ## Tóm tắt kết quả
 
 Phần kiểm thử Flutter/Auth golden đã được cập nhật và đẩy lên PR hiện có. Có 21 ảnh golden Auth được theo dõi cùng test harness dùng theme/font của ứng dụng và Material Icons được đóng gói. Chúng là **baseline đề xuất**, chưa có xác nhận thiết kế từ chủ sở hữu Mobile.
 
-Flutter 3.50.4 / Dart 3.14.4 đã chạy full suite local thành công trước đó (782 test). CI Linux trên HEAD trước commit tài liệu cuối ghi nhận 782/782 proposal và 777/777 base. CI của HEAD hiện tại `b0e3cb2` đang chạy lâu ở Flutter full test và benchmark Backend; chưa có kết luận cuối cho hai job này. Các job Sales/Inventory và OpenAPI trên HEAD hiện tại đã thành công.
+Flutter 3.50.4 / Dart 3.14.4 đã chạy full suite local thành công trước đó (782 test). CI Linux gắn với code HEAD `b0e3cb2` hiện đã hoàn tất: 782/782 proposal và 777/777 base; Backend Ledger/Tax, Sales/Inventory và OpenAPI cũng thành công. HEAD hiện tại `27727df` chỉ thêm báo cáo này; workflow không chạy lại cho đường dẫn tài liệu ngoài bộ lọc.
 
 Debug APK Android x86_64 đã build thành công và được lưu ngoài workspace tại:
 
@@ -44,7 +44,7 @@ Emulator chưa chạy được: lần thử mới nhất báo thiếu khoảng 1
 | Auth golden local | 23 test case trong bốn file đã PASS trước khi thay ảnh Windows bằng ảnh Linux | Kết quả cross-platform mới nhất là CI Linux |
 | Flutter analyze local | Exit 0 với `--no-fatal-infos --no-fatal-warnings`; 146 chẩn đoán mức info, chủ yếu deprecation | Không khẳng định warning-free |
 | Flutter CI trên `8e80f12` | PASS: base 777/777, proposal 782/782; analyze PASS | HEAD trước commit tài liệu cuối |
-| Flutter CI trên `b0e3cb2` | IN_PROGRESS tại lần kiểm tra; bước analyze đã thành công ở base/proposal, full test chưa kết thúc | Chờ kết quả cuối của GitHub Actions |
+| Flutter CI trên `b0e3cb2` | PASS: base 777/777, proposal 782/782; analyze PASS trên cả hai | Commit `27727df` chỉ thay đổi tài liệu QA |
 | Android debug APK | PASS build x86_64 | Chưa cài/chạy do AVD không boot |
 | AVD `TaxBookPOS_QA` | BLOCKED: emulator báo cần 7,372.8 MB, khả dụng 7,220.52 MB | Không có thiết bị Android khả dụng theo `flutter devices` |
 | Web demo `http://127.0.0.1:4317/#sales` | HTTP 200; HTML, CSS, JS và `/state?household=demo-a` đều 200; Chrome console không có lỗi | Demo sandbox, không đại diện Mobile E2E |
@@ -55,8 +55,8 @@ Emulator chưa chạy được: lần thử mới nhất báo thiếu khoảng 1
 
 - [CI/OpenAPI — run 51181958430](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51181958430): `kiem-thu` và `kiem-tra-openapi` SUCCESS.
 - [Sales/Inventory — run 51181958443](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51181958443): SUCCESS.
-- [Backend Ledger/Tax — run 51181958509](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51181958509): các bước npm ci, lint, build/test với embedded PostgreSQL, PostgreSQL 16, production audit, migration rehearsal và chạy demo đã SUCCESS; bước benchmark CSV/Ledger còn IN_PROGRESS.
-- [Mobile Flutter — run 51181958413](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51181958413): setup, dependency install, codegen và analyze base/proposal SUCCESS; full-suite base/proposal còn IN_PROGRESS.
+- [Backend Ledger/Tax — run 51181958509](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51181958509): SUCCESS toàn job; npm ci, lint, build/test embedded PostgreSQL, PostgreSQL 16, production audit, migration rehearsal, demo lặp và benchmark đều thành công.
+- [Mobile Flutter — run 51181958413](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51181958413): SUCCESS; full suite base 777/777, proposal 782/782; analyze thành công cả hai.
 
 Không ghi các run đang chạy thành PASS.
 
@@ -100,11 +100,11 @@ Các commit tiếp tục trên nhánh sau checkpoint `60afd1a`, đều dùng Git
 2. **Môi trường chạy:** giải phóng thêm dung lượng/điều chỉnh AVD để emulator có thể cấp userdata; hiện thiếu khoảng 152 MB theo log dù cấu hình AVD đã được hạ.
 3. **Backend/Mobile integration:** chạy backend sandbox trên cổng 3000 với PostgreSQL test, sau đó chạy E2E thật; cấu hình hiện bật fake Auth/Sync nên cần môi trường test phù hợp.
 4. **Tấn Tài:** review bằng chứng kiểm thử và PR theo quy trình; chưa có review nào được giả định.
-5. Chờ các Actions run `51181958413` và `51181958509` hoàn tất trước khi ghi kết quả CI cuối trên HEAD `b0e3cb2`.
+5. Các run `51181958413` và `51181958509` đã hoàn tất SUCCESS trên code HEAD `b0e3cb2`. HEAD `27727df` chỉ thêm tài liệu QA nên không kích hoạt lại workflow theo path filters.
 
 ## Kết luận
 
 Các sửa đổi harness, workflow và golden candidate đã được push; kiểm thử Flutter và CI trước đó có bằng chứng đạt. Web demo đang phản hồi HTTP 200 và trạng thái giao dịch sandbox 150.000 VND hiển thị khớp payload được đọc từ demo API.
 
-Chưa thể nghiệm thu toàn bộ Mobile E2E: AVD không khởi động, không có Backend Mobile trên cổng 3000 và dev config dùng Fake Auth/Sync. Golden images chưa được chủ sở hữu Mobile xác nhận. CI mới nhất còn job dài đang chạy, nên trạng thái của chúng vẫn là pending tại thời điểm lập báo cáo.
+Chưa thể nghiệm thu toàn bộ Mobile E2E: AVD không khởi động, không có Backend Mobile trên cổng 3000 và dev config dùng Fake Auth/Sync. Golden images chưa được chủ sở hữu Mobile xác nhận. Các workflow bắt buộc đã xanh trên code HEAD `b0e3cb2`; HEAD `27727df` chỉ thêm báo cáo và không làm thay đổi source/test/workflow.
 
