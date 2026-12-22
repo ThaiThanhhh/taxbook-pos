@@ -160,3 +160,36 @@ still Draft; its latest backend, test and OpenAPI checks passed at `68884d6`.
 The Web Demo also calls the Reports sandbox endpoints. Daily Profit and Cashflow read
 rehearsal Ledger rows; Top Products reads explicitly labeled Sales/Catalog fixture rows
 inside the same disposable schema. This is not approved accounting policy.
+
+## BA v2 bracket preview and boundary verification — 2026-12-22
+
+The updated sandbox demo registers the BA v2 draft fixture, pins it to the demo period,
+and calls the backend Tax Engine v2 calculation endpoint for B0, B1, B2 and B3. The four
+historical-revenue previews are 999,999,999; 2,000,000,000; 20,000,000,000; and
+60,000,000,000 VND. Chrome at `http://127.0.0.1:4318/#tax` showed all four response-backed
+rows and all six BA industry groups. These scenarios are sandbox-only, do not add rows to
+Ledger, and remain `DRAFT_UNVERIFIED` / `official=false`.
+
+The BA source CSV currently contains TV-01 through TV-06 only. The BA v2 rules Markdown
+provides additional concrete examples for TV-07 through TV-10, TV-14, TV-15, and TV-16/17;
+dedicated assertions now cover those examples, including the three moneyscale boundaries
+just below, at, and above 1B, 3B, and 50B VND. The document does not provide complete
+deterministic input/output rows for TV-11 through TV-13, so those identifiers are not
+reported as independently verified official vectors.
+
+This verification found a real fixture mismatch: an integrated draft fixture used
+`HALF_UP`, while BA v2 config and ADR-017 specify `FLOOR`. At the TV-15 goods case,
+that mismatch yielded 2 VND PIT instead of the documented 1 VND. The fixture now uses
+`FLOOR`; the regression test also proves `HALF_UP` remains available only when explicitly
+selected as a draft policy.
+
+Local isolated run from the PR #83 worktree: build PASS; lint PASS with the existing Sales
+`deviceId` unused-variable warning; unit tests 101 PASS / 25 SKIP; Ledger+Tax 111 PASS / 0
+SKIP; Reports 4 PASS / 1 SKIP; migration rehearsal 3 PASS including a real disposable
+PostgreSQL database; Ledger demo PASS (150,000 VND revenue, 50,000 VND expense, five entries,
+revision 8 → 9); production dependency audit 0 vulnerabilities. The isolated database was
+removed by the test script. The two demo servers were left running.
+
+PR #92 Ledger+Tax tests after the fix: 118 total, 116 PASS / 2 SKIP / 0 FAIL. GitHub CI for
+the new PR #83 and PR #92 heads was still queued/in progress when this note was written; see
+the final handoff for their run links and the latest observed state.
