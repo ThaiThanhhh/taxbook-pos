@@ -68,9 +68,24 @@ CREATE TABLE tax_demo_threshold_alert (
   created_at timestamptz NOT NULL DEFAULT now(),
   official boolean NOT NULL DEFAULT false CHECK (official=false),
   delivered boolean NOT NULL DEFAULT false CHECK (delivered=false),
-  UNIQUE (household_id,parameter_id,tax_year,threshold_vnd,alert_level)
+  UNIQUE (household_id,parameter_id,tax_year,threshold_vnd,alert_level),
+  UNIQUE (household_id,id)
 );
 CREATE INDEX tax_demo_threshold_alert_household_idx ON tax_demo_threshold_alert(household_id,tax_year,created_at);
+
+CREATE TABLE tax_demo_threshold_alert_event (
+  id uuid PRIMARY KEY,
+  household_id text NOT NULL REFERENCES ledger_household_lock(household_id),
+  alert_id uuid NOT NULL,
+  action text NOT NULL CHECK (action IN ('CREATED','REOPENED','CLOSED')),
+  status text NOT NULL CHECK (status IN ('OPEN','CLOSED')),
+  revenue_vnd bigint NOT NULL CHECK (revenue_vnd BETWEEN 0 AND 9007199254740991),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  official boolean NOT NULL DEFAULT false CHECK (official=false),
+  delivered boolean NOT NULL DEFAULT false CHECK (delivered=false),
+  FOREIGN KEY (household_id,alert_id) REFERENCES tax_demo_threshold_alert(household_id,id)
+);
+CREATE INDEX tax_demo_threshold_alert_event_household_idx ON tax_demo_threshold_alert_event(household_id,created_at,id);
 
 CREATE TABLE tax_demo_revenue_observation (
   household_id text NOT NULL REFERENCES ledger_household_lock(household_id),
