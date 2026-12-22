@@ -693,7 +693,7 @@ paths:
                     additionalProperties: false
                     required: [sector_code, vat_base_vnd, pit_base_vnd]
                     properties:
-                      sector_code: { type: string }
+                      sector_code: { $ref: '#/components/schemas/SectorCode' }
                       vat_base_vnd: { type: integer, minimum: 0, maximum: 9007199254740991 }
                       pit_base_vnd: { type: integer, minimum: 0, maximum: 9007199254740991 }
       responses:
@@ -1722,8 +1722,25 @@ components:
       enum: [OWNER, STAFF, ACCOUNTANT, ADMIN]
     SectorCode:
       type: string
-      description: Nhom nganh tinh thue. Anh xa nganh that vao nhom can chot theo van ban goc.
-      enum: [GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT, OTHER]
+      description: Nhom nganh theo BA tax-params v2 draft; giao dịch có thể dùng activity_code đặc biệt.
+      enum: [GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT, RENTAL_AGENT, DIGITAL_CONTENT, OTHER]
+    TaxIndustryGroup:
+      type: string
+      enum: [GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT, RENTAL_AGENT, DIGITAL_CONTENT, OTHER]
+    TaxIndustryRate:
+      type: object
+      additionalProperties: false
+      required: [vat_rate, pit_ratio]
+      properties:
+        vat_rate: { type: number, minimum: 0, maximum: 1, nullable: true }
+        pit_ratio: { type: number, minimum: 0, maximum: 1 }
+    TaxActivityMapping:
+      type: object
+      additionalProperties: false
+      required: [industry_group]
+      properties:
+        industry_group: { $ref: '#/components/schemas/TaxIndustryGroup' }
+        vat_rate_override: { type: number, minimum: 0, maximum: 1 }
     ProductInput:
       type: object
       required: [name, unit, price_vnd, sector_code]
@@ -2189,8 +2206,14 @@ components:
             effective_from: { type: string, format: date }
             effective_to: { type: string, format: date, nullable: true }
             annual_exemption_threshold_vnd: { $ref: '#/components/schemas/Money' }
-            industry_groups: { type: object, minProperties: 6 }
-            activity_codes: { type: object, minProperties: 1 }
+            industry_groups:
+              type: object
+              minProperties: 6
+              additionalProperties: { $ref: '#/components/schemas/TaxIndustryRate' }
+            activity_codes:
+              type: object
+              minProperties: 1
+              additionalProperties: { $ref: '#/components/schemas/TaxActivityMapping' }
             brackets: { type: array, minItems: 1 }
             calculation_policy: { type: object }
             legal_basis: { type: array, minItems: 1, items: { type: string } }
