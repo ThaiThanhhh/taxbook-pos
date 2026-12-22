@@ -190,6 +190,18 @@ PostgreSQL database; Ledger demo PASS (150,000 VND revenue, 50,000 VND expense, 
 revision 8 → 9); production dependency audit 0 vulnerabilities. The isolated database was
 removed by the test script. The two demo servers were left running.
 
-PR #92 Ledger+Tax tests after the fix: 118 total, 116 PASS / 2 SKIP / 0 FAIL. GitHub CI for
-the new PR #83 and PR #92 heads was still queued/in progress when this note was written; see
-the final handoff for their run links and the latest observed state.
+PR #92 Ledger+Tax tests after the fix: 118 total, 116 PASS / 2 SKIP / 0 FAIL. GitHub CI
+for PR #83 HEAD `db183673d4ad71c50a87ece6500c11f5e3a11324` passed: [CI
+51040894014](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51040894014) and
+[Backend Ledger and Tax
+51040894033](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51040894033). For PR #92
+HEAD `6ba2c69f716716cca69adb6b27197910f48ca15c`, [CI
+51040214852](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51040214852) and
+[Backend Ledger and Tax
+51040214853](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51040214853) passed;
+[Backend Sales and Inventory
+51040214810](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51040214810) failed in
+Sales parameter cleanup/outbox assertions, and [Mobile Flutter
+51040214868](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51040214868) failed 21
+pre-existing Auth golden image tests. Those failures do not occur in the tax engine or demo
+changes described above.
