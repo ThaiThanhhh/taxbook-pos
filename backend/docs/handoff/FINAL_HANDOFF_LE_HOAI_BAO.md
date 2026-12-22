@@ -487,3 +487,5 @@ Commit `5667537b5dce2020b087652139442d3b4612fe50` refreshed eight demo screensho
 
 Nghiệm thu riêng 21 Auth golden được ghi trong [FINAL_AUTH_GOLDEN_ACCEPTANCE.md](FINAL_AUTH_GOLDEN_ACCEPTANCE.md). Owner xác nhận phone+PIN rồi OTP là đúng nghiệp vụ. Golden tests hiện bao phủ route legacy `/login/phone`, không bao phủ route mới `/auth/login`; hình ảnh khớp code/test legacy nhưng Figma gốc không có để xác nhận pixel. Có mismatch Mobile Auth API thật: Mobile gửi raw OTP/legacy paths, Backend yêu cầu challenge và Firebase ID token; không có Firebase client/config hoặc sandbox proof adapter. Cần xử lý hợp đồng tích hợp với chủ Mobile/backend; không tạo token giả trong production và không nhận approval thay người review.
 
+**Hợp đồng multipart OCR:** Mobile và OpenAPI gửi trường `image`; AI route trước đây chỉ nhận `file`, nên request Mobile thật bị 422 trước khi OCR chạy. Route đã được chỉnh nhận alias `image` theo OpenAPI và test endpoint được cập nhật. Bằng chứng local: `python -m pytest ai/tests -q` — 109 passed, 1 cảnh báo deprecation từ Starlette/httpx. Kết quả này không xác nhận OCR bằng backend production.
+
