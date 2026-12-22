@@ -218,3 +218,38 @@ and [CI/OpenAPI PASS](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51
 failed in both its base and proposal full-suite jobs: 747 passed / 21 failed because the
 M-10c through M-10f golden PNG files are absent from the repository; `flutter analyze`
 passed in both jobs. This change did not touch Mobile files.
+
+### 2026-12-22 — BA v2 coverage and additional live browser cases
+
+The repository user (Lê Hoài Bảo) reports that Ngọc Thái confirmed the rules in
+`docs/tax-rules` are complete and correct for the project. This is recorded as a
+user-reported project confirmation, not a review event or legal opinion. The parameter
+JSON is still `2026.2-draft` / `DRAFT_UNVERIFIED`, its legal basis is unverified, and the
+proposed ADRs retain their current status.
+
+The demo `/state` endpoint now exposes a whitelisted view of the actual schema-v2 BA
+configuration after the backend adapter validates it. Browser E2E compares all six
+sector labels and VAT/PIT rates and all four configured bracket boundaries against the
+rendered tables. The visible calculation remains a separate sandbox fixture and
+`official=false`; the page no longer says thresholds or two sectors are unsupported.
+
+On the disposable PostgreSQL-backed browser demo at port 4318, the latest scripted run
+passed. It posted each of the six sector codes, exercised cash-only, transfer-only and
+split payment payloads, reset the test session, then created the reported 150,000 VND
+grocery sale with 0 cash and 150,000 QR transfer. It verified one persisted sale,
+balanced Ledger rows, duplicate retry, and Dashboard values. It also created a second
+household, verified it began empty, and switched between households without leaking the
+demo sale. Locked-period writes returned the expected 409; invalid amount returned the
+expected 422. Browser recorded no unexpected console/API errors. The script separately
+reported 12/12 checks on isolated PostgreSQL schemas; those are not represented as
+checks against the user's existing 4317 session.
+
+The current run downloaded PDF, XLSX and CSV in Chrome. Screenshots `07-tax-scope.png`
+and `11-sales-150k-transfer.png` are the new tax configuration and exact transfer-sale
+evidence. The user-facing server on port 4317 was left untouched during this test.
+
+Flutter baseline discovery remains unresolved in the local environment: no historical
+golden PNGs were found, and Flutter is not installed on this Windows host. A candidate
+capture under pinned Flutter 3.50.4 is being prepared in GitHub Actions. Any generated
+baseline is a proposal requiring visual owner confirmation; it must not be described as
+an approved design baseline.

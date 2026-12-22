@@ -269,3 +269,69 @@ PR #92 có hai commit sửa test: `d53a9d2f5def5f78c150690e60adb7f3c2aba30a` và
 - Verification on the PR #92 integration branch: `npm test` passed (unit: 32 suites passed, 9 skipped; 268 passed, 93 skipped; Ledger/Tax against isolated PostgreSQL 16: 132 passed, 0 skipped; Reports unit suite: 4 passed, 1 PostgreSQL case skipped). Separately, `npm run test:reports:postgres` passed against the isolated PostgreSQL 16 `taxbook_sales_test` database, and `npm run test:migrations` passed all 3 rehearsal cases against its `taxbook_tax_test` database. `npm run lint` exited 0 with one existing unused `deviceId` warning in Sales integration test. The 93 unit-test skips are existing suite-level skips; no test was disabled or altered to obtain a pass.
 - Existing `tax-engine-v2.test.ts` covers TV-01…TV-06 from the CSV and Markdown-derived TV-07…TV-10, TV-14…TV-17, plus derived cases for all six sectors, boundary transitions, eligibility, refunds/cancellations and rounding. No source values were invented under official TV-11…TV-13 identifiers.
 
+## Current handoff addendum — 22/12/2026
+
+### BA statement and tax status
+
+Lê Hoài Bảo reports that Ngọc Thái confirmed `docs/tax-rules` is complete and correct
+for the project's business rules. This is recorded as a user-provided project statement;
+it is not a GitHub review, signed approval, or independent legal verification. The source
+`tax/tax-params.v1.json` remains schema 2, version `2026.2-draft`,
+`DRAFT_UNVERIFIED`; `legal_basis.verified` remains false and ADR-019/020/021 remain
+proposed. The code does not activate official tax output.
+
+The BA rules Markdown provides TV-04…TV-10 boundary examples and TV-14…TV-17 worked
+examples; the BA CSV provides TV-01…TV-06. TV-11…TV-13 do not have complete published
+vectors in the fetched BA files. Tests for these cases must stay named as derived
+vectors and cite the source rule/formula; no official vector or expected outcome is
+invented. Backend regression adapts the raw JSON and checks sector rates and the
+source-backed worked examples. The demo displays six sectors and B0–B3 directly from
+the validated backend config while clearly separating those source values from its
+sandbox calculation fixture.
+
+### Latest browser evidence
+
+Latest Playwright/Chrome browser run used the isolated demo on port 4318 so the user's
+existing 4317 session was not changed. It passed all six industry posting cases,
+cash-only/transfer-only/split payment balance, a clean reset, the exact 150,000 VND
+grocery transaction with 0 cash and 150,000 QR transfer, PostgreSQL persistence exactly
+once, duplicate retry, Dashboard totals, locked-period 409, and second-household
+isolation after create/switch. It also exercised the existing Ledger, refunds, CSV,
+snapshot, acceptance, tax draft, alerts/reminders, exports, and reports scenarios;
+PDF/XLSX/CSV browser downloads succeeded. No unexpected JS or HTTP errors were seen.
+The existing 12 acceptance checks each ran in a separate disposable schema. These are
+not evidence that every action ran against the user's preexisting session on 4317.
+Screenshots `07-tax-scope.png` and `11-sales-150k-transfer.png` contain current
+configuration/sale evidence. The user's 4317 server and Chrome tab were not stopped.
+
+### Current PR/CI boundary
+
+PR #92 remains open and Draft; no review or approval is implied. PR #83 remains separate
+and Draft. Before the new demo/mobile commits, PR #92 head was
+`f17afe40f3043a59beece226d362ebdd08dca441`. The previous CI at that SHA had Backend
+Ledger/Tax, Sales/Inventory and OpenAPI success, while both Flutter base/proposal jobs
+failed on 21 missing Auth golden assets each; `flutter analyze` passed. Current source
+adds explicit demo config coverage and all-six-sector/household browser regression.
+Final Actions statuses must be read again after these commits are pushed.
+
+Flutter 3.50.4 is now pinned in the candidate workflow/documentation to make baseline
+rendering repeatable. The host has no Flutter SDK and no matching PNG baseline exists in
+the fetched history. CI candidate images must be inspected and committed as proposed
+assets; they still require Gia Bảo/Mai Trinh to confirm the intended design. Do not treat
+the generated image itself as design approval. Once candidate files are committed, the
+temporary CI artifact-generation steps should be removed and the clean-checkout full
+suite re-run with tracked assets.
+
+### Current files/checkpoints
+
+- `8ed84cd24e111899b92431772f2547044cbb1e33` — source JSON six-sector rate regression.
+- `f17afe4f3043a59beece226d362ebdd08dca441` — API-provided BA v2 tax coverage in demo.
+- Pending at time of writing: browser UI comparison, six-sector/payment and household
+  E2E, two screenshots, demo README, pinned Flutter candidate workflow and docs. Final
+  commit SHAs and Actions links must be appended after push/CI completion.
+
+Remaining release blockers are unchanged: required peer review, official legal/rule
+approval and form validation, Flutter golden visual confirmation, and cross-team
+Sales refund/offline/Auth-Mobile contracts. No main merge or production action was
+performed.
+

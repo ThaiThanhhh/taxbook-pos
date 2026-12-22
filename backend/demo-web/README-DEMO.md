@@ -49,10 +49,11 @@ khung doanh thu, hạn dự thảo, lịch nhắc 7/3/1 và lịch sử đổi t
 thông báo thật và không coi hạn hiển thị là tư vấn pháp lý.
 
 Trang **Doanh thu bán hàng** nhận giao dịch qua Ledger API backend. Chọn Tạp hóa Hoa Mai,
-Quán cơm Bếp Nhà hoặc Tiệm sửa xe Minh Phát; giao dịch hỗ trợ chọn một trong bốn mã ngành
-được API nhận và chia tổng tiền giữa tiền mặt/chuyển khoản. Hai mã `RENTAL_AGENT` và
-`DIGITAL_CONTENT` bị vô hiệu hóa do Ledger API hiện chưa hỗ trợ. Màn thuế liệt kê sáu nhóm
-ngành và B0–B3 để trình bày phạm vi, nhưng không tính thuế cho các cấu hình thiếu.
+Quán cơm Bếp Nhà hoặc Tiệm sửa xe Minh Phát; giao dịch nhận đủ sáu mã ngành và chia tổng
+tiền giữa tiền mặt/chuyển khoản. Màn thuế đọc danh mục ngành và ranh giới B0–B3 từ
+`tax/tax-params.v1.json` qua backend sau khi schema v2 được xác thực. Kết quả tính/confirm
+trong demo vẫn dùng parameter fixture, chỉ để trình bày luồng sandbox; không phải phép tính
+chính thức theo file BA, luôn `official=false`.
 Hủy giao dịch tạo reversal toàn phần. Demo sandbox cũng có thao tác **Hoàn tiền một phần** qua Ledger adapter: nhập số tiền hoàn, hệ thống phân bổ CASH trước rồi QR transfer, ghi điều chỉnh âm theo ngành/phương thức và giữ nguyên dòng bán gốc. Đây là kiểm thử Ledger fixture; API refund từ Sales/Payment chưa có trong hợp đồng backend được tích hợp, nên demo không mô phỏng API Sales đã phát hành.
 
 - [3 phút](docs/DEMO-SCRIPT-3MIN.md) · [5 phút](docs/DEMO-SCRIPT-5MIN.md) · [10 phút](docs/DEMO-SCRIPT-10MIN.md)
