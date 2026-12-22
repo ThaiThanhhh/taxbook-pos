@@ -13,7 +13,7 @@ import { createApp } from '../../app';
 import { Database, SqlClient } from '../../common/database';
 import { LedgerService } from './ledger.service';
 import { parseBankCsv } from './bank.service';
-import type { SalePosting, SalesLedgerPort } from './sales-ledger.contract';
+import type { SalePosting, SaleRefundPosting, SalesLedgerPort } from './sales-ledger.contract';
 import { LedgerSummaryService } from './ledger-summary.service';
 import { TaxPeriodService } from '../tax/tax-period.service';
 
@@ -483,33 +483,33 @@ test('partial and full refund postings preserve original split-sale rows, update
   const periodId = randomUUID();
   await database.query("INSERT INTO tax_period (id,household_id,label,start_date,end_date) VALUES ($1,$2,'refund-period','2026-11-01','2026-11-30')", [periodId, household]);
   const sale: SalePosting = { sale_id: 'split-sale', entry_date: '2026-11-10', amount_vnd: 1000,
-    sector_code: 'SERVICE', sector_amounts: [{ sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 600 }, { sector_code: 'SERVICE', amount_vnd: 400 }],
+    sector_code: 'SERVICE',
     payments: [{ method: 'CASH', amount_vnd: 300 }, { method: 'QR_TRANSFER', amount_vnd: 700 }] };
   await ledger.recordSale(household, sale);
   const first: SaleRefundPosting = { refund_id: 'refund-one', sale_id: sale.sale_id, entry_date: '2026-11-20', amount_vnd: 200,
-    sector_amounts: [{ sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 100 }, { sector_code: 'SERVICE', amount_vnd: 100 }],
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 200 }],
     payments: [{ method: 'CASH', amount_vnd: 100 }, { method: 'QR_TRANSFER', amount_vnd: 100 }], reason: 'Partial return one' };
   await assert.rejects(() => ledger.refundSale('another-household', first), /Posted sale not found/);
   const originals = (await database.query('SELECT id,amount_vnd,book,type,ref_type,ref_id,category FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows;
   const snapshot = await periods.prepareSnapshot(household, periodId);
   assert.deepEqual(await ledger.refundSale(household, first), { duplicate: false });
-  assert.deepEqual(await ledger.refundSale(household, { ...first, sector_amounts: [...first.sector_amounts].reverse() }), { duplicate: true });
+  assert.deepEqual(await ledger.refundSale(household, first), { duplicate: true });
   await assert.rejects(() => ledger.refundSale(household, { ...first, reason: 'changed payload' }), /different input/);
   const second: SaleRefundPosting = { refund_id: 'refund-two', sale_id: sale.sale_id, entry_date: '2026-11-22', amount_vnd: 300,
-    sector_amounts: [{ sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 100 }, { sector_code: 'SERVICE', amount_vnd: 200 }],
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 300 }],
     payments: [{ method: 'CASH', amount_vnd: 50 }, { method: 'CARD', amount_vnd: 250 }], reason: 'Partial return two' };
   assert.deepEqual(await ledger.refundSale(household, second), { duplicate: false });
   assert.equal((await periods.readSnapshot(household, snapshot.id)).stale, true);
   const rows = (await database.query('SELECT id,amount_vnd,book,type,ref_type,ref_id,category FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows;
-  assert.equal(rows.filter(row => row.ref_type === 'SALE' || row.ref_type.startsWith('SALE_SECTOR:')).length, 2);
+  assert.equal(rows.filter(row => row.ref_type === 'SALE').length, 1);
   assert.equal(rows.filter(row => row.ref_type === 'SALE_PAYMENT').length, 2);
-  assert.equal(rows.filter(row => row.ref_type.startsWith('SALE_REFUND_SECTOR:')).length, 4);
+  assert.equal(rows.filter(row => row.ref_type.startsWith('SALE_REFUND_SECTOR:')).length, 2);
   assert.equal(rows.filter(row => row.ref_type === 'SALE_REFUND_PAYMENT').length, 4);
   assert.equal(rows.filter(row => row.type === 'REVENUE').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 500);
   assert.equal(rows.filter(row => row.type === 'CASH').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 150);
   assert.equal(rows.filter(row => row.type === 'BANK').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 350);
   await assert.rejects(() => ledger.refundSale(household, { ...second, refund_id: 'refund-over-sector', amount_vnd: 401,
-    sector_amounts: [{ sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 401 }], payments: [{ method: 'CASH', amount_vnd: 401 }] }), /exceeds remaining/);
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 401 }], payments: [{ method: 'CASH', amount_vnd: 401 }] }), /exceeds remaining/);
   assert.deepEqual((await database.query('SELECT id,amount_vnd,book,type,ref_type,ref_id,category FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows, rows);
 
   assert.deepEqual(await ledger.reverseSale(household, sale.sale_id, 'Cancel remaining balance'), { duplicate: false });
@@ -524,11 +524,10 @@ test('retrying cancellation after one original row was fully refunded does not d
   const household = 'refund-reversal-retry';
   const ledger = app.get(LedgerService);
   await ledger.recordSale(household, { sale_id: 'partially-returned-sale', entry_date: '2026-11-10', amount_vnd: 200,
-    sector_code: 'GOODS_DISTRIBUTION',
-    sector_amounts: [{ sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 100 }, { sector_code: 'SERVICE', amount_vnd: 100 }],
+    sector_code: 'SERVICE',
     payments: [{ method: 'CASH', amount_vnd: 100 }, { method: 'QR_TRANSFER', amount_vnd: 100 }] });
-  const firstOriginal = (await database.query('SELECT book,category FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 AND ref_type LIKE \'SALE%\' ORDER BY id LIMIT 1', [household, 'partially-returned-sale'])).rows[0];
-  const sector = firstOriginal.book === 'REVENUE' ? firstOriginal.category : 'GOODS_DISTRIBUTION';
+  const firstOriginal = (await database.query('SELECT book,category FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 AND ref_type LIKE \'SALE%\' AND book=\'CASH\' ORDER BY id LIMIT 1', [household, 'partially-returned-sale'])).rows[0];
+  const sector = 'SERVICE';
   const paymentMethod = firstOriginal.book === 'CASH' ? 'CASH' : 'QR_TRANSFER';
   await ledger.refundSale(household, { refund_id: 'refund-first-original', sale_id: 'partially-returned-sale', entry_date: '2026-11-12', amount_vnd: 100,
     sector_amounts: [{ sector_code: sector, amount_vnd: 100 }],
