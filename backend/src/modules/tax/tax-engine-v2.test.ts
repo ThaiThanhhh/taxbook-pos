@@ -198,6 +198,30 @@ test('DV-18: exact 3b and 50b boundaries and their next VND select configured ba
   assert.equal(calculateAt('b3-start', 50_000_000_001, 'INCOME').bracket_code, 'B3');
 });
 
+test('differential: all three configured revenue boundaries match BA below/equal/above cases', async () => {
+  const params = await parameter();
+  const cases: Array<{ label: string; revenue: number; expected: 'B0' | 'B1' | 'B2' | 'B3' }> = [
+    { label: '1b-below', revenue: 999_999_999, expected: 'B0' },
+    { label: '1b-equal', revenue: 1_000_000_000, expected: 'B0' },
+    { label: '1b-above', revenue: 1_000_000_001, expected: 'B1' },
+    { label: '3b-below', revenue: 2_999_999_999, expected: 'B1' },
+    { label: '3b-equal', revenue: 3_000_000_000, expected: 'B1' },
+    { label: '3b-above', revenue: 3_000_000_001, expected: 'B2' },
+    { label: '50b-below', revenue: 49_999_999_999, expected: 'B2' },
+    { label: '50b-equal', revenue: 50_000_000_000, expected: 'B2' },
+    { label: '50b-above', revenue: 50_000_000_001, expected: 'B3' },
+  ];
+  for (const vector of cases) {
+    const result = calculateDraftTaxV2(params, input({
+      pit_method: vector.expected === 'B2' || vector.expected === 'B3' ? 'INCOME' : 'RATIO',
+      period_revenue_events: [sale(`diff-${vector.label}`, 'SERVICE', vector.revenue)],
+    }));
+    assert.equal(result.bracket_code, vector.expected, vector.label);
+    assert.equal(result.revenue_ytd_vnd, vector.revenue, vector.label);
+    assert.equal(result.official, false, vector.label);
+  }
+});
+
 test('DV-19: configurable OTHER mapping is explicit for unallocated revenue and expense', async () => {
   const params = await parameterWithPolicy({ unallocated_revenue: 'MAP_TO_OTHER', unallocated_expense: 'MAP_TO_OTHER' });
   const result = calculateDraftTaxV2(params, input({ pit_method: 'INCOME',
