@@ -113,25 +113,26 @@ test('daily profit and cashflow use only authorized household Ledger rows', asyn
   await database.engine.exec(
     "INSERT INTO ledger_entry VALUES " +
       "('00000000-0000-4000-8000-000000000001','report-house-a','2026-12-20','REVENUE',1000)," +
+      "('00000000-0000-4000-8000-000000000006','report-house-a','2026-12-20','REVENUE',-200)," +
       "('00000000-0000-4000-8000-000000000002','report-house-a','2026-12-20','EXPENSE',300)," +
+      "('00000000-0000-4000-8000-000000000007','report-house-a','2026-12-20','EXPENSE',-50)," +
       "('00000000-0000-4000-8000-000000000003','report-house-a','2026-12-20','CASH',1000)," +
       "('00000000-0000-4000-8000-000000000004','report-house-a','2026-12-20','BANK',-100)," +
       "('00000000-0000-4000-8000-000000000005','report-house-b','2026-12-20','REVENUE',900000)," +
-      "('00000000-0000-4000-8000-000000000006','report-house-a','2026-12-20','REVENUE',-200)," +
-      "('00000000-0000-4000-8000-000000000007','report-house-a','2026-12-20','CASH',-100);",
+      "('00000000-0000-4000-8000-000000000008','report-house-a','2026-12-20','CASH',-100);",
   );
   const profit = await get('/reports/daily-profit?date=2026-12-20');
   assert.equal(profit.status, 200);
   assert.deepEqual(profit.body, {
     date: '2026-12-20',
     revenue_vnd: 800,
-    expense_vnd: 300,
-    profit_vnd: 500,
+    expense_vnd: 250,
+    profit_vnd: 550,
   });
 
   const cashflow = await get('/reports/cashflow?from=2026-12-20&to=2026-12-20');
   assert.deepEqual(cashflow.body.items, [
-    { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 500 },
+    { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 450 },
   ]);
   const otherHouse = await get(
     '/reports/daily-profit?date=2026-12-20',
@@ -172,6 +173,20 @@ test('reports require explicit local DEMO mode and reject invalid dates', async 
   );
   process.env.REPORTS_MODE = 'DEMO';
   assert.equal((await get('/reports/daily-profit?date=2026-02-30')).status, 422);
+  assert.equal(
+    (await get('/reports/top-products?from=2026-12-21&to=2026-12-20')).status,
+    422,
+  );
+  assert.equal(
+    (await get('/reports/top-products?from=2026-12-20&to=2026-12-21&limit=51')).status,
+    422,
+  );
+  assert.deepEqual((await get('/reports/daily-profit?date=2026-12-21')).body, {
+    date: '2026-12-21',
+    revenue_vnd: 0,
+    expense_vnd: 0,
+    profit_vnd: 0,
+  });
   process.env.NODE_ENV = 'production';
   await assert.rejects(
     () => guard.canActivate(context),

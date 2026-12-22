@@ -27,3 +27,31 @@ confirm these meanings, then the reports module needs a reviewed contract and
 the demo database gate must be replaced with the approved runtime policy.
 
 Local tests are run with REPORTS_MODE=DEMO and npm run test:reports.
+
+## Scope against current contracts
+
+The current SRS only states revenue, expense, and period summaries. OpenAPI and
+the Mobile Reports repository currently define daily profit, top products, and
+cashflow; Mobile builds text/CSV exports for daily profit and top products.
+The following behavior is implemented and remains demo-only:
+
+| Requirement | Current coverage | Boundary |
+| --- | --- | --- |
+| Revenue and expense | Included in `GET /reports/daily-profit` | Posted Ledger entries and reversals, by `entry_date` |
+| Daily profit | Implemented | Revenue minus expense; not taxable or statutory profit |
+| Top products | Implemented | `SYNCED`/`INVOICED` Sales only; canceled sales excluded; `limit` 1–50 |
+| Cashflow | Implemented | CASH/BANK receipts and reversals; posted expense is assumed paid for demo |
+| Date range | Partial | Top products and cashflow accept `from`/`to`; daily profit accepts one `date` |
+| Export | Partial | Mobile formats daily-profit and top-products text/CSV; no server PDF/XLSX route |
+| Pagination and filters | Partial | Date filters and top-products limit exist; cursor pagination and category filters do not |
+| Industry report | Not in current contract | Catalog has `sector_code`, but no Reports endpoint groups by it |
+| Tax preparation summary | Not in current contract | Reports do not emit tax bases or tax amounts |
+| Unpaid sales and partial refunds | Not represented by current Sales contract | Sales currently requires payments to equal the sale total; no partial-refund record is exposed to Reports |
+
+Industry grouping, tax-preparation output, cursor pagination, expense-specific
+filters, and broader exports need an OpenAPI contract proposal and Mobile
+agreement before implementation. They must not be inferred from the one-line
+SRS summary. The current tests cover signed Ledger reversals, canceled Sales,
+discount conservation, the Asia/Ho_Chi_Minh date boundary, household isolation,
+empty dates, and invalid range/limit input. The real PostgreSQL test is
+`npm run test:reports:postgres` and is also run by `backend-sales.yml`.

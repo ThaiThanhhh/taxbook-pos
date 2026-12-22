@@ -18,6 +18,7 @@ let app: INestApplication;
 let base: string;
 let household = '';
 let saleId = '';
+let canceledSaleId = '';
 let productId = '';
 const secret = 'reports-postgres-test-only-not-a-real-secret-12345';
 
@@ -57,8 +58,10 @@ before(async () => {
 
   household = 'reports-pg-' + randomUUID();
   saleId = 'reports-sale-' + randomUUID();
+  canceledSaleId = 'reports-canceled-sale-' + randomUUID();
   productId = 'reports-product-' + randomUUID();
   const clientOp = randomUUID();
+  const canceledClientOp = randomUUID();
   const deviceId = 'reports-device-' + randomUUID();
   const localSeq = Math.floor(Math.random() * 2_000_000_000) + 1;
 
@@ -73,20 +76,35 @@ before(async () => {
     [saleId, household, clientOp, deviceId, localSeq],
   );
   await database.query(
+    'INSERT INTO sales (id,household_id,client_op_id,device_id,local_seq,total_vnd,discount_vnd,status,client_created_at) ' +
+      "VALUES ($1,$2,$3,$4,$5,5000,0,'CANCELED','2026-12-01T17:40:00Z')",
+    [canceledSaleId, household, canceledClientOp, deviceId, localSeq + 1],
+  );
+  await database.query(
     'INSERT INTO sale_items (id,sale_id,line_no,product_id,qty,unit_price_vnd) ' +
-      'VALUES ($1,$2,1,$3,2,100)',
-    ['reports-item-' + randomUUID(), saleId, productId],
+      'VALUES ($1,$2,1,$3,2,100),($4,$5,1,$3,50,100)',
+    [
+      'reports-item-' + randomUUID(),
+      saleId,
+      productId,
+      'reports-canceled-item-' + randomUUID(),
+      canceledSaleId,
+    ],
   );
   await database.query(
     'INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id) ' +
       "VALUES ($1,$2,'REVENUE','2026-12-20','REVENUE',1000,'REPORT_TEST',$3)," +
       "($4,$2,'EXPENSE','2026-12-20','EXPENSE',300,'REPORT_TEST',$3)," +
       "($5,$2,'CASH','2026-12-20','CASH',1000,'REPORT_TEST',$3)," +
-      "($6,$2,'BANK','2026-12-20','BANK',-100,'REPORT_TEST',$3)",
+      "($6,$2,'BANK','2026-12-20','BANK',-100,'REPORT_TEST',$3)," +
+      "($7,$2,'REVENUE','2026-12-20','REVENUE',-200,'REPORT_REVERSAL',$3)," +
+      "($8,$2,'EXPENSE','2026-12-20','EXPENSE',-50,'REPORT_REVERSAL',$3)",
     [
       randomUUID(),
       household,
       saleId,
+      randomUUID(),
+      randomUUID(),
       randomUUID(),
       randomUUID(),
       randomUUID(),
@@ -100,7 +118,13 @@ before(async () => {
 
 after(async () => {
   if (!skip && household) {
-    await database.query('DELETE FROM sale_items WHERE sale_id=$1', [saleId]);
+    await database.query('DELETE FROM sale_items WHERE sale_id = ANY($1::text[])', [
+      [saleId, canceledSaleId],
+    ]);
+    await database.query('DELETE FROM sales WHERE id=$1 AND household_id=$2', [
+      canceledSaleId,
+      household,
+    ]);
     await database.query('DELETE FROM sales WHERE id=$1 AND household_id=$2', [
       saleId,
       household,
@@ -129,9 +153,9 @@ test(
     assert.equal(profit.status, 200);
     assert.deepEqual(profit.body, {
       date: '2026-12-20',
-      revenue_vnd: 1000,
-      expense_vnd: 300,
-      profit_vnd: 700,
+      revenue_vnd: 800,
+      expense_vnd: 250,
+      profit_vnd: 550,
     });
     const otherHouse = await get(
       '/reports/daily-profit?date=2026-12-20',
@@ -161,7 +185,7 @@ test(
       '/reports/cashflow?from=2026-12-20&to=2026-12-20',
     );
     assert.deepEqual(cashflow.body.items, [
-      { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 400 },
+      { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 350 },
     ]);
   },
 );
