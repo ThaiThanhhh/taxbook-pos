@@ -102,6 +102,10 @@ Trong browser demo thật, nút tạo giao dịch được bấm với Tạp hó
 Kết quả này là web sandbox, không phải Mobile E2E. Giới hạn emulator, không có backend trên cổng 3000 và Fake Auth/Sync trong `mobile/config/env/dev.json` vẫn còn như phần trên. 21 ảnh Auth là candidate chờ chủ Mobile duyệt. PR #92 vẫn Draft; không có approval nào được suy diễn.
 
 Xem [FINAL_TEST_REPORT.md](FINAL_TEST_REPORT.md) cho số liệu test, benchmark, audit và skip; xem [FINAL_ACCEPTANCE_LE_HOAI_BAO.md](FINAL_ACCEPTANCE_LE_HOAI_BAO.md) cho ma trận nghiệm thu.
+
+## Auth golden acceptance
+
+Đã kiểm tra trực quan đủ 21 PNG. CI checkpoint `3520188` xác nhận full suite base/proposal 777/782 pass. Tuy nhiên tài liệu BA mới nhất tìm được mô tả M-10 là phone + PIN, còn goldens hiện tại mô tả phone + SMS OTP; file Figma gốc không có trong Git branches/history. Vì vậy nghiệm thu kỹ thuật về tính tái lập đạt, nhưng chưa xác nhận fidelity với thiết kế được duyệt. Bảng từng ảnh và căn cứ nằm trong [FINAL_AUTH_GOLDEN_ACCEPTANCE.md](FINAL_AUTH_GOLDEN_ACCEPTANCE.md).
 | `b0e3cb2` | Cập nhật FINAL_HANDOFF với kết quả mới nhất |
 
 ## Cần hỗ trợ / bước tiếp

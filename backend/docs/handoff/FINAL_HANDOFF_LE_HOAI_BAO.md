@@ -483,3 +483,7 @@ The Ledger/Tax, migration and sandbox results are technically verified within th
 
 Commit `5667537b5dce2020b087652139442d3b4612fe50` refreshed eight demo screenshots, including `11-sales-150k-transfer.png`. Final test/benchmark and exact pass/skip accounting is in [FINAL_TEST_REPORT.md](FINAL_TEST_REPORT.md).
 
+## Auth golden acceptance
+
+Nghiệm thu riêng 21 Auth golden được ghi trong [FINAL_AUTH_GOLDEN_ACCEPTANCE.md](FINAL_AUTH_GOLDEN_ACCEPTANCE.md). Kết luận cá nhân: test/reproducibility pass trên Flutter CI pinned, nhưng chưa đủ căn cứ xác nhận khớp Figma đã duyệt. Tài liệu BA trên `origin/ngoc-thai/BA-lead` mô tả M-10 phone + PIN trong khi ảnh/code proposal dùng phone + SMS OTP; file Figma gốc không hiện diện trong repository/history. Không đổi golden/UI và không nhận approval của chủ Mobile thay họ.
+
