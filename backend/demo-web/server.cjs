@@ -87,7 +87,10 @@ async function main() {
         let test;
         try {
           test = await openSession();
-          json(response, 200, { actual: await verify(test, Number(target.pathname.split('/').at(-1))) });
+          json(response, 200, {
+            scope: 'Schema PostgreSQL sạch, độc lập với phiên demo đang mở',
+            actual: await verify(test, Number(target.pathname.split('/').at(-1))),
+          });
         } finally {
           try { if (test) await test.close(); }
           finally {
@@ -122,9 +125,15 @@ async function main() {
   }
   const server = http.createServer((request, response) => {
     queue = queue.then(() => handle(request, response)).catch(error => {
-      const status = error.getStatus?.() || error.status || 500;
+      const periodLocked = error.code === '23514' && error.message === 'Demo-confirmed period is locked';
+      const status = periodLocked ? 409 : error.getStatus?.() || error.status || 500;
       if (status === 500) console.error('Demo action failed:', error.code || error.name);
-      if (!response.headersSent) json(response, status, { error: status === 500 && !request.url.startsWith('/verify/') ? 'Kiểm tra nghiệp vụ demo thất bại.' : error.message, details: error.details });
+      if (!response.headersSent) json(response, status, {
+        ...(periodLocked ? { code: 'PERIOD_LOCKED' } : {}),
+        error: periodLocked ? 'Kỳ thuế demo đã chốt; khôi phục phiên demo trước khi tạo giao dịch mới.'
+          : status === 500 && !request.url.startsWith('/verify/') ? 'Lỗi nội bộ khi xử lý demo.' : error.message,
+        details: error.details,
+      });
       else response.end();
     });
   });
