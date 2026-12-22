@@ -149,7 +149,10 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
                       ),
                       if (widget.initialData.needUserConfirmation) ...[
                         const SizedBox(height: 8),
-                        const _ConfirmationNotice(),
+                        _ConfirmationNotice(
+                          isEmptyDraft:
+                              !hasTaxCode && !hasValidDate && !hasValidAmount,
+                        ),
                       ],
                       const SizedBox(height: 12),
                       TextFormField(
@@ -511,21 +514,48 @@ class _FieldStatusBadge extends StatelessWidget {
 }
 
 class _ConfirmationNotice extends StatelessWidget {
-  const _ConfirmationNotice();
+  const _ConfirmationNotice({this.isEmptyDraft = false});
+
+  final bool isEmptyDraft;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Theme.of(context).colorScheme.tertiaryContainer,
+      color: AppColors.primaryContainer,
       borderRadius: BorderRadius.circular(8),
-      child: const Padding(
-        padding: EdgeInsets.all(12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.info_outline),
-            SizedBox(width: 8),
+            const Icon(
+              Icons.info_outline,
+              color: AppColors.onPrimaryContainer,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
             Expanded(
-              child: Text('Vui lòng kiểm tra lại thông tin AI đã nhận diện.'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Vui lòng kiểm tra lại thông tin AI đã nhận diện.',
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: AppColors.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (isEmptyDraft) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Khi ngoại tuyến hoặc chưa kết nối máy chủ AI OCR, bạn có thể xem ảnh hóa đơn và nhập tay để xác nhận ghi sổ.',
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.onPrimaryContainer,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ],
         ),

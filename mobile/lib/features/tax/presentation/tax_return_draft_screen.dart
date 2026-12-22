@@ -26,7 +26,7 @@ class TaxReturnDraftScreen extends ConsumerWidget {
         leading: const AppBackButton(),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
-        title: const Text('Tờ khai nháp & Chốt kỳ'),
+        title: const Text('Tờ khai & Chốt kỳ'),
       ),
       bottomNavigationBar: const AppBottomNavBar(selectedIndex: 1),
       body: periods.when(
@@ -175,6 +175,11 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
     final statusBackground = period.status == 'CONFIRMED'
         ? AppColors.successContainer
         : AppColors.warningContainer;
+    final statusLabel = switch (period.status) {
+      'CONFIRMED' => 'Đã chốt',
+      'DRAFT' => 'Bản nháp',
+      _ => period.status,
+    };
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.padding),
@@ -198,7 +203,7 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
                   borderRadius: BorderRadius.circular(AppSpacing.radius),
                 ),
                 child: Text(
-                  period.status,
+                  statusLabel,
                   style: AppTypography.labelLarge.copyWith(color: statusColor),
                 ),
               ),

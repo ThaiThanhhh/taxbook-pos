@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/core/network/network_providers.dart';
@@ -22,18 +24,25 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
   const RemoteTaxPeriodRepository(this._apiClient);
 
   final ApiClient _apiClient;
+  static const Duration _requestTimeout = Duration(seconds: 3);
 
   @override
   Future<TaxPeriodResult> confirmPeriod(String periodId) async {
     try {
-      final response = await _apiClient.post<dynamic>(
-        '/tax/periods/${Uri.encodeComponent(periodId)}/confirm',
-      );
+      final response = await _apiClient
+          .post<dynamic>(
+            '/tax/periods/${Uri.encodeComponent(periodId)}/confirm',
+          )
+          .timeout(_requestTimeout);
       final data = response.data;
       if (data is! Map<String, dynamic>) {
         throw const FormatException('Phản hồi chốt kỳ thuế không hợp lệ.');
       }
       return TaxPeriodResult.fromJson(data);
+    } on TimeoutException {
+      throw const TaxPeriodRepositoryException(
+        'Không có kết nối mạng; chưa thể chốt kỳ thuế.',
+      );
     } on DioException catch (error) {
       if (error.response?.statusCode == 409) {
         throw const TaxPeriodRepositoryException(
@@ -54,12 +63,16 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
   @override
   Future<bool> checkReturnDraftAvailable(String periodId) async {
     try {
-      final response = await _apiClient.get<List<int>>(
-        '/tax/periods/${Uri.encodeComponent(periodId)}/return-draft',
-        options: Options(responseType: ResponseType.bytes),
-      );
+      final response = await _apiClient
+          .get<List<int>>(
+            '/tax/periods/${Uri.encodeComponent(periodId)}/return-draft',
+            options: Options(responseType: ResponseType.bytes),
+          )
+          .timeout(_requestTimeout);
       final data = response.data;
       return response.statusCode == 200 && data != null && data.isNotEmpty;
+    } on TimeoutException {
+      return false;
     } on DioException {
       return false;
     }
@@ -67,7 +80,9 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
 
   @override
   Future<List<TaxPeriodResult>> listTaxPeriods() async {
-    final response = await _apiClient.get<dynamic>('/tax/periods');
+    final response = await _apiClient
+        .get<dynamic>('/tax/periods')
+        .timeout(_requestTimeout);
     final data = response.data;
     if (data is! Map<String, dynamic> || data['items'] is! List) {
       throw const FormatException('Invalid tax periods response');
@@ -90,13 +105,15 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
     String? idempotencyKey,
   }) async {
     final key = idempotencyKey?.trim();
-    final response = await _apiClient.post<dynamic>(
-      '/tax/periods/$periodId/calculate',
-      data: pitMethod == null ? null : {'pit_method': pitMethod.name},
-      options: key == null || key.isEmpty
-          ? null
-          : Options(headers: {'Idempotency-Key': key}),
-    );
+    final response = await _apiClient
+        .post<dynamic>(
+          '/tax/periods/$periodId/calculate',
+          data: pitMethod == null ? null : {'pit_method': pitMethod.name},
+          options: key == null || key.isEmpty
+              ? null
+              : Options(headers: {'Idempotency-Key': key}),
+        )
+        .timeout(_requestTimeout);
     final data = response.data;
     if (data is! Map<String, dynamic>) {
       throw const FormatException('Invalid tax period calculation response');
@@ -131,6 +148,8 @@ final remoteTaxPeriodsProvider = FutureProvider<List<TaxPeriodResult>>((
 ) async {
   try {
     return await ref.watch(taxPeriodRepositoryProvider).listTaxPeriods();
+  } on TimeoutException {
+    return const [];
   } on DioException {
     return const [];
   }

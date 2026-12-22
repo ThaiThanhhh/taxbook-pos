@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -10,18 +11,21 @@ class BankStatementRepository {
   BankStatementRepository(this._api);
 
   final ApiClient _api;
+  static const Duration _requestTimeout = Duration(seconds: 3);
   final Map<String, BankLine> _knownLines = {};
   final List<BankLine> _offlineLines = _demoLines();
 
   Future<BankImportResult> importCsv(Uint8List bytes, String filename) async {
     try {
-      final response = await _api.post<Object?>(
-        '/bank-statements/import',
-        data: FormData.fromMap({
-          'file': MultipartFile.fromBytes(bytes, filename: filename),
-        }),
-        options: Options(contentType: 'multipart/form-data'),
-      );
+      final response = await _api
+          .post<Object?>(
+            '/bank-statements/import',
+            data: FormData.fromMap({
+              'file': MultipartFile.fromBytes(bytes, filename: filename),
+            }),
+            options: Options(contentType: 'multipart/form-data'),
+          )
+          .timeout(_requestTimeout);
       final data = response.data;
       if (data is! Map<String, dynamic>) {
         throw const FormatException('Phản hồi nhập sao kê không hợp lệ.');
@@ -36,6 +40,12 @@ class BankStatementRepository {
         errorCount: unmatched.toInt(),
         isOfflineFallback: false,
       );
+    } on TimeoutException {
+      return const BankImportResult(
+        importedCount: 0,
+        errorCount: 0,
+        isOfflineFallback: true,
+      );
     } on DioException catch (error) {
       if (!_shouldUseOfflineFallback(error)) rethrow;
       return const BankImportResult(
@@ -48,10 +58,12 @@ class BankStatementRepository {
 
   Future<BankStatementMatchResult> listMatches({String? status}) async {
     try {
-      final response = await _api.get<Map<String, dynamic>>(
-        '/bank-statements/matches',
-        queryParameters: status == null ? null : {'status': status},
-      );
+      final response = await _api
+          .get<Map<String, dynamic>>(
+            '/bank-statements/matches',
+            queryParameters: status == null ? null : {'status': status},
+          )
+          .timeout(_requestTimeout);
       final data = response.data;
       if (data == null || data['items'] is! List) {
         throw const FormatException('Phản hồi danh sách sao kê không hợp lệ.');
@@ -68,16 +80,22 @@ class BankStatementRepository {
         _knownLines[item.id] = item;
       }
       return BankStatementMatchResult(items: items, isOfflineFallback: false);
+    } on TimeoutException {
+      return _offlineMatches(status: status);
     } on DioException catch (error) {
       if (!_shouldUseOfflineFallback(error)) rethrow;
-      final items = _offlineLines
-          .where((line) => status == null || line.status == status)
-          .toList(growable: false);
-      for (final item in items) {
-        _knownLines[item.id] = item;
-      }
-      return BankStatementMatchResult(items: items, isOfflineFallback: true);
+      return _offlineMatches(status: status);
     }
+  }
+
+  BankStatementMatchResult _offlineMatches({String? status}) {
+    final items = _offlineLines
+        .where((line) => status == null || line.status == status)
+        .toList(growable: false);
+    for (final item in items) {
+      _knownLines[item.id] = item;
+    }
+    return BankStatementMatchResult(items: items, isOfflineFallback: true);
   }
 
   Future<BankLine> matchLine(String lineId, {required bool matched}) async {
@@ -92,10 +110,12 @@ class BankStatementRepository {
     }
 
     try {
-      final response = await _api.post<Map<String, dynamic>>(
-        '/bank-statements/${Uri.encodeComponent(lineId)}/match',
-        data: {'action': action, if (matched) 'ledger_id': ledgerId},
-      );
+      final response = await _api
+          .post<Map<String, dynamic>>(
+            '/bank-statements/${Uri.encodeComponent(lineId)}/match',
+            data: {'action': action, if (matched) 'ledger_id': ledgerId},
+          )
+          .timeout(_requestTimeout);
       final data = response.data;
       if (data == null) {
         throw const FormatException('Phản hồi đối soát sao kê bị thiếu.');
@@ -103,6 +123,8 @@ class BankStatementRepository {
       final updated = BankLine.fromJson(data);
       _knownLines[lineId] = updated;
       return updated;
+    } on TimeoutException {
+      return _updateLineLocally(lineId, line, matched: matched);
     } on DioException catch (error) {
       if (!_shouldUseOfflineFallback(error)) rethrow;
       return _updateLineLocally(lineId, line, matched: matched);
