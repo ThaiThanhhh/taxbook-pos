@@ -475,7 +475,7 @@ Continuation commits after the merge checkpoint, all authored as Lê Hoài Bảo
 
 ## Cập nhật hoàn tất cuối (2026-12-23)
 
-PR #92 is the active integration PR; its code HEAD `75386abe2e9754daf438d9e48208f64f2a14d05e` had green CI for CI/OpenAPI, Sales/Inventory, Backend Ledger/Tax, and Mobile. The latest results and exact URLs are documented in [FINAL_TEST_REPORT.md](FINAL_TEST_REPORT.md). Evidence commit `5667537` follows that tested code and contains refreshed browser screenshots; CI must be rechecked on the new PR HEAD after push. PR #92 is not merged; no reviewer approval is claimed.
+PR #92 is the active integration PR. All four required workflows pass on current PR HEAD `a05300726fb6db6bd3392608b462f95e8186ce11`: CI/OpenAPI, Sales/Inventory, Backend Ledger/Tax and Mobile. Run links and test counts are documented in [FINAL_TEST_REPORT.md](FINAL_TEST_REPORT.md). PR #92 is not merged; no reviewer approval is claimed.
 
 The live browser demo at `http://127.0.0.1:4317/#sales` passed the exact QR-only scenario: Tạp hóa Hoa Mai, 150,000 VND total, cash 0, transfer 150,000. It was created once, survived page reload, and retry was deduplicated without changing ledger totals. Full browser acceptance passed 12/12 against isolated PostgreSQL schemas; see [FINAL_ACCEPTANCE_LE_HOAI_BAO.md](FINAL_ACCEPTANCE_LE_HOAI_BAO.md). Screenshots are stored in `backend/demo-web/screenshots/`.
 

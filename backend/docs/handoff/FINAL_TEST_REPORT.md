@@ -13,7 +13,7 @@ Code HEAD có CI dưới đây: `75386abe2e9754daf438d9e48208f64f2a14d05e`
 | [Backend Ledger / Tax](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51183596030) | 51183596030 | SUCCESS |
 | [Mobile Flutter](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51183595982) | 51183595982 | SUCCESS; base 777/777, proposal 782/782; analyze passed |
 
-These runs are attached to `75386abe`; evidence/docs commit `5667537` is newer and requires its own CI verification after push. The manual candidate-generation job is workflow-dispatch-only and was skipped by condition; the full Flutter base/proposal suites did run. Do not count the conditional candidate job as a skipped test suite.
+These initial runs are attached to `75386abe`. After the evidence and handoff commits were pushed, all four workflows also passed on HEAD `a05300726fb6db6bd3392608b462f95e8186ce11`: [CI/OpenAPI 51187104138](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51187104138), [Sales/Inventory 51187104130](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51187104130), [Backend Ledger/Tax 51187104288](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51187104288), [Mobile Flutter 51187104293](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51187104293). Mobile again passed 777 base and 782 proposal tests. The manual candidate-generation job was skipped by its workflow_dispatch-only condition; the full Flutter base/proposal suites ran. Do not count the conditional candidate job as a skipped test suite. These latest runs are on `a053007`, the current report commit's parent; the next documentation-only commit should receive normal PR CI.
 
 ## Backend, database and browser
 
