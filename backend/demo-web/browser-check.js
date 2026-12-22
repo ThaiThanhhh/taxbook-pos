@@ -226,6 +226,13 @@ async page => {
   ]);
   ensure(xlsx.status() === 200 && xlsx.headers()['content-type']?.includes('spreadsheetml') &&
     await xlsxDownload.failure() === null && xlsxDownload.suggestedFilename().endsWith('.xlsx'), 'XLSX draft download failed');
+  const [csv, csvDownload] = await Promise.all([
+    page.waitForResponse(response => response.url().includes('/tax/return-draft?format=csv') && response.request().method() === 'GET'),
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Tải bản nháp CSV' }).click(),
+  ]);
+  ensure(csv.status() === 200 && csv.headers()['content-type']?.includes('text/csv') &&
+    await csvDownload.failure() === null && csvDownload.suggestedFilename().endsWith('.csv'), 'CSV draft download failed');
   const taxTable = page.getByRole('table', { name: 'Bảng tính thuế dự thảo' });
   const taxCells = await taxTable.locator('tbody').innerText();
   for (const line of all.state.tax_demo.confirmation.calculation.lines) {
@@ -250,6 +257,6 @@ async page => {
   const unexpectedErrors = errors.filter(message => !message.includes('422'));
   ensure(expectedRejections.length === 1 && unexpectedErrors.length === 0 && unexpectedIssues.length === 0,
     'Browser errors: ' + JSON.stringify({ errors, issues }));
-  return { outcome: 'PASS', actions, routes: 15, acceptance: '11/11', taxDemo: 'confirm/alerts/reminders/PDF/XLSX PASS', expectedRejections, errors: unexpectedErrors, issues: unexpectedIssues, totals: all.result.totals,
+  return { outcome: 'PASS', actions, routes: 15, acceptance: '11/11', taxDemo: 'confirm/alerts/reminders/PDF/XLSX/CSV PASS', expectedRejections, errors: unexpectedErrors, issues: unexpectedIssues, totals: all.result.totals,
     revisions: [all.result.source_revision, all.result.current_revision] };
 }

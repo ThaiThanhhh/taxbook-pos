@@ -231,7 +231,7 @@ function taxDemoCard(demo) {
     ['Tax demo result', demo?.confirmation?.calculation ? JSON.stringify(demo.confirmation.calculation) : 'Chưa có'],
   ]));
   const links = element('div', null, 'actions');
-  for (const format of ['pdf','xlsx']) {
+  for (const format of ['pdf','xlsx','csv']) {
     const link = element('a', `Tải bản nháp ${format.toUpperCase()}`);
     link.href = `/tax/return-draft?format=${format}&household=${encodeURIComponent(household)}`;
     link.className = 'button';
