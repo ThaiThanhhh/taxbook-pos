@@ -397,3 +397,34 @@ Ledger page p50/p95 was 0.99/1.38 ms at 1,000 rows, 4.71/4.82 ms at 10,000,
 was 21.08/21.61 ms; snapshot was 26.20/27.39 ms. PostgreSQL EXPLAIN ANALYZE output was
 also captured. These are one-runner measurements, not a production SLA.
 
+## Mobile integration continuation (2026-12-23)
+
+Latest `origin/main` (`62d35108534839a1a4a505e38eae6825c6409bc3`) was merged into
+the PR #92 work branch without conflicts at `60afd1afb84a808d4a6acd4df52383086b4ac937`.
+The Gia Bảo and Mai Trinh Mobile changes inspected for this continuation were already
+contained in `main`; no duplicate cherry-picks were made. PR #92 is still open and Draft.
+
+The four Auth golden suites now load the app's BeVietnamPro fonts, the pinned Flutter
+Material Icons font and `AppTheme`, with the debug banner disabled to match `Dt13App`.
+The 21 regenerated PNGs are tracked as proposals; they are not an approval from Gia Bảo
+or another Mobile owner. Flutter 3.50.4 / Dart 3.14.4 full local suite passed **782/782**;
+all 23 tests in the four Auth golden files passed again after making the font path use
+the `FLUTTER_ROOT` environment set by Flutter. `flutter analyze
+--no-fatal-infos --no-fatal-warnings` exited 0 and reported 146 existing info-level
+diagnostics (mostly Flutter Material package deprecation notices).
+
+Running the app on the available Pixel 7 emulator exposed a real Android build gate:
+AGP 9.1.0 was rejected by Flutter 3.50.4, whose minimum is 9.1.1. `mobile/android/settings.gradle.kts`
+was updated to 9.1.1. The next build passed that gate but stopped during native/JNI
+configuration because another process held a generated CMake metadata file. A subsequent
+x86_64 APK build reached `:app:mergeDebugNativeLibs` and failed because the C: drive ran
+out of space. The generated `mobile/build` output was cleaned; available disk space was
+still below what a complete APK build needs. No app was installed or launched, and no
+mobile-to-Backend/PostgreSQL E2E is claimed. The emulator is available, but the current
+`config/env/dev.json` enables Fake Auth and Fake Sync; no backend is listening on port
+3000. The already-running listeners on 4317 and 5432 were left untouched.
+
+The last GitHub Actions result checked before these local-only edits was green on the
+merge checkpoint `60afd1a`: backend, Sales/Inventory, OpenAPI/CI, and both Mobile Flutter
+base/proposal jobs passed. Actions must be checked again after these commits are pushed.
+
