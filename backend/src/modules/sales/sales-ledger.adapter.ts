@@ -9,11 +9,13 @@ import { LedgerService } from '../ledger/ledger.service';
 import type { SalePosting } from '../ledger/sales-ledger.contract';
 import type { SyncSaleDto } from './dto/sync-sales.dto';
 
-// Mã ngành mà Ledger hiện hỗ trợ
+// Industry groups agreed in the BA v2 draft; this does not imply tax approval.
 export type SectorCode =
   | 'GOODS_DISTRIBUTION'
   | 'SERVICE'
   | 'PRODUCTION_TRANSPORT'
+  | 'RENTAL_AGENT'
+  | 'DIGITAL_CONTENT'
   | 'OTHER';
 
 // Dữ liệu do backend xác định, không lấy trực tiếp từ Flutter

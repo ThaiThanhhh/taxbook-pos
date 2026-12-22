@@ -88,7 +88,7 @@ export class LedgerService implements SalesLedgerPort {
     if (!input || typeof input.sale_id !== 'string' || !input.sale_id.trim() || input.sale_id.length > 200) invalid('sale_id', 'Expected sale identifier up to 200 characters');
     if (!Array.isArray(input.payments) || !input.payments.length) invalid('payments', 'At least one payment required');
     date(input.entry_date); money(input.amount_vnd);
-    if (!['GOODS_DISTRIBUTION','SERVICE','PRODUCTION_TRANSPORT','OTHER'].includes(input.sector_code)) {
+    if (!['GOODS_DISTRIBUTION','SERVICE','PRODUCTION_TRANSPORT','RENTAL_AGENT','DIGITAL_CONTENT','OTHER'].includes(input.sector_code)) {
       invalid('sector_code', 'Valid sector required');
     }
     let total = 0;

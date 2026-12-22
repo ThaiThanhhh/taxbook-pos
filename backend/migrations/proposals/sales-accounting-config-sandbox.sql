@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS public.sales_accounting_config (
                 'GOODS_DISTRIBUTION',
                 'SERVICE',
                 'PRODUCTION_TRANSPORT',
+                'RENTAL_AGENT',
+                'DIGITAL_CONTENT',
                 'OTHER'
             )
         ),

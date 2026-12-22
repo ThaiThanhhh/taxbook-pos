@@ -2,7 +2,8 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { date, money } from '../ledger/helpers';
 
-export const sectors = ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'OTHER'] as const;
+export const sectors = ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER'] as const;
+const legacySectors = ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'OTHER'] as const;
 export interface TaxParams {
   id?: string; version: string; status: 'DRAFT_UNVERIFIED' | 'APPROVED'; approved_by?: string;
   effective_from: string; effective_to?: string | null; threshold_vnd: number;
@@ -25,7 +26,14 @@ export function validateParams(raw: unknown): TaxParams {
   if (!Array.isArray(p.pit_methods) || !p.pit_methods.length || p.pit_methods.some(m => !['RATIO_REVENUE','PROFIT_15'].includes(m))) {
     throw new Error('Unknown PIT method');
   }
+  const configuredSectors = Object.keys(p.rates ?? {});
+  if (configuredSectors.some(sector => !sectors.includes(sector as typeof sectors[number]))) {
+    throw new Error('Unknown industry group in rates');
+  }
+  // Old parameter versions may contain only the original four sectors. Preserve
+  // their readability; new-sector calculations still fail closed without a rate.
   for (const sector of sectors) {
+    if (!legacySectors.includes(sector as typeof legacySectors[number]) && !configuredSectors.includes(sector)) continue;
     const rate = p.rates?.[sector];
     if (!rate || [rate.vat, rate.pit_revenue].some(r => typeof r !== 'number' || !Number.isFinite(r) || r < 0 || r > 1)) {
       throw new Error(`Invalid rates for ${sector}`);
