@@ -68,10 +68,11 @@ CREATE TABLE tax_demo_threshold_alert (
   created_at timestamptz NOT NULL DEFAULT now(),
   official boolean NOT NULL DEFAULT false CHECK (official=false),
   delivered boolean NOT NULL DEFAULT false CHECK (delivered=false),
-  UNIQUE (household_id,parameter_id,tax_year,threshold_vnd,alert_level),
   UNIQUE (household_id,id)
 );
 CREATE INDEX tax_demo_threshold_alert_household_idx ON tax_demo_threshold_alert(household_id,tax_year,created_at);
+CREATE UNIQUE INDEX tax_demo_threshold_alert_dedupe_idx ON tax_demo_threshold_alert(household_id,parameter_id,tax_year,threshold_vnd,alert_level)
+  WHERE alert_level <> 'BRACKET_CHANGED';
 
 CREATE TABLE tax_demo_threshold_alert_event (
   id uuid PRIMARY KEY,
