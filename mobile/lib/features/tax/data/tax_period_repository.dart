@@ -5,11 +5,15 @@ import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/core/network/network_providers.dart';
 import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 abstract class TaxPeriodRepository {
   Future<List<TaxPeriodResult>> listTaxPeriods();
 
-  Future<TaxPeriodResult> confirmPeriod(String periodId);
+  Future<TaxPeriodResult> confirmPeriod(
+    String periodId, {
+    String? idempotencyKey,
+  });
 
   Future<bool> checkReturnDraftAvailable(String periodId);
 
@@ -24,14 +28,23 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
   const RemoteTaxPeriodRepository(this._apiClient);
 
   final ApiClient _apiClient;
+  static const Uuid _uuid = Uuid();
   static const Duration _requestTimeout = Duration(seconds: 3);
 
   @override
-  Future<TaxPeriodResult> confirmPeriod(String periodId) async {
+  Future<TaxPeriodResult> confirmPeriod(
+    String periodId, {
+    String? idempotencyKey,
+  }) async {
+    final trimmedKey = idempotencyKey?.trim();
+    final key = trimmedKey != null && trimmedKey.isNotEmpty
+        ? trimmedKey
+        : _uuid.v4();
     try {
       final response = await _apiClient
           .post<dynamic>(
             '/tax/periods/${Uri.encodeComponent(periodId)}/confirm',
+            options: Options(headers: {'Idempotency-Key': key}),
           )
           .timeout(_requestTimeout);
       final data = response.data;

@@ -51,18 +51,54 @@ void main() {
     expect(result.isOfflineFallback, isFalse);
     expect(adapter.lastRequest?.queryParameters, {'status': 'UNMATCHED'});
 
-    final updated = await repository.matchLine('bank-1', matched: true);
+    final updated = await repository.matchLine(
+      'bank-1',
+      matched: true,
+      idempotencyKey: 'match-key-1',
+    );
     expect(adapter.lastRequest?.method, 'POST');
     expect(
       adapter.lastRequest?.uri.path,
       endsWith('/bank-statements/bank-1/match'),
     );
+    expect(adapter.lastRequest?.headers['Idempotency-Key'], 'match-key-1');
     expect(_decodePayload(adapter.lastRequest?.data), {
       'action': 'CONFIRM',
       'ledger_id': 'ledger-1',
     });
     expect(updated.status, 'MATCHED');
   });
+
+  test(
+    'fails loudly instead of faking local commit when live match loses network',
+    () async {
+      final (repository, dio, adapter) = _build((request) {
+        if (request.method == 'GET') {
+          return _json({
+            'items': [_bankLineJson()],
+            'next_cursor': null,
+          });
+        }
+        throw DioException(
+          requestOptions: request,
+          type: DioExceptionType.connectionError,
+        );
+      });
+      addTearDown(() => dio.close(force: true));
+
+      await repository.listMatches(status: 'UNMATCHED');
+
+      await expectLater(
+        repository.matchLine(
+          'bank-1',
+          matched: true,
+          idempotencyKey: 'live-retry-key',
+        ),
+        throwsA(isA<BankStatementRepositoryException>()),
+      );
+      expect(adapter.lastRequest?.headers['Idempotency-Key'], 'live-retry-key');
+    },
+  );
 
   test('uses clearly marked sample matches offline', () async {
     final (repository, dio, _) = _build((request) {
