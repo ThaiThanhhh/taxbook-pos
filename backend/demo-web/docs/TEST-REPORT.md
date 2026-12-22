@@ -176,3 +176,37 @@ still Draft; its latest backend, test and OpenAPI checks passed at `68884d6`.
 The Web Demo also calls the Reports sandbox endpoints. Daily Profit and Cashflow read
 rehearsal Ledger rows; Top Products reads explicitly labeled Sales/Catalog fixture rows
 inside the same disposable schema. This is not approved accounting policy.
+
+## Sales button regression — 23/12/2026
+
+Chrome reproduced the report using the exact visible payload: `grocery`,
+`GOODS_DISTRIBUTION`, 150,000 VND, cash 0, QR transfer 150,000. PostgreSQL had a
+`DEMO_CONFIRMED` tax period for the sale date. `guard_demo_confirmed_period_ledger_write()`
+rejected the later insert with SQLSTATE `23514` and message `Demo-confirmed period is
+locked`. The former Web Demo handler did not map this business conflict, so the UI showed
+HTTP 500 and the generic message. No insert was committed by the rejected request.
+
+The handler now returns HTTP 409 / `PERIOD_LOCKED` with an actionable Vietnamese message.
+Sales has an explicit **Khôi phục dữ liệu demo** action which opens a clean disposable
+schema; it never resets data automatically. On that clean session, the same browser form
+created one PostgreSQL sale, one revenue row and one bank row; Dashboard and Sales both
+showed 150,000 VND. Replaying the sale kept the totals and entry count unchanged. After
+confirming the period, retrying the same form returned 409 and PostgreSQL totals stayed
+unchanged.
+
+The 12 acceptance buttons each create a separate clean PostgreSQL schema. The UI now
+states this scope next to the count and reports it per row; their PASS result does not
+claim that the currently open demo session is writable. Browser E2E on the live sandbox
+completed **PASS**: exact QR-only sale, duplicate retry, locked-period conflict with no
+write, explicit reset, Dashboard/ledger values, the existing 12 isolated checks,
+PDF/XLSX/CSV downloads, and the rest of the scripted Ledger/Tax/Reports flow. Only the
+intentionally rejected invalid amount (422) and confirmed-period write (409) were
+observed as non-2xx responses; there were no other browser exceptions or HTTP errors.
+
+Verification for this change: build PASS; lint PASS with the pre-existing Sales
+`deviceId` unused-variable warning; Jest 268 passed / 93 skipped; Ledger & Tax 132/132
+passed; Reports PostgreSQL 1/1 passed when run against the dedicated local
+`taxbook_sales_test`; migration rehearsal 3/3 passed; Ledger demo rehearsal PASS;
+production dependency audit 0 vulnerabilities. The browser run reports **12/12 isolated
+schema checks** separately from the live UI scenario above. CI for the pushed commit is
+pending.
