@@ -249,6 +249,8 @@ test('Tax v2 draft lifecycle recalculates fresh Ledger input, refuses stale snap
     assert.equal(confirmed.status, 200);
     assert.equal(confirmed.body.status, 'DEMO_CONFIRMED');
     assert.equal(confirmed.body.official, false);
+    assert.equal(confirmed.body.draft_input.pit_method, 'RATIO');
+    assert.equal(confirmed.body.draft_input.period_revenue_events.length, 2);
     assert.deepEqual(await request(`/tax/demo/periods/${period.body.id}/confirm`, { method: 'POST', role: 'ADMIN', household,
       key: confirmKey, body: confirmationBody }), confirmed);
     const audit = await request(`/tax/periods/${period.body.id}/audit`, { role: 'ADMIN', household });
@@ -258,6 +260,15 @@ test('Tax v2 draft lifecycle recalculates fresh Ledger input, refuses stale snap
     });
     assert.equal(returned.status, 200);
     assert.match(returned.headers.get('content-type') ?? '', /spreadsheetml/);
+    const csvReturn = await fetch(`${base}/tax/periods/${period.body.id}/return-draft?format=csv`, {
+      headers: { authorization: `Bearer ${token(household, 'ADMIN')}` },
+    });
+    const csvText = Buffer.from(await csvReturn.arrayBuffer()).toString('utf8');
+    assert.equal(csvReturn.status, 200);
+    assert.match(csvReturn.headers.get('content-type') ?? '', /text\/csv/);
+    assert.equal(csvText.charCodeAt(0), 0xfeff);
+    assert.match(csvText, /BẢN NHÁP/);
+    assert.match(csvText, /sale-/);
     await assert.rejects(() => ledger.recordSale(household, { ...saleTwo, sale_id: `post-confirm-${randomUUID()}` }));
   } finally {
     if (oldEnabled === undefined) delete process.env.TAX_DEMO_ENABLED; else process.env.TAX_DEMO_ENABLED = oldEnabled;
@@ -746,7 +757,7 @@ test('sandbox tax confirmation API checks freshness, stores one demo result and 
     assert.equal(xlsxResponse.status, 200); assert.match(xlsxResponse.headers.get('content-type') ?? '', /spreadsheetml/);
     assert.equal(xlsx.subarray(0,2).toString(), 'PK');
     const sheet = Buffer.from(unzipSync(new Uint8Array(xlsx))['xl/worksheets/sheet1.xml']).toString();
-    assert.match(sheet, /DEMO DRAFT - NOT AN OFFICIAL TAX RETURN/);
+    assert.match(sheet, /BẢN NHÁP \/ DRAFT/);
     assert.equal((await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token('another-house', 'ADMIN')}` } })).status, 404);
     assert.equal((await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token(household, 'OWNER')}` } })).status, 403);
     const alerts = await request('/tax/demo/threshold-alerts', { method: 'POST', household, role: 'ADMIN',
