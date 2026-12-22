@@ -17,6 +17,12 @@ Nhánh `codex/v10-web-demo`; demo chạy với backend NestJS và PostgreSQL san
 | Full dependency audit | 11 dev/tooling advisories (1 low, 10 moderate). `npm audit fix --dry-run` đề xuất thay đổi rộng và chưa xử lý hết advisories; không apply. |
 | `npm ci --no-fund` | PASS; 827 packages installed from existing lockfile; npm reported the same 11 development advisories. |
 
+## Bổ sung export draft BA v2 — 22/12/2026
+
+Sau khi nối UI tới `GET /tax/demo/periods/{period_id}/return-draft?format=pdf|xlsx|csv`, Chrome E2E chạy lại PASS: 11/11 acceptance checks, không có browser exception hoặc lỗi API ngoài HTTP 422 đã dự kiến. Ba file tải về có đúng MIME và phần mở rộng. CSV tải thực tế có UTF-8 BOM, giữ tiếng Việt, `official=false`, nhãn BẢN NHÁP và nguồn `tax/tax-params.v1.json` v2.0 / `2026.2-draft`. Với doanh thu demo 150.000 ₫, file chọn B0, `01/TKN-CNKD`, `S1a-HKD` và `01/BK-STK` theo cấu hình BA.
+
+Backend export tests: 8/8 PASS; build PASS; lint PASS với một cảnh báo Sales `deviceId` có sẵn; production dependency audit 0 vulnerability. Unit coverage xác nhận lựa chọn B0–B3, phương pháp ratio/income, mẫu 01/BK-STK dùng chung, biểu mẫu draft, dữ liệu rỗng/lớn, tiếng Việt, CSV formula guard và giới hạn số nguyên an toàn. Cấu hình BA vẫn `DRAFT_UNVERIFIED`; không có kết quả nào là tờ khai chính thức. CI của các HEAD mới đang được GitHub Actions chạy sau push.
+
 Browser artifacts: [dashboard](../screenshots/01-dashboard.png), [CSV](../screenshots/02-bank.png),
 [snapshot fresh](../screenshots/03-snapshot-fresh.png), [snapshot stale](../screenshots/04-snapshot-stale.png),
 [acceptance 11/11](../screenshots/06-acceptance.png), [industry/tax scope](../screenshots/07-tax-scope.png),
