@@ -12,6 +12,13 @@ async function parameter(): Promise<V2TaxParameter> {
   if (parsed.legacy) throw new Error('v2 fixture expected');
   return parsed;
 }
+async function baParameter(): Promise<V2TaxParameter> {
+  const sourcePath = resolve(__dirname, '../../../../tax/tax-params.v1.json');
+  const parsed = adaptBaTaxParameterV2(JSON.parse(await readFile(sourcePath, 'utf8')) as unknown);
+  assert.equal(parsed.version, '2026.2-draft');
+  assert.equal(parsed.status, 'DRAFT_UNVERIFIED');
+  return parsed;
+}
 async function parameterWithPolicy(overrides: Partial<V2TaxParameter['calculation_policy']>): Promise<V2TaxParameter> {
   const base = await parameter();
   const raw = structuredClone(base.raw) as Record<string, unknown>;
@@ -37,8 +44,8 @@ function expense(id: string, activity_code: string, amount_vnd: number): Expense
   return { id, activity_code, amount_vnd, business_related: true, documented: true, payment_method: 'NON_CASH', status: 'POSTED' };
 }
 
-// TV-01..TV-06 inputs and expected columns are copied from Ngoc Thai's
-// origin/ngoc-thai/BA-lead:docs/test-plan/tax-test-vectors.csv (v1.1 draft).
+// TV-01..TV-06 are copied from the CSV in Ngoc Thai's BA v2.0 branch at
+// e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9. The source remains draft-only.
 test('BA TV-01 through TV-06 draft vectors match configured arithmetic', async () => {
   const params = await parameter();
   const vectors = [
@@ -108,7 +115,7 @@ test('DV-10: discounts, refunds and reversals reduce year-to-date revenue', asyn
 });
 
 test('DV-11: expense qualification uses configured business, evidence and non-cash rules', async () => {
-  const result = calculateDraftTaxV2(await parameter(), input({ pit_method: 'INCOME',
+  const result = calculateDraftTaxV2(await baParameter(), input({ pit_method: 'INCOME',
     period_revenue_events: [sale('service', 'SERVICE', 1_500_000_000)],
     period_expenses: [
       expense('cash-below', 'SERVICE', 4_999_999),
@@ -155,7 +162,7 @@ test('BA activity override exempts agent commission without exempting ordinary r
 });
 
 test('DV-13: duplicate reversals, invalid amounts and unspecified VAT do not produce a result', async () => {
-  const params = await parameter();
+  const params = await baParameter();
   assert.throws(() => calculateDraftTaxV2(params, input({ period_revenue_events: [
     { id: 'cancel', kind: 'CANCELLATION', activity_code: 'SERVICE', amount_vnd: 1, reverses_id: 'sale' },
     { id: 'cancel-2', kind: 'CANCELLATION', activity_code: 'SERVICE', amount_vnd: 1, reverses_id: 'sale' },
@@ -359,15 +366,24 @@ test('DV-19: configurable OTHER mapping is explicit for unallocated revenue and 
   assert.equal(result.activity_lines.find(line => line.industry_group === 'OTHER')?.eligible_expense_ytd_vnd, 1);
 });
 
-test('BA v2 draft: every configured industry group calculates from its own configured rates', async () => {
-  const params = await parameter();
-  const groups = ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER'];
+test('BA v2 draft source JSON: six sector rates drive exact VAT and ratio PIT totals', async () => {
+  const params = await baParameter();
+  const expected = {
+    GOODS_DISTRIBUTION: { vat: 20_000_000, pit: 5_000_000 },
+    SERVICE: { vat: 100_000_000, pit: 20_000_000 },
+    PRODUCTION_TRANSPORT: { vat: 60_000_000, pit: 15_000_000 },
+    RENTAL_AGENT: { vat: 100_000_000, pit: 50_000_000 },
+    DIGITAL_CONTENT: { vat: 100_000_000, pit: 50_000_000 },
+    OTHER: { vat: 40_000_000, pit: 10_000_000 },
+  } as const;
+  const groups = Object.keys(expected) as Array<keyof typeof expected>;
   for (const group of groups) {
     const result = calculateDraftTaxV2(params, input({ period_revenue_events: [sale(`group-${group}`, group, 2_000_000_000)] }));
     const line = result.activity_lines.find(value => value.industry_group === group)!;
     assert.equal(line.revenue_ytd_vnd, 2_000_000_000, group);
-    assert.notEqual(line.vat_ytd_vnd, null, group);
-    assert.ok(line.pit_ytd_vnd > 0, group);
+    assert.equal(line.vat_ytd_vnd, expected[group].vat, `${group} VAT`);
+    assert.equal(line.pit_ytd_vnd, expected[group].pit, `${group} ratio PIT`);
+    assert.equal(result.bracket_code, 'B1', group);
     assert.equal(result.official, false);
   }
 });
