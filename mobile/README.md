@@ -4,7 +4,7 @@ App bán hàng và tính thuế cho hộ kinh doanh, offline-first. Android + iO
 
 | Thành phần | Lựa chọn |
 |---|---|
-| Flutter / Dart | stable 3.47 / Dart 3.13 (`sdk: ^3.12.0`) |
+| Flutter / Dart | Flutter 3.50.4 / Dart 3.13 (`sdk: ^3.12.0`); matches `.github/workflows/mobile.yml` |
 | State | `flutter_riverpod` 3 + `riverpod_annotation`/`riverpod_generator` |
 | Routing | `go_router` |
 | Network | `dio` (`lib/core/network/api_client.dart`) |
