@@ -116,20 +116,22 @@ test('daily profit and cashflow use only authorized household Ledger rows', asyn
       "('00000000-0000-4000-8000-000000000002','report-house-a','2026-12-20','EXPENSE',300)," +
       "('00000000-0000-4000-8000-000000000003','report-house-a','2026-12-20','CASH',1000)," +
       "('00000000-0000-4000-8000-000000000004','report-house-a','2026-12-20','BANK',-100)," +
-      "('00000000-0000-4000-8000-000000000005','report-house-b','2026-12-20','REVENUE',900000);",
+      "('00000000-0000-4000-8000-000000000005','report-house-b','2026-12-20','REVENUE',900000)," +
+      "('00000000-0000-4000-8000-000000000006','report-house-a','2026-12-20','REVENUE',-200)," +
+      "('00000000-0000-4000-8000-000000000007','report-house-a','2026-12-20','CASH',-100);",
   );
   const profit = await get('/reports/daily-profit?date=2026-12-20');
   assert.equal(profit.status, 200);
   assert.deepEqual(profit.body, {
     date: '2026-12-20',
-    revenue_vnd: 1000,
+    revenue_vnd: 800,
     expense_vnd: 300,
-    profit_vnd: 700,
+    profit_vnd: 500,
   });
 
   const cashflow = await get('/reports/cashflow?from=2026-12-20&to=2026-12-20');
   assert.deepEqual(cashflow.body.items, [
-    { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 400 },
+    { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 500 },
   ]);
   const otherHouse = await get(
     '/reports/daily-profit?date=2026-12-20',
