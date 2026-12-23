@@ -24,7 +24,7 @@ ERR = {"model": dict}
     summary="UC-10: đọc ảnh chứng từ thành bản nháp chi phí (chưa ghi sổ)",
     responses={422: ERR, 503: ERR},
 )
-async def expense_ocr(file: UploadFile = File(..., alias="image")):
+async def expense_ocr(file: UploadFile = File(...)):
     """Trả bản nháp để app hiện ở M-53 cạnh ảnh gốc. Không ghi sổ: app phải gọi
     POST /expenses rồi POST /expenses/{id}/confirm sau khi người dùng kiểm tra.
 
