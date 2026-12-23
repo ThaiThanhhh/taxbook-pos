@@ -69,6 +69,18 @@ export interface AuthTokenPair {
   role: AuthRole;
 }
 
+export interface VerifiedLoginTokenPair extends AuthTokenPair {
+  user: AuthUserResponse;
+}
+
+export interface AuthUserResponse {
+  id: string;
+  phone: string;
+  full_name: string;
+  role: AuthRole;
+  householdSetupDone: boolean;
+}
+
 interface OtpContext {
   account: AuthAccount;
   challenge: AuthOtpChallenge;
@@ -136,6 +148,27 @@ export class AuthService {
       accountId: account.id,
       householdId: account.household_id,
       role: account.role,
+    };
+  }
+
+  private createVerifiedUser(
+    account: AuthAccount,
+  ): AuthUserResponse {
+    if (
+      typeof account.full_name !== 'string' ||
+      typeof account.household_setup_done !== 'boolean'
+    ) {
+      throw new ServiceUnavailableException(
+        'Authentication unavailable: required user profile is unavailable',
+      );
+    }
+
+    return {
+      id: account.id,
+      phone: account.phone,
+      full_name: account.full_name,
+      role: account.role,
+      householdSetupDone: account.household_setup_done,
     };
   }
 
@@ -320,7 +353,7 @@ export class AuthService {
 
   async verifyFirebaseOtp(
     dto: VerifyFirebaseOtpDto,
-  ): Promise<AuthTokenPair> {
+  ): Promise<VerifiedLoginTokenPair> {
     const snapshot =
       await this.accounts.withTransaction(
         async (tx) => {
@@ -399,6 +432,11 @@ export class AuthService {
             return null;
           }
 
+          // Profile data is mandatory only for the OTP login response.
+          // Validate it before consuming the challenge or creating a session
+          // so a missing household profile rolls the transaction back.
+          const user = this.createVerifiedUser(account);
+
           const consumed =
             await this.challenges.consumeChallenge(
               tx,
@@ -427,11 +465,14 @@ export class AuthService {
             );
           }
 
-          return this.issuePair(
-            account,
-            session,
-            refresh.raw,
-          );
+          return {
+            ...this.issuePair(
+              account,
+              session,
+              refresh.raw,
+            ),
+            user,
+          };
         },
       );
 

@@ -11,6 +11,8 @@ import { CatalogModule } from './modules/catalog/catalog.module';
 
 import { InvoiceModule } from './modules/invoice/invoice.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { HouseholdController } from './modules/households/household.controller';
+import { HouseholdService } from './modules/households/household.service';
 @Module({
   imports: [
     LedgerModule,
@@ -20,7 +22,7 @@ import { AuthModule } from './modules/auth/auth.module';
     InvoiceModule,
     AuthModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
+  controllers: [AppController, HouseholdController],
+  providers: [AppService, HouseholdService],
 })
 export class AppModule {}

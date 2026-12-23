@@ -1,4 +1,5 @@
 import 'package:dt13_pos/features/auth/domain/entities/auth_user.dart';
+import 'package:uuid/uuid.dart';
 
 /// Phiên đăng nhập: cặp token + hạn của access token + user (cache cục bộ).
 final class AuthSession {
@@ -7,7 +8,18 @@ final class AuthSession {
     required this.refreshToken,
     required this.expiresAt,
     required this.user,
-  }) : assert(expiresAt.isUtc, 'expiresAt phải là UTC');
+    this.householdId,
+    this.role,
+    this.rotationPending = false,
+    String? loginId,
+  }) : loginId = loginId ?? const Uuid().v4(),
+       assert(expiresAt.isUtc, 'expiresAt phải là UTC');
+
+  /// Local login generation. Unlike JWT sid, survives token rotation.
+  final String loginId;
+  final String? householdId;
+  final String? role;
+  final bool rotationPending;
 
   final String accessToken;
   final String refreshToken;
@@ -28,7 +40,14 @@ final class AuthSession {
     String? refreshToken,
     DateTime? expiresAt,
     AuthUser? user,
+    String? householdId,
+    String? role,
+    bool? rotationPending,
   }) => AuthSession(
+    loginId: loginId,
+    householdId: householdId ?? this.householdId,
+    role: role ?? this.role,
+    rotationPending: rotationPending ?? this.rotationPending,
     accessToken: accessToken ?? this.accessToken,
     refreshToken: refreshToken ?? this.refreshToken,
     expiresAt: expiresAt ?? this.expiresAt,

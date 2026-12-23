@@ -32,6 +32,47 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /households/me:
+    get:
+      tags: [Households]
+      summary: Read the active owner's household
+      responses:
+        '200':
+          description: Current household profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseholdProfile' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /households/me/onboarding:
+    put:
+      tags: [Households]
+      summary: Complete onboarding once as the active owner
+      description: Valid retries return the current profile without editing it. Text is trimmed; blank or omitted optional fields become null on first completion.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [shop_name, sector_code]
+              properties:
+                shop_name: { type: string, minLength: 1, maxLength: 200 }
+                address: { type: string, nullable: true, maxLength: 500 }
+                business_phone: { type: string, nullable: true, pattern: '^(0[0-9]{9})?$' }
+                sector_code: { $ref: '#/components/schemas/HouseholdSector' }
+      responses:
+        '200':
+          description: Current household profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseholdProfile' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /auth/login:
     post:
       tags: [Auth]
@@ -1038,6 +1079,23 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
   schemas:
+    HouseholdSector:
+      type: string
+      enum: [GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT, RENTAL_AGENT, DIGITAL_CONTENT]
+    HouseholdProfile:
+      type: object
+      required: [household_id, owner_name, shop_name, address, business_phone, tax_code, sector_code, onboarding_completed_at, household_setup_done, updated_at]
+      properties:
+        household_id: { type: string }
+        owner_name: { type: string }
+        shop_name: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+        business_phone: { type: string, nullable: true }
+        tax_code: { type: string, nullable: true }
+        sector_code: { type: string, nullable: true }
+        onboarding_completed_at: { type: string, format: date-time, nullable: true }
+        household_setup_done: { type: boolean }
+        updated_at: { type: string, format: date-time }
     ErrorEnvelope:
       type: object
       required: [error]

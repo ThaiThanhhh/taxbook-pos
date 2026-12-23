@@ -10,6 +10,7 @@ import {
 import {
   AuthService,
   type AuthTokenPair,
+  type VerifiedLoginTokenPair,
 } from './auth.service';
 
 import {
@@ -28,7 +29,8 @@ export class AuthController {
   ) {}
 
   private mapTokenResponse(
-    pair: AuthTokenPair,
+    pair: AuthTokenPair | VerifiedLoginTokenPair,
+    includeUser = false,
   ) {
     const {
       accessValue: access_token,
@@ -38,13 +40,23 @@ export class AuthController {
       role,
     } = pair;
 
-    return {
+    const response = {
       access_token,
       refresh_token,
       expires_in,
       household_id,
       role,
     };
+
+    if (!includeUser) {
+      return response;
+    }
+
+    if (!('user' in pair)) {
+      throw new Error('Verified login user data is unavailable');
+    }
+
+    return { ...response, user: pair.user };
   }
 
   @Post('login')
@@ -79,7 +91,7 @@ export class AuthController {
     const result =
       await this.auth.verifyFirebaseOtp(dto);
 
-    return this.mapTokenResponse(result);
+    return this.mapTokenResponse(result, true);
   }
 
   @Post('refresh')

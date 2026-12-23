@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:dt13_pos/features/auth/data/auth_api.dart';
 import 'package:dt13_pos/features/auth/data/auth_failure_mapper.dart';
 import 'package:dt13_pos/features/auth/data/dto/auth_dtos.dart';
+import 'package:dt13_pos/features/auth/domain/entities/access_identity.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/auth_repository.dart';
@@ -78,14 +79,47 @@ final class AuthRepositoryImpl implements AuthRepository {
   });
 
   @override
-  Future<AuthSession> refresh(AuthSession current) => _guard(() async {
-    final r = await _api.refresh(current.refreshToken);
-    return current.copyWith(
-      accessToken: r.accessToken,
-      refreshToken: r.refreshToken,
-      expiresAt: _nowUtc().add(Duration(seconds: r.expiresIn)),
-    );
-  });
+  Future<AuthSession> refresh(AuthSession current) async {
+    if (current.rotationPending) throw const RotationUncertain();
+    final old = accessIdentity(current.accessToken);
+    if (old == null ||
+        old.role == null ||
+        old.account != current.user.id ||
+        (current.householdId != null && old.household != current.householdId) ||
+        (current.role != null && old.role != current.role) ||
+        (old.role == 'OWNER') != current.user.isOwner) {
+      throw const SessionChanged();
+    }
+    try {
+      final r = await _api.refresh(current.refreshToken);
+      final next = accessIdentity(r.accessToken);
+      if (next != old ||
+          r.householdId != old.household ||
+          r.role != old.role ||
+          current.refreshToken == r.refreshToken ||
+          current.accessToken == r.accessToken) {
+        throw const SessionChanged();
+      }
+      return current.copyWith(
+        householdId: r.householdId,
+        role: r.role,
+        accessToken: r.accessToken,
+        refreshToken: r.refreshToken,
+        expiresAt: _nowUtc().add(Duration(seconds: r.expiresIn)),
+      );
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) throw const SessionExpired();
+      if ((e.response?.statusCode ?? 0) >= 500) {
+        throw const RefreshServerFailure();
+      }
+      if (e.type == DioExceptionType.connectionError) {
+        throw const Offline();
+      }
+      throw const RotationUncertain();
+    } on FormatException {
+      throw const RotationUncertain();
+    }
+  }
 
   @override
   Future<void> logout(String refreshToken) =>

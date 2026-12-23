@@ -16,7 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 /// Bước cuối luồng đăng ký: điền tên chủ hộ + tên quán + địa chỉ + ngành.
-/// Trỏ route `/register/info`. Tiếp tục → `register()` → `/pos`.
+/// Trỏ route `/register/info`. Firebase chỉ nhập họ tên và điều khoản.
 class RegisterInfoPage extends ConsumerStatefulWidget {
   const RegisterInfoPage({super.key});
 
@@ -101,7 +101,9 @@ class _RegisterInfoPageState extends ConsumerState<RegisterInfoPage> {
                     Semantics(
                       header: true,
                       child: Text(
-                        'Thông tin quán',
+                        s.requiresShopInfo
+                            ? 'Thông tin quán'
+                            : 'Thông tin chủ hộ',
                         style: AppTypography.headlineSmall.copyWith(
                           fontWeight: FontWeight.w700,
                           color: AppColors.ink,
@@ -110,7 +112,9 @@ class _RegisterInfoPageState extends ConsumerState<RegisterInfoPage> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Điền thêm vài thông tin để bắt đầu bán hàng',
+                      s.requiresShopInfo
+                          ? 'Điền thêm vài thông tin để bắt đầu bán hàng'
+                          : 'Nhập họ tên để tạo tài khoản. Thông tin quán sẽ được khai báo sau.',
                       style: AppTypography.bodyMedium.copyWith(
                         color: AppColors.muted,
                       ),
@@ -126,46 +130,62 @@ class _RegisterInfoPageState extends ConsumerState<RegisterInfoPage> {
                       errorText: nameError,
                       onChanged: controller.setFullName,
                     ),
-                    LabeledField(
-                      fieldKey: const ValueKey('field-shopname'),
-                      label: 'Tên quán *',
-                      controller: _shop,
-                      focusNode: _shopFocus,
-                      textCapitalization: TextCapitalization.sentences,
-                      inputFormatters: [LengthLimitingTextInputFormatter(60)],
-                      errorText: shopError,
-                      onChanged: controller.setShopName,
-                    ),
-                    LabeledField(
-                      fieldKey: const ValueKey('field-address'),
-                      label: 'Địa chỉ (không bắt buộc)',
-                      controller: _address,
-                      focusNode: _addressFocus,
-                      textCapitalization: TextCapitalization.sentences,
-                      textInputAction: TextInputAction.done,
-                      inputFormatters: [LengthLimitingTextInputFormatter(120)],
-                      onChanged: controller.setAddress,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Ngành hàng',
-                      style: AppTypography.bodyMedium.copyWith(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.muted,
+                    if (s.requiresShopInfo) ...[
+                      LabeledField(
+                        fieldKey: const ValueKey('field-shopname'),
+                        label: 'Tên quán *',
+                        controller: _shop,
+                        focusNode: _shopFocus,
+                        textCapitalization: TextCapitalization.sentences,
+                        inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                        errorText: shopError,
+                        onChanged: controller.setShopName,
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    _IndustryPicker(
-                      selected: s.industry,
-                      onChanged: controller.setIndustry,
-                    ),
-                    const SizedBox(height: 16),
+                      LabeledField(
+                        fieldKey: const ValueKey('field-address'),
+                        label: 'Địa chỉ (không bắt buộc)',
+                        controller: _address,
+                        focusNode: _addressFocus,
+                        textCapitalization: TextCapitalization.sentences,
+                        textInputAction: TextInputAction.done,
+                        inputFormatters: [
+                          LengthLimitingTextInputFormatter(120),
+                        ],
+                        onChanged: controller.setAddress,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Ngành hàng',
+                        style: AppTypography.bodyMedium.copyWith(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.muted,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _IndustryPicker(
+                        selected: s.industry,
+                        onChanged: controller.setIndustry,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     TermsRow(
                       checked: s.accepted,
                       onChanged: controller.setAccepted,
                       onOpenTerms: () => context.push(AppRoutes.support),
                     ),
+                    if (s.restartRequired) ...[
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: s.busy
+                            ? null
+                            : () {
+                                controller.restartFirebase();
+                                context.go(AppRoutes.authRegister);
+                              },
+                        child: const Text('Quay lại đăng ký'),
+                      ),
+                    ],
                     if (s.failure != null) ...[
                       const SizedBox(height: 8),
                       Semantics(
