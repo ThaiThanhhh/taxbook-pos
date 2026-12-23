@@ -1834,7 +1834,7 @@ components:
   schemas:
     HouseholdSector:
       type: string
-      enum: [GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT, RENTAL_AGENT, DIGITAL_CONTENT]
+      enum: [GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT, RENTAL_AGENT, DIGITAL_CONTENT, OTHER]
     HouseholdProfile:
       type: object
       required: [household_id, owner_name, shop_name, address, business_phone, tax_code, sector_code, onboarding_completed_at, household_setup_done, updated_at]

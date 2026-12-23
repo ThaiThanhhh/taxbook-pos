@@ -18,6 +18,7 @@ let db: PGlite;
 let app: INestApplication;
 const owner = randomUUID();
 const other = randomUUID();
+const third = randomUUID();
 const secret = randomUUID();
 const path = '/api/v1/households/me';
 const body = {
@@ -56,12 +57,14 @@ before(async () => {
     '012_auth',
     '013_auth_firebase',
     '014_auth_registration_households',
+    '015_household_other_sector',
   ]) {
     await db.exec(await readFile('migrations/' + name + '.sql', 'utf8'));
   }
   for (const [id, household, phone] of [
     [owner, 'one', '0900000001'],
     [other, 'two', '0900000002'],
+    [third, 'three', '0900000003'],
   ]) {
     await db.query(
       `INSERT INTO auth_accounts(id, household_id, phone, pin_hash, role, full_name, terms_accepted_at)
@@ -133,7 +136,7 @@ for (const invalid of [
   { address: 'x'.repeat(501) },
   { business_phone: '1234567890' },
   { business_phone: '0123' },
-  { sector_code: 'OTHER' },
+  { sector_code: 'UNKNOWN' },
   { sector_code: null },
   ...[
     'household_id',
@@ -166,6 +169,14 @@ test('rolls back a failure after UPDATE', async () => {
     await db.exec('DROP TRIGGER fail_setup ON households');
   }
   assert.equal((await get().expect(200)).body.household_setup_done, false);
+});
+test('onboarding accepts OTHER as a configured sixth household sector', async () => {
+  const { body: saved } = await put(
+    { ...body, sector_code: 'OTHER' },
+    token('three', 'OWNER', third),
+  ).expect(200);
+  assert.equal(saved.sector_code, 'OTHER');
+  assert.equal(saved.household_setup_done, true);
 });
 test('normalizes blanks and serializes competing completions', async () => {
   const jwt = token('two', 'OWNER', other);

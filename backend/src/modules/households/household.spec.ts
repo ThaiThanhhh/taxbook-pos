@@ -10,6 +10,7 @@ describe('OnboardingDto', () => {
     'PRODUCTION_TRANSPORT',
     'RENTAL_AGENT',
     'DIGITAL_CONTENT',
+    'OTHER',
   ])('accepts %s and trims before checking character limits', (sector_code) => {
     const dto = plainToInstance(OnboardingDto, {
       shop_name: ' ' + '😀'.repeat(200) + ' ',
