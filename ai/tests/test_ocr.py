@@ -54,7 +54,7 @@ def test_ocr_engine_failure_returns_provider_unavailable():
         files = {"file": ("invoice.jpg", b"fake", "image/jpeg")}
         response = client.post("/ai/expense-ocr", files=files)
     assert response.status_code == 503
-    assert response.json()["code"] == "PROVIDER_UNAVAILABLE"
+    assert response.json()["error"]["code"] == "PROVIDER_UNAVAILABLE"
 
 
 def _sharp_quality():

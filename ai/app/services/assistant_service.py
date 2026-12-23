@@ -211,6 +211,41 @@ class LedgerAssistantService:
         result.setdefault("suggested_questions", cls.suggestions()[:3])
         if result.get("period") is None and result["sources"] and intent in {"PROFIT", "REVENUE_EXPENSE", "TOP_PRODUCTS", "CASHFLOW"}:
             result["period"] = scope.as_dict()
+        return cls._to_contract(result)
+
+    # ---- hình dạng theo api/openapi.yaml (AskResponse, AnswerSource) ------ #
+    SOURCE_FIELDS = {
+        "REPORT": ["revenue_vnd", "expense_vnd", "profit_vnd"],
+        "LEDGER": ["amount_vnd"],
+        "CASHFLOW": ["inflow_vnd", "outflow_vnd"],
+        "TAX_PERIOD": ["revenue_vnd", "vat_vnd", "pit_vnd", "status"],
+        "TAX_PARAMS": ["threshold_vnd", "rates"],
+        "REMINDER": ["title", "due_date"],
+        "REGULATION": ["content"],
+    }
+
+    @classmethod
+    def _to_contract(cls, result: dict) -> dict:
+        """Thêm các trường bắt buộc theo hợp đồng: refused, refusal_reason, sources[].id, sources[].fields."""
+        if result["intent"] == "TOP_PRODUCTS":
+            fields_override = ["name", "qty", "revenue_vnd"]
+        else:
+            fields_override = None
+        for src in result["sources"]:
+            p = src.get("params") or {}
+            if "id" not in src:
+                if p.get("period_id") or p.get("id") or p.get("version"):
+                    src["id"] = str(p.get("period_id") or p.get("id") or p.get("version"))
+                elif p.get("from"):
+                    src["id"] = f"{src['type'].lower()}:{p['from']}:{p.get('to', p['from'])}"
+                else:
+                    src["id"] = src["type"].lower()
+            if "fields" not in src:
+                src["fields"] = list(fields_override if fields_override and src["type"] == "REPORT"
+                                     else cls.SOURCE_FIELDS.get(src["type"], []))
+        refused = result["status"] in ("NO_DATA", "OUT_OF_SCOPE")
+        result["refused"] = refused
+        result["refusal_reason"] = result["answer"] if refused else None
         return result
 
     # ---- khoảng thời gian chưa tới -------------------------------------- #
