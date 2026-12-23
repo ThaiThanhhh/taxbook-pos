@@ -102,15 +102,21 @@ final class AuthRepositoryImpl implements AuthRepository {
   });
 
   @override
-  Future<void> confirmPinReset({
+  Future<AuthSession> confirmPinReset({
     required String phone,
     required String otp,
     required String newPin,
-  }) => _guard(
-    () => _api.confirmPinReset(
+  }) => _guard(() async {
+    final r = await _api.confirmPinReset(
       PinResetConfirmDto(phone: phone, otp: otp, newPin: newPin),
-    ),
-  );
+    );
+    return AuthSession(
+      accessToken: r.accessToken,
+      refreshToken: r.refreshToken,
+      expiresAt: _nowUtc().add(Duration(seconds: r.expiresIn)),
+      user: r.user.toDomain(),
+    );
+  });
 
   @override
   Future<void> changePin(

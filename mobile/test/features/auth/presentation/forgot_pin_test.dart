@@ -61,8 +61,9 @@ void main() {
     addTearDown(container.dispose);
 
     final router = GoRouter(
-      initialLocation: AppRoutes.login,
+      initialLocation: AppRoutes.authLogin,
       routes: [
+        GoRoute(path: AppRoutes.authLogin, builder: (_, _) => _stub('LOGIN')),
         GoRoute(path: AppRoutes.login, builder: (_, _) => _stub('LOGIN')),
         GoRoute(
           path: AppRoutes.pinForgot,
@@ -209,7 +210,7 @@ void main() {
         await unmount(t);
       });
 
-      testWidgets('luồng hoàn chỉnh: PIN mới → toast → /login', (t) async {
+      testWidgets('luồng hoàn chỉnh: PIN mới → toast → /auth/login', (t) async {
         await buildApp(t);
         // Bước 1 → 2
         await t.tap(find.text('Gửi mã xác nhận'));

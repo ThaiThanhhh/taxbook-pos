@@ -230,7 +230,7 @@ class FakeAuthRepository implements AuthRepository {
   /// Kiểm PIN mới TRƯỚC mã (như máy chủ kiểm dữ liệu gửi lên trước): PIN yếu
   /// thì mã chưa bị tiêu hao.
   @override
-  Future<void> confirmPinReset({
+  Future<AuthSession> confirmPinReset({
     required String phone,
     required String otp,
     required String newPin,
@@ -243,6 +243,14 @@ class FakeAuthRepository implements AuthRepository {
     _checkOtp(otp);
     _pinsSet(phone, newPin);
     await _persist();
+    return _newSession(
+      AuthUser(
+        id: 'fake-user-$phone',
+        phone: phone,
+        fullName: _accounts[phone]!.fullName,
+        householdSetupDone: _accounts[phone]!.setupDone,
+      ),
+    );
   }
 
   @override
