@@ -18,16 +18,31 @@ class _CapturingLedgerRepository extends LedgerRepository {
 
   LedgerEntry? createdEntry;
   String? confirmedExpenseId;
+  final List<String> createKeys = [];
+  final List<String> confirmKeys = [];
+  bool failCreateOnce = false;
 
   @override
-  Future<String> createOcrExpense(LedgerEntry entry) async {
+  Future<String> createOcrExpense(
+    LedgerEntry entry, {
+    required String idempotencyKey,
+  }) async {
     createdEntry = entry;
+    createKeys.add(idempotencyKey);
+    if (failCreateOnce) {
+      failCreateOnce = false;
+      throw const LedgerException('temporary failure');
+    }
     return 'expense-1';
   }
 
   @override
-  Future<void> confirmExpense(String expenseId) async {
+  Future<void> confirmExpense(
+    String expenseId, {
+    required String idempotencyKey,
+  }) async {
     confirmedExpenseId = expenseId;
+    confirmKeys.add(idempotencyKey);
   }
 }
 
@@ -120,5 +135,47 @@ void main() {
     expect(entry.category, 'Văn phòng phẩm');
     expect(entry.note, '0123456789');
     expect(repository.confirmedExpenseId, 'expense-1');
+    expect(repository.createKeys.single, isNotEmpty);
+    expect(repository.confirmKeys.single, isNotEmpty);
+    expect(repository.createKeys.single, isNot(repository.confirmKeys.single));
+  });
+
+  testWidgets('giữ nguyên idempotency key khi tạo chi phí được retry', (
+    tester,
+  ) async {
+    repository.failCreateOnce = true;
+    await tester.pumpWidget(buildScreen());
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byType(DropdownButtonFormField<String>),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Văn phòng phẩm').last);
+    await tester.pumpAndSettle();
+
+    final submit = find.text('Xác nhận & Ghi sổ chi phí');
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    // The first request fails and shows a SnackBar above the bottom action.
+    // Let it dismiss before tapping the retry button to avoid hitting the
+    // transient overlay instead of the button.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      submit,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+
+    expect(repository.createKeys, hasLength(2));
+    expect(repository.createKeys.first, repository.createKeys.last);
   });
 }

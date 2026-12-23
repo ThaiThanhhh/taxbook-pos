@@ -1,9 +1,12 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dt13_pos/core/ports/id_generator.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/utils/system_clock.dart';
+import 'package:dt13_pos/core/utils/uuid_v7_id_generator.dart';
 import 'package:dt13_pos/features/assistant/domain/ocr_invoice_result.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
@@ -42,11 +45,15 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
   late final TextEditingController taxCodeController;
   late final TextEditingController invoiceDateController;
   late final TextEditingController totalAmountController;
+  late final IdGenerator _ids;
+  String? _createExpenseKey;
+  String? _confirmExpenseKey;
   String? _pendingExpenseId;
 
   @override
   void initState() {
     super.initState();
+    _ids = UuidV7IdGenerator(ref.read(clockProvider));
     final initialState = ref.read(
       ocrConfirmationFormProvider(widget.initialData),
     );
@@ -393,14 +400,22 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
     try {
       final repository = ref.read(ledgerRepositoryProvider);
       if (_pendingExpenseId == null) {
-        final expenseId = await repository.createOcrExpense(entry);
+        _createExpenseKey ??= _ids.newId();
+        final expenseId = await repository.createOcrExpense(
+          entry,
+          idempotencyKey: _createExpenseKey!,
+        );
         if (mounted) {
           setState(() => _pendingExpenseId = expenseId);
         } else {
           _pendingExpenseId = expenseId;
         }
       }
-      await repository.confirmExpense(_pendingExpenseId!);
+      _confirmExpenseKey ??= _ids.newId();
+      await repository.confirmExpense(
+        _pendingExpenseId!,
+        idempotencyKey: _confirmExpenseKey!,
+      );
 
       final entryDate = DateTime.parse(entry.entryDate);
       ref.invalidate(

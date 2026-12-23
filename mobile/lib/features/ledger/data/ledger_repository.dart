@@ -16,10 +16,11 @@ class LedgerException implements Exception {
 }
 
 class LedgerPage {
-  const LedgerPage({required this.items, required this.hasMore});
+  const LedgerPage({required this.items, required this.nextCursor});
 
   final List<LedgerEntry> items;
-  final bool hasMore;
+  final String? nextCursor;
+  bool get hasMore => nextCursor != null;
 }
 
 class LedgerRepository {
@@ -34,8 +35,10 @@ class LedgerRepository {
     DateTime? from,
     DateTime? to,
     int limit = pageSize,
+    String? cursor,
   }) async {
     final queryParams = <String, dynamic>{'limit': limit};
+    if (cursor != null && cursor.isNotEmpty) queryParams['cursor'] = cursor;
     if (book != null && book.isNotEmpty) queryParams['book'] = book;
     if (from != null) queryParams['from'] = _apiDate.format(from);
     if (to != null) queryParams['to'] = _apiDate.format(to);
@@ -46,7 +49,9 @@ class LedgerRepository {
         queryParameters: queryParams,
       );
       final data = response.data;
-      if (data == null || !data.containsKey('items')) {
+      if (data == null ||
+          !data.containsKey('items') ||
+          !data.containsKey('next_cursor')) {
         throw const LedgerException(
           'Phản hồi thiếu trường bắt buộc',
           kind: LedgerErrorKind.other,
@@ -57,8 +62,11 @@ class LedgerRepository {
           .map((e) => LedgerEntry.fromJson(e as Map<String, dynamic>))
           .toList();
       final nextCursor = data['next_cursor'];
+      if (nextCursor != null && nextCursor is! String) {
+        throw const LedgerException('Cursor phân trang không hợp lệ.');
+      }
 
-      return LedgerPage(items: items, hasMore: nextCursor != null);
+      return LedgerPage(items: items, nextCursor: nextCursor as String?);
     } on DioException catch (e) {
       if (e.type == DioExceptionType.connectionError ||
           e.type == DioExceptionType.connectionTimeout) {
@@ -93,7 +101,10 @@ class LedgerRepository {
     }
   }
 
-  Future<String> createOcrExpense(LedgerEntry entry) async {
+  Future<String> createOcrExpense(
+    LedgerEntry entry, {
+    required String idempotencyKey,
+  }) async {
     final category = entry.category;
     if (category == null || category.isEmpty) {
       throw const LedgerException(
@@ -111,6 +122,7 @@ class LedgerRepository {
           'category': category,
           'source': 'OCR',
         },
+        options: Options(headers: {'Idempotency-Key': idempotencyKey}),
       );
       final expenseId = response.data?['id'];
       if (expenseId is! String || expenseId.isEmpty) {
@@ -125,9 +137,15 @@ class LedgerRepository {
     }
   }
 
-  Future<void> confirmExpense(String expenseId) async {
+  Future<void> confirmExpense(
+    String expenseId, {
+    required String idempotencyKey,
+  }) async {
     try {
-      await _api.post<void>('/expenses/$expenseId/confirm');
+      await _api.post<void>(
+        '/expenses/$expenseId/confirm',
+        options: Options(headers: {'Idempotency-Key': idempotencyKey}),
+      );
     } on DioException catch (e) {
       throw _toLedgerException(e);
     }

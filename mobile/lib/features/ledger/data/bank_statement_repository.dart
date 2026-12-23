@@ -1,17 +1,25 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:dt13_pos/core/db/app_database_provider.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/core/network/network_providers.dart';
+import 'package:dt13_pos/features/ledger/data/bank_match_outbox.dart';
 import 'package:dt13_pos/features/ledger/domain/bank_statement_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class BankStatementRepository {
-  BankStatementRepository(this._api);
+  BankStatementRepository(this._api, {this.outbox, DateTime Function()? nowUtc})
+    : _nowUtc = nowUtc ?? DateTime.now;
 
   final ApiClient _api;
+  final BankMatchOutbox? outbox;
+  final DateTime Function() _nowUtc;
   final Map<String, BankLine> _knownLines = {};
+  final Set<String> _serverKnownIds = {};
   final List<BankLine> _offlineLines = _demoLines();
+  Future<void>? _flushInFlight;
 
   Future<BankImportResult> importCsv(Uint8List bytes, String filename) async {
     try {
@@ -48,6 +56,7 @@ class BankStatementRepository {
 
   Future<BankStatementMatchResult> listMatches({String? status}) async {
     try {
+      await flushPendingActions();
       final response = await _api.get<Map<String, dynamic>>(
         '/bank-statements/matches',
         queryParameters: status == null ? null : {'status': status},
@@ -66,6 +75,7 @@ class BankStatementRepository {
           .toList(growable: false);
       for (final item in items) {
         _knownLines[item.id] = item;
+        _serverKnownIds.add(item.id);
       }
       return BankStatementMatchResult(items: items, isOfflineFallback: false);
     } on DioException catch (error) {
@@ -80,7 +90,11 @@ class BankStatementRepository {
     }
   }
 
-  Future<BankLine> matchLine(String lineId, {required bool matched}) async {
+  Future<BankLine> matchLine(
+    String lineId, {
+    required bool matched,
+    required String idempotencyKey,
+  }) async {
     final line = _knownLines[lineId];
     if (line == null) {
       throw StateError('Không tìm thấy dòng sao kê cần đối soát.');
@@ -91,10 +105,12 @@ class BankStatementRepository {
       throw StateError('Dòng sao kê chưa có bút toán gợi ý để chốt khớp.');
     }
 
+    final payload = {'action': action, if (matched) 'ledger_id': ledgerId};
     try {
       final response = await _api.post<Map<String, dynamic>>(
         '/bank-statements/${Uri.encodeComponent(lineId)}/match',
-        data: {'action': action, if (matched) 'ledger_id': ledgerId},
+        data: payload,
+        options: Options(headers: {'Idempotency-Key': idempotencyKey}),
       );
       final data = response.data;
       if (data == null) {
@@ -104,8 +120,66 @@ class BankStatementRepository {
       _knownLines[lineId] = updated;
       return updated;
     } on DioException catch (error) {
-      if (!_shouldUseOfflineFallback(error)) rethrow;
-      return _updateLineLocally(lineId, line, matched: matched);
+      final queue = outbox;
+      if (queue == null || !_serverKnownIds.contains(lineId) ||
+          !_shouldUseOfflineFallback(error)) rethrow;
+      await queue.enqueue(
+        idempotencyKey: idempotencyKey,
+        lineId: lineId,
+        payloadJson: jsonEncode(payload),
+        createdAt: _nowUtc().toUtc().toIso8601String(),
+      );
+      final pending = line.copyWith(syncPending: true);
+      _knownLines[lineId] = pending;
+      return pending;
+    }
+  }
+
+  /// Replay is safe across restarts: the saved request body and key are reused.
+  /// Retryable failures remain queued; terminal conflicts are retained for review.
+  Future<void> flushPendingActions() async {
+    final inFlight = _flushInFlight;
+    if (inFlight != null) return inFlight;
+    final work = _drainPendingActions();
+    _flushInFlight = work;
+    try {
+      await work;
+    } finally {
+      _flushInFlight = null;
+    }
+  }
+
+  bool isServerKnown(String lineId) => _serverKnownIds.contains(lineId);
+
+  Future<void> _drainPendingActions() async {
+    final queue = outbox;
+    if (queue == null) return;
+    for (final action in await queue.takePending()) {
+      try {
+        final response = await _api.post<Map<String, dynamic>>(
+          '/bank-statements/${Uri.encodeComponent(action.lineId)}/match',
+          data: jsonDecode(action.payloadJson),
+          options: Options(
+            headers: {'Idempotency-Key': action.idempotencyKey},
+          ),
+        );
+        if (response.data == null) break;
+        final updated = BankLine.fromJson(response.data!);
+        _knownLines[action.lineId] = updated;
+        await queue.markDone(action.idempotencyKey);
+      } on DioException catch (error) {
+        final status = error.response?.statusCode;
+        if (status == 400 || status == 404 || status == 409 || status == 422) {
+          await queue.markConflict(
+            action.idempotencyKey,
+            'http_$status',
+          );
+          continue;
+        }
+        break;
+      } on FormatException {
+        break;
+      }
     }
   }
 
@@ -140,7 +214,7 @@ class BankStatementRepository {
 
   bool _shouldUseOfflineFallback(DioException error) {
     final statusCode = error.response?.statusCode;
-    return statusCode == null ||
+    return statusCode == null || statusCode == 408 || statusCode == 429 ||
         statusCode >= 500 ||
         error.type == DioExceptionType.connectionError ||
         error.type == DioExceptionType.connectionTimeout ||
@@ -182,7 +256,10 @@ List<BankLine> _demoLines() {
 final bankStatementRepositoryProvider = Provider<BankStatementRepository>((
   ref,
 ) {
-  return BankStatementRepository(ref.watch(apiClientProvider));
+  return BankStatementRepository(
+    ref.watch(apiClientProvider),
+    outbox: BankMatchOutbox(ref.watch(appDatabaseProvider)),
+  );
 });
 
 final bankStatementMatchesProvider =
