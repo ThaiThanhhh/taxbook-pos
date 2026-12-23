@@ -71,7 +71,7 @@ function createFixture(overrides: Record<string, unknown> = {}) {
 
   const credentials = {
     createRefreshCredential: jest.fn().mockReturnValue({
-      raw: 'refresh-raw',
+      raw: 'fake-rotated-credential',
       digest: 'refresh-digest',
     }),
     hashRefreshCredential: jest.fn().mockReturnValue('refresh-hash'),
@@ -112,12 +112,12 @@ describe('AuthService token pair separation', () => {
     const fixture = createFixture();
 
     const result = await fixture.service.refresh({
-      refresh_token: 'refresh-raw',
+      refresh_token: 'fake-original-credential',
     });
 
     expect(result).toEqual({
       accessValue: 'access-value',
-      refreshValue: 'refresh-raw',
+      refreshValue: 'fake-rotated-credential',
       expiresIn: 900,
       accountId: 'account-1',
       householdId: 'household-1',
@@ -135,7 +135,7 @@ describe('AuthService token pair separation', () => {
     await expect(
       fixture.service.verifyFirebaseOtp({
         challenge_id: 'challenge-1',
-        firebase_id_token: 'firebase-id-token',
+        firebase_id_token: 'fake-firebase-proof',
       }),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
 

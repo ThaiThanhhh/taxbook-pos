@@ -32,7 +32,7 @@ class _PhoneAuthFake implements PhoneOtpService {
     verificationId: 'verification-1',
     resendToken: 42,
   );
-  String? token = 'firebase-id-token';
+  String? token = 'fake-firebase-proof';
   void Function()? onStart;
   int starts = 0;
   int codeVerifications = 0;
@@ -382,7 +382,7 @@ void main() {
 
     expect(h.phoneAuth.codeVerifications, 1);
     expect(h.verifyBody?['challenge_id'], attempt.challenge.challengeId);
-    expect(h.verifyBody?['firebase_id_token'], 'firebase-id-token');
+    expect(h.verifyBody?['firebase_id_token'], 'fake-firebase-proof');
     expect(session.user.id, 'account-1');
     expect(session.user.phone, '0901234567');
     expect(session.user.fullName, 'Test User');

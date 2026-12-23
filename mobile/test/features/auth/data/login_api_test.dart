@@ -65,7 +65,7 @@ void main() {
 
     final result = await api.verifyOtp(
       challengeId: 'challenge-1',
-      firebaseIdToken: 'firebase-id-token',
+      firebaseIdToken: 'fake-firebase-proof',
     );
     final session = result.toSession(DateTime.utc(2026, 12, 22));
 

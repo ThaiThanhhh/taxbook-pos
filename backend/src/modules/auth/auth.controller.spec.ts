@@ -5,9 +5,10 @@ import type {
   VerifiedLoginTokenPair,
 } from './auth.service';
 
-const tokenPair: AuthTokenPair = {
-  accessValue: 'access-credential',
-  refreshValue: 'refresh-credential',
+const testProof = 'fake-firebase-proof';
+const testPair: AuthTokenPair = {
+  accessValue: 'fake-access-credential',
+  refreshValue: 'fake-rotated-credential',
   expiresIn: 900,
   accountId: 'account-1',
   householdId: 'household-1',
@@ -15,7 +16,7 @@ const tokenPair: AuthTokenPair = {
 };
 
 const verifiedPair: VerifiedLoginTokenPair = {
-  ...tokenPair,
+  ...testPair,
   user: {
     id: 'account-1',
     phone: '0901234567',
@@ -36,12 +37,12 @@ describe('AuthController response contracts', () => {
 
     const response = await controller.verifyOtp({
       challenge_id: 'challenge-1',
-      firebase_id_token: 'firebase-id-token',
+      firebase_id_token: testProof,
     });
 
     expect(response).toEqual({
-      access_token: verifiedPair.accessValue,
-      refresh_token: verifiedPair.refreshValue,
+      access_token: testPair.accessValue,
+      refresh_token: testPair.refreshValue,
       expires_in: verifiedPair.expiresIn,
       household_id: verifiedPair.householdId,
       role: verifiedPair.role,
@@ -57,7 +58,7 @@ describe('AuthController response contracts', () => {
     expect(response.user).not.toHaveProperty('pin_hash');
     expect(auth.verifyFirebaseOtp).toHaveBeenCalledWith({
       challenge_id: 'challenge-1',
-      firebase_id_token: 'firebase-id-token',
+      firebase_id_token: testProof,
     });
   });
 
@@ -65,20 +66,20 @@ describe('AuthController response contracts', () => {
     const auth = {
       verifyFirebaseOtp: jest.fn(),
       login: jest.fn(),
-      refresh: jest.fn().mockResolvedValue(tokenPair),
+      refresh: jest.fn().mockResolvedValue(testPair),
     } as never;
     const controller = new AuthController(auth);
 
     const response = await controller.refresh({
-      refresh_token: 'refresh-credential',
+      refresh_token: 'fake-original-credential',
     });
 
     expect(response).toEqual({
-      access_token: tokenPair.accessValue,
-      refresh_token: tokenPair.refreshValue,
-      expires_in: tokenPair.expiresIn,
-      household_id: tokenPair.householdId,
-      role: tokenPair.role,
+      access_token: testPair.accessValue,
+      refresh_token: testPair.refreshValue,
+      expires_in: testPair.expiresIn,
+      household_id: testPair.householdId,
+      role: testPair.role,
     });
     expect(response).not.toHaveProperty('user');
   });
