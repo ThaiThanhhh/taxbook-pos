@@ -26,7 +26,7 @@ def test_upload_invalid_file_type_returns_422():
     assert response.status_code == 422
     body = response.json()
     assert body["code"] == "VALIDATION_FAILED"
-    assert body["details"][0]["field"] == "image"
+    assert body["details"][0]["field"] == "file"
 
 
 def test_upload_empty_file_returns_422():

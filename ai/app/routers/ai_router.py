@@ -33,16 +33,16 @@ async def expense_ocr(file: UploadFile = File(..., alias="image")):
     """
     settings = get_settings()
     if file.content_type not in ALLOWED_IMAGE_TYPES:
-        raise validation_failed("Định dạng ảnh không hợp lệ. Chỉ nhận JPG, PNG, WEBP.", "image")
+        raise validation_failed("Định dạng ảnh không hợp lệ. Chỉ nhận JPG, PNG, WEBP.", "file")
     contents = await file.read()
     if not contents:
-        raise validation_failed("Tệp ảnh rỗng.", "image")
+        raise validation_failed("Tệp ảnh rỗng.", "file")
     if len(contents) > settings.ocr_max_bytes:
-        raise validation_failed(f"Ảnh vượt quá {settings.ocr_max_bytes // (1024 * 1024)}MB.", "image")
+        raise validation_failed(f"Ảnh vượt quá {settings.ocr_max_bytes // (1024 * 1024)}MB.", "file")
     try:
         return await run_in_threadpool(OCRService.process_invoice, contents)
     except ValueError as exc:  # ảnh không giải mã được
-        raise validation_failed(str(exc), "image")
+        raise validation_failed(str(exc), "file")
     except OcrEngineError:
         raise provider_unavailable("Chưa đọc được chứng từ lúc này. Bạn nhập tay trước, ảnh đã được giữ để thử lại sau.")
 
