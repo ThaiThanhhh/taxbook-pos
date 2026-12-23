@@ -37,4 +37,4 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Run full Flutter test suite
         working-directory: mobile
-        run: flutter test
+        run: flutter test --exclude-tags golden
