@@ -219,7 +219,7 @@ void main() {
     'household_setup_done': 1,
     'address': 42,
     'business_phone': '123',
-    'sector_code': 'OTHER',
+    'sector_code': 'UNKNOWN',
     'tax_code': 'abc',
     'updated_at': '2026-02-31T00:00:00.000Z',
     'onboarding_completed_at': null,
