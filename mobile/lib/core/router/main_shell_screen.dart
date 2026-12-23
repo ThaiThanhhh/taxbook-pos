@@ -2,10 +2,10 @@ import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-/// Khung điều hướng chính: thanh 5 tab ở đáy.
+/// Khung điều hướng chính: thanh 4 tab ở đáy.
 ///
 /// Thứ tự tab trùng thứ tự `StatefulShellBranch` trong `app_router.dart`:
-/// Trang chủ, Bán hàng, Báo cáo, Sổ thu chi, Thêm (Tùy chỉnh).
+/// 0 Trang chủ · 1 Báo cáo · 2 Sổ thu chi · 3 Thêm.
 class MainShellScreen extends StatelessWidget {
   const MainShellScreen({required this.navigationShell, super.key});
 
@@ -19,11 +19,6 @@ class MainShellScreen extends StatelessWidget {
       icon: Icon(Icons.home_outlined),
       selectedIcon: Icon(Icons.home),
       label: 'Trang chủ',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.point_of_sale_outlined),
-      selectedIcon: Icon(Icons.point_of_sale),
-      label: 'Bán hàng',
     ),
     NavigationDestination(
       icon: Icon(Icons.bar_chart_outlined),
