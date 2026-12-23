@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/core/network/token_storage.dart';
@@ -18,9 +16,9 @@ ApiClient apiClient(Ref ref) {
     env: ref.watch(appEnvProvider),
     tokenStorage: ref.watch(tokenStorageProvider),
     // Đọc controller lúc cần (không watch) để không tạo vòng phụ thuộc.
-    refresher: () => ref.read(authControllerProvider.notifier).refreshTokens(),
-    onSessionExpired: () =>
-        unawaited(ref.read(authControllerProvider.notifier).expireSession()),
+    scopedRefresher: (session) => ref
+        .read(authControllerProvider.notifier)
+        .refreshTokens(loginId: session.loginId, access: session.access),
   );
   ref.onDispose(client.dio.close);
   return client;

@@ -161,8 +161,11 @@ final authControllerProvider = AsyncNotifierProvider<AuthController, AuthState>(
 );
 
 class AuthController extends AsyncNotifier<AuthState> {
+  int _revision = 0;
+
   @override
   Future<AuthState> build() async {
+    final revision = _revision;
     final minimum = ref.read(splashMinDurationProvider);
     final restore = ref.read(restoreSessionProvider);
     // Giữ Splash tối thiểu [minimum] để không nháy.
@@ -170,7 +173,10 @@ class AuthController extends AsyncNotifier<AuthState> {
         ? Future<void>.delayed(minimum)
         : Future<void>.value();
     final (result, _) = await (restore(), pause).wait;
-    return switch (result) {
+    if (_revision != revision) {
+      return state.value ?? const AuthState.signedOut();
+    }
+    final restored = switch (result) {
       RestoreSignedOut() => const AuthState.signedOut(),
       RestoreSignedIn(:final session, :final offlineGrace) =>
         AuthState.fromSession(
@@ -181,6 +187,9 @@ class AuthController extends AsyncNotifier<AuthState> {
           localPinVerified: !await _hasLocalPin(session),
         ),
     };
+    return _revision == revision
+        ? restored
+        : state.value ?? const AuthState.signedOut();
   }
 
   Future<bool> _hasLocalPin(AuthSession session) async {
@@ -194,6 +203,7 @@ class AuthController extends AsyncNotifier<AuthState> {
   /// nếu là tài khoản mới (UI có thể dẫn sang đăng ký tên).
   Future<bool> verifyOtp({required String phone, required String otp}) async {
     final result = await ref.read(verifyOtpProvider)(phone: phone, otp: otp);
+    _revision++;
     state = AsyncData(AuthState.fromSession(result.session));
     return result.isNewUser;
   }
@@ -202,6 +212,7 @@ class AuthController extends AsyncNotifier<AuthState> {
   /// đường tới đây đều đã chứng thực bằng OTP (đăng nhập số cũ) hoặc vừa đặt
   /// PIN xong (đăng ký / quên PIN) — không cần qua màn gate nữa.
   void activate(AuthSession session, {bool pinVerified = true}) {
+    _revision++;
     state = AsyncData(
       AuthState.fromSession(session, localPinVerified: pinVerified),
     );
@@ -214,6 +225,8 @@ class AuthController extends AsyncNotifier<AuthState> {
     state = AsyncData(
       AuthState(
         user: cur.user,
+        loginId: cur.loginId,
+        householdId: cur.householdId,
         offlineGrace: cur.offlineGrace,
         localPinVerified: true,
       ),
@@ -221,46 +234,87 @@ class AuthController extends AsyncNotifier<AuthState> {
   }
 
   /// Interceptor gọi khi gặp 401. `true` = đã có token mới; `false` = phiên
-  /// chết (interceptor sẽ gọi [expireSession]). Lỗi tạm thời ném ra ngoài.
-  Future<bool> refreshTokens() async {
+  /// chết (đã xóa đúng phiên bị từ chối). Lỗi tạm thời ném ra ngoài.
+  Future<bool> refreshTokens({String? loginId, String? access}) async {
+    final before = state.value;
+    if (before == null ||
+        !before.isSignedIn ||
+        (loginId != null && before.loginId != loginId)) {
+      throw const SessionChanged();
+    }
     try {
-      final fresh = await ref.read(refreshSessionProvider)();
-      state = AsyncData(AuthState.fromSession(fresh));
+      final fresh = await ref.read(refreshSessionProvider)(
+        loginId: loginId ?? before.loginId,
+        access: access,
+      );
+      if (!ref.mounted ||
+          state.value?.loginId != before.loginId ||
+          state.value?.user?.id != fresh.user.id) {
+        throw const SessionChanged();
+      }
+      state = AsyncData(
+        AuthState.fromSession(
+          fresh,
+          localPinVerified: state.value!.localPinVerified,
+        ),
+      );
       return true;
     } on SessionExpired {
+      if (ref.mounted && state.value?.loginId == before.loginId) {
+        state = const AsyncData(AuthState.signedOut());
+      }
       return false;
     }
   }
 
   /// Phiên hết hạn hẳn: xóa phiên, router tự đưa về đăng nhập.
   Future<void> expireSession() async {
-    await ref.read(sessionStoreProvider).clear();
+    final store = ref.read(sessionStoreProvider);
+    final login = state.value?.loginId;
+    _revision++;
     state = const AsyncData(AuthState.signedOut());
+    final session = await store.read();
+    if (session != null && session.loginId == login) {
+      await store.replace(session, null);
+    }
   }
 
   /// Đăng xuất. Luôn xóa phiên trên máy, kể cả khi offline.
   Future<void> logout() async {
-    await ref.read(logoutProvider)();
+    final logout = ref.read(logoutProvider);
+    final login = state.value?.loginId;
+    _revision++;
     state = const AsyncData(AuthState.signedOut());
+    await logout(loginId: login);
   }
 
   /// Chủ hộ vừa thiết lập xong (hoặc bỏ qua) → router cho vào /pos.
   Future<void> completeHouseholdSetup() async {
+    final loginId = state.value?.loginId;
     final store = ref.read(sessionStoreProvider);
     final session = await store.read();
     if (session != null) {
-      await store.save(
+      if (session.loginId != loginId || session.rotationPending) {
+        throw const SessionChanged();
+      }
+      if (!await store.replace(
+        session,
         session.copyWith(user: session.user.copyWith(householdSetupDone: true)),
-      );
+      )) {
+        throw const SessionChanged();
+      }
       // Bản giả ghi nhớ để lần đăng nhập sau vào thẳng trang chủ.
       await ref.read(authRepositoryProvider).markHouseholdSetupDone(session);
     }
     final current = state.value;
+    if (current?.loginId != loginId) throw const SessionChanged();
     final user = current?.user;
     if (current != null && user != null) {
       state = AsyncData(
         AuthState(
           user: user.copyWith(householdSetupDone: true),
+          loginId: current.loginId,
+          householdId: current.householdId,
           offlineGrace: current.offlineGrace,
           // Giữ nguyên trạng thái xác nhận PIN: người dùng đã vào được app
           // rồi nên không cần qua gate lại.

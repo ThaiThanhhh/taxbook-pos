@@ -95,18 +95,21 @@ async function main() {
       process.env.AUTH_PIN_PEPPER,
     );
 
+    const fullName = 'Test Household Owner';
     const created = await observer.query(
       `
-      INSERT INTO public.auth_accounts (
-        phone,
-        pin_hash,
-        household_id,
-        role
+      WITH owner_account AS (
+        INSERT INTO public.auth_accounts (
+          phone, pin_hash, household_id, role, full_name, terms_accepted_at
+        )
+        VALUES ($1, $2, $3, 'OWNER', $4, NOW())
+        RETURNING id, household_id, full_name
       )
-      VALUES ($1, $2, $3, 'OWNER')
-      RETURNING id
+      INSERT INTO public.households (household_id, owner_account_id, owner_name)
+      SELECT household_id, id, full_name FROM owner_account
+      RETURNING owner_account_id AS id
       `,
-      [phone, pinHash, marker],
+      [phone, pinHash, marker, fullName],
     );
 
     accountId = created.rows[0].id;
@@ -345,6 +348,13 @@ async function main() {
     assert.equal(verified.body.expires_in, 900);
     assert.equal(verified.body.role, 'OWNER');
     assert.equal(verified.body.household_id, marker);
+    assert.deepEqual(verified.body.user, {
+      id: accountId,
+      phone,
+      full_name: fullName,
+      role: 'OWNER',
+      householdSetupDone: false,
+    });
     assert.equal(verified.cacheControl, 'no-store');
 
     pass('Verify OTP and return HTTP authentication response');
@@ -387,6 +397,7 @@ async function main() {
     );
 
     assert.equal(rotated.body.household_id, marker);
+    assert.equal(Object.hasOwn(rotated.body, 'user'), false);
     assert.equal(rotated.cacheControl, 'no-store');
 
     pass('Rotate refresh credential over HTTP');
@@ -473,6 +484,15 @@ async function main() {
               WHERE s.account_id = a.id
                 AND a.id = $1
                 AND a.household_id = $2
+              `,
+              [accountId, marker],
+            );
+
+            await observer.query(
+              `
+              DELETE FROM public.households
+              WHERE owner_account_id = $1
+                AND household_id = $2
               `,
               [accountId, marker],
             );

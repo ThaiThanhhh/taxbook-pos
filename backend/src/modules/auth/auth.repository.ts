@@ -14,8 +14,10 @@ export type AuthRole =
 export interface AuthAccount {
   id: string;
   phone: string;
+  full_name?: string | null;
   pin_hash: string;
   household_id: string;
+  household_setup_done?: boolean | null;
   role: AuthRole;
   is_active: boolean;
   failed_login_count: number;
@@ -81,19 +83,26 @@ export class AuthRepository {
     const result = await client.query<AuthAccount>(
       `
       SELECT
-        id,
-        phone,
-        pin_hash,
-        household_id,
-        role,
-        is_active,
-        failed_login_count,
-        locked_until,
-        created_at,
-        updated_at
-      FROM public.auth_accounts
-      WHERE phone = $1
-      FOR UPDATE
+        a.id,
+        a.phone,
+        a.full_name,
+        a.pin_hash,
+        a.household_id,
+        CASE
+          WHEN h.household_id IS NULL THEN NULL
+          ELSE h.onboarding_completed_at IS NOT NULL
+        END AS household_setup_done,
+        a.role,
+        a.is_active,
+        a.failed_login_count,
+        a.locked_until,
+        a.created_at,
+        a.updated_at
+      FROM public.auth_accounts a
+      LEFT JOIN public.households h
+        ON h.household_id = a.household_id
+      WHERE a.phone = $1
+      FOR UPDATE OF a
       `,
       [phone],
     );
@@ -109,19 +118,26 @@ export class AuthRepository {
     const result = await client.query<AuthAccount>(
       `
       SELECT
-        id,
-        phone,
-        pin_hash,
-        household_id,
-        role,
-        is_active,
-        failed_login_count,
-        locked_until,
-        created_at,
-        updated_at
-      FROM public.auth_accounts
-      WHERE id = $1
-      FOR UPDATE
+        a.id,
+        a.phone,
+        a.full_name,
+        a.pin_hash,
+        a.household_id,
+        CASE
+          WHEN h.household_id IS NULL THEN NULL
+          ELSE h.onboarding_completed_at IS NOT NULL
+        END AS household_setup_done,
+        a.role,
+        a.is_active,
+        a.failed_login_count,
+        a.locked_until,
+        a.created_at,
+        a.updated_at
+      FROM public.auth_accounts a
+      LEFT JOIN public.households h
+        ON h.household_id = a.household_id
+      WHERE a.id = $1
+      FOR UPDATE OF a
       `,
       [accountId],
     );
