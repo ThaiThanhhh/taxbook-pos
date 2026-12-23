@@ -29,9 +29,9 @@ class UserGuideScreen extends StatelessWidget {
       icon: Icons.document_scanner_outlined,
       title: 'Chụp hóa đơn chi phí bằng AI (OCR)',
       description:
-          'Chụp hóa đơn mua vào tại mục Trợ lý AI, kiểm tra thông tin được '
-          'bóc tách rồi bấm “Xác nhận & Ghi sổ”. Hóa đơn chưa xác nhận sẽ '
-          'không được cộng vào sổ.',
+          'Bấm “Quét hóa đơn” trong mục Sổ thu chi, kiểm tra thông tin được '
+          'bóc tách rồi bấm “Xác nhận & Ghi sổ chi phí”. Hóa đơn chưa xác nhận '
+          'sẽ không được cộng vào sổ.',
     ),
     _GuideStep(
       icon: Icons.bar_chart_outlined,

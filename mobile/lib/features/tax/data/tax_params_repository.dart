@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/core/network/network_providers.dart';
 import 'package:dt13_pos/features/tax/domain/tax_params.dart';
@@ -12,12 +14,14 @@ class RemoteTaxParamsRepository implements TaxParamsRepository {
 
   final ApiClient _apiClient;
 
+  static const Duration _requestTimeout = Duration(seconds: 3);
+
   @override
   Future<TaxParams> getTaxParams() async {
     try {
-      final response = await _apiClient.get<Map<String, dynamic>>(
-        '/tax/params',
-      );
+      final response = await _apiClient
+          .get<Map<String, dynamic>>('/tax/params')
+          .timeout(_requestTimeout);
       final data = response.data;
       if (data == null) {
         return TaxParams.offlineFallback;

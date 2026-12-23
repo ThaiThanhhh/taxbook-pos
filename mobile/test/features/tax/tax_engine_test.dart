@@ -87,6 +87,15 @@ void main() {
       tncnLoiNhuan: 150000000,
     ),
     (
+      id: 'TC-TAX-012 (Vượt biên 3 tỷ 1 đồng chuyển bậc 17% - ADR-018)',
+      sector: TaxSector.GOODS_DISTRIBUTION,
+      revenue: 3000000001,
+      expense: 2000000000,
+      gtgt: 30000000,
+      tncnCach1: null,
+      tncnLoiNhuan: 170000000,
+    ),
+    (
       id: 'TC-TAX-010 (Biên 50 tỷ thuộc khung dưới 17% - ADR-018)',
       sector: TaxSector.GOODS_DISTRIBUTION,
       revenue: 50000000000,

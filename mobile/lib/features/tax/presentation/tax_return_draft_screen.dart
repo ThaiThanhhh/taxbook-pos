@@ -13,6 +13,7 @@ import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
 import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 class TaxReturnDraftScreen extends ConsumerWidget {
   const TaxReturnDraftScreen({super.key});
@@ -26,7 +27,7 @@ class TaxReturnDraftScreen extends ConsumerWidget {
         leading: const AppBackButton(),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
-        title: const Text('Tờ khai nháp & Chốt kỳ'),
+        title: const Text('Tờ khai & Chốt kỳ'),
       ),
       bottomNavigationBar: const AppBottomNavBar(selectedIndex: 1),
       body: periods.when(
@@ -70,8 +71,11 @@ class _TaxPeriodContent extends ConsumerStatefulWidget {
 }
 
 class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
+  static const Uuid _uuid = Uuid();
   bool _isCheckingDraft = false;
   bool _isConfirming = false;
+  String? _confirmKeyPeriodId;
+  String? _confirmIdempotencyKey;
 
   Future<void> _checkDraft() async {
     final period = widget.period;
@@ -119,9 +123,17 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
     );
     if (confirmed != true || !mounted) return;
 
+    if (_confirmKeyPeriodId != period.id || _confirmIdempotencyKey == null) {
+      _confirmKeyPeriodId = period.id;
+      _confirmIdempotencyKey = _uuid.v4();
+    }
     setState(() => _isConfirming = true);
     try {
-      await ref.read(taxPeriodRepositoryProvider).confirmPeriod(period.id);
+      await ref
+          .read(taxPeriodRepositoryProvider)
+          .confirmPeriod(period.id, idempotencyKey: _confirmIdempotencyKey);
+      _confirmIdempotencyKey = null;
+      _confirmKeyPeriodId = null;
       if (!mounted) return;
       ref.invalidate(remoteTaxPeriodsProvider);
       _showMessage('Đã chốt kỳ thuế ${period.label}.');
@@ -175,6 +187,11 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
     final statusBackground = period.status == 'CONFIRMED'
         ? AppColors.successContainer
         : AppColors.warningContainer;
+    final statusLabel = switch (period.status) {
+      'CONFIRMED' => 'Đã chốt',
+      'DRAFT' => 'Bản nháp',
+      _ => period.status,
+    };
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.padding),
@@ -198,7 +215,7 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
                   borderRadius: BorderRadius.circular(AppSpacing.radius),
                 ),
                 child: Text(
-                  period.status,
+                  statusLabel,
                   style: AppTypography.labelLarge.copyWith(color: statusColor),
                 ),
               ),

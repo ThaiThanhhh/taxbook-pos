@@ -124,7 +124,7 @@ class ReportsHubScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 20),
-          const Text('Báo cáo & Sổ sách', style: AppTypography.titleSmall),
+          const Text('Báo cáo & Thuế', style: AppTypography.titleSmall),
           const SizedBox(height: 12),
           _ReportTileCard(
             icon: Icons.today_outlined,
@@ -143,19 +143,19 @@ class ReportsHubScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           _ReportTileCard(
-            icon: Icons.menu_book_outlined,
-            title: 'Sổ thu chi tổng hợp',
-            subtitle:
-                'Tra cứu nhật ký doanh thu, chi phí, tiền mặt và ngân hàng.',
-            onTap: () => context.go(AppRoutes.ledger),
-          ),
-          const SizedBox(height: 12),
-          _ReportTileCard(
             icon: Icons.calculate_outlined,
             title: 'Ước tính thuế HKD',
             subtitle:
                 'Theo dõi ngưỡng miễn thuế 1 tỷ và so sánh 2 phương pháp tính thuế.',
-            onTap: () => context.go(AppRoutes.tax),
+            onTap: () => context.push(AppRoutes.tax),
+          ),
+          const SizedBox(height: 12),
+          _ReportTileCard(
+            icon: Icons.description_outlined,
+            title: 'Tờ khai nháp & Chốt kỳ',
+            subtitle:
+                'Xem số liệu tờ khai nháp (PDF/XLSX) và xác nhận chốt kỳ thuế.',
+            onTap: () => context.push(AppRoutes.taxReturnDraft),
           ),
         ],
       ),

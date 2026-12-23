@@ -175,6 +175,8 @@ class _AssistantChatScreenState extends ConsumerState<AssistantChatScreen> {
               maxLines: 3,
               textInputAction: TextInputAction.send,
               onSubmitted: (text) => unawaited(_send(text)),
+              onTapOutside: (_) =>
+                  FocusManager.instance.primaryFocus?.unfocus(),
               decoration: const InputDecoration(
                 hintText: 'Nhập câu hỏi về thuế HKDN...',
                 border: OutlineInputBorder(),
@@ -407,7 +409,7 @@ class _SourceChip extends StatelessWidget {
     return Chip(
       visualDensity: VisualDensity.compact,
       label: Text(
-        'Nguồn: ${source.type} •${source.id}',
+        'Nguồn: ${source.type} • ${source.id}',
         style: AppTypography.labelSmall,
       ),
       backgroundColor: AppColors.primaryContainer,
