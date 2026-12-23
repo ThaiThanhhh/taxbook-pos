@@ -1,3 +1,6 @@
+@Tags(['golden'])
+library;
+
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/features/auth/presentation/widgets/otp_boxes.dart';
 import 'package:flutter/material.dart';
@@ -7,7 +10,6 @@ import '../../../support/login_harness.dart';
 
 /// Golden so khớp màu token (bg, primary, primarySoft, warning, line...).
 /// Cập nhật: flutter test --update-goldens test/features/auth/presentation/login_golden_test.dart
-@Tags(['golden'])
 void main() {
   testWidgets('golden M-10a: nhập SĐT hợp lệ, phím → bật', (tester) async {
     final h = LoginHarness();

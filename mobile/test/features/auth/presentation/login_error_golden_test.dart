@@ -1,3 +1,6 @@
+@Tags(['golden'])
+library;
+
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
@@ -9,7 +12,6 @@ import '../../../support/login_harness.dart';
 
 /// Golden M-10c. Cập nhật:
 /// flutter test --update-goldens test/features/auth/presentation/login_error_golden_test.dart
-@Tags(['golden'])
 void main() {
   Future<LoginHarness> open(WidgetTester tester) async {
     final h = LoginHarness()..seedChallenge();
