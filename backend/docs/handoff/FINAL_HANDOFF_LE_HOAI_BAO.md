@@ -525,3 +525,11 @@ Local evidence: `npm run test:households` đạt 21/21; `npm run test:ledger` đ
 **Workstation:** household integration tests 21/21; Ledger 130 pass/2 skip; Reports 4 pass/1 skip. Migration rehearsal local không chạy vì không cấu hình `TEST_DATABASE_URL`; không có fallback sang `DATABASE_URL`. CI PostgreSQL isolated đã chạy rehearsal thành công.
 
 **Giới hạn:** không có cấu hình Firebase sandbox để chạy OTP client thật; không có Mobile-to-Backend shared sandbox proof. 21 golden là candidate technical baselines, chưa có Figma/source design để ký duyệt pixels. PR #92 vẫn cần review nhóm; không nhận approval thay reviewer.
+
+## OCR ownership handoff to PR #94 (23/12/2026)
+
+Theo thông báo của Thái Văn Thành, PR #94 (`feature/ai-service`, HEAD `a095a2bdbc9368873aea6b885e11e4d02d0ecfc2`) là bản sửa OCR/ErrorEnvelope theo OpenAPI. PR #94 đang OPEN + Draft, chưa merge. Vì vậy hai thay đổi trùng trong PR #92 đã được hoàn tác bằng revert commits `7caacfe` (revert `93f6673`) và `b84e088` (revert `db4d27a`), không rewrite history/force-push. PR #92 hiện nhận lại behavior AI trước hai bản sửa; **OCR OpenAPI chưa được tích hợp cuối và không được tính PASS**. Chỉ xác nhận lại sau khi #94 merge và được đưa vào nhánh tích hợp.
+
+Sau revert: `uv run --isolated --with-requirements ai/requirements.txt -- python -m pytest ai/tests -q` đạt 109 passed, 1 Starlette/httpx deprecation warning; test này xác nhận suite hiện tại, không xác nhận field `image` theo OpenAPI.
+
+Đã thêm [REPORTS_DEMO_GUIDE_THANH.md](REPORTS_DEMO_GUIDE_THANH.md) để hướng dẫn `REPORTS_MODE=DEMO`, chạy NestJS, Base URL, JWT/household scope, mẫu response và luồng trợ lý AI. Tài liệu cũng nêu ba mismatch hiện có giữa AI BackendClient và Reports API (daily-profit query, `qty`/`quantity`, cashflow response mapping); do đây là module AI và đang thuộc nhánh Thành, không sửa các phần đó trong PR #92.
