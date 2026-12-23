@@ -224,12 +224,15 @@ class LedgerAssistantService:
 
     @staticmethod
     def _clip(scope: Scope, today: date) -> Scope:
-        return Scope(scope.start, min(scope.end, today), scope.label, scope.explicit)
+        label = scope.label
+        if scope.end > today and scope.start < today:
+            label = f"{label} (đến {today:%d/%m})"
+        return Scope(scope.start, min(scope.end, today), label, scope.explicit)
 
     # ---- số liệu bán hàng ------------------------------------------------ #
     @classmethod
     def _profit_like(cls, ds: LedgerDataSource, scope: Scope, today: date, mode: str) -> dict:
-        if (fut := cls._future(scope, today, "M-61")):
+        if (fut := cls._future(scope, today, "M-60")):
             return fut
         s = cls._clip(scope, today)
         report_src = {"type": "REPORT", "label": f"Báo cáo lãi {scope.label}", "screen": "M-60", "params": s.params()}
@@ -238,7 +241,7 @@ class LedgerAssistantService:
             return {"status": "NO_DATA", "answer": f"Chưa có số liệu bán hàng hay chi phí {scope.label}.",
                     "sources": [report_src], "period": scope.as_dict()}
 
-        label = scope.label[0].upper() + scope.label[1:]
+        label = s.label[0].upper() + s.label[1:]
         if mode == "PROFIT":
             p = r["profit_vnd"]
             head = f"{label} {'lãi' if p >= 0 else 'lỗ'} {vnd(abs(p))}"
