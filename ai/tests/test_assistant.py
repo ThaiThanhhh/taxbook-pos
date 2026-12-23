@@ -150,7 +150,7 @@ def test_mock_data_is_labelled():
 def test_empty_question_422():
     res = client.post("/ai/ask", json={"question": "   "})
     assert res.status_code == 422
-    assert res.json()["code"] == "VALIDATION_FAILED"
+    assert res.json()["error"]["code"] == "VALIDATION_FAILED"
 
 
 def test_bad_period_422():
@@ -175,7 +175,7 @@ def test_backend_mode_requires_token(monkeypatch):
     monkeypatch.setenv("AI_DATA_SOURCE", "backend")
     res = client.post("/ai/ask", json={"question": "Hôm nay lãi bao nhiêu?"})
     assert res.status_code == 401
-    assert res.json()["code"] == "UNAUTHORIZED"
+    assert res.json()["error"]["code"] == "UNAUTHENTICATED"
 
 
 def test_backend_unreachable_is_provider_unavailable(monkeypatch):
@@ -188,7 +188,7 @@ def test_backend_unreachable_is_provider_unavailable(monkeypatch):
     res = client.post("/ai/ask", json={"question": "Hôm nay lãi bao nhiêu?"},
                       headers={"Authorization": "Bearer t"})
     assert res.status_code == 503
-    assert res.json()["code"] == "PROVIDER_UNAVAILABLE"
+    assert res.json()["error"]["code"] == "PROVIDER_UNAVAILABLE"
 
 
 def test_backend_forbidden_is_passed_through(monkeypatch):

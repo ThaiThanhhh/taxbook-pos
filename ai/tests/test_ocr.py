@@ -33,7 +33,7 @@ def test_upload_empty_file_returns_422():
     files = {"file": ("empty.jpg", b"", "image/jpeg")}
     response = client.post("/ai/expense-ocr", files=files)
     assert response.status_code == 422
-    assert response.json()["code"] == "VALIDATION_FAILED"
+    assert response.json()["error"]["code"] == "VALIDATION_FAILED"
 
 
 def test_upload_too_large_returns_422(monkeypatch):
