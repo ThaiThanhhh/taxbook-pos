@@ -7,6 +7,7 @@ import '../../../support/login_harness.dart';
 
 /// Golden M-10d. Cập nhật:
 /// flutter test --update-goldens test/features/auth/presentation/register_golden_test.dart
+@Tags(['golden'])
 void main() {
   Finder key(String k) => find.byKey(ValueKey(k));
 
