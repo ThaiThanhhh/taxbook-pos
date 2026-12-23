@@ -100,8 +100,14 @@ class _CancelOrderDialogState extends ConsumerState<CancelOrderDialog> {
           );
       if (!mounted) return;
       if (result.success) {
+        // Ghi vào DB local để lịch sử / chi tiết tự cập nhật qua stream.
+        await ref.read(markOrderCancelledProvider)(
+          orderId: widget.orderId,
+          reason: _reason,
+          note: note.isEmpty ? null : note,
+        );
         ref.read(locallyCancelledOrdersProvider.notifier).mark(widget.orderId);
-        Navigator.of(context).pop(true);
+        if (mounted) Navigator.of(context).pop(true);
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(

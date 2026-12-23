@@ -14,6 +14,11 @@ enum CancelReason {
 
   /// Chuỗi ổn định gửi API (không phụ thuộc locale UI).
   final String apiValue;
+
+  /// Parse từ DB / API. Không nhận ra → null (đơn hủy từ bản cũ / server lạ).
+  static CancelReason? tryFromApiValue(String? raw) => raw == null
+      ? null
+      : values.where((r) => r.apiValue == raw).firstOrNull;
 }
 
 /// Kết quả một lần gọi hủy đơn.
@@ -44,3 +49,4 @@ abstract interface class CancelOrderRepository {
     String? note,
   });
 }
+

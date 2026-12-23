@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 /// Trạng thái đồng bộ dùng chung cho đơn hàng và hóa đơn.
 /// Icon + chữ, không truyền trạng thái chỉ bằng màu.
-enum SyncStatus { synced, pending, failed }
+enum SyncStatus { synced, pending, failed, cancelled }
 
 class StatusChip extends StatelessWidget {
   const StatusChip(this.status, {this.onTap, super.key});
@@ -31,6 +31,12 @@ class StatusChip extends StatelessWidget {
       SyncStatus.failed => (
         label: 'Lỗi',
         icon: Icons.error,
+        foreground: AppColors.error,
+        background: AppColors.errorContainer,
+      ),
+      SyncStatus.cancelled => (
+        label: 'Đã hủy',
+        icon: Icons.cancel_outlined,
         foreground: AppColors.error,
         background: AppColors.errorContainer,
       ),
