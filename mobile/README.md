@@ -32,6 +32,21 @@ flutter run --dart-define-from-file=config/env/staging.json
 flutter run --release --dart-define-from-file=config/env/prod.json
 ```
 
+Chạy Firebase Phone Auth thật trên Android dev cần cấu hình Firebase client của
+project qua `--dart-define` (không commit giá trị project):
+
+```bash
+flutter run --dart-define-from-file=config/env/dev.json \
+  --dart-define=ENABLE_FAKE_AUTH=false \
+  --dart-define=FIREBASE_API_KEY=<api-key> \
+  --dart-define=FIREBASE_APP_ID=<android-app-id> \
+  --dart-define=FIREBASE_MESSAGING_SENDER_ID=<sender-id> \
+  --dart-define=FIREBASE_PROJECT_ID=<project-id>
+```
+
+Thiếu một trong bốn define bắt buộc sẽ báo lỗi rõ ràng khi bật Firebase Auth.
+Chế độ demo `ENABLE_FAKE_AUTH=true` không khởi tạo Firebase và không gửi SMS.
+
 - `dev.json` trỏ tới `http://10.0.2.2:3000/api/v1` (localhost của máy host, nhìn từ Android emulator).
   iOS simulator hoặc máy thật: sửa thành `http://localhost:3000/api/v1` hoặc IP LAN của máy chạy backend.
   Mock Prism (`docker compose up mock`) chạy ở cổng `4010`.
