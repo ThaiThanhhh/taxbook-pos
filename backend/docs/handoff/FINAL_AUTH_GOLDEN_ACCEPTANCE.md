@@ -62,3 +62,29 @@ Do đó trạng thái từng ảnh dưới đây là **PASS kỹ thuật / CHƯA
 Mình nghiệm thu rằng 21 golden là ảnh được version control, render ổn định trên pinned CI, và khớp state/widget của các route mà test hiện tại dựng. Xác nhận nghiệp vụ của owner đã giải quyết ý nghĩa PIN+OTP. Mình **không nghiệm thu thay nhóm** rằng ảnh khớp Figma đã duyệt, và không gọi 21 legacy-route goldens là golden coverage cho route `/auth/login` mới.
 
 Dependency còn lại là hợp đồng/adapter Mobile Auth: cần tích hợp theo challenge + Firebase ID token, hỗ trợ mock verifier riêng sandbox mà không gửi SMS thật, và có Firebase test-client configuration hoặc phương án verify trong CI. Cần phối hợp Mobile owner/Gia Bảo với backend Auth owner/Quang Dũng để chốt test adapter/config; không tự bật emulator verifier hay tạo demo token trong runtime production. Ngoài ra, source Figma gốc chưa được tìm thấy trong repository/history, nên visual approval nhóm còn chờ chủ sở hữu.
+
+## Cập nhật sau tích hợp PR #58 (2026-12-23)
+
+Hai commit Auth mới của Quang Dũng `b3166d6` và `5ca0a21` đã được tích hợp giữ nguyên tác giả vào PR #92 bằng merge commit `4aeec2e`. Mobile có adapter challenge/Firebase proof, household onboarding và refresh rotation. `LoginPage` dùng `LoginCoordinator` khi Firebase-enabled; legacy raw OTP adapter còn cho flow/test legacy và fake-auth route, nên không xem sự tồn tại riêng của adapter là lỗi của route mới.
+
+Flutter CI proposal trên merge commit ban đầu fail ở `flutter analyze` vì thiếu `mobile/lib/firebase_options.dart`. Đã sửa tại `a21ba1a` bằng options loader nhận `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_MESSAGING_SENDER_ID` và `FIREBASE_PROJECT_ID` qua dart-defines; không nhúng giá trị project. Gradle Google Services plugin chỉ chạy khi có `google-services.json`, còn fake-auth sandbox không khởi tạo Firebase. Trên HEAD `a21ba1a`, Flutter suite đang rerun; chưa ghi nhận kết quả PASS cho commit này tại thời điểm ghi cập nhật. Cấu hình Firebase test project vẫn cần để xác minh E2E OTP thật không gửi SMS tới người dùng. Figma gốc chưa có nên trạng thái đối chiếu thiết kế từng ảnh không đổi.
+
+## Kiểm tra lại sau tích hợp Auth/Household (HEAD `e0c3238`)
+
+Flutter proposal CI tại `a21ba1a` chạy analyzer thành công nhưng suite ghi nhận 947 pass và 3 fail: một test household do enum đã nhận `OTHER` nhưng test cũ gọi giá trị đó invalid, và hai test secure-token cũ ghi access token riêng. Đã sửa nguyên nhân fixture/expectation bằng migration/API household sáu nhóm và test storage theo atomic `AuthSession`. Các workflow tại `e0c3238` đang chạy; chưa ghi nhận PASS cho Flutter suite đến khi Actions hoàn tất. Local không có Flutter/Dart SDK.
+
+## Cập nhật self-acceptance V3 — xác minh HEAD `dfee97c` (23/12/2026)
+
+**GitHub:** PR #92 mở, Draft, base `main`, mergeable; chưa có review decision. Không merge vào main.
+
+**Auth:** chủ sản phẩm xác nhận quy trình đăng ký bằng điện thoại → OTP xác minh → đặt PIN → đăng nhập bằng PIN; quên PIN/đổi số cần OTP. Đã đối chiếu Mobile `LoginCoordinator`/`RegistrationCoordinator` và Backend Auth challenge/Firebase proof, PIN endpoint, household onboarding và refresh rotation. Tích hợp hai commit của Quang Dũng `b3166d6` và `5ca0a21` bằng merge commit `4aeec2e`, không sửa PR #58 (vẫn Draft). Firebase-enabled client chỉ chạy Android dev; không có Firebase test configuration để xác nhận OTP SMS E2E và không gửi SMS thật. Backend Auth CI dùng verifier test double.
+
+**Mai Trinh:** PR #18 (daily profit), #19 (top products), #21 (Ledger screen) và #25 (Tax screen) đã merge; nhánh của Mai cho reports daily-profit, top-products và tax-calculation là ancestor của nhánh tích hợp. PR #23 OCR cũng đã merge. Không cherry-pick lại. Flutter suite kiểm tra UI/repository contracts; chưa có kết nối Flutter runtime tới backend sandbox chung nên không tuyên bố Mobile→PostgreSQL E2E.
+
+**Sửa mới trên PR #92:** `1475b01` thêm `OTHER` vào household validation/OpenAPI bằng migration forward `015_household_other_sector.sql` và integration/DTO tests; `e0c3238` cập nhật secure-storage regression test cho atomic access/refresh session; `dfee97c` đổi fixture ngành không hợp lệ từ `OTHER` sang `UNKNOWN`. Lần CI `e0c3238` có 950 pass/1 fail vì fixture cũ đó; đã sửa và CI xanh trên `dfee97c`.
+
+**Kết quả CI trên đúng HEAD `dfee97c464670928b933bfc9fbf2ae5c5fb5cc8f`:** [CI 51364634898](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51364634898), [Backend Sales/Inventory 51364634973](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51364634973), [Backend Ledger/Tax 51364635048](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51364635048), [Mobile Flutter 51364634875](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51364634875) đều SUCCESS. Flutter base 777/777, proposal 951/951; analyze exit 0 với flags `--no-fatal-infos --no-fatal-warnings` (có diagnostic info/deprecation). Backend Jest 283 passed, 93 skipped; real PostgreSQL workflow, migration rehearsal, demo hai lần, benchmark và production audit đều thành công; production audit ghi 0 vulnerabilities. 93 Jest skip còn lại là các test có điều kiện/fixture ngoài phạm vi lệnh suite; xem log workflow cho danh sách. `auth-golden-candidates` bị skip do chỉ chạy khi dispatch thủ công, không phải test thất bại.
+
+**Workstation:** household integration tests 21/21; Ledger 130 pass/2 skip; Reports 4 pass/1 skip. Migration rehearsal local không chạy vì không cấu hình `TEST_DATABASE_URL`; không có fallback sang `DATABASE_URL`. CI PostgreSQL isolated đã chạy rehearsal thành công.
+
+**Giới hạn:** không có cấu hình Firebase sandbox để chạy OTP client thật; không có Mobile-to-Backend shared sandbox proof. 21 golden là candidate technical baselines, chưa có Figma/source design để ký duyệt pixels. PR #92 vẫn cần review nhóm; không nhận approval thay reviewer.
