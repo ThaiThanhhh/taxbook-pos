@@ -11,6 +11,7 @@ final class AuthSession {
     this.householdId,
     this.role,
     this.rotationPending = false,
+    this.householdConfirmed = false,
     String? loginId,
   }) : loginId = loginId ?? const Uuid().v4(),
        assert(expiresAt.isUtc, 'expiresAt phải là UTC');
@@ -20,6 +21,9 @@ final class AuthSession {
   final String? householdId;
   final String? role;
   final bool rotationPending;
+
+  /// Absent in sessions written before server reconciliation.
+  final bool householdConfirmed;
 
   final String accessToken;
   final String refreshToken;
@@ -43,10 +47,12 @@ final class AuthSession {
     String? householdId,
     String? role,
     bool? rotationPending,
+    bool? householdConfirmed,
   }) => AuthSession(
     loginId: loginId,
     householdId: householdId ?? this.householdId,
     role: role ?? this.role,
+    householdConfirmed: householdConfirmed ?? this.householdConfirmed,
     rotationPending: rotationPending ?? this.rotationPending,
     accessToken: accessToken ?? this.accessToken,
     refreshToken: refreshToken ?? this.refreshToken,

@@ -53,7 +53,12 @@ final class RefreshSession {
         role: rotated.role,
       );
       if (!await _store.replace(pending, fresh)) throw const SessionChanged();
-      return fresh;
+      // The atomic store may have merged a newer profile during rotation.
+      final saved = await _store.read();
+      if (saved == null || saved.loginId != current.loginId) {
+        throw const SessionChanged();
+      }
+      return saved;
     } on SessionExpired {
       if (!await _store.replace(pending, null)) throw const SessionChanged();
       rethrow;

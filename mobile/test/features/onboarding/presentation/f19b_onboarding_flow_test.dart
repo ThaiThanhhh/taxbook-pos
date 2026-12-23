@@ -7,6 +7,7 @@ import 'package:dt13_pos/features/onboarding/presentation/business_info_screen.d
 import 'package:dt13_pos/features/onboarding/presentation/industry_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/onboarding_stepper.dart';
 import 'package:dt13_pos/features/onboarding/presentation/setup_done_screen.dart';
+import 'package:dt13_pos/features/settings/data/shop_profile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -118,6 +119,7 @@ Future<void> _pumpM13(
       overrides: [
         ...authTestOverrides(),
         onboardingPrefsProvider.overrideWithValue(prefs),
+        shopProfileStoreProvider.overrideWithValue(MemoryShopProfileStore()),
         if (draft != null)
           businessSetupDraftProvider.overrideWith((_) => draft),
       ],

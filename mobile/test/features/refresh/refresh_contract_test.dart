@@ -12,11 +12,13 @@ import 'package:dt13_pos/features/auth/data/token_storage.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_user.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
+import 'package:dt13_pos/features/auth/domain/repositories/session_store.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/refresh_session.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/restore_session.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/onboarding/data/household_providers.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
+import 'package:dt13_pos/features/onboarding/domain/household.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -144,6 +146,30 @@ class _Server implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+// Pause only the handoff to production CAS, never its storage lock.
+class _PendingGate implements AtomicSessionStore {
+  final store = const AuthTokenStorage();
+  final entered = Completer<void>();
+  final resume = Completer<void>();
+  @override
+  Future<AuthSession?> read() => store.read();
+  @override
+  Future<void> clear() => store.clear();
+  @override
+  Future<void> save(AuthSession session) => store.save(session);
+  @override
+  Future<bool> replaceIfCurrent(
+    AuthSession expected,
+    AuthSession? replacement,
+  ) async {
+    if (replacement?.rotationPending == true) {
+      entered.complete();
+      await resume.future;
+    }
+    return store.replaceIfCurrent(expected, replacement);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const env = AppEnv(
@@ -157,9 +183,11 @@ void main() {
   late Dio dio;
   late _Server server;
   late AuthSession original;
+  _PendingGate? gate;
 
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
+    gate = null;
     original = _login();
     await store.save(original);
     server = _Server();
@@ -168,6 +196,10 @@ void main() {
     container = ProviderContainer(
       overrides: [
         appEnvProvider.overrideWithValue(env),
+        refreshSessionProvider.overrideWith(
+          (ref) =>
+              RefreshSession(ref.watch(authRepositoryProvider), gate ?? store),
+        ),
         clockProvider.overrideWithValue(FakeClock(t0)),
         splashMinDurationProvider.overrideWithValue(Duration.zero),
         authDioProvider.overrideWithValue(raw),
@@ -181,6 +213,106 @@ void main() {
     controller = container.read(authControllerProvider.notifier);
     dio = container.read(apiClientProvider).dio..httpClientAdapter = server;
   });
+
+  final profile = Household(
+    householdId: 'home',
+    ownerName: 'Demo',
+    shopName: 'Server',
+    address: null,
+    businessPhone: null,
+    taxCode: null,
+    industry: Industry.service,
+    onboardingCompletedAt: t0,
+    householdSetupDone: true,
+    updatedAt: t0,
+  );
+  for (final scenario in [
+    'T05 snapshot before CAS',
+    'T06 pending',
+    'T07 late refresh',
+  ]) {
+    test(scenario, () async {
+      final pendingGate = _PendingGate();
+      if (scenario.startsWith('T05')) {
+        gate = pendingGate;
+        container.invalidate(refreshSessionProvider);
+      }
+      final initial = original.copyWith(
+        user: original.user.copyWith(householdSetupDone: false),
+      );
+      await store.save(initial);
+      controller.activate(initial);
+      server.release = Completer<void>();
+      final replay = dio.get<Object?>('/households/me');
+      if (gate != null) {
+        await pendingGate.entered.future;
+      } else {
+        await server.entered.future;
+        expect((await store.read())!.rotationPending, isTrue);
+      }
+      await controller.completeHouseholdSetup(
+        confirmed: profile,
+        expectedLoginId: initial.loginId,
+      );
+      if (gate != null) {
+        pendingGate.resume.complete();
+        await server.entered.future;
+      }
+      final during = (await store.read())!;
+      expect(during.rotationPending, isTrue);
+      expect(during.user.householdSetupDone, isTrue);
+      if (scenario.startsWith('T07')) {
+        // A later backend decision must win over both earlier snapshots.
+        await controller.reconcileHousehold(
+          Household(
+            householdId: 'home',
+            ownerName: 'Demo',
+            shopName: null,
+            address: null,
+            businessPhone: null,
+            taxCode: null,
+            industry: null,
+            onboardingCompletedAt: null,
+            householdSetupDone: false,
+            updatedAt: t0,
+          ),
+          initial.loginId,
+        );
+      }
+      server.release!.complete();
+      await replay;
+      expect(server.attempts.map((a) => a.renewed), [false, true]);
+      expect(server.bodies.length, 1);
+      final fresh = (await const AuthTokenStorage(
+        storage: FlutterSecureStorage(),
+      ).read())!;
+      expect(fresh.accessToken, _jwt(2));
+      expect(fresh.refreshToken, 'refresh-2');
+      expect(fresh.loginId, original.loginId);
+      expect(fresh.householdId, 'home');
+      expect(fresh.role, 'OWNER');
+      expect(fresh.user.id, 'account');
+      expect(fresh.user.householdSetupDone, !scenario.startsWith('T07'));
+      expect(fresh.householdConfirmed, isTrue);
+      expect(fresh.rotationPending, isFalse);
+      final state = container.read(authControllerProvider).requireValue;
+      expect(state.user, fresh.user);
+      expect(state.householdId, fresh.householdId);
+      expect(state.loginId, fresh.loginId);
+    });
+  }
+  test(
+    'T12 deleted before atomic confirmation cannot resurrect session',
+    () async {
+      final snapshot = (await store.read())!;
+      await store.clear();
+      await expectLater(
+        store.confirmHousehold(snapshot, true),
+        throwsA(isA<SessionChanged>()),
+      );
+      expect(await store.read(), isNull);
+    },
+  );
 
   test(
     'wire JSON, no user, rotated pair persists without resetting PIN or profile',

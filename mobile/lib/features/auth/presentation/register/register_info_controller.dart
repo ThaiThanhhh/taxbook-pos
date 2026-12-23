@@ -165,6 +165,7 @@ class RegisterInfoController extends Notifier<RegisterInfoFormState> {
       if (!ref.mounted) return;
 
       final session = AuthSession(
+        householdConfirmed: true,
         householdId: response.householdId,
         role: response.role,
         accessToken: response.accessToken,
@@ -252,6 +253,15 @@ class RegisterInfoController extends Notifier<RegisterInfoFormState> {
             .read(localPinStoreProvider)
             .saveHash(pending.phone, PinHasher.hash(pin));
         if (!ref.mounted) return;
+      }
+
+      // Only the fake registration form can finish setup without Household API.
+      if (!ref.read(fakeAuthActiveProvider)) {
+        state = const RegisterInfoFormState();
+        ref.read(registerPendingProvider.notifier).set(null);
+        ref.read(loginChallengeProvider.notifier).set(null);
+        ref.read(authControllerProvider.notifier).activate(session);
+        return;
       }
 
       // Lưu thông tin hộ KD vào onboarding prefs.

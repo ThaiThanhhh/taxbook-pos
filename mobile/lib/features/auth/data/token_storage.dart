@@ -31,6 +31,8 @@ final class AuthTokenStorage implements ScopedTokenStorage, AtomicSessionStore {
     final result = _tail.then<T>((_) async {
       try {
         return await action();
+      } on SessionChanged {
+        rethrow;
       } on Exception {
         throw const SessionStorageFailure();
       }
@@ -102,6 +104,7 @@ final class AuthTokenStorage implements ScopedTokenStorage, AtomicSessionStore {
         householdId: household,
         role: role,
         loginId: legacy ? null : data['login'] as String,
+        householdConfirmed: !legacy && data['householdConfirmed'] == true,
         rotationPending: legacy ? false : data['pending'] as bool,
       );
       if (legacy) {
@@ -124,6 +127,7 @@ final class AuthTokenStorage implements ScopedTokenStorage, AtomicSessionStore {
         'version': 2,
         'login': session.loginId,
         'pending': session.rotationPending,
+        'householdConfirmed': session.householdConfirmed,
         'access': session.accessToken,
         'refresh': session.refreshToken,
         'expires': session.expiresAt.toIso8601String(),
@@ -146,6 +150,27 @@ final class AuthTokenStorage implements ScopedTokenStorage, AtomicSessionStore {
     await _cleanLegacy();
   });
 
+  /// Merge only backend status under the same lock as rotation. Never
+  /// replace credentials, even while a refresh is in flight.
+  Future<void> confirmHousehold(AuthSession expected, bool done) =>
+      _locked(() async {
+        final current = await _read();
+        if (current == null ||
+            current.loginId != expected.loginId ||
+            current.user.id != expected.user.id ||
+            current.householdId != expected.householdId ||
+            current.role != 'OWNER' ||
+            !current.user.isOwner) {
+          throw const SessionChanged();
+        }
+        await _write(
+          current.copyWith(
+            householdConfirmed: true,
+            user: current.user.copyWith(householdSetupDone: done),
+          ),
+        );
+      });
+
   @override
   Future<bool> replaceIfCurrent(
     AuthSession expected,
@@ -163,8 +188,11 @@ final class AuthTokenStorage implements ScopedTokenStorage, AtomicSessionStore {
     } else {
       // A concurrent profile-only update must survive a token rotation.
       await _write(
-        expected.rotationPending
-            ? replacement.copyWith(user: current.user)
+        expected.rotationPending || replacement.rotationPending
+            ? replacement.copyWith(
+                user: current.user,
+                householdConfirmed: current.householdConfirmed,
+              )
             : replacement,
       );
     }

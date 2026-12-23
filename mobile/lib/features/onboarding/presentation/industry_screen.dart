@@ -4,6 +4,7 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:dt13_pos/features/onboarding/presentation/onboarding_stepper.dart';
 import 'package:flutter/material.dart';
@@ -56,6 +57,16 @@ class _IndustryScreenState extends ConsumerState<IndustryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(authControllerProvider.select((s) => s.value?.loginId), (
+      previous,
+      next,
+    ) {
+      if (previous != null && previous != next) {
+        setState(
+          () => _selected = ref.read(businessSetupDraftProvider).industry,
+        );
+      }
+    });
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: const InkAppBar(
