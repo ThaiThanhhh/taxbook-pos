@@ -46,6 +46,22 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
   LedgerBookFilter _selectedFilter = LedgerBookFilter.revenue;
   final ImagePicker _imagePicker = ImagePicker();
   bool _isScanningOcr = false;
+  final List<LedgerEntry> _extraEntries = [];
+  String? _loadedNextCursor;
+  bool _hasLoadedExtraPages = false;
+  bool _isLoadingMore = false;
+  String? _loadMoreError;
+
+  String get _currentFilterKey =>
+      '${_selectedDate.year}-${_selectedDate.month}-${_selectedDate.day}|${_selectedFilter.code ?? 'ALL'}';
+
+  void _resetPagination() {
+    _extraEntries.clear();
+    _loadedNextCursor = null;
+    _hasLoadedExtraPages = false;
+    _isLoadingMore = false;
+    _loadMoreError = null;
+  }
 
   @override
   void initState() {
@@ -64,6 +80,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
   void _shiftDate(int days) {
     setState(() {
       _selectedDate = _selectedDate.add(Duration(days: days));
+      _resetPagination();
     });
   }
 
@@ -77,6 +94,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     if (picked == null || !mounted) return;
     setState(() {
       _selectedDate = DateTime(picked.year, picked.month, picked.day);
+      _resetPagination();
     });
   }
 
@@ -150,6 +168,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
   }
 
   void _refreshLedger() {
+    setState(_resetPagination);
     ref.invalidate(
       ledgerPageProvider(
         from: _selectedDate,
@@ -162,6 +181,43 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
       ..showSnackBar(
         const SnackBar(content: Text('Đã làm mới dữ liệu sổ thu chi')),
       );
+  }
+
+  Future<void> _loadMore(String cursor) async {
+    if (_isLoadingMore) return;
+    final requestKey = _currentFilterKey;
+    setState(() {
+      _isLoadingMore = true;
+      _loadMoreError = null;
+    });
+    try {
+      final nextPage = await ref
+          .read(ledgerRepositoryProvider)
+          .getLedgerPage(
+            book: _selectedFilter.code,
+            from: _selectedDate,
+            to: _selectedDate,
+            cursor: cursor,
+          );
+      if (!mounted || requestKey != _currentFilterKey) return;
+      setState(() {
+        final existingIds = _extraEntries.map((e) => e.id).toSet();
+        for (final entry in nextPage.items) {
+          if (existingIds.add(entry.id)) {
+            _extraEntries.add(entry);
+          }
+        }
+        _loadedNextCursor = nextPage.nextCursor;
+        _hasLoadedExtraPages = true;
+      });
+    } catch (error) {
+      if (!mounted || requestKey != _currentFilterKey) return;
+      setState(() => _loadMoreError = error.toString());
+    } finally {
+      if (mounted && requestKey == _currentFilterKey) {
+        setState(() => _isLoadingMore = false);
+      }
+    }
   }
 
   @override
@@ -294,7 +350,10 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                 return ChoiceChip(
                   label: Text(filter.label),
                   selected: _selectedFilter == filter,
-                  onSelected: (_) => setState(() => _selectedFilter = filter),
+                  onSelected: (_) => setState(() {
+                    _selectedFilter = filter;
+                    _resetPagination();
+                  }),
                 );
               },
             ),
@@ -303,13 +362,22 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           Expanded(
             child: pageAsync.when(
               data: (page) {
-                final entries = page.items;
+                final firstPageIds = page.items.map((e) => e.id).toSet();
+                final entries = [
+                  ...page.items,
+                  ..._extraEntries.where((e) => !firstPageIds.contains(e.id)),
+                ];
                 if (entries.isEmpty) {
                   return const EmptyState(
                     title: 'Chưa có ghi chép',
                     message: 'Không có giao dịch nào trong ngày này.',
                   );
                 }
+
+                final nextCursor = _hasLoadedExtraPages
+                    ? _loadedNextCursor
+                    : page.nextCursor;
+                final hasMore = nextCursor != null && nextCursor.isNotEmpty;
 
                 final totalIn = entries
                     .where((e) => e.signedAmount > 0)
@@ -318,6 +386,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                     .where((e) => e.signedAmount < 0)
                     .fold<int>(0, (sum, e) => sum + e.signedAmount.abs());
                 final netAmount = totalIn - totalOut;
+                final showFooter = hasMore || _loadMoreError != null;
 
                 return ListView.separated(
                   padding: const EdgeInsets.fromLTRB(
@@ -326,7 +395,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                     AppSpacing.padding,
                     88,
                   ),
-                  itemCount: entries.length + 1,
+                  itemCount: entries.length + 1 + (showFooter ? 1 : 0),
                   separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     if (index == 0) {
@@ -336,7 +405,43 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                         totalIn: totalIn,
                         totalOut: totalOut,
                         netAmount: netAmount,
-                        hasMore: page.hasMore,
+                        hasMore: hasMore,
+                      );
+                    }
+                    if (showFooter && index == entries.length + 1) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_loadMoreError != null) ...[
+                            Text(
+                              _loadMoreError!,
+                              style: AppTypography.bodySmall.copyWith(
+                                color: AppColors.error,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          if (hasMore)
+                            OutlinedButton.icon(
+                              onPressed: _isLoadingMore
+                                  ? null
+                                  : () => unawaited(_loadMore(nextCursor)),
+                              icon: _isLoadingMore
+                                  ? const SizedBox.square(
+                                      dimension: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.expand_more),
+                              label: Text(
+                                _isLoadingMore
+                                    ? 'Đang tải thêm...'
+                                    : 'Tải thêm',
+                              ),
+                            ),
+                        ],
                       );
                     }
                     final item = entries[index - 1];
@@ -428,7 +533,7 @@ class _LedgerDaySummaryCard extends StatelessWidget {
           if (hasMore) ...[
             const SizedBox(height: 8),
             Text(
-              'Đang hiển thị 50 giao dịch đầu tiên trong ngày.',
+              'Còn thêm giao dịch trong ngày. Bấm “Tải thêm” ở cuối danh sách để xem tiếp.',
               style: AppTypography.bodySmall.copyWith(
                 color: AppColors.textSecondary,
               ),

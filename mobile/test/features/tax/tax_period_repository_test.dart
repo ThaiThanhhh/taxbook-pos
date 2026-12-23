@@ -87,12 +87,19 @@ void main() {
     adapter.respond = (request) =>
         _jsonResponse(_periodJson(status: 'CONFIRMED'));
 
-    final period = await repository.confirmPeriod('period-q4');
+    final period = await repository.confirmPeriod(
+      'period-q4',
+      idempotencyKey: 'confirm-period-key',
+    );
 
     expect(adapter.lastRequest?.method, 'POST');
     expect(
       adapter.lastRequest?.uri.path,
       endsWith('/tax/periods/period-q4/confirm'),
+    );
+    expect(
+      adapter.lastRequest?.headers['Idempotency-Key'],
+      'confirm-period-key',
     );
     expect(period.status, 'CONFIRMED');
   });

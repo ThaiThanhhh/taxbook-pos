@@ -215,19 +215,24 @@ class LedgerAssistantService:
 
     # ---- khoảng thời gian chưa tới -------------------------------------- #
     @staticmethod
-    def _future(scope: Scope, today: date) -> Optional[dict]:
+    def _future(scope: Scope, today: date, screen: str = "M-60") -> Optional[dict]:
         if scope.start > today:
-            return {"status": "NO_DATA", "answer": f"Chưa tới {scope.label} nên chưa có số liệu.", "period": scope.as_dict()}
+            src = {"type": "REPORT", "label": f"Báo cáo {scope.label}", "screen": screen, "params": scope.params()}
+            return {"status": "NO_DATA", "answer": f"Chưa tới {scope.label} nên chưa có số liệu.",
+                    "sources": [src], "period": scope.as_dict()}
         return None
 
     @staticmethod
     def _clip(scope: Scope, today: date) -> Scope:
-        return Scope(scope.start, min(scope.end, today), scope.label, scope.explicit)
+        label = scope.label
+        if scope.end > today and scope.start < today:
+            label = f"{label} (đến {today:%d/%m})"
+        return Scope(scope.start, min(scope.end, today), label, scope.explicit)
 
     # ---- số liệu bán hàng ------------------------------------------------ #
     @classmethod
     def _profit_like(cls, ds: LedgerDataSource, scope: Scope, today: date, mode: str) -> dict:
-        if (fut := cls._future(scope, today)):
+        if (fut := cls._future(scope, today, "M-60")):
             return fut
         s = cls._clip(scope, today)
         report_src = {"type": "REPORT", "label": f"Báo cáo lãi {scope.label}", "screen": "M-60", "params": s.params()}
@@ -236,7 +241,7 @@ class LedgerAssistantService:
             return {"status": "NO_DATA", "answer": f"Chưa có số liệu bán hàng hay chi phí {scope.label}.",
                     "sources": [report_src], "period": scope.as_dict()}
 
-        label = scope.label[0].upper() + scope.label[1:]
+        label = s.label[0].upper() + s.label[1:]
         if mode == "PROFIT":
             p = r["profit_vnd"]
             head = f"{label} {'lãi' if p >= 0 else 'lỗ'} {vnd(abs(p))}"
@@ -262,7 +267,7 @@ class LedgerAssistantService:
 
     @classmethod
     def _h_top_products(cls, ds, scope, today, **_):
-        if (fut := cls._future(scope, today)):
+        if (fut := cls._future(scope, today, "M-60")):
             return fut
         s = cls._clip(scope, today)
         src = {"type": "REPORT", "label": f"Top bán chạy {scope.label}", "screen": "M-60", "params": s.params()}
@@ -275,7 +280,7 @@ class LedgerAssistantService:
 
     @classmethod
     def _h_cashflow(cls, ds, scope, today, **_):
-        if (fut := cls._future(scope, today)):
+        if (fut := cls._future(scope, today, "M-61")):
             return fut
         s = cls._clip(scope, today)
         src = {"type": "CASHFLOW", "label": f"Dòng tiền {scope.label}", "screen": "M-61", "params": s.params()}
@@ -399,7 +404,8 @@ class LedgerAssistantService:
         base = ("Trợ lý chỉ trả lời theo số liệu thật trong sổ, không tự tính thuế cho số giả định, "
                 "vì số thuế chỉ được tính trên máy chủ theo bộ tham số gắn với kỳ.")
         if not params:
-            return {"status": "ANSWERED", "answer": base + " Bạn xem màn Thuế tạm tính để biết số của kỳ hiện tại."}
+            return {"status": "ANSWERED", "answer": base + " Bạn xem màn Thuế tạm tính để biết số của kỳ hiện tại.",
+                    "sources": [{"type": "TAX_PERIOD", "label": "Thuế tạm tính", "screen": "M-70", "params": {}}]}
         answer = (f"{base} Để tự ước lượng: ngưỡng doanh thu năm là {vnd(params.get('annual_threshold_vnd', 0))}; "
                   f"tỷ lệ theo ngành: {cls._rates_text(params)}. Màn Bảng tính thuế (M-71) có so sánh hai cách tính TNCN.")
         return {"status": "ANSWERED", "answer": answer, "sources": [cls._params_src(params)],
@@ -428,7 +434,9 @@ class LedgerAssistantService:
         if not docs:
             return {"status": "NO_DATA",
                     "answer": "Mình chưa có thông tin chắc chắn cho câu này trong tài liệu quy định của app. "
-                              "Bạn nên hỏi kế toán hoặc cơ quan thuế."}
+                              "Bạn nên hỏi kế toán hoặc cơ quan thuế.",
+                    "sources": [{"type": "REGULATION", "label": "Kho quy định thuế của app (tax-rules)",
+                                 "screen": None, "params": {}}]}
         top = docs[0]
         sources = [{"type": "REGULATION", "label": f"{d['title']} — {d['source']}", "screen": None,
                     "params": {"id": d["id"]}} for d in docs]

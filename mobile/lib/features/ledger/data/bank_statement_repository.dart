@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -5,23 +6,37 @@ import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/core/network/network_providers.dart';
 import 'package:dt13_pos/features/ledger/domain/bank_statement_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+class BankStatementRepositoryException implements Exception {
+  const BankStatementRepositoryException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
 
 class BankStatementRepository {
   BankStatementRepository(this._api);
 
   final ApiClient _api;
+  static const Uuid _uuid = Uuid();
+  static const Duration _requestTimeout = Duration(seconds: 3);
   final Map<String, BankLine> _knownLines = {};
   final List<BankLine> _offlineLines = _demoLines();
 
   Future<BankImportResult> importCsv(Uint8List bytes, String filename) async {
     try {
-      final response = await _api.post<Object?>(
-        '/bank-statements/import',
-        data: FormData.fromMap({
-          'file': MultipartFile.fromBytes(bytes, filename: filename),
-        }),
-        options: Options(contentType: 'multipart/form-data'),
-      );
+      final response = await _api
+          .post<Object?>(
+            '/bank-statements/import',
+            data: FormData.fromMap({
+              'file': MultipartFile.fromBytes(bytes, filename: filename),
+            }),
+            options: Options(contentType: 'multipart/form-data'),
+          )
+          .timeout(_requestTimeout);
       final data = response.data;
       if (data is! Map<String, dynamic>) {
         throw const FormatException('Phản hồi nhập sao kê không hợp lệ.');
@@ -36,6 +51,12 @@ class BankStatementRepository {
         errorCount: unmatched.toInt(),
         isOfflineFallback: false,
       );
+    } on TimeoutException {
+      return const BankImportResult(
+        importedCount: 0,
+        errorCount: 0,
+        isOfflineFallback: true,
+      );
     } on DioException catch (error) {
       if (!_shouldUseOfflineFallback(error)) rethrow;
       return const BankImportResult(
@@ -48,10 +69,12 @@ class BankStatementRepository {
 
   Future<BankStatementMatchResult> listMatches({String? status}) async {
     try {
-      final response = await _api.get<Map<String, dynamic>>(
-        '/bank-statements/matches',
-        queryParameters: status == null ? null : {'status': status},
-      );
+      final response = await _api
+          .get<Map<String, dynamic>>(
+            '/bank-statements/matches',
+            queryParameters: status == null ? null : {'status': status},
+          )
+          .timeout(_requestTimeout);
       final data = response.data;
       if (data == null || data['items'] is! List) {
         throw const FormatException('Phản hồi danh sách sao kê không hợp lệ.');
@@ -68,34 +91,49 @@ class BankStatementRepository {
         _knownLines[item.id] = item;
       }
       return BankStatementMatchResult(items: items, isOfflineFallback: false);
+    } on TimeoutException {
+      return _offlineMatches(status: status);
     } on DioException catch (error) {
       if (!_shouldUseOfflineFallback(error)) rethrow;
-      final items = _offlineLines
-          .where((line) => status == null || line.status == status)
-          .toList(growable: false);
-      for (final item in items) {
-        _knownLines[item.id] = item;
-      }
-      return BankStatementMatchResult(items: items, isOfflineFallback: true);
+      return _offlineMatches(status: status);
     }
   }
 
-  Future<BankLine> matchLine(String lineId, {required bool matched}) async {
+  BankStatementMatchResult _offlineMatches({String? status}) {
+    final items = _offlineLines
+        .where((line) => status == null || line.status == status)
+        .toList(growable: false);
+    for (final item in items) {
+      _knownLines[item.id] = item;
+    }
+    return BankStatementMatchResult(items: items, isOfflineFallback: true);
+  }
+
+  Future<BankLine> matchLine(
+    String lineId, {
+    required bool matched,
+    String? idempotencyKey,
+  }) async {
     final line = _knownLines[lineId];
     if (line == null) {
       throw StateError('Không tìm thấy dòng sao kê cần đối soát.');
     }
+    final isDemoOfflineLine = _offlineLines.any((item) => item.id == lineId);
     final action = matched ? 'CONFIRM' : 'UNMATCH';
     final ledgerId = line.suggestedLedgerId ?? line.matchedLedgerId;
     if (matched && (ledgerId == null || ledgerId.isEmpty)) {
       throw StateError('Dòng sao kê chưa có bút toán gợi ý để chốt khớp.');
     }
 
+    final key = _resolveIdempotencyKey(idempotencyKey);
     try {
-      final response = await _api.post<Map<String, dynamic>>(
-        '/bank-statements/${Uri.encodeComponent(lineId)}/match',
-        data: {'action': action, if (matched) 'ledger_id': ledgerId},
-      );
+      final response = await _api
+          .post<Map<String, dynamic>>(
+            '/bank-statements/${Uri.encodeComponent(lineId)}/match',
+            data: {'action': action, if (matched) 'ledger_id': ledgerId},
+            options: Options(headers: {'Idempotency-Key': key}),
+          )
+          .timeout(_requestTimeout);
       final data = response.data;
       if (data == null) {
         throw const FormatException('Phản hồi đối soát sao kê bị thiếu.');
@@ -103,10 +141,57 @@ class BankStatementRepository {
       final updated = BankLine.fromJson(data);
       _knownLines[lineId] = updated;
       return updated;
+    } on TimeoutException {
+      if (isDemoOfflineLine) {
+        return _updateLineLocally(lineId, line, matched: matched);
+      }
+      throw const BankStatementRepositoryException(
+        'Mất kết nối máy chủ. Chưa lưu được đối soát — bấm thử lại khi có mạng.',
+      );
     } on DioException catch (error) {
-      if (!_shouldUseOfflineFallback(error)) rethrow;
-      return _updateLineLocally(lineId, line, matched: matched);
+      if (isDemoOfflineLine && _shouldUseOfflineFallback(error)) {
+        return _updateLineLocally(lineId, line, matched: matched);
+      }
+      throw _toMatchException(error);
     }
+  }
+
+  String _resolveIdempotencyKey(String? idempotencyKey) {
+    final trimmed = idempotencyKey?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) return trimmed;
+    return _uuid.v4();
+  }
+
+  BankStatementRepositoryException _toMatchException(DioException error) {
+    if (_shouldUseOfflineFallback(error)) {
+      return const BankStatementRepositoryException(
+        'Mất kết nối máy chủ. Chưa lưu được đối soát — bấm thử lại khi có mạng.',
+      );
+    }
+    final statusCode = error.response?.statusCode;
+    if (statusCode == 409) {
+      return const BankStatementRepositoryException(
+        'Không thể cập nhật đối soát do kỳ kế toán đã khóa hoặc dữ liệu xung đột (409).',
+      );
+    }
+    if (statusCode == 422) {
+      return const BankStatementRepositoryException(
+        'Thông tin đối soát không hợp lệ (422). Vui lòng kiểm tra lại.',
+      );
+    }
+    if (statusCode == 403) {
+      return const BankStatementRepositoryException(
+        'Chỉ chủ hộ hoặc kế toán mới được đối soát sao kê.',
+      );
+    }
+    if (statusCode == 401) {
+      return const BankStatementRepositoryException(
+        'Phiên làm việc đã hết hạn.',
+      );
+    }
+    return BankStatementRepositoryException(
+      'Không thể cập nhật đối soát (lỗi máy chủ $statusCode).',
+    );
   }
 
   BankLine matchOfflineLine(String lineId, {required bool matched}) {

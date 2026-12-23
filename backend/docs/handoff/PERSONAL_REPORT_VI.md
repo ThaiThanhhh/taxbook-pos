@@ -4,6 +4,74 @@
 **Vai trò:** Backend Developer phụ trách Ledger & Tax, dự án TaxBook POS.
 **Ngày chốt hồ sơ:** 06/11/2026. Đây là báo cáo đã chuẩn bị, chưa tự gửi mentor.
 
+## Bổ sung V4 — 21/12/2026
+
+Phần dưới đây cập nhật các thông tin cũ trong báo cáo này; những con số/PR ngày
+06/11/2026 bên dưới chỉ là lịch sử.
+
+- PR [#71 QA reconciliation](https://github.com/ThaiThanhhh/taxbook-pos/pull/71),
+  [#73 CSV/scale benchmark](https://github.com/ThaiThanhhh/taxbook-pos/pull/73) và
+  [#74 dev dependency security](https://github.com/ThaiThanhhh/taxbook-pos/pull/74)
+  đang mở và Ready for review. Đã yêu cầu Quang Dũng và Tấn Tài; chưa có review,
+  approval hoặc unresolved thread từ con người. Không PR nào được merge.
+- Các nhánh giữ nguyên lịch sử đã có. Tính từ checkpoint `98f24ce`, lượt V3/V4 tạo
+  27 commit nhỏ, không commit rỗng: 17 commit QA/handoff, 7 commit benchmark và 3
+  commit security (bao gồm tài liệu V6 này). Git author là
+  `Lê Hoài Bảo <lehoaibao.090105@gmail.com>`.
+- Audit V6 theo source branch, SHA, test PostgreSQL và dependency blockers được ghi
+  ở [V6 cross-branch audit](V6_CROSS_BRANCH_AUDIT_2026-12-21.md). V6 chưa thêm API
+  Reports/Tax vì hợp đồng nghiệp vụ hoặc quyền/migration còn thiếu.
+- Stress regression 10/50/100 request đã pass cục bộ trên PGlite cho expense
+  idempotency, OCR confirm, sale posting, CSV import, cancellation và bank-match
+  contention. Snapshot được mở rộng lên 10/50/100 trên hai PostgreSQL connections;
+  test này cần CI/`TEST_DATABASE_URL`, không được tính là local PostgreSQL pass.
+- Benchmark PostgreSQL 16 CI chạy CSV 100/500/1.000/5.000 rows và Ledger 1k/10k/50k/
+  100k. CSV cho precision 100%, recall 100% trên match duy nhất và 85,71% nếu tính
+  ambiguous; false suggestion và auto-confirm đều bằng 0. Chưa kết luận tiêu chí
+  BA ≥80% vì mẫu số và cách tính ambiguous chưa được duyệt. Page query chuyển sang
+  parallel sequential scan/sort ở 50k/100k; chưa thêm index vì cần đánh giá write
+  cost/production query riêng. Báo cáo benchmark nằm trong PR #73 tại [commit `2edc554`](https://github.com/ThaiThanhhh/taxbook-pos/blob/2edc55444370efe8ebc809e0663e2e2e7c39954c/backend/docs/handoff/LEDGER_BENCHMARK.md), ngoài checkout PR #71.
+- Sau cùng-major patch `undici` 6.29.1 và Nest CLI `minimatch` 11.0.19, production
+  audit vẫn 0. Full dev/tooling audit hiện còn 22 advisory: 1 high, 18 moderate,
+  3 low; high `tmp@0.0.33` và phần lớn moderate không có bản vá tương thích trong
+  range hiện tại. Không dùng force hoặc nâng major. Xem
+  [security audit trong PR #74](https://github.com/ThaiThanhhh/taxbook-pos/blob/66a57e7653d97427b1b2eb0dc4602c4e6a9d619f/backend/docs/security/DEV_DEPENDENCY_AUDIT_2026-12-21.md), ngoài checkout PR #71.
+- Bộ hướng dẫn API hiện hành là [API_HANDOFF.md](../../API_HANDOFF.md), phân biệt
+  route đang chạy với API Tax/Reports chỉ có trong OpenAPI. Demo 5–10 phút được
+  cập nhật tại [MENTOR_DEMO.md](MENTOR_DEMO.md).
+
+### Tình trạng 10 nhiệm vụ V4
+
+| # | Trạng thái | Kết luận |
+| ---: | --- | --- |
+| 1 | Một phần | Benchmark nhiều cỡ và metric đã chạy; ngưỡng ≥80% còn chờ BA định nghĩa mẫu số. |
+| 2 | Một phần | Vá cùng major; còn 1 high/18 moderate/3 low, không ép breaking change. |
+| 3 | Hoàn thành trong phạm vi API hiện có | JWT/RBAC/IDOR/household/input/SQL/CSV/idempotency/error sanitization đã có test; không tuyên bố kiểm thử Auth production. |
+| 4 | Một phần | Đo p50/p95/p99, throughput CSV và EXPLAIN xong; chưa có tối ưu trước/sau đủ bằng chứng để đưa code/index vào PR. |
+| 5 | Hoàn thành ở mức regression test | 10/50/100 cho các write/retry chính; snapshot multi-connection và PostgreSQL evidence do CI xác nhận, không có benchmark deadlock riêng. |
+| 6 | Một phần | Invalid money/date/cursor/household/tied timestamps đã test; chưa có property-based suite và offline timezone contract E2E. |
+| 7 | Hoàn thành phần chuẩn bị | Test arithmetic/version/approval guard có; calculate/confirm/return-draft chính thức vẫn tắt vì chưa có BR duyệt. |
+| 8 | Chờ hợp đồng/dữ liệu | Reports endpoints thiếu định nghĩa profit, product/return mapping và cashflow; không triển khai dựa trên giả định. |
+| 9 | Hoàn thành | API handoff ghi auth, scope, idempotency, pagination, lỗi, cURL, PostgreSQL và ranh giới OpenAPI. |
+| 10 | Hoàn thành | Báo cáo cá nhân và kịch bản demo 5–10 phút đã chuẩn bị; chưa tự nhận review/sign-off. |
+
+### Việc chờ từng người
+
+- **Ngọc Thái/BA:** BR đã duyệt cho tax base, threshold, sector, method, rounding,
+  kỳ/hiệu lực, calculate/confirm/return-draft; định nghĩa ≥80% CSV; report semantics.
+- **Quang Dũng:** review backend; Sales/Auth/Household/Offline-sync contracts; data
+  mapping cho sale lines/returns và ngày nghiệp vụ; migration numbering/production
+  rollout. Không có thay đổi Sales trong các commit này.
+- **Mai Trinh và Gia Bảo:** xử lý [issue #72](https://github.com/ThaiThanhhh/taxbook-pos/issues/72):
+  idempotency headers, cursor pagination và bằng chứng durable offline retry. Không
+  có file Mobile nào bị thay đổi.
+- **Tấn Tài:** review CI/test/benchmark trên HEAD và ghi kết quả nghiệm thu.
+- **Văn Thành:** chưa có việc cụ thể; chỉ cần tham gia nếu đổi nguồn/dữ liệu AI, điều
+  không xảy ra trong phạm vi này.
+
+Các PR Checks được cập nhật theo HEAD và có thể kiểm tra trực tiếp qua GitHub; CI của
+commit cũ không thay thế kết quả của HEAD mới nhất. Tài liệu này chưa được gửi mentor.
+
 ## 1. Nhiệm vụ và mức độ hoàn thành
 
 Theo README, em phụ trách sổ doanh thu/chi phí, đối soát và mô-đun tính thuế theo bộ

@@ -253,6 +253,7 @@ GoRouter appRouter(Ref ref) {
           ),
         ],
       ),
+      GoRoute(path: AppRoutes.sales, builder: (_, _) => const SalesScreen()),
       GoRoute(
         path: AppRoutes.notifications,
         builder: (_, _) => const NotificationsScreen(),

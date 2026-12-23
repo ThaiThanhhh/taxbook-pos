@@ -40,7 +40,7 @@ void main() {
 
     expect(find.text('Doanh thu dưới 1 tỷ đóng thuế gì?'), findsNWidgets(2));
     expect(find.text('Câu trả lời kiểm thử.'), findsOneWidget);
-    expect(find.text('Nguồn: LAW •HKDN-2026-BR06'), findsOneWidget);
+    expect(find.text('Nguồn: LAW • HKDN-2026-BR06'), findsOneWidget);
   });
 
   testWidgets('text field submits a question using the send button', (
@@ -56,7 +56,7 @@ void main() {
 
     expect(find.text('Thuế suất từng ngành nghề 2026'), findsNWidgets(2));
     expect(find.text('Câu trả lời kiểm thử.'), findsOneWidget);
-    expect(find.text('Nguồn: LAW •HKDN-2026-RATES'), findsOneWidget);
+    expect(find.text('Nguồn: LAW • HKDN-2026-RATES'), findsOneWidget);
   });
 
   testWidgets('saves a chat and restores it from chat history', (tester) async {

@@ -153,6 +153,14 @@ void main() {
       expect(router.state.uri.path, AppRoutes.home);
     });
 
+    testWidgets('/pos là toàn màn, không có thanh tab', (t) async {
+      final router = await _pump(t);
+      router.go(AppRoutes.sales);
+      await t.pumpAndSettle();
+      expect(find.text('màn sales'), findsOneWidget);
+      expect(find.byKey(MainShellScreen.barKey), findsNothing);
+    });
+
     testWidgets(
       '/assistant và /ocr-confirmation là toàn màn, không có thanh tab',
       (t) async {

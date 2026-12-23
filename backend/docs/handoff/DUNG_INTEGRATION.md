@@ -1,5 +1,12 @@
 # Đầu vào cần Quang Dũng cung cấp để tích hợp thật
 
+**Cập nhật 21/12/2026:** xem [QA continuation](QA_CONTINUATION_2026-12-21.md) để biết
+trạng thái hiện tại. Bổ sung cần Dũng review là ngày bán do offline sync đưa vào
+`context.entryDate`, xử lý lệch ngày/FUTURE_TIME (policy hiện ghi ngưỡng thử nghiệm
+chưa duyệt), và cancellation reversal/locked-period regression ở SHA `db46767`.
+Tài liệu bên dưới giữ lại bối cảnh tích hợp lịch sử; không xem các PR/CI cũ là trạng
+thái hiện hành.
+
 Source đã kiểm tra sau fetch ngày 06/11/2026: PR #5, nhánh
 feature/QDung-backend-sales-invoice tại f09690dc4f749d7b3e0486f159cfae20b2a95c48.
 Dũng đã merge main và thêm pg/@types/pg cùng mẫu DB_*. PR #6 đồng bộ bằng merge
