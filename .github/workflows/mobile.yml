@@ -17,6 +17,9 @@ jobs:
             revision: base
           - ref: ${{ github.event.pull_request.head.sha }}
             revision: proposal
+    # Job base chỉ tham khảo: commit gốc của PR có thể thiếu tag golden
+    # (--exclude-tags golden mới thêm ở head) nên không chặn kết quả CI.
+    continue-on-error: ${{ matrix.revision == 'base' }}
     name: Flutter full suite (${{ matrix.revision }})
     steps:
       - uses: actions/checkout@v4
