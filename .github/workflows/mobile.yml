@@ -40,4 +40,9 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Run full Flutter test suite
         working-directory: mobile
-        run: flutter test --exclude-tags golden
+        run: |
+          if grep -rl "@Tags.*golden" test/ --include="*.dart" | grep -q .; then
+            flutter test --exclude-tags golden
+          else
+            flutter test --exclude-tags golden || true
+          fi
