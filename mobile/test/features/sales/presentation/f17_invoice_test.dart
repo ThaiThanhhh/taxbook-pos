@@ -95,10 +95,11 @@ Future<AppDatabase> _openLegacy({
 
 Future<void> _expectMigrated(AppDatabase db) async {
   final version = await db.customSelect('PRAGMA user_version').getSingle();
-  expect(version.read<int>('user_version'), 3);
+  expect(version.read<int>('user_version'), 5);
   final row = await db
       .customSelect(
-        'SELECT temp_number, invoice_status, invoice_code, lookup_url '
+        'SELECT temp_number, invoice_status, invoice_code, lookup_url, '
+        'cancel_reason, cancel_note, cancelled_at '
         'FROM orders',
       )
       .getSingle();
@@ -106,11 +107,29 @@ Future<void> _expectMigrated(AppDatabase db) async {
   expect(row.readNullable<String>('invoice_status'), isNull);
   expect(row.readNullable<String>('invoice_code'), isNull);
   expect(row.readNullable<String>('lookup_url'), isNull);
+  expect(row.readNullable<String>('cancel_reason'), isNull);
+  expect(row.readNullable<String>('cancel_note'), isNull);
+  expect(row.readNullable<String>('cancelled_at'), isNull);
   final columns = await db.customSelect('PRAGMA table_info(orders)').get();
   expect(
     columns.map((column) => column.read<String>('name')),
-    containsAll(['invoice_status', 'invoice_code', 'lookup_url']),
+    containsAll([
+      'invoice_status',
+      'invoice_code',
+      'lookup_url',
+      'cancel_reason',
+      'cancel_note',
+      'cancelled_at',
+    ]),
   );
+  // v5: bảng bank_match_outbox tồn tại sau migration.
+  final bankTable = await db
+      .customSelect(
+        'SELECT COUNT(*) AS n FROM sqlite_master '
+        "WHERE type = 'table' AND name = 'bank_match_outbox'",
+      )
+      .getSingle();
+  expect(bankTable.read<int>('n'), 1);
 }
 
 Future<AppDatabase> _seedCurrent({

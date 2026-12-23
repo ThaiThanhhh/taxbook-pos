@@ -7,7 +7,7 @@ import 'package:dt13_pos/core/ports/outbox_summary.dart';
 
 part 'app_database.g.dart';
 
-/// Implementation drift (SQLite) của [LocalDatabase], schema v3.
+/// Implementation drift (SQLite) của [LocalDatabase], schema v5.
 ///
 /// Executor truyền từ ngoài vào: test dùng `NativeDatabase.memory()`,
 /// app sẽ dùng `NativeDatabase(File(...))` khi nối provider (ngoài F01).
@@ -16,29 +16,32 @@ part 'app_database.g.dart';
 /// trong một [transaction] và không gọi mạng bên trong. Cột enum được chặn
 /// hai lớp: hàm ghi ném [InvalidDbValueException], CHECK constraint chặn cả
 /// chỗ ghi thẳng qua `into(...)`.
-@DriftDatabase(tables: [Products, Orders, OrderItems, Outbox, DeviceCounters])
+@DriftDatabase(tables: [Products, Orders, OrderItems, Outbox, DeviceCounters, BankMatchOutbox])
 class AppDatabase extends _$AppDatabase implements LocalDatabase {
   AppDatabase(super.executor);
 
-  /// v1: F01. v2: F08, khóa chính device_counters = (device_prefix, day_key).
-  /// v3: F17 thêm ba cột nullable trên orders. Không giữ schemaVersion 2 cho
-  /// bước này: máy đã mở ở v2 sẽ không chạy onUpgrade nếu số phiên bản không tăng.
+  /// v1: F01. v2: F08. v3: F17. v4: F20. v5: bank_match_outbox.
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
       if (from < 2) {
-        // Dựng lại bảng theo khóa mới rồi chép hàng cũ sang. Hàng v1 đã duy
-        // nhất theo device_prefix nên chắc chắn duy nhất theo cặp khóa mới.
         await m.alterTable(TableMigration(deviceCounters));
       }
       if (from < 3) {
-        // Chỉ ADD COLUMN. Không dựng lại orders, không điền mã hóa đơn.
         await m.addColumn(orders, orders.invoiceStatus);
         await m.addColumn(orders, orders.invoiceCode);
         await m.addColumn(orders, orders.lookupUrl);
+      }
+      if (from < 4) {
+        await m.addColumn(orders, orders.cancelReason);
+        await m.addColumn(orders, orders.cancelNote);
+        await m.addColumn(orders, orders.cancelledAt);
+      }
+      if (from < 5) {
+        await m.createTable(bankMatchOutbox);
       }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
@@ -48,6 +51,30 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
   /// lộ ra lúc khởi động chứ không phải lúc đang bán hàng.
   @override
   Future<void> open() => customSelect('SELECT 1').get();
+
+  /// F20 — ghi nhận hủy đơn vào DB local sau khi server xác nhận.  /// Trả false nếu ID không tồn tại hoặc đã có cancelledAt (không ghi đè).
+  Future<bool> markOrderCancelled({
+    required String orderId,
+    required String cancelReason,
+    String? cancelNote,
+    required String cancelledAt,
+  }) async {
+    final changed =
+        await (update(orders)
+              ..where(
+                (o) =>
+                    o.id.equals(orderId) &
+                    o.cancelledAt.isNull(),
+              ))
+            .write(
+              OrdersCompanion(
+                cancelReason: Value(cancelReason),
+                cancelNote: Value(cancelNote),
+                cancelledAt: Value(cancelledAt),
+              ),
+            );
+    return changed == 1;
+  }
 
   Future<void> insertOrder(OrdersCompanion row) async {
     if (row.paymentMethod.present) {
@@ -70,6 +97,24 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
     }
     requireValidOutboxState(row.state.value);
     return into(outbox).insert(row);
+  }
+
+  /// v5 – ghi một thao tác bank match vào hàng đợi bền.
+  /// Trả về `bank_match_outbox.id` tự tăng.
+  /// [opType] phải là 'match' hoặc 'unmatch'; state luôn ghi `pending`.
+  Future<int> insertBankMatchOutboxEntry(BankMatchOutboxCompanion row) {
+    const validOps = {'match', 'unmatch'};
+    final op = row.opType.present ? row.opType.value : null;
+    if (op == null || !validOps.contains(op)) {
+      throw InvalidDbValueException(
+        column: 'bank_match_outbox.op_type',
+        value: op,
+      );
+    }
+    // Luôn ghi pending, bỏ qua giá trị state caller truyền vào.
+    return into(bankMatchOutbox).insert(
+      row.copyWith(state: Value(OutboxState.pending.dbValue)),
+    );
   }
 
   /// F12 – đếm outbox cho banner; phát lại mỗi khi bảng `outbox` đổi.
