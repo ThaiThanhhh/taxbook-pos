@@ -533,3 +533,9 @@ Theo thông báo của Thái Văn Thành, PR #94 (`feature/ai-service`, HEAD `a0
 Sau revert: `uv run --isolated --with-requirements ai/requirements.txt -- python -m pytest ai/tests -q` đạt 109 passed, 1 Starlette/httpx deprecation warning; test này xác nhận suite hiện tại, không xác nhận field `image` theo OpenAPI.
 
 Đã thêm [REPORTS_DEMO_GUIDE_THANH.md](REPORTS_DEMO_GUIDE_THANH.md) để hướng dẫn `REPORTS_MODE=DEMO`, chạy NestJS, Base URL, JWT/household scope, mẫu response và luồng trợ lý AI. Tài liệu cũng nêu ba mismatch hiện có giữa AI BackendClient và Reports API (daily-profit query, `qty`/`quantity`, cashflow response mapping); do đây là module AI và đang thuộc nhánh Thành, không sửa các phần đó trong PR #92.
+
+## Trạng thái sau fetch main mới nhất
+
+Tại lần fetch tường minh sau cùng, `origin/main` là `52a8a728b11237c8f77bb52e81ffb21b66991a44` (merge nhánh Gia Bảo); PR #94 vẫn OPEN/Draft ở `a095a2b`. PR #92 head `60c7b592` đang bị GitHub đánh dấu DIRTY so với main. `git merge-tree` xác định bốn xung đột Mobile: `mobile/lib/core/db/app_database.dart`, `mobile/lib/features/sync/data/sync_providers.dart`, `mobile/lib/features/sync/domain/sync_coordinator.dart`, `mobile/test/features/sales/presentation/f17_invoice_test.dart`. Chúng thuộc cập nhật Mobile trên main, không phải xung đột ở hai revert OCR. Theo điều kiện đã giao, chưa merge main vào PR #92 trước khi PR #94 merge; không tự chọn/ghi đè biến thể Mobile.
+
+Sau hai revert, kiểm tra cục bộ: Python AI suite 109 passed/1 deprecation warning; Backend `npm run lint`, `npm run build`, `npm test` đạt (Jest 283 pass/93 skip, Ledger/Tax 130 pass/2 skip, Reports 4 pass/1 skip). `git push` chưa sinh CI mới trên PR #92; GitHub hiện báo no checks for current branch trong khi base đang conflict. Các CI xanh cuối cùng trước revert là HEAD `be5a81a`; không xem đó là CI sau revert.
