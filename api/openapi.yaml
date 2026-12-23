@@ -167,6 +167,28 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Thu hoi family cua thiet bi dang xuat
+      description: |
+        Thu hoi toan bo refresh token trong cung session family voi token
+        duoc gui. Endpoint khong yeu cau access token. Token khong ton tai,
+        da het han, da revoked hoac da rotated van tra ve 204 de dam bao
+        idempotency va khong tiet lo trang thai token.
+      operationId: logout
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '204':
+          description: Da thu hoi hoac khong co gi can thu hoi
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /auth/register/start:
     post:
       tags: [Auth]
@@ -1280,6 +1302,16 @@ components:
               type: boolean
               enum: [true]
     RefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          writeOnly: true
+    LogoutRequest:
       type: object
       additionalProperties: false
       required: [refresh_token]

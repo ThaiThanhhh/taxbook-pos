@@ -83,4 +83,22 @@ describe('AuthController response contracts', () => {
     });
     expect(response).not.toHaveProperty('user');
   });
+
+  it('returns no content for logout without requiring an access token', async () => {
+    const auth = {
+      verifyFirebaseOtp: jest.fn(),
+      login: jest.fn(),
+      refresh: jest.fn(),
+      logout: jest.fn().mockResolvedValue(undefined),
+    } as never;
+    const controller = new AuthController(auth);
+
+    await expect(controller.logout({
+      refresh_token: 'fake-refresh-credential',
+    })).resolves.toBeUndefined();
+
+    expect(auth.logout).toHaveBeenCalledWith({
+      refresh_token: 'fake-refresh-credential',
+    });
+  });
 });

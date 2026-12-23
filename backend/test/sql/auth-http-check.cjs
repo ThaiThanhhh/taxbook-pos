@@ -174,6 +174,12 @@ async function main() {
       });
     }
 
+    function logout(demoRefreshValue) {
+      return request('/auth/logout', {
+        refresh_token: demoRefreshValue,
+      });
+    }
+
     function verifyOtp(challengeId) {
       return request('/auth/otp/verify', {
         challenge_id: challengeId,
@@ -402,7 +408,45 @@ async function main() {
 
     pass('Rotate refresh credential over HTTP');
 
-    // TEST 12: Replay revocation persists.
+    // TEST 12: Logout revokes only the selected session family.
+
+    const loggedOut = await logout(
+      rotated.body.refresh_token,
+    );
+
+    assert.equal(loggedOut.status, 204);
+    assert.equal(loggedOut.body, '');
+    assert.equal(loggedOut.cacheControl, 'no-store');
+
+    const loggedOutAgain = await logout(
+      rotated.body.refresh_token,
+    );
+
+    assert.equal(loggedOutAgain.status, 204);
+
+    const unknownLogout = await logout(
+      credentials.createRefreshCredential().raw,
+    );
+
+    assert.equal(unknownLogout.status, 204);
+
+    const postLogoutRefresh = await refresh(
+      rotated.body.refresh_token,
+    );
+
+    assert.equal(postLogoutRefresh.status, 401);
+
+    const accessAfterLogout = await request(
+      '/ledger',
+      undefined,
+      rotated.body.access_token,
+    );
+
+    assert.equal(accessAfterLogout.status, 200);
+
+    pass('Logout is idempotent and revokes the selected family');
+
+    // TEST 13: Replay revocation persists.
 
     const refreshReplay = await refresh(
       verified.body.refresh_token,
@@ -450,11 +494,18 @@ async function main() {
 
     assert.equal(missing.status, 422);
 
-    pass('Reject malformed and missing refresh credential');
+    const missingLogout = await request(
+      '/auth/logout',
+      {},
+    );
 
-    assert.equal(passed, 13);
+    assert.equal(missingLogout.status, 422);
 
-    console.log('AUTH HTTP INTEGRATION: 13/13 PASS');
+    pass('Reject malformed refresh and missing logout credential');
+
+    assert.equal(passed, 14);
+
+    console.log('AUTH HTTP INTEGRATION: 14/14 PASS');
   } finally {
     try {
       if (app) {

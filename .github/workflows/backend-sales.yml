@@ -129,6 +129,7 @@ jobs:
           node test/sql/auth-challenge-repository-check.cjs
           node test/sql/auth-session-repository-check.cjs
           node test/sql/auth-session-concurrency-check.cjs
+           node test/sql/auth-logout-concurrency-check.cjs
           node test/sql/auth-service-check.cjs
           node test/sql/auth-http-check.cjs
           node test/sql/auth-registration-repository-check.cjs

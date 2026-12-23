@@ -553,7 +553,7 @@ void main() {
         container.read(authControllerProvider).value!.loginId,
         replacement?.loginId,
       );
-      expect(server.attempts.length, 1);
+      expect(server.attempts.length, mode == 'logout' ? 2 : 1);
     });
   }
   for (final put in [false, true]) {

@@ -231,6 +231,64 @@ export class AuthSessionRepository {
     );
   }
 
+  async revokeFamilyByRefreshHash(
+    client: SqlClient,
+    refreshHash: string,
+  ): Promise<number> {
+    this.validateHash(refreshHash);
+
+    const accountLookup = await client.query<{
+      account_id: string;
+    }>(
+      `
+      SELECT account_id
+      FROM public.auth_sessions
+      WHERE refresh_token_hash = $1
+      `,
+      [refreshHash],
+    );
+
+    const accountId = accountLookup.rows[0]?.account_id;
+    if (!accountId) {
+      return 0;
+    }
+
+    // Keep the authentication lock order identical to refresh/create:
+    // account first, then the session row.
+    const account = await this.lockAccount(
+      client,
+      accountId,
+    );
+
+    if (account === null) {
+      return 0;
+    }
+
+    const sessionLookup = await client.query<{
+      family_id: string;
+    }>(
+      `
+      SELECT family_id
+      FROM public.auth_sessions
+      WHERE account_id = $1
+        AND refresh_token_hash = $2
+      FOR UPDATE
+      `,
+      [accountId, refreshHash],
+    );
+
+    const familyId = sessionLookup.rows[0]?.family_id;
+    if (!familyId) {
+      return 0;
+    }
+
+    return this.revokeRows(
+      client,
+      accountId,
+      familyId,
+    );
+  }
+
   async rotateSession(
     client: SqlClient,
     currentHash: string,

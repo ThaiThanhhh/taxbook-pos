@@ -21,8 +21,9 @@ final class Logout {
       if (latest == null || latest.loginId != session.loginId) return;
       current = latest;
     }
-    if (current.rotationPending) return;
     try {
+      // The old credential identifies the same server-side family even when
+      // rotation was already sent but its response was lost.
       await _repository.logout(current.refreshToken);
     } on AuthFailure {
       // Bỏ qua: máy chủ sẽ tự hết hạn refresh token.

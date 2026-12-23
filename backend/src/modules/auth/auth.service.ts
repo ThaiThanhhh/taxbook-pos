@@ -39,6 +39,7 @@ import {
 
 import type {
   LoginDto,
+  LogoutDto,
   RefreshTokenDto,
 } from './dto/auth.dto';
 
@@ -552,5 +553,28 @@ export class AuthService {
     }
 
     return result;
+  }
+
+  async logout(
+    dto: LogoutDto,
+  ): Promise<void> {
+    const refreshHash =
+      this.credentials.hashRefreshCredential(
+        dto.refresh_token,
+      );
+
+    // Logout is idempotent and deliberately does not reveal token state.
+    if (!refreshHash) {
+      return;
+    }
+
+    await this.accounts.withTransaction(
+      async (tx) => {
+        await this.sessions.revokeFamilyByRefreshHash(
+          tx,
+          refreshHash,
+        );
+      },
+    );
   }
 }

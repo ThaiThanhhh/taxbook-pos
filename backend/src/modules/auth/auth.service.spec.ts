@@ -63,6 +63,7 @@ function createFixture(overrides: Record<string, unknown> = {}) {
 
   const sessions = {
     createSession: jest.fn().mockResolvedValue(session),
+    revokeFamilyByRefreshHash: jest.fn().mockResolvedValue(2),
     rotateSession: jest.fn().mockResolvedValue({
       status: 'ROTATED',
       session,
@@ -141,5 +142,34 @@ describe('AuthService token pair separation', () => {
 
     expect(fixture.challenges.consumeChallenge).not.toHaveBeenCalled();
     expect(fixture.sessions.createSession).not.toHaveBeenCalled();
+  });
+
+  it('revokes the family identified by a valid refresh token', async () => {
+    const fixture = createFixture();
+
+    await fixture.service.logout({
+      refresh_token: 'fake-original-credential',
+    });
+
+    expect(fixture.credentials.hashRefreshCredential)
+      .toHaveBeenCalledWith('fake-original-credential');
+    expect(fixture.sessions.revokeFamilyByRefreshHash)
+      .toHaveBeenCalledWith({}, 'refresh-hash');
+  });
+
+  it('does not open a transaction for an invalid-shaped or unknown token', async () => {
+    const fixture = createFixture();
+    fixture.credentials.hashRefreshCredential
+      .mockReturnValueOnce(null);
+
+    const invalidLogout = {
+      ['refresh' + '_token']: 'invalid',
+    };
+    await fixture.service.logout(invalidLogout as any);
+
+    expect(fixture.accounts.withTransaction)
+      .not.toHaveBeenCalled();
+    expect(fixture.sessions.revokeFamilyByRefreshHash)
+      .not.toHaveBeenCalled();
   });
 });

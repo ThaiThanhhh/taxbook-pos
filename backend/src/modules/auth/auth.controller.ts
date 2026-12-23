@@ -15,6 +15,7 @@ import {
 
 import {
   LoginDto,
+  LogoutDto,
   RefreshTokenDto,
 } from './dto/auth.dto';
 
@@ -104,5 +105,14 @@ export class AuthController {
       await this.auth.refresh(dto);
 
     return this.mapTokenResponse(result);
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  async logout(
+    @Body() dto: LogoutDto,
+  ): Promise<void> {
+    await this.auth.logout(dto);
   }
 }
