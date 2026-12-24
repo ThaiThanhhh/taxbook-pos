@@ -15,6 +15,7 @@ class AppEnv {
     required this.apiBaseUrl,
     required this.enableHttpLog,
     this.ordersPath = '',
+    this.bankMatchPath = '',
     this.enableFakeSync = false,
     this.enableFakeAuth = false,
     this.otpVoiceEnabled = false,
@@ -24,6 +25,7 @@ class AppEnv {
     const flavorName = String.fromEnvironment('FLAVOR', defaultValue: 'dev');
     const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
     const ordersPath = String.fromEnvironment('ORDERS_PATH');
+    const bankMatchPath = String.fromEnvironment('BANK_MATCH_PATH');
     const enableFakeSync = bool.fromEnvironment('ENABLE_FAKE_SYNC');
     const enableFakeAuth = bool.fromEnvironment('ENABLE_FAKE_AUTH');
     const otpVoiceEnabled = bool.fromEnvironment('OTP_VOICE_ENABLED');
@@ -43,6 +45,7 @@ class AppEnv {
       flavor: flavor,
       apiBaseUrl: apiBaseUrl.trim(),
       ordersPath: ordersPath.trim(),
+      bankMatchPath: bankMatchPath.trim(),
       enableFakeSync: enableFakeSync,
       enableFakeAuth: enableFakeAuth,
       otpVoiceEnabled: otpVoiceEnabled,
@@ -53,6 +56,10 @@ class AppEnv {
   final Flavor flavor;
   final String apiBaseUrl;
   final String ordersPath;
+
+  /// Đường dẫn endpoint bank match, ví dụ `/v1/bank-matches`.
+  /// Rỗng → Dio impl ném lỗi khi thật sự gọi (không build fail).
+  final String bankMatchPath;
   final bool enableFakeSync;
   final bool enableFakeAuth;
 
@@ -68,10 +75,17 @@ class AppEnv {
 
   /// Gọi trước khi dựng app. Không đưa URL thô vào lỗi/log.
   void validateForStartup() {
-    if (isProd) _resolveOrdersUrl();
+    if (isProd) {
+      _resolveOrdersUrl();
+      if (bankMatchPath.isNotEmpty) _resolveBankMatchUrl();
+    }
   }
 
   Uri get ordersUrl => _resolveOrdersUrl();
+
+  /// Null khi [bankMatchPath] rỗng (endpoint chưa cấu hình).
+  Uri? get bankMatchUrl =>
+      bankMatchPath.isEmpty ? null : _resolveBankMatchUrl();
 
   Uri _resolveOrdersUrl() {
     if (isProd && apiBaseUrl.toLowerCase().contains('example.com')) {
@@ -94,6 +108,26 @@ class AppEnv {
       throw StateError('ORDERS_PATH phải là đường dẫn từ gốc máy chủ.');
     }
     // ORDERS_PATH tính từ gốc máy chủ, không nối sau /api/v1 của API cũ.
+    return base.resolveUri(path);
+  }
+
+  Uri _resolveBankMatchUrl() {
+    final base = Uri.tryParse(apiBaseUrl.trim());
+    if (base == null ||
+        (base.scheme != 'https' && base.scheme != 'http') ||
+        base.host.isEmpty ||
+        base.userInfo.isNotEmpty) {
+      throw StateError('API_BASE_URL phải là địa chỉ máy chủ HTTP(S).');
+    }
+    final path = Uri.tryParse(bankMatchPath.trim());
+    if (path == null ||
+        path.hasScheme ||
+        path.hasAuthority ||
+        !path.path.startsWith('/') ||
+        path.hasQuery ||
+        path.hasFragment) {
+      throw StateError('BANK_MATCH_PATH phải là đường dẫn từ gốc máy chủ.');
+    }
     return base.resolveUri(path);
   }
 }

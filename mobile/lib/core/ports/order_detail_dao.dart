@@ -12,6 +12,7 @@ final class SavedOrderDetail {
     required this.invoiceStatus,
     required this.invoiceCode,
     required this.lookupUrl,
+    this.cancelNote,
   });
 
   final OrderHistoryEntry order;
@@ -25,6 +26,9 @@ final class SavedOrderDetail {
   final String? invoiceStatus;
   final String? invoiceCode;
   final String? lookupUrl;
+
+  /// Ghi chú hủy từ người dùng. Lấy từ orders.cancel_note.
+  final String? cancelNote;
 }
 
 final class SavedOrderItem {

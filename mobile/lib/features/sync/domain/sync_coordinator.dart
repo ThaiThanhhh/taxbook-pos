@@ -28,16 +28,21 @@ typedef SyncErrorHandler = void Function(Object error, StackTrace stackTrace);
 
 final class SyncCoordinator {
   SyncCoordinator({
-    required this._worker,
-    required this._store,
+    required OutboxWorker worker,
+    required OutboxStore store,
     required this._network,
     required this._clock,
     required this._saveRequests,
+    OutboxWorker? bankMatchWorker,
+    OutboxStore? bankMatchStore,
     this._onError,
-  });
+  }) : _workers = [?bankMatchWorker, worker],
+       _stores = [?bankMatchStore, store];
 
-  final OutboxWorker _worker;
-  final OutboxStore _store;
+  /// Bank match đứng trước để thao tác ghép nối đến server trước đơn mới
+  /// cùng lúc lên mạng; thứ tự giữa hai worker không ảnh hưởng tính đúng.
+  final List<OutboxWorker> _workers;
+  final List<OutboxStore> _stores;
   final NetworkStatus _network;
   final Clock _clock;
   final Stream<void> _saveRequests;
@@ -51,7 +56,7 @@ final class SyncCoordinator {
   bool _lastOnline = false;
   bool _disposed = false;
 
-  /// Số lượt `worker.run()` đã gọi; chỉ để test/chẩn đoán.
+  /// Số lượt `worker.run()` đã gọi (mỗi worker một lượt mỗi vòng); test/chẩn đoán.
   int runCount = 0;
 
   /// Xong khi không còn lượt nào đang chạy (test chờ cái này).
@@ -112,20 +117,27 @@ final class SyncCoordinator {
       do {
         _again = false;
         runCount++;
-        await _guard(_worker.run);
+        // Mỗi worker tự có mutex; lỗi một worker không chặn worker kia.
+        for (final worker in _workers) {
+          await _guard(worker.run);
+        }
       } while (_again && !_disposed && _network.isOnline);
     } finally {
       _inFlight = null;
     }
   }
 
-  Future<void> _reclaimStale() => _guard(() {
+  Future<void> _reclaimStale() async {
     final now = _clock.nowUtc().toUtc();
-    return _store.reclaimStaleSending(
-      updatedBeforeUtc: now.subtract(OutboxWorker.staleSendingAfter),
-      nowUtc: now,
-    );
-  });
+    for (final store in _stores) {
+      await _guard(
+        () => store.reclaimStaleSending(
+          updatedBeforeUtc: now.subtract(OutboxWorker.staleSendingAfter),
+          nowUtc: now,
+        ),
+      );
+    }
+  }
 
   Future<void> _guard<T>(Future<T> Function() action) async {
     try {

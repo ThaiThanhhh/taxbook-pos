@@ -35,6 +35,15 @@ Them -v de xoa luon du lieu database: docker compose down -v
 - Cong 4010 hoac 5432 dang bi chiem: doi cong bang bien MOCK_PORT trong file .env.
 - Mock bi Exited: xem log bang docker compose logs mock. Da co co --no-multiprocess de chay trong Docker.
 
+## Chay ca moi truong demo bang mot lenh
+
+    python infra/demo.py up          (postgres + mock + backend)
+    python infra/demo.py up --ai     (them dich vu AI cong 8000)
+    python infra/demo.py status      (xem cong nao dang chay)
+    python infra/demo.py down        (tat het; them --xoa-du-lieu de xoa database)
+
+Can mo Docker Desktop (Engine running) truoc. Backend mo trong cua so rieng, API tai http://127.0.0.1:3000/api/v1.
+
 ## Bao mat
 
 Tai khoan va token trong compose chi dung cho may local. Khong dua bi mat, du lieu that hay file .env that len repo.
@@ -44,4 +53,4 @@ Tai khoan va token trong compose chi dung cho may local. Khong dua bi mat, du li
 - [x] docker-compose, .env.example
 - [ ] Bao ve nhanh main (can quyen admin)
 - [ ] Threat model ngan cung Ngoc Thai
-- [ ] Them backend vao compose khi co API
+- [x] Chay backend + AI cung moi truong bang infra/demo.py (chua dong goi Dockerfile)

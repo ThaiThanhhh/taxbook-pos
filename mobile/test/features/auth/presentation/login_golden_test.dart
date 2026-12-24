@@ -1,3 +1,6 @@
+@Tags(['golden'])
+library;
+
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/features/auth/presentation/widgets/otp_boxes.dart';
 import 'package:flutter/material.dart';

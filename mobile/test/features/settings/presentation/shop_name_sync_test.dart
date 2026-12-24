@@ -1,9 +1,11 @@
 // Kiểm đồng bộ tên quán giữa shopProfileProvider và
 // businessProfileNotifierProvider khi người dùng lưu từ ProfileScreen.
 import 'package:dt13_pos/core/theme/app_theme.dart';
+import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_repository.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_profile.dart';
+import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:dt13_pos/features/settings/data/shop_profile.dart';
 import 'package:dt13_pos/features/settings/presentation/profile/profile_screen.dart';
 import 'package:dt13_pos/features/tax/domain/tax_engine.dart';
@@ -42,6 +44,7 @@ _pump(
   WidgetTester tester, {
   ShopProfile? shopStored,
   BusinessProfile? bizStored,
+  BusinessSetup? registeredSetup,
 }) async {
   tester.view.physicalSize = const Size(400, 900);
   tester.view.devicePixelRatio = 1;
@@ -56,6 +59,9 @@ _pump(
         ...authTestOverrides(),
         shopProfileStoreProvider.overrideWithValue(shopStore),
         onboardingRepositoryProvider.overrideWithValue(bizRepo),
+        onboardingPrefsProvider.overrideWithValue(
+          MemoryOnboardingPrefs(done: true, setup: registeredSetup),
+        ),
       ],
       child: MaterialApp(
         theme: AppTheme.light(),
@@ -170,6 +176,39 @@ void main() {
       );
       expect(r.bizRepo.saved?.address, isNull,
           reason: 'Biz profile không đổi gì thêm');
+    },
+  );
+
+  testWidgets(
+    'shopName rỗng + onboarding prefs có tên → shopProfile hiện tên đăng ký',
+    (tester) async {
+      const setup = BusinessSetup(
+        shopName: 'Quán Đăng Ký',
+        address: '1 Nguyễn Trãi',
+        phone: '0901234567',
+        industry: Industry.productionTransport,
+      );
+      final r = await _pump(
+        tester,
+        shopStored: const ShopProfile(shopName: '', ownerName: 'Lan'),
+        registeredSetup: setup,
+      );
+      await tester.pumpAndSettle();
+
+      final shopField = tester
+          .widget<EditableText>(_field('profile-shop'))
+          .controller
+          .text;
+      expect(
+        shopField,
+        'Quán Đăng Ký',
+        reason: 'shopName migrated từ onboarding prefs (lúc đăng ký)',
+      );
+      expect(
+        (await r.shopStore.load())?.shopName,
+        '',
+        reason: 'Migration chỉ dùng trong bộ nhớ, không tự ghi storage',
+      );
     },
   );
 }

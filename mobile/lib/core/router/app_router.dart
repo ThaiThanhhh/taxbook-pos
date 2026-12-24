@@ -373,6 +373,11 @@ GoRouter appRouter(Ref ref) {
           path: AppRoutes.designGallery,
           builder: (_, _) => const DesignGalleryScreen(),
         ),
+      // /pos mở toàn màn từ Trang chủ; không còn nằm trong thanh tab.
+      GoRoute(
+        path: AppRoutes.sales,
+        builder: (_, _) => const SalesScreen(),
+      ),
     ],
     errorBuilder: (_, state) => Scaffold(
       body: Center(child: Text('Không tìm thấy trang: ${state.uri}')),

@@ -120,7 +120,9 @@ class _SalesOrderDetailScreenState
                         online: ref.watch(networkOnlineProvider).value ?? false,
                         onRetry: _queueRetry,
                         showCancel:
-                            !cancelledLocally && value.invoiceStatus == null,
+                            !cancelledLocally &&
+                            value.invoiceStatus == null &&
+                            !value.order.isCancelled,
                         onCancel: () => unawaited(_openCancel(value)),
                       ),
               ),
@@ -192,6 +194,10 @@ class _DetailBody extends StatelessWidget {
         const SizedBox(height: AppSpacing.padding),
         _InvoiceBlock(detail: detail, online: online),
         const SizedBox(height: AppSpacing.padding),
+        if (detail.order.isCancelled) ...[
+          _CancelBlock(detail: detail),
+          const SizedBox(height: AppSpacing.padding),
+        ],
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -369,4 +375,57 @@ class _Amount extends StatelessWidget {
       Flexible(child: MoneyText(amount)),
     ],
   );
+}
+
+/// Khối lý do hủy trong chi tiết đơn. Chỉ hiện khi đơn đã hủy.
+class _CancelBlock extends StatelessWidget {
+  const _CancelBlock({required this.detail});
+
+  final SavedOrderDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = detail.order;
+    final reason = entry.cancelReason;
+    final note = detail.cancelNote;
+    final at = entry.cancelledAt;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.cancel_outlined, size: 18, color: AppColors.error),
+              const SizedBox(width: 6),
+              Text(
+                'Đơn đã hủy',
+                style: AppTypography.titleSmall.copyWith(color: AppColors.error),
+              ),
+            ],
+          ),
+          if (reason != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Lý do: ${reason.label}',
+              style: AppTypography.bodyLarge,
+            ),
+          ],
+          if (note != null && note.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text('Ghi chú: $note', style: AppTypography.bodyLarge),
+          ],
+          if (at != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              'Hủy lúc ${vnTimeLabel(at)}',
+              style: AppTypography.bodyLarge.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }

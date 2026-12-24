@@ -1,3 +1,6 @@
+@Tags(['golden'])
+library;
+
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/auth/data/fake_auth_repository.dart';

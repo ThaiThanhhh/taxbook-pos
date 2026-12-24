@@ -155,7 +155,7 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    // Duyệt cả route lồng: 5 tab nằm trong StatefulShellRoute → branch.
+    // Duyệt cả route lồng: 4 tab nằm trong StatefulShellRoute → branch.
     final paths = <String>{};
     void collect(Iterable<RouteBase> routes) {
       for (final r in routes) {

@@ -78,9 +78,13 @@ class AuthApi {
     return OtpRequestResponseDto.fromJson(_body(res));
   }
 
-  /// POST /auth/pin/reset/confirm. 204.
-  Future<void> confirmPinReset(PinResetConfirmDto body) async {
-    await _dio.post<void>('/auth/pin/reset/confirm', data: body.toJson());
+  /// POST /auth/pin/reset/confirm. Trả phiên mới cho thiết bị này.
+  Future<VerifyOtpResponseDto> confirmPinReset(PinResetConfirmDto body) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/auth/pin/reset/confirm',
+      data: body.toJson(),
+    );
+    return VerifyOtpResponseDto.fromJson(_body(res));
   }
 
   /// POST /auth/phone/change/request. Bearer là token phiên hiện tại.
