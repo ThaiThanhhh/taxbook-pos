@@ -306,11 +306,10 @@ export class TaxDemoService {
     const response = typeof row.response === 'string' ? JSON.parse(row.response) : row.response;
     const savedResponse = response as { calculation: Record<string, unknown>; draft_input?: TaxDemoReturnData['draft_input'] };
     const rawCalculation = savedResponse.calculation;
-    const calculation = 'vat_due_vnd' in rawCalculation ? {
+    const calculation = 'parameter_version' in rawCalculation || 'vat_due_vnd' in rawCalculation || 'pit_due_vnd' in rawCalculation ? {
       ...rawCalculation,
       vat_vnd: typeof rawCalculation.vat_due_vnd === 'number' ? rawCalculation.vat_due_vnd : null,
-      pit_vnd: Number(rawCalculation.pit_due_vnd ?? 0),
-      total_tax_vnd: rawCalculation.vat_due_vnd === null ? null : Number(rawCalculation.vat_due_vnd ?? 0) + Number(rawCalculation.pit_due_vnd ?? 0),
+      pit_vnd: typeof rawCalculation.pit_due_vnd === 'number' ? rawCalculation.pit_due_vnd : null,
     } : rawCalculation;
     return {
       household_id: row.household_id, period_id: row.period_id, start_date: row.start_date, end_date: row.end_date,

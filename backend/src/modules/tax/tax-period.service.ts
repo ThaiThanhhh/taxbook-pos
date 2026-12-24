@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Database } from '../../common/database';
-import { date, hash, idempotent, lockHousehold, uuid } from '../ledger/helpers';
+import { date, hash, idempotent, lockHousehold, money, uuid } from '../ledger/helpers';
 import { invalid } from '../../common/http';
 import { LedgerSummaryService, validateHousehold, validateRange } from '../ledger/ledger-summary.service';
 import { randomUUID } from 'node:crypto';
@@ -9,6 +9,45 @@ import type { SnapshotPage } from './draft-snapshot-reader';
 import { taxDemoReadVersion } from './tax-demo';
 
 const snapshotColumns = '*,start_date::text,end_date::text,source_revision::text';
+const periodColumns = `p.id,p.label,p.start_date::text,p.end_date::text,p.status,
+  p.revenue_vnd::text,p.vat_vnd::text,p.pit_vnd::text,p.method,p.param_set_id,
+  l.ledger_revision::text AS ledger_revision,
+  (SELECT SUM(e.amount_vnd)::text FROM ledger_entry e
+    WHERE e.household_id=p.household_id AND e.type='REVENUE'
+      AND e.entry_date BETWEEN date_trunc('year',p.end_date::timestamp)::date AND p.end_date
+  ) AS ytd_revenue_vnd`;
+
+type PeriodAmount = string | number | null;
+interface PeriodRow {
+  id: string;
+  label: string;
+  start_date: string;
+  end_date: string;
+  status: 'DRAFT' | 'CONFIRMED';
+  method: string | null;
+  param_set_id: string | null;
+  ledger_revision: string | null;
+  revenue_vnd?: PeriodAmount;
+  vat_vnd?: PeriodAmount;
+  pit_vnd?: PeriodAmount;
+  ytd_revenue_vnd?: PeriodAmount;
+}
+
+function periodAmount(field: string, value: PeriodAmount | undefined) {
+  return value == null ? {} : { [field]: money(Number(value), field, true) };
+}
+
+function periodFromRow(row: PeriodRow) {
+  return {
+    id: row.id, label: row.label, start_date: row.start_date, end_date: row.end_date, status: row.status,
+    ...(row.method == null ? {} : { method: row.method }),
+    ...(row.param_set_id == null ? {} : { param_set_id: row.param_set_id }),
+    ...periodAmount('revenue_vnd', row.revenue_vnd),
+    ...periodAmount('vat_vnd', row.vat_vnd),
+    ...periodAmount('pit_vnd', row.pit_vnd),
+    ...periodAmount('ytd_revenue_vnd', row.ytd_revenue_vnd),
+  };
+}
 
 @Injectable()
 export class TaxPeriodService {
@@ -28,60 +67,64 @@ export class TaxPeriodService {
         date(value.date, 'cursor'); uuid(value.id, 'cursor'); after = [value.date, value.id];
       } catch { invalid('cursor', 'Invalid cursor or different household'); }
     }
-    const result = await this.database.query(`SELECT id,label,start_date::text,end_date::text,status,
-      revenue_vnd::text,vat_vnd::text,pit_vnd::text,method,param_set_id
-      FROM tax_period WHERE household_id=$1 AND ($2::date IS NULL OR (start_date,id)>($2::date,$3::uuid))
-      ORDER BY start_date,id LIMIT $4`, [household, after?.[0] ?? null, after?.[1] ?? null, limit + 1]);
+    const result = await this.database.query<PeriodRow>(`SELECT ${periodColumns}
+      FROM tax_period p LEFT JOIN ledger_household_lock l ON l.household_id=p.household_id
+      WHERE p.household_id=$1 AND ($2::date IS NULL OR (p.start_date,p.id)>($2::date,$3::uuid))
+      ORDER BY p.start_date,p.id LIMIT $4`, [household, after?.[0] ?? null, after?.[1] ?? null, limit + 1]);
     const rows = result.rows;
-    const items = rows.slice(0, limit).map(row => ({ ...Object.fromEntries(Object.entries(row).filter(([,value]) => value !== null)),
-      ...(row.revenue_vnd === undefined ? {} : { revenue_vnd: Number(row.revenue_vnd) }),
-      ...(row.vat_vnd === undefined ? {} : { vat_vnd: Number(row.vat_vnd) }),
-      ...(row.pit_vnd === undefined ? {} : { pit_vnd: Number(row.pit_vnd) }) }));
-    const demoVersion = taxDemoReadVersion();
-    if (demoVersion && items.length) {
-      const demo = await this.database.query(`SELECT c.period_id, s.revenue_vnd::text,
-        c.response->'calculation' AS calculation
-        FROM tax_demo_confirmation c
-        JOIN tax_draft_snapshot s ON s.household_id=c.household_id AND s.period_id=c.period_id AND s.id=c.snapshot_id
-        JOIN ledger_household_lock l ON l.household_id=c.household_id AND l.ledger_revision=c.source_revision
-        JOIN tax_period p ON p.household_id=c.household_id AND p.id=c.period_id
-          AND p.status='DRAFT' AND p.param_set_id=c.parameter_id
-        WHERE c.household_id=$1 AND c.period_id=ANY($2::uuid[]) AND c.parameter_version=$3
-          AND current_database()='taxbook_sales_test' AND c.response->>'official'='false'
-          AND c.response->'calculation'->>'status'='DRAFT_UNVERIFIED'`,
-      [household, rows.slice(0, limit).map(row => row.id), demoVersion]);
-      const byPeriod = new Map(demo.rows.map(row => [row.period_id, row]));
-      for (const item of items) {
-        const row = byPeriod.get((item as Record<string, unknown>).id);
-        if (!row) continue;
-        Object.assign(item, {
-          revenue_vnd: Number(row.revenue_vnd),
-          vat_vnd: row.calculation.vat_due_vnd,
-          pit_vnd: row.calculation.pit_due_vnd,
-          ytd_revenue_vnd: row.calculation.revenue_ytd_vnd,
-          pit_method: row.calculation.pit_method,
-          param_status: 'DRAFT_UNVERIFIED',
-          official: false,
-        });
-      }
-    }
-    const last = items.at(-1) as Record<string, unknown> | undefined;
+    const items = await this.readAmounts(household, rows.slice(0, limit));
+    const last = items.at(-1);
     return { items, next_cursor: rows.length > limit && last ? Buffer.from(JSON.stringify({
       date: last.start_date, id: last.id, scope,
     })).toString('base64url') : null };
   }
 
+  private async readAmounts(household: string, rows: PeriodRow[]) {
+    const demoVersion = taxDemoReadVersion();
+    if (!demoVersion || !rows.length) return rows.map(periodFromRow);
+    const demo = await this.database.query<{
+      period_id: string; snapshot_id: string; source_revision: string;
+      calculation: { parameter_version?: string; vat_due_vnd?: number | null; pit_due_vnd?: number | null;
+        vat_vnd?: number | null; pit_vnd?: number | null; pit_method?: string };
+    }>(`SELECT c.period_id,c.snapshot_id,c.source_revision::text,c.response->'calculation' AS calculation
+      FROM tax_demo_confirmation c
+      WHERE c.household_id=$1 AND c.period_id=ANY($2::uuid[]) AND c.parameter_version=$3
+        AND current_database()='taxbook_sales_test' AND c.response->>'official'='false'
+        AND c.response->'calculation'->>'status'='DRAFT_UNVERIFIED'`,
+    [household, rows.map(row => row.id), demoVersion]);
+    const { items: snapshots } = await this.snapshots.freshness(household, demo.rows.map(row => row.snapshot_id));
+    const freshById = new Map(snapshots.filter(snapshot => !snapshot.stale).map(snapshot => [snapshot.id, snapshot]));
+    const demoByPeriod = new Map(demo.rows.map(row => [row.period_id, row]));
+    return rows.map(row => {
+      const confirmation = demoByPeriod.get(row.id);
+      const snapshot = confirmation && freshById.get(confirmation.snapshot_id);
+      if (!confirmation || !snapshot || row.status !== 'DRAFT' || snapshot.period_id !== row.id ||
+          snapshot.param_set_id !== row.param_set_id || snapshot.param_version !== demoVersion ||
+          snapshot.source_revision !== confirmation.source_revision || snapshot.source_revision !== row.ledger_revision ||
+          snapshot.from !== row.start_date || snapshot.to !== row.end_date) return periodFromRow(row);
+      const calculation = confirmation.calculation;
+      const v2 = 'parameter_version' in calculation;
+      return {
+        ...periodFromRow({
+          ...row,
+          revenue_vnd: snapshot.totals.revenue_vnd,
+          vat_vnd: v2 ? calculation.vat_due_vnd : calculation.vat_vnd,
+          pit_vnd: v2 ? calculation.pit_due_vnd : calculation.pit_vnd,
+        }),
+        pit_method: calculation.pit_method,
+        param_status: 'DRAFT_UNVERIFIED',
+        official: false,
+      };
+    });
+  }
+
   async get(household: string, periodId: string): Promise<Record<string, unknown>> {
     validateHousehold(household); uuid(periodId, 'period_id');
-    const result = await this.database.query(`SELECT id,label,start_date::text,end_date::text,status,
-      revenue_vnd::text,vat_vnd::text,pit_vnd::text,method,param_set_id
-      FROM tax_period WHERE household_id=$1 AND id=$2`, [household, periodId]);
+    const result = await this.database.query<PeriodRow>(`SELECT ${periodColumns}
+      FROM tax_period p LEFT JOIN ledger_household_lock l ON l.household_id=p.household_id
+      WHERE p.household_id=$1 AND p.id=$2`, [household, periodId]);
     if (!result.rows.length) throw new NotFoundException('Tax period not found');
-    const row = result.rows[0];
-    return { ...Object.fromEntries(Object.entries(row).filter(([,value]) => value !== null)),
-      ...(row.revenue_vnd === undefined ? {} : { revenue_vnd: Number(row.revenue_vnd) }),
-      ...(row.vat_vnd === undefined ? {} : { vat_vnd: Number(row.vat_vnd) }),
-      ...(row.pit_vnd === undefined ? {} : { pit_vnd: Number(row.pit_vnd) }) };
+    return (await this.readAmounts(household, result.rows))[0];
   }
 
   async create(household: string, role: string, input: { label: string; start_date: string; end_date: string }, key: string) {

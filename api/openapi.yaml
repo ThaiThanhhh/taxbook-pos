@@ -2695,6 +2695,7 @@ components:
               pit_rate: { type: number }
     TaxPeriod:
       type: object
+      description: Optional monetary fields are omitted when unknown or uncalculated. Zero indicates an explicit value.
       required: [id, label, start_date, end_date, status]
       properties:
         id:
@@ -2719,7 +2720,7 @@ components:
         param_set_id:
           type: string
         ytd_revenue_vnd:
-          description: Authoritative year-to-date revenue from a fresh sandbox calculation, when available.
+          description: Net posted Ledger revenue for the household from January 1 of the end-date year through end_date, inclusive. Omitted if there are no posted revenue entries in that interval.
           type: integer
         pit_method:
           type: string

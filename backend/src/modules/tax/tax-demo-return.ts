@@ -16,7 +16,7 @@ export interface TaxDemoReturnData {
   snapshot_id?: string;
   parameter_id?: string;
   confirmed_at: string;
-  calculation: { vat_vnd: number | null; pit_vnd: number; total_tax_vnd?: number | null; [key: string]: unknown };
+  calculation: { vat_vnd: number | null; pit_vnd: number | null; total_tax_vnd?: number | null; [key: string]: unknown };
   draft_input?: {
     pit_method?: string;
     period_revenue_events?: Array<Record<string, unknown>>;
@@ -88,10 +88,10 @@ export function selectDraftForms(bracket: string, pitMethod: string): DraftFormP
 
 function selectFormsForData(data: TaxDemoReturnData): DraftFormProfile[] {
   const config = loadDraftTaxConfig();
-  const ytdRevenue = Number(data.calculation.revenue_ytd_vnd ?? data.revenue_vnd);
+  const ytdRevenue = knownAmount(data.calculation.revenue_ytd_vnd);
   const bracket = String(data.calculation.bracket_code ?? config.brackets.find(item => {
     const source = item as DraftTaxConfig['brackets'][number] & { revenue_from_exclusive: number | null; revenue_to_inclusive: number | null };
-    return (source.revenue_from_exclusive === null || ytdRevenue > source.revenue_from_exclusive) &&
+    return ytdRevenue !== undefined && (source.revenue_from_exclusive === null || ytdRevenue > source.revenue_from_exclusive) &&
       (source.revenue_to_inclusive === null || ytdRevenue <= source.revenue_to_inclusive);
   })?.id ?? 'UNMAPPED');
   const method = data.draft_input?.pit_method ?? String(data.calculation.pit_method ?? data.calculation.method ?? 'UNSPECIFIED');
@@ -101,6 +101,12 @@ function selectFormsForData(data: TaxDemoReturnData): DraftFormProfile[] {
 type ExportRow = [section: string, code: string, label: string, value: string, amountVnd: number | '', source: string];
 const vnd = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
 const formatVnd = (value: number | null | undefined) => value === null || value === undefined ? 'Chưa xác định' : `${vnd.format(value)} ₫`;
+const knownAmount = (value: unknown) => typeof value === 'number' ? value : undefined;
+
+function draftTaxTotal(calculation: TaxDemoReturnData['calculation']) {
+  if (calculation.vat_vnd == null || calculation.pit_vnd == null) return null;
+  return calculation.total_tax_vnd ?? safeMoneySum(calculation.vat_vnd, calculation.pit_vnd);
+}
 
 export function taxDraftExportRows(data: TaxDemoReturnData): ExportRow[] {
   const forms = selectFormsForData(data);
@@ -121,12 +127,15 @@ export function taxDraftExportRows(data: TaxDemoReturnData): ExportRow[] {
   ];
   for (const form of forms) out.push(['FORM', form.code, form.kind, form.reason, '', FORM_SOURCE]);
   const activityLines = Array.isArray(data.calculation.activity_lines) ? data.calculation.activity_lines as Array<Record<string, unknown>> : [];
-  for (const line of activityLines) out.push(['ACTIVITY', String(line.industry_group ?? ''), 'Tổng hợp doanh thu/chi phí theo ngành',
-    `Doanh thu kỳ ${formatVnd(Number(line.period_revenue_vnd ?? 0))}; doanh thu lũy kế ${formatVnd(Number(line.revenue_ytd_vnd ?? 0))}; chi phí đủ điều kiện lũy kế ${formatVnd(Number(line.eligible_expense_ytd_vnd ?? 0))}; GTGT ${formatVnd(line.vat_ytd_vnd === null ? null : Number(line.vat_ytd_vnd ?? 0))}; TNCN ${formatVnd(Number(line.pit_ytd_vnd ?? 0))}`,
-    Number(line.period_revenue_vnd ?? 0), 'Tax Engine draft input; revenue period total checked against snapshot']);
   for (const line of activityLines) {
-    out.push(['TAX_BY_SECTOR', String(line.industry_group ?? ''), 'GTGT theo ngành', formatVnd(line.vat_ytd_vnd === null ? null : Number(line.vat_ytd_vnd ?? 0)), line.vat_ytd_vnd === null ? '' : Number(line.vat_ytd_vnd ?? 0), 'Tax Engine sandbox; DRAFT_UNVERIFIED']);
-    out.push(['TAX_BY_SECTOR', String(line.industry_group ?? ''), 'TNCN theo ngành', formatVnd(Number(line.pit_ytd_vnd ?? 0)), Number(line.pit_ytd_vnd ?? 0), 'Tax Engine sandbox; DRAFT_UNVERIFIED']);
+    const revenue = knownAmount(line.period_revenue_vnd);
+    const vat = knownAmount(line.vat_ytd_vnd);
+    const pit = knownAmount(line.pit_ytd_vnd);
+    out.push(['ACTIVITY', String(line.industry_group ?? ''), 'Tổng hợp doanh thu/chi phí theo ngành',
+      `Doanh thu kỳ ${formatVnd(revenue)}; doanh thu lũy kế ${formatVnd(knownAmount(line.revenue_ytd_vnd))}; chi phí đủ điều kiện lũy kế ${formatVnd(knownAmount(line.eligible_expense_ytd_vnd))}; GTGT ${formatVnd(vat)}; TNCN ${formatVnd(pit)}`,
+      revenue ?? '', 'Tax Engine draft input; revenue period total checked against snapshot']);
+    out.push(['TAX_BY_SECTOR', String(line.industry_group ?? ''), 'GTGT theo ngành', formatVnd(vat), vat ?? '', 'Tax Engine sandbox; DRAFT_UNVERIFIED']);
+    out.push(['TAX_BY_SECTOR', String(line.industry_group ?? ''), 'TNCN theo ngành', formatVnd(pit), pit ?? '', 'Tax Engine sandbox; DRAFT_UNVERIFIED']);
   }
   for (const event of data.draft_input?.period_revenue_events ?? []) out.push(['REVENUE_EVENT', String(event.id ?? ''), String(event.kind ?? ''),
     `${String(event.activity_code ?? 'CHƯA GÁN NGÀNH')} — ${formatVnd(Number(event.amount_vnd ?? 0))}`,
@@ -139,14 +148,16 @@ export function taxDraftExportRows(data: TaxDemoReturnData): ExportRow[] {
       Number(expense.amount_vnd ?? 0), 'Client-supplied demo detail; qualification remains draft policy']);
   }
   const calc = data.calculation;
-  out.push(['TAX_SUMMARY', '', 'Doanh thu lũy kế', formatVnd(Number(calc.revenue_ytd_vnd ?? data.revenue_vnd)), Number(calc.revenue_ytd_vnd ?? data.revenue_vnd), 'Tax Engine sandbox']);
-  out.push(['TAX_SUMMARY', '', 'GTGT đã khai', formatVnd(Number(calc.previously_declared_vat_vnd ?? data.draft_input?.previously_declared_vat_vnd ?? 0)), Number(calc.previously_declared_vat_vnd ?? data.draft_input?.previously_declared_vat_vnd ?? 0), 'Draft calculation input']);
-  out.push(['TAX_SUMMARY', '', 'TNCN đã khai', formatVnd(Number(calc.previously_declared_pit_vnd ?? data.draft_input?.previously_declared_pit_vnd ?? 0)), Number(calc.previously_declared_pit_vnd ?? data.draft_input?.previously_declared_pit_vnd ?? 0), 'Draft calculation input']);
+  const ytd = knownAmount(calc.revenue_ytd_vnd);
+  const declaredVat = knownAmount(calc.previously_declared_vat_vnd ?? data.draft_input?.previously_declared_vat_vnd);
+  const declaredPit = knownAmount(calc.previously_declared_pit_vnd ?? data.draft_input?.previously_declared_pit_vnd);
+  out.push(['TAX_SUMMARY', '', 'Doanh thu lũy kế', formatVnd(ytd), ytd ?? '', 'Tax Engine sandbox']);
+  out.push(['TAX_SUMMARY', '', 'GTGT đã khai', formatVnd(declaredVat), declaredVat ?? '', 'Draft calculation input']);
+  out.push(['TAX_SUMMARY', '', 'TNCN đã khai', formatVnd(declaredPit), declaredPit ?? '', 'Draft calculation input']);
   out.push(['TAX_SUMMARY', '', 'GTGT dự thảo còn phải nộp', formatVnd(data.calculation.vat_vnd), data.calculation.vat_vnd ?? '', 'Not official; may be unspecified']);
-  out.push(['TAX_SUMMARY', '', 'TNCN dự thảo còn phải nộp', formatVnd(data.calculation.pit_vnd), data.calculation.pit_vnd, 'Not official']);
-  const taxSum = data.calculation.vat_vnd === null ? null : safeMoneySum(data.calculation.vat_vnd, data.calculation.pit_vnd);
-  out.push(['TAX_SUMMARY', '', 'Tổng thuế dự thảo', formatVnd(data.calculation.total_tax_vnd ?? taxSum),
-    data.calculation.total_tax_vnd ?? (taxSum ?? ''), 'Not official']);
+  out.push(['TAX_SUMMARY', '', 'TNCN dự thảo còn phải nộp', formatVnd(calc.pit_vnd), calc.pit_vnd ?? '', 'Not official']);
+  const taxSum = draftTaxTotal(calc);
+  out.push(['TAX_SUMMARY', '', 'Tổng thuế dự thảo', formatVnd(taxSum), taxSum ?? '', 'Not official']);
   out.push(['SOURCE', '', 'Snapshot created revision', data.source_revision, '', `Generated ${data.confirmed_at}`]);
   return out;
 }
@@ -211,15 +222,15 @@ export async function buildTaxDemoPdf(data: TaxDemoReturnData): Promise<Buffer> 
   for (const form of selectFormsForData(data))
     document.fontSize(9).text(`${form.code} — ${form.reason}`);
   document.moveDown().fontSize(13).text('Tổng hợp thuế dự thảo');
-  document.fontSize(10).text(`GTGT đã khai: ${formatVnd(Number(data.calculation.previously_declared_vat_vnd ?? 0))}`);
-  document.text(`TNCN đã khai: ${formatVnd(Number(data.calculation.previously_declared_pit_vnd ?? 0))}`);
+  document.fontSize(10).text(`GTGT đã khai: ${formatVnd(knownAmount(data.calculation.previously_declared_vat_vnd ?? data.draft_input?.previously_declared_vat_vnd))}`);
+  document.text(`TNCN đã khai: ${formatVnd(knownAmount(data.calculation.previously_declared_pit_vnd ?? data.draft_input?.previously_declared_pit_vnd))}`);
   document.text(`GTGT dự thảo còn phải nộp: ${formatVnd(data.calculation.vat_vnd)}`);
   document.text(`TNCN dự thảo còn phải nộp: ${formatVnd(data.calculation.pit_vnd)}`);
-  document.text(`Tổng thuế dự thảo: ${formatVnd(data.calculation.total_tax_vnd ?? (data.calculation.vat_vnd === null ? null : data.calculation.vat_vnd + data.calculation.pit_vnd))}`);
+  document.text(`Tổng thuế dự thảo: ${formatVnd(draftTaxTotal(data.calculation))}`);
   document.moveDown().fontSize(13).text('Doanh thu theo ngành');
   const activityLines = Array.isArray(data.calculation.activity_lines) ? data.calculation.activity_lines as Array<Record<string, unknown>> : [];
   if (!activityLines.length) document.fontSize(9).text('Không có dữ liệu chi tiết ngành.');
-  for (const line of activityLines) document.fontSize(9).text(`${String(line.industry_group)}: doanh thu kỳ ${formatVnd(Number(line.period_revenue_vnd ?? 0))}; doanh thu lũy kế ${formatVnd(Number(line.revenue_ytd_vnd ?? 0))}; chi phí đủ điều kiện lũy kế ${formatVnd(Number(line.eligible_expense_ytd_vnd ?? 0))}`);
+  for (const line of activityLines) document.fontSize(9).text(`${String(line.industry_group)}: doanh thu kỳ ${formatVnd(knownAmount(line.period_revenue_vnd))}; doanh thu lũy kế ${formatVnd(knownAmount(line.revenue_ytd_vnd))}; chi phí đủ điều kiện lũy kế ${formatVnd(knownAmount(line.eligible_expense_ytd_vnd))}`);
   document.moveDown().fontSize(13).text('Bảng kê chi phí kỳ');
   const expenses = data.draft_input?.period_expenses ?? [];
   if (!expenses.length) document.fontSize(9).text('Không có chi phí trong dữ liệu dự thảo.');
