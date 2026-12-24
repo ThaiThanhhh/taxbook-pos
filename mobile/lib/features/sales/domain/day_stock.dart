@@ -31,4 +31,7 @@ abstract interface class DayStockStore {
     required String dayKey,
     required Map<String, int> quantities,
   });
+
+  /// Xóa mọi dòng tồn của [productId] (khi xóa sản phẩm).
+  Future<void> removeProduct(String productId);
 }

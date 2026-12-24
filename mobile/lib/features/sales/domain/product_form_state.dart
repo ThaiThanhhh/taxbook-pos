@@ -59,8 +59,8 @@ abstract interface class ProductFormStore {
 
   Future<void> save(ProductFormRecord record);
 
-  /// Đặt `is_active = 0`. Không xóa dòng, không đụng đơn cũ.
-  Future<void> hide(String id);
+  /// Xóa dòng sản phẩm khỏi DB. Không đụng đơn đã bán.
+  Future<void> delete(String id);
 }
 
 /// Quy tắc UC-03. Giá là int VND, không dùng double.

@@ -83,4 +83,13 @@ final class DriftDayStockStore implements DayStockStore {
       }
     });
   }
+
+  @override
+  Future<void> removeProduct(String productId) async {
+    await _ensure();
+    await _db.customStatement(
+      'DELETE FROM product_day_stock WHERE product_id = ?',
+      [productId],
+    );
+  }
 }

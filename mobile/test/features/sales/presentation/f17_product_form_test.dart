@@ -56,7 +56,7 @@ final class _ScriptStore implements ProductFormStore {
   Future<void> save(ProductFormRecord record) async => saves++;
 
   @override
-  Future<void> hide(String id) async {}
+  Future<void> delete(String id) async {}
 }
 
 Future<AppDatabase> _openDb() async {
@@ -222,8 +222,8 @@ void main() {
         );
         expect((await repo.readProductForm('com-suon'))?.unitPriceVnd, 50000);
 
-        await repo.hideProduct('com-suon');
-        expect((await repo.readProductForm('com-suon'))?.isActive, isFalse);
+        await repo.deleteProduct('com-suon');
+        expect(await repo.readProductForm('com-suon'), isNull);
         expect(await repo.listForSale(), isEmpty);
       },
       createHttpClient: (_) => throw StateError('F17 không được mở mạng'),
@@ -328,7 +328,7 @@ void main() {
     expect((await repo.listForSale()).map((p) => p.id), ['com-suon']);
   });
 
-  testWidgets('f17_hide_requires_confirm', (tester) async {
+  testWidgets('f17_delete_requires_confirm', (tester) async {
     final db = await _openDb();
     final repo = _repo(db);
     await repo.writeProduct(
@@ -347,33 +347,33 @@ void main() {
 
     expect(find.text('Cơm sườn'), findsWidgets);
     await tester.scrollUntilVisible(
-      find.byKey(ProductFormPage.hideButtonKey),
+      find.byKey(ProductFormPage.deleteButtonKey),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.byKey(ProductFormPage.hideButtonKey));
+    await tester.tap(find.byKey(ProductFormPage.deleteButtonKey));
     await tester.pumpAndSettle();
-    expect(find.text('Ẩn sản phẩm?'), findsOneWidget);
+    expect(find.text('Xóa sản phẩm?'), findsOneWidget);
 
-    await tester.tap(find.byKey(ProductFormPage.hideCancelKey));
+    await tester.tap(find.byKey(ProductFormPage.deleteCancelKey));
     await tester.pumpAndSettle();
     expect((await repo.readProductForm('com-suon'))?.isActive, isTrue);
     expect(await repo.listForSale(), isNotEmpty);
 
     await tester.scrollUntilVisible(
-      find.byKey(ProductFormPage.hideButtonKey),
+      find.byKey(ProductFormPage.deleteButtonKey),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.byKey(ProductFormPage.hideButtonKey));
+    await tester.tap(find.byKey(ProductFormPage.deleteButtonKey));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(ProductFormPage.hideConfirmKey));
+    await tester.tap(find.byKey(ProductFormPage.deleteConfirmKey));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect((await repo.readProductForm('com-suon'))?.isActive, isFalse);
+    expect(await repo.readProductForm('com-suon'), isNull);
     expect(await repo.listForSale(), isEmpty);
-    expect(find.text(ProductFormPage.hiddenMessage), findsOneWidget);
+    expect(find.text(ProductFormPage.deletedMessage), findsOneWidget);
   });
 
   testWidgets('f17_four_states_loading_empty_error_retry', (tester) async {

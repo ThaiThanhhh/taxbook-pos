@@ -193,21 +193,30 @@ final class ProductRepository implements ProductCatalog {
     });
   }
 
-  /// Ẩn món (`is_active = 0`). Không xóa, không sửa đơn đã bán.
-  Future<void> hideProduct(String id) async {
-    final updatedAt = _clock.nowUtc().toUtc().toIso8601String();
-    final changed =
-        await (_database.update(
-          _database.products,
-        )..where((p) => p.id.equals(id))).write(
-          ProductsCompanion(
-            isActive: const Value(0),
-            updatedAt: Value(updatedAt),
-          ),
-        );
-    if (changed == 0) {
-      throw StateError('Không thấy sản phẩm để ẩn.');
-    }
+  /// Xóa món khỏi bảng products và các bảng phụ (mã vạch, ảnh, tồn theo
+  /// ngày). Đơn đã bán giữ nguyên tên và giá lúc bán (order_items chỉ lưu
+  /// product_id dạng text, không khóa ngoại).
+  Future<void> deleteProduct(String id) async {
+    await _database.transaction(() async {
+      await _ensureBarcodes();
+      await _database.customStatement(
+        'DELETE FROM product_barcodes WHERE product_id = ?',
+        [id],
+      );
+      await _ensureImages();
+      await _database.customStatement(
+        'DELETE FROM product_images WHERE product_id = ?',
+        [id],
+      );
+      await _dayStock.removeProduct(id);
+      final changed =
+          await (_database.delete(
+            _database.products,
+          )..where((p) => p.id.equals(id))).go();
+      if (changed == 0) {
+        throw StateError('Không thấy sản phẩm để xóa.');
+      }
+    });
   }
 
   /// Đọc, kiểm tra toàn bộ asset trước khi bắt đầu transaction.
