@@ -36,6 +36,7 @@ import 'package:dt13_pos/features/onboarding/presentation/setup_done_screen.dart
 import 'package:dt13_pos/features/onboarding/presentation/user_guide_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/welcome_screen.dart';
 import 'package:dt13_pos/features/payment/presentation/payment_screen.dart';
+import 'package:dt13_pos/features/reports/presentation/cashflow_screen.dart';
 import 'package:dt13_pos/features/reports/presentation/daily_profit_screen.dart';
 import 'package:dt13_pos/features/reports/presentation/reports_hub_screen.dart';
 import 'package:dt13_pos/features/reports/presentation/top_products_screen.dart';
@@ -270,6 +271,10 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.topProducts,
         builder: (_, _) => const TopProductsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.cashflow,
+        builder: (_, _) => const CashflowScreen(),
       ),
       GoRoute(
         path: AppRoutes.bankStatements,
