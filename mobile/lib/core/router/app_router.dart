@@ -28,6 +28,7 @@ import 'package:dt13_pos/features/invoice/presentation/invoice_detail_screen.dar
 import 'package:dt13_pos/features/invoice/presentation/invoice_list_screen.dart';
 import 'package:dt13_pos/features/ledger/presentation/bank_statements_screen.dart';
 import 'package:dt13_pos/features/ledger/presentation/ledger_screen.dart';
+import 'package:dt13_pos/features/ledger/presentation/manual_expense_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/business_info_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/business_setup_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/industry_screen.dart';
@@ -274,6 +275,10 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.bankStatements,
         builder: (_, _) => const BankStatementsScreen(),
       ),
+      GoRoute(
+        path: AppRoutes.manualExpense,
+        builder: (_, _) => const ManualExpenseScreen(),
+      ),
       // Thuế: mở toàn màn (không có thanh tab), dùng khi cần xem/tính thuế.
       GoRoute(
         path: AppRoutes.tax,
@@ -363,10 +368,7 @@ GoRouter appRouter(Ref ref) {
           builder: (_, _) => const DesignGalleryScreen(),
         ),
       // /pos mở toàn màn từ Trang chủ; không còn nằm trong thanh tab.
-      GoRoute(
-        path: AppRoutes.sales,
-        builder: (_, _) => const SalesScreen(),
-      ),
+      GoRoute(path: AppRoutes.sales, builder: (_, _) => const SalesScreen()),
     ],
     errorBuilder: (_, state) => Scaffold(
       body: Center(child: Text('Không tìm thấy trang: ${state.uri}')),

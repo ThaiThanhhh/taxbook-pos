@@ -73,6 +73,11 @@ class UserGuideScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(),
+        titleSpacing: 4,
+        titleTextStyle: AppTypography.titleSmall.copyWith(
+          fontSize: 19,
+          color: AppColors.onPrimary,
+        ),
         title: const Text('Hướng dẫn sử dụng'),
       ),
       bottomNavigationBar: const AppBottomNavBar(selectedIndex: 3),

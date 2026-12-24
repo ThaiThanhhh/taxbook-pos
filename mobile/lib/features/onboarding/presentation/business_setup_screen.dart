@@ -9,6 +9,7 @@ import 'package:dt13_pos/core/widgets/app_text_field.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_profile.dart';
+import 'package:dt13_pos/features/settings/data/shop_profile.dart';
 import 'package:dt13_pos/features/tax/domain/tax_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,6 +36,7 @@ class BusinessSetupScreen extends ConsumerStatefulWidget {
 }
 
 class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
+  final ScrollController _scrollController = ScrollController();
   final TextEditingController _businessNameController = TextEditingController();
   final TextEditingController _taxCodeController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
@@ -119,11 +121,26 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
           _selectedTile = _PrimarySectorTile.other;
           _otherSubSector = existing.primarySector;
       }
+      return;
+    }
+
+    if (ref.exists(shopProfileProvider)) {
+      final shop = ref.read(shopProfileProvider).value;
+      if (shop != null &&
+          (shop.shopName.isNotEmpty ||
+              shop.taxCode.isNotEmpty ||
+              shop.address.isNotEmpty)) {
+        _didPrefill = true;
+        _businessNameController.text = shop.shopName;
+        _taxCodeController.text = shop.taxCode;
+        _addressController.text = shop.address;
+      }
     }
   }
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _businessNameController.dispose();
     _taxCodeController.dispose();
     _addressController.dispose();
@@ -132,179 +149,196 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leading: const AppBackButton(),
-        title: const Text('Khai báo hộ kinh doanh'),
-      ),
-      bottomNavigationBar: const AppBottomNavBar(selectedIndex: 3),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.padding,
-            AppSpacing.padding,
-            AppSpacing.padding,
-            MediaQuery.paddingOf(context).bottom + 24,
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+      child: Scaffold(
+        appBar: AppBar(
+          leading: const AppBackButton(),
+          titleSpacing: 4,
+          titleTextStyle: AppTypography.titleSmall.copyWith(
+            fontSize: 19,
+            color: AppColors.onPrimary,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Bắt đầu sử dụng Taxbook-pos',
-                style: AppTypography.headlineSmall,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Thông tin này giúp ứng dụng ghi nhận hoạt động và ước tính thuế phù hợp.',
-                style: AppTypography.bodyMedium.copyWith(
-                  color: AppColors.textSecondary,
+          title: const Text('Khai báo hộ kinh doanh'),
+        ),
+        bottomNavigationBar: const AppBottomNavBar(selectedIndex: 3),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.padding,
+              AppSpacing.padding,
+              AppSpacing.padding,
+              MediaQuery.paddingOf(context).bottom + 24,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Bắt đầu sử dụng Taxbook-pos',
+                  style: AppTypography.headlineSmall,
                 ),
-              ),
-              const SizedBox(height: 24),
-              AppTextField(
-                controller: _businessNameController,
-                label: 'Tên Hộ kinh doanh / Cửa hàng *',
-                hint: 'Nhập tên cửa hàng',
-                errorText: _businessNameError,
-                onChanged: (_) {
-                  if (_businessNameError != null || _saveError != null) {
-                    setState(() {
-                      _businessNameError = null;
-                      _saveError = null;
-                    });
-                  }
-                },
-              ),
-              const SizedBox(height: 16),
-              AppTextField(
-                controller: _taxCodeController,
-                label: 'Mã số thuế *',
-                hint: 'Nhập 10 hoặc 13 chữ số',
-                kind: AppTextFieldKind.taxCode,
-                errorText: _taxCodeError,
-                onChanged: (_) {
-                  if (_taxCodeError != null || _saveError != null) {
-                    setState(() {
-                      _taxCodeError = null;
-                      _saveError = null;
-                    });
-                  }
-                },
-              ),
-              const SizedBox(height: 16),
-              AppTextField(
-                controller: _addressController,
-                label: 'Địa chỉ kinh doanh (không bắt buộc)',
-                hint: 'Nhập địa chỉ cửa hàng',
-              ),
-              const SizedBox(height: 24),
-              const Text(
-                'Nhóm ngành nghề kinh doanh chính',
-                style: AppTypography.labelLarge,
-              ),
-              const SizedBox(height: 8),
-              for (final tile in _PrimarySectorTile.values) ...[
-                _SectorOptionCard(
-                  title: tile.title,
-                  examples: _tileDetails[tile]!.examples,
-                  rateText: _tileDetails[tile]!.rate,
-                  selected: _selectedTile == tile,
-                  onTap: () => setState(() => _selectedTile = tile),
-                ),
-                const SizedBox(height: 10),
-              ],
-              if (_selectedTile == _PrimarySectorTile.other) ...[
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Chọn nhóm ngành cụ thể trong mục Khác',
-                        style: AppTypography.titleSmall,
-                      ),
-                      const SizedBox(height: 8),
-                      RadioGroup<TaxSector>(
-                        groupValue: _otherSubSector,
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() => _otherSubSector = value);
-                          }
-                        },
-                        child: Column(
-                          children: [
-                            for (final sub in _otherSubOptions)
-                              RadioListTile<TaxSector>(
-                                value: sub.sector,
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(
-                                  sub.title,
-                                  style: AppTypography.bodyMedium.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  '${sub.examples}\n${sub.rate}',
-                                  style: AppTypography.bodySmall.copyWith(
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
+                const SizedBox(height: 8),
+                Text(
+                  'Thông tin này giúp ứng dụng ghi nhận hoạt động và ước tính thuế phù hợp.',
+                  style: AppTypography.bodyMedium.copyWith(
+                    color: AppColors.textSecondary,
                   ),
                 ),
-                const SizedBox(height: 12),
-              ],
-              const SizedBox(height: 12),
-              const Text(
-                'Phương pháp tính thuế',
-                style: AppTypography.labelLarge,
-              ),
-              const SizedBox(height: 8),
-              AppCard(
-                padding: EdgeInsets.zero,
-                child: RadioGroup<String>(
-                  groupValue: _taxMethod,
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => _taxMethod = value);
+                const SizedBox(height: 24),
+                AppTextField(
+                  controller: _businessNameController,
+                  label: 'Tên Hộ kinh doanh / Cửa hàng *',
+                  hint: 'Nhập tên cửa hàng',
+                  errorText: _businessNameError,
+                  onChanged: (_) {
+                    if (_businessNameError != null || _saveError != null) {
+                      setState(() {
+                        _businessNameError = null;
+                        _saveError = null;
+                      });
                     }
                   },
-                  child: const Column(
-                    children: [
-                      RadioListTile<String>(
-                        value: 'PERCENTAGE_OVER_THRESHOLD',
-                        title: Text('Tỷ lệ phần vượt'),
-                        subtitle: Text('Áp dụng cho khung doanh thu 1–3 tỷ'),
-                      ),
-                      RadioListTile<String>(
-                        value: 'PROFIT_BASED',
-                        title: Text('Theo lợi nhuận'),
-                        subtitle: Text('Doanh thu trừ chi phí hợp lệ'),
-                      ),
-                    ],
-                  ),
                 ),
-              ),
-              if (_saveError != null) ...[
                 const SizedBox(height: 16),
-                Text(
-                  _saveError!,
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: AppColors.error,
+                AppTextField(
+                  controller: _taxCodeController,
+                  label: 'Mã số thuế *',
+                  hint: 'Nhập 10 hoặc 13 chữ số',
+                  kind: AppTextFieldKind.taxCode,
+                  errorText: _taxCodeError,
+                  onChanged: (value) {
+                    final trimmed = value.trim();
+                    final nextError = trimmed.isEmpty
+                        ? null
+                        : RegExp(r'^(?:\d{10}|\d{13})$').hasMatch(trimmed)
+                        ? null
+                        : 'Mã số thuế phải gồm đúng 10 hoặc 13 chữ số.';
+                    if (_taxCodeError != nextError || _saveError != null) {
+                      setState(() {
+                        _taxCodeError = nextError;
+                        _saveError = null;
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 16),
+                AppTextField(
+                  controller: _addressController,
+                  label: 'Địa chỉ kinh doanh (không bắt buộc)',
+                  hint: 'Nhập địa chỉ cửa hàng',
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Nhóm ngành nghề kinh doanh chính',
+                  style: AppTypography.labelLarge,
+                ),
+                const SizedBox(height: 8),
+                for (final tile in _PrimarySectorTile.values) ...[
+                  _SectorOptionCard(
+                    title: tile.title,
+                    examples: _tileDetails[tile]!.examples,
+                    rateText: _tileDetails[tile]!.rate,
+                    selected: _selectedTile == tile,
+                    onTap: () => setState(() => _selectedTile = tile),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                if (_selectedTile == _PrimarySectorTile.other) ...[
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Chọn nhóm ngành cụ thể trong mục Khác',
+                          style: AppTypography.titleSmall,
+                        ),
+                        const SizedBox(height: 8),
+                        RadioGroup<TaxSector>(
+                          groupValue: _otherSubSector,
+                          onChanged: (value) {
+                            if (value != null) {
+                              setState(() => _otherSubSector = value);
+                            }
+                          },
+                          child: Column(
+                            children: [
+                              for (final sub in _otherSubOptions)
+                                RadioListTile<TaxSector>(
+                                  value: sub.sector,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(
+                                    sub.title,
+                                    style: AppTypography.bodyMedium.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '${sub.examples}\n${sub.rate}',
+                                    style: AppTypography.bodySmall.copyWith(
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                const SizedBox(height: 12),
+                const Text(
+                  'Phương pháp tính thuế',
+                  style: AppTypography.labelLarge,
+                ),
+                const SizedBox(height: 8),
+                AppCard(
+                  padding: EdgeInsets.zero,
+                  child: RadioGroup<String>(
+                    groupValue: _taxMethod,
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _taxMethod = value);
+                      }
+                    },
+                    child: const Column(
+                      children: [
+                        RadioListTile<String>(
+                          value: 'PERCENTAGE_OVER_THRESHOLD',
+                          title: Text('Tỷ lệ phần vượt'),
+                          subtitle: Text('Áp dụng cho khung doanh thu 1–3 tỷ'),
+                        ),
+                        RadioListTile<String>(
+                          value: 'PROFIT_BASED',
+                          title: Text('Theo lợi nhuận'),
+                          subtitle: Text('Doanh thu trừ chi phí hợp lệ'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
+                if (_saveError != null) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    _saveError!,
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: AppColors.error,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 24),
+                PrimaryButton(
+                  label: 'Hoàn tất & Bắt đầu sử dụng',
+                  isLoading: _isSaving,
+                  onPressed: _isSaving ? null : _submit,
+                ),
+                const SizedBox(height: 16),
               ],
-              const SizedBox(height: 24),
-              PrimaryButton(
-                label: 'Hoàn tất & Bắt đầu sử dụng',
-                isLoading: _isSaving,
-                onPressed: _isSaving ? null : _submit,
-              ),
-              const SizedBox(height: 16),
-            ],
+            ),
           ),
         ),
       ),
@@ -326,7 +360,16 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
           : 'Mã số thuế phải gồm đúng 10 hoặc 13 chữ số.';
       _saveError = null;
     });
-    if (!hasValidName || !hasValidTaxCode) return;
+    if (!hasValidName || !hasValidTaxCode) {
+      if (_scrollController.hasClients) {
+        await _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+      return;
+    }
 
     final profile = BusinessProfile(
       taxCode: taxCode,
@@ -344,6 +387,19 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
           .read(businessProfileNotifierProvider.notifier)
           .saveBusinessProfile(profile);
       await ref.read(onboardingRepositoryProvider).setOnboardingCompleted(true);
+      if (ref.exists(shopProfileProvider)) {
+        final currentShop =
+            ref.read(shopProfileProvider).value ?? const ShopProfile();
+        await ref
+            .read(shopProfileProvider.notifier)
+            .save(
+              currentShop.copyWith(
+                shopName: businessName,
+                taxCode: taxCode,
+                address: _addressController.text.trim(),
+              ),
+            );
+      }
       if (mounted) {
         // Mở từ Truy cập nhanh / Tùy chỉnh → quay lại màn trước.
         // Mở lần đầu (onboarding, không có màn trước) → về Trang chủ.
