@@ -1,4 +1,5 @@
 import 'package:dt13_pos/core/constants/app_constants.dart';
+import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/router/app_router.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
 import 'package:dt13_pos/features/sync/presentation/sync_lifecycle_host.dart';
@@ -11,6 +12,7 @@ class Dt13App extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
+    final replayOffline = ref.watch(appEnvProvider).shouldReplayOffline;
 
     return MaterialApp.router(
       title: AppConstants.appName,
@@ -21,8 +23,10 @@ class Dt13App extends ConsumerWidget {
       themeMode: ThemeMode.light,
       routerConfig: router,
       // F12: gửi outbox khi có mạng lại / app quay lại / vừa lưu đơn.
-      builder: (context, child) =>
-          SyncLifecycleHost(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) {
+        final screen = child ?? const SizedBox.shrink();
+        return replayOffline ? SyncLifecycleHost(child: screen) : screen;
+      },
     );
   }
 }

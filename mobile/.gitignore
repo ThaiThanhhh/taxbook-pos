@@ -67,4 +67,5 @@ test/**/failures/
 
 # Cấu hình DevTools trên máy local, không phải source.
 devtools_options.yaml
+/config/env/*.local.json
 

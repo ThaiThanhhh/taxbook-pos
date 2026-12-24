@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/core/network/network_providers.dart';
 import 'package:dt13_pos/features/home/domain/reminder_model.dart';
@@ -11,16 +12,19 @@ abstract class RemindersRepository {
 }
 
 class RemoteRemindersRepository implements RemindersRepository {
-  const RemoteRemindersRepository(this._api);
+  const RemoteRemindersRepository(this._api, {this.useTaxDemo = false});
 
   final ApiClient _api;
+  final bool useTaxDemo;
   static const Duration _requestTimeout = Duration(seconds: 3);
 
   @override
   Future<ReminderListResult> listReminders() async {
     try {
       final response = await _api
-          .get<Map<String, dynamic>>('/reminders')
+          .get<Map<String, dynamic>>(
+            useTaxDemo ? '/tax/demo/reminders' : '/reminders',
+          )
           .timeout(_requestTimeout);
       final data = response.data;
       if (data == null || data['items'] is! List) {
@@ -33,8 +37,21 @@ class RemoteRemindersRepository implements RemindersRepository {
             if (item is! Map) {
               throw const FormatException('Mục nhắc hạn không hợp lệ.');
             }
-            return ReminderItem.fromJson(Map<String, dynamic>.from(item));
+            if (!useTaxDemo) {
+              return ReminderItem.fromJson(Map<String, dynamic>.from(item));
+            }
+            if (item['official'] != false || item['delivered'] != false) {
+              throw const FormatException('Nhắc hạn sandbox không hợp lệ.');
+            }
+            if (item['status'] != 'OPEN') return null;
+            return ReminderItem.fromJson({
+              'id': item['id'],
+              'type': 'TAX_FILING',
+              'title': 'Nhắc hạn thử nghiệm kỳ ${item['period_label']}',
+              'due_date': item['due_on'],
+            });
           })
+          .whereType<ReminderItem>()
           .toList(growable: false);
       return ReminderListResult(items: items, isOfflineFallback: false);
     } on TimeoutException {
@@ -57,7 +74,10 @@ class RemoteRemindersRepository implements RemindersRepository {
 }
 
 final remindersRepositoryProvider = Provider<RemindersRepository>((ref) {
-  return RemoteRemindersRepository(ref.watch(apiClientProvider));
+  return RemoteRemindersRepository(
+    ref.watch(apiClientProvider),
+    useTaxDemo: ref.watch(appEnvProvider).useTaxDemoReminders,
+  );
 });
 
 final remindersProvider = FutureProvider<ReminderListResult>((ref) {
