@@ -185,7 +185,7 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('đủ 6 số → tự gửi 1 lần, rung nhẹ, mã mới → /register', (
+    testWidgets('đủ 6 số → tự gửi 1 lần, rung nhẹ, số mới → về đăng nhập', (
       tester,
     ) async {
       final h = LoginHarness()..seedChallenge();
@@ -198,7 +198,7 @@ void main() {
 
       expect(h.repo.verifies, 1);
       expect(h.haptics, 1);
-      expect(find.text('AUTH_REGISTER'), findsOneWidget);
+      expect(find.text('AUTH_REGISTER'), findsNothing);
       await unmount(tester);
     });
 

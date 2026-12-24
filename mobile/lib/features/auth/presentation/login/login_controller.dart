@@ -159,17 +159,37 @@ class LoginController extends Notifier<LoginFormState> {
     final stored = await ref.read(localPinStoreProvider).readHash(phone);
     if (!ref.mounted) return;
     if (stored != null && !PinHasher.matches(pin, stored)) {
-      state = state.copyWith(pinError: const PinInvalid(attemptsLeft: 0));
-      ref.read(errorHapticProvider)();
+      _rejectCredentials();
       return;
     }
+
+    // Kiểm với nguồn tài khoản: số chưa đăng ký hoặc PIN sai → ở lại màn này,
+    // KHÔNG xin mã, KHÔNG sang đăng ký. Hai lỗi dùng chung một câu.
+    state = state.copyWith(status: const LoginSending());
+    try {
+      await ref.read(checkLoginProvider)(phone: phone, pin: pin);
+    } on PhoneNotFound {
+      if (!ref.mounted) return;
+      _rejectCredentials();
+      return;
+    } on PinInvalid {
+      if (!ref.mounted) return;
+      _rejectCredentials();
+      return;
+    } on AuthFailure catch (failure) {
+      _fail(failure);
+      return;
+    } on Exception {
+      _fail(const Unknown());
+      return;
+    }
+    if (!ref.mounted) return;
 
     // Lưu draft để OtpController dùng sau khi verify thành công.
     ref
         .read(loginDraftProvider.notifier)
         .set(LoginDraft(phone: phone, pin: pin));
 
-    state = state.copyWith(status: const LoginSending());
     try {
       final response = await ref.read(requestOtpProvider)(phone);
       if (!ref.mounted) return;
@@ -180,11 +200,26 @@ class LoginController extends Notifier<LoginFormState> {
       );
       ref.read(loginChallengeProvider.notifier).set(challenge);
       state = state.copyWith(status: LoginCodeSent(challenge));
+    } on PhoneNotFound {
+      // Máy chủ thật từ chối số chưa đăng ký ngay ở bước xin mã.
+      if (!ref.mounted) return;
+      ref.read(loginDraftProvider.notifier).set(null);
+      _rejectCredentials();
     } on AuthFailure catch (failure) {
       _fail(failure);
     } on Exception {
       _fail(const Unknown());
     }
+  }
+
+  /// Không tiết lộ số nào đã đăng ký: "chưa có tài khoản" và "sai PIN" cùng
+  /// một lỗi. Trả về trạng thái nhập (không còn đang gửi) để người dùng sửa.
+  void _rejectCredentials() {
+    state = state.copyWith(
+      status: const LoginInitial(),
+      pinError: const PinInvalid(attemptsLeft: 0),
+    );
+    ref.read(errorHapticProvider)();
   }
 
   void _fail(AuthFailure failure) {

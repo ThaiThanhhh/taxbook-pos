@@ -9,32 +9,33 @@ import '../../../support/login_harness.dart';
 
 /// Luồng đầy đủ với FakeAuth (OTP 123456) qua router + guard thật của app.
 void main() {
-  testWidgets('SĐT → mã 123456 → /register (tài khoản mới), có rung nhẹ', (
-    tester,
-  ) async {
-    final h = LoginHarness();
-    await pumpLoginApp(tester, h);
+  testWidgets(
+    'SĐT chưa đăng ký + mã 123456 → về màn đăng nhập, KHÔNG sang đăng ký',
+    (tester) async {
+      final h = LoginHarness();
+      await pumpLoginApp(tester, h);
 
-    await tapKeys(tester, '0901234567');
-    await tester.tap(find.byKey(const ValueKey('numpad-action')));
-    await tester.pump();
-    await tester.pump();
-    expect(find.text('Nhập mã xác nhận'), findsOneWidget);
-    expect(h.repo.requests, 1);
+      await tapKeys(tester, '0901234567');
+      await tester.tap(find.byKey(const ValueKey('numpad-action')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Nhập mã xác nhận'), findsOneWidget);
+      expect(h.repo.requests, 1);
 
-    // Đủ 6 số → không cần bấm ✓.
-    await tapKeys(tester, '123456');
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump(const Duration(milliseconds: 500));
+      // Đủ 6 số → không cần bấm ✓.
+      await tapKeys(tester, '123456');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 500));
 
-    expect(h.repo.verifies, 1);
-    expect(h.haptics, 1);
-    // Số chưa đăng ký: KHÔNG ghi session giả; người dùng phải hoàn tất
-    // /register trước khi có phiên hợp lệ.
-    expect(h.store.saves, 0, reason: 'số chưa đăng ký: không ghi phiên');
-    expect(find.text('AUTH_REGISTER'), findsOneWidget);
-    await unmount(tester);
-  });
+      expect(h.repo.verifies, 1);
+      expect(h.haptics, 1);
+      // Số chưa đăng ký: KHÔNG ghi session giả; người dùng phải hoàn tất
+      // /register trước khi có phiên hợp lệ.
+      expect(h.store.saves, 0, reason: 'số chưa đăng ký: không ghi phiên');
+      expect(find.text('AUTH_REGISTER'), findsNothing);
+      await unmount(tester);
+    },
+  );
 
   testWidgets('tắt mạng giữa chừng: không gửi; bật lại gửi được ngay', (
     tester,

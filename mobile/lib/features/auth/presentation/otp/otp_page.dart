@@ -59,10 +59,10 @@ class _OtpPageState extends ConsumerState<OtpPage> {
   @override
   Widget build(BuildContext context) {
     ref.listen(otpControllerProvider.select((s) => s.status), (_, status) {
-      final phone = ref.read(otpControllerProvider).challenge.phone;
       if (status is LoginVerified && status.isNewUser) {
-        // Đăng nhập bằng số chưa có tài khoản → đưa sang màn đăng ký mới.
-        context.go(AppRoutes.authRegister, extra: phone);
+        // Đăng nhập bằng số chưa có tài khoản: KHÔNG tự sang đăng ký. Về màn
+        // đăng nhập; người dùng chủ động bấm Đăng ký nếu muốn tạo tài khoản.
+        context.go(AppRoutes.authLogin);
       }
       if (status is LoginAwaitingInfo) {
         // Mã đúng (đăng ký) → nhập thông tin hộ.
@@ -98,7 +98,14 @@ class _OtpPageState extends ConsumerState<OtpPage> {
         : (ref.read(loginDraftProvider) != null
               ? AppRoutes.authLogin
               : AppRoutes.login);
-    void changePhone() => context.go(backTarget);
+    // Có màn trước (vào bằng push) thì quay lại đúng màn đó, không đẩy chồng.
+    void changePhone() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(backTarget);
+      }
+    }
 
     return Scaffold(
       backgroundColor: AppColors.bg,
