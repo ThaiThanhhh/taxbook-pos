@@ -118,11 +118,64 @@ test('tax period API preserves OpenAPI states and isolates households', async ()
   await database.query("INSERT INTO tax_period (id,household_id,label,start_date,end_date) VALUES ($1,'period-house','2026-Q4','2026-10-01','2026-12-31')", [id]);
   const result = await request('/tax/periods', { household: 'period-house' });
   assert.equal(result.status, 200);
-  assert.deepEqual(result.body.items, [{ id, label: '2026-Q4', start_date: '2026-10-01', end_date: '2026-12-31', status: 'DRAFT', revenue_vnd: 0, vat_vnd: 0, pit_vnd: 0 }]);
+  assert.deepEqual(result.body.items, [{ id, label: '2026-Q4', start_date: '2026-10-01', end_date: '2026-12-31', status: 'DRAFT' }]);
+  assert.deepEqual((await request(`/tax/periods/${id}`, { household: 'period-house' })).body, result.body.items[0]);
   assert.equal(result.body.next_cursor, null);
   assert.deepEqual((await request('/tax/periods', { household: 'other-house' })).body.items, []);
   assert.equal((await request('/tax/periods', { auth: null })).status, 401);
   assert.equal((await request('/tax/periods', { role: 'STAFF' })).status, 403);
+});
+
+test('tax period list and detail preserve known amounts and derive YTD from posted Ledger without summing overlapping periods', async () => {
+  const household = 'tax-amount-contract';
+  const other = 'tax-amount-other';
+  const draft = randomUUID();
+  const partial = randomUUID();
+  const zero = randomUUID();
+  const calculated = randomUUID();
+  const confirmed = randomUUID();
+  const parameter = randomUUID();
+  await database.query(`INSERT INTO tax_param_set(id,version,effective_from,status,payload)
+    VALUES($1,'amount-contract-test','2026-01-01','DRAFT_UNVERIFIED','{}')`, [parameter]);
+  await database.query(`INSERT INTO tax_period(id,household_id,label,start_date,end_date,revenue_vnd,vat_vnd,pit_vnd,status,param_set_id) VALUES
+    ($1,$6,'empty','2025-10-01','2025-12-31',NULL,NULL,NULL,'DRAFT',NULL),
+    ($2,$6,'monthly','2026-01-01','2026-01-31',700,NULL,NULL,'DRAFT',NULL),
+    ($3,$6,'net-zero','2026-02-01','2026-02-28',0,0,0,'DRAFT',NULL),
+    ($4,$6,'quarterly','2026-01-01','2026-03-31',700,35,14,'DRAFT',NULL),
+    ($5,$6,'confirmed','2026-04-01','2026-06-30',NULL,40,20,'CONFIRMED',$7)`,
+  [draft, partial, zero, calculated, confirmed, household, parameter]);
+  for (const [entryHouse, day, type, amount] of [
+    [household, '2025-12-31', 'EXPENSE', 12],
+    [household, '2026-01-01', 'REVENUE', 800],
+    [household, '2026-01-31', 'REVENUE', -100],
+    [household, '2026-02-01', 'REVENUE', -700],
+    [household, '2026-03-31', 'REVENUE', 700],
+    [household, '2026-07-01', 'REVENUE', 300],
+    [other, '2026-01-01', 'REVENUE', 9999],
+  ] as const) {
+    const id = randomUUID();
+    await database.query(`INSERT INTO ledger_entry(id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
+      VALUES($1::uuid,$2,$4,$3,$4,$5,'TAX_AMOUNT_TEST',$1::uuid::text)`, [id, entryHouse, day, type, amount]);
+  }
+  const expected = {
+    [draft]: {},
+    [partial]: { revenue_vnd: 700, ytd_revenue_vnd: 700 },
+    [zero]: { revenue_vnd: 0, vat_vnd: 0, pit_vnd: 0, ytd_revenue_vnd: 0 },
+    [calculated]: { revenue_vnd: 700, vat_vnd: 35, pit_vnd: 14, ytd_revenue_vnd: 700 },
+    [confirmed]: { vat_vnd: 40, pit_vnd: 20, ytd_revenue_vnd: 700 },
+  };
+  const result = await request('/tax/periods', { household });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.items.length, 5);
+  for (const item of result.body.items) {
+    const detail = await request(`/tax/periods/${item.id}`, { household });
+    assert.deepEqual(detail, { status: 200, body: item });
+    const amounts = Object.fromEntries(Object.entries(item).filter(([key]) => key.endsWith('_vnd')));
+    assert.deepEqual(amounts, expected[item.id]);
+  }
+  assert.equal(result.body.items.find((item: { id: string }) => item.id === confirmed).status, 'CONFIRMED');
+  assert.deepEqual((await request('/tax/periods', { household: other })).body.items, []);
+  assert.equal((await request(`/tax/periods/${confirmed}`, { household: other })).status, 404);
 });
 
 test('tax period create is household-scoped, idempotent, paginated and auditable on PostgreSQL', async () => {
@@ -193,6 +246,7 @@ test('Admin parameter API stores only immutable-version drafts and exposes audit
 
 test('Tax v2 draft lifecycle recalculates fresh Ledger input, refuses stale snapshots and confirms only in sandbox', async () => {
   const oldEnabled = process.env.TAX_DEMO_ENABLED; const oldUrl = process.env.DATABASE_URL;
+  const oldReadVersion = process.env.TAX_DEMO_READ_VERSION;
   process.env.TAX_DEMO_ENABLED = 'true'; process.env.DATABASE_URL = 'postgresql://127.0.0.1/taxbook_sales_test';
   try {
     const fixture = JSON.parse(await readFile(resolve('../config/tax/fixtures/tax-params.2026.2-draft.fixture.json'), 'utf8'));
@@ -270,9 +324,29 @@ test('Tax v2 draft lifecycle recalculates fresh Ledger input, refuses stale snap
     assert.match(csvText, /BẢN NHÁP/);
     assert.match(csvText, /sale-/);
     await assert.rejects(() => ledger.recordSale(household, { ...saleTwo, sale_id: `post-confirm-${randomUUID()}` }));
+    const current = await database.query('SELECT current_database() AS name');
+    if (current.rows[0].name === 'taxbook_sales_test') {
+      process.env.TAX_DEMO_READ_VERSION = fixture.version;
+      const fresh = await request('/tax/periods', { household });
+      assert.equal(fresh.status, 200);
+      assert.equal(fresh.body.items[0].official, false);
+      assert.equal(fresh.body.items[0].vat_vnd, confirmed.body.calculation.vat_due_vnd);
+      assert.equal(fresh.body.items[0].pit_vnd, confirmed.body.calculation.pit_due_vnd);
+      assert.equal(fresh.body.items[0].ytd_revenue_vnd, 2_000_000_100);
+      const path = `/tax/periods/${period.body.id}`;
+      assert.deepEqual((await request(path, { household })).body, fresh.body.items[0]);
+      await ledger.recordSale(household, { ...saleTwo, sale_id: randomUUID(), entry_date: '2027-01-01' });
+      const staleRead = await request(path, { household });
+      for (const field of ['revenue_vnd', 'vat_vnd', 'pit_vnd', 'official']) {
+        assert.equal(Object.hasOwn(staleRead.body, field), false, field);
+      }
+      assert.equal(staleRead.body.ytd_revenue_vnd, 2_000_000_100);
+      assert.deepEqual((await request('/tax/periods', { household })).body.items, [staleRead.body]);
+    }
   } finally {
     if (oldEnabled === undefined) delete process.env.TAX_DEMO_ENABLED; else process.env.TAX_DEMO_ENABLED = oldEnabled;
     if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
+    if (oldReadVersion === undefined) delete process.env.TAX_DEMO_READ_VERSION; else process.env.TAX_DEMO_READ_VERSION = oldReadVersion;
   }
 });
 
