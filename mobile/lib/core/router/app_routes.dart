@@ -90,6 +90,7 @@ abstract final class AppRoutes {
   static const String reports = '/reports';
   static const String dailyProfit = '/reports/daily-profit';
   static const String topProducts = '/reports/top-products';
+  static const String cashflow = '/reports/cashflow';
 
   /// Thuế. Mở toàn màn từ Tùy chỉnh hoặc báo cáo; không nằm trong thanh tab.
   static const String tax = '/tax';
@@ -194,6 +195,7 @@ abstract final class AppRoutes {
     reports,
     dailyProfit,
     topProducts,
+    cashflow,
     tax,
     taxReturnDraft,
     assistant,

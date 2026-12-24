@@ -1,5 +1,6 @@
 import 'package:dt13_pos/core/network/network_providers.dart';
 import 'package:dt13_pos/features/reports/data/reports_repository.dart';
+import 'package:dt13_pos/features/reports/domain/cashflow_day.dart';
 import 'package:dt13_pos/features/reports/domain/daily_profit.dart';
 import 'package:dt13_pos/features/reports/domain/top_product.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -30,4 +31,16 @@ Future<List<TopProduct>> topProducts(
   return ref
       .watch(reportsRepositoryProvider)
       .getTopProducts(from: start, to: end, limit: limit);
+}
+
+/// [from] và [to] được chuẩn hóa về ngày thuần để tránh gọi lặp API cùng khoảng.
+@riverpod
+Future<List<CashflowDay>> cashflow(
+  Ref ref, {
+  required DateTime from,
+  required DateTime to,
+}) {
+  final start = DateTime(from.year, from.month, from.day);
+  final end = DateTime(to.year, to.month, to.day);
+  return ref.watch(reportsRepositoryProvider).getCashflow(from: start, to: end);
 }

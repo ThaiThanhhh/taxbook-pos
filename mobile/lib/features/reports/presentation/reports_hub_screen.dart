@@ -1,190 +1,143 @@
+import 'dart:async';
+
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
-import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/features/reports/data/reports_providers.dart';
+import 'package:dt13_pos/features/reports/domain/daily_profit.dart';
+import 'package:dt13_pos/features/reports/domain/report_exporter.dart';
+import 'package:dt13_pos/features/reports/domain/report_models.dart'
+    as export_models;
+import 'package:dt13_pos/features/reports/presentation/widgets/daily_profit_body.dart';
+import 'package:dt13_pos/features/reports/presentation/widgets/report_export_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
-class ReportsHubScreen extends ConsumerWidget {
-  const ReportsHubScreen({super.key, this.showBottomNav = true});
+/// Tab Báo cáo kinh doanh: mở lối nhanh sang Báo cáo dòng tiền (M-61)
+/// và hiển thị trực tiếp Báo cáo ngày ngay bên dưới.
+class ReportsHubScreen extends ConsumerStatefulWidget {
+  const ReportsHubScreen({
+    super.key,
+    this.showBottomNav = true,
+    this.initialDate,
+  });
 
   final bool showBottomNav;
+  final DateTime? initialDate;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final todayProfitAsync = ref.watch(dailyProfitProvider(today));
+  ConsumerState<ReportsHubScreen> createState() => _ReportsHubScreenState();
+}
+
+class _ReportsHubScreenState extends ConsumerState<ReportsHubScreen> {
+  late DateTime _selectedDate;
+
+  @override
+  void initState() {
+    super.initState();
+    final base = widget.initialDate ?? DateTime.now();
+    _selectedDate = DateTime(base.year, base.month, base.day);
+  }
+
+  void _shiftDate(int days) {
+    setState(() {
+      _selectedDate = _selectedDate.add(Duration(days: days));
+    });
+  }
+
+  Future<void> _selectDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+    );
+    if (picked == null || !mounted) return;
+    final day = DateTime(picked.year, picked.month, picked.day);
+    if (day != _selectedDate) {
+      setState(() => _selectedDate = day);
+    }
+  }
+
+  void _showExport(BuildContext context, DailyProfit profit) {
+    final exportData = export_models.DailyProfit(
+      date: _selectedDate,
+      revenueVnd: profit.revenueVnd,
+      expenseVnd: profit.expenseVnd,
+      profitVnd: profit.profitVnd,
+    );
+    unawaited(
+      ReportExportSheet.show(
+        context,
+        title: 'Xuất báo cáo lãi/lỗ',
+        textContent: ReportExporter.formatDailyProfitText(exportData),
+        csvContent: ReportExporter.formatDailyProfitCsv(exportData),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final profitAsync = ref.watch(dailyProfitProvider(_selectedDate));
+    final profit = profitAsync.value;
 
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         title: const Text('Báo cáo kinh doanh'),
-      ),
-      bottomNavigationBar: showBottomNav
-          ? const AppBottomNavBar(selectedIndex: 1)
-          : null,
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.padding),
-        children: [
-          AppCard(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppSpacing.radius),
-              onTap: () => context.push(AppRoutes.dailyProfit),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.insights_outlined,
-                        color: AppColors.primary,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Tổng quan hôm nay (${DateFormat('dd/MM/yyyy').format(today)})',
-                          style: AppTypography.titleSmall,
-                        ),
-                      ),
-                      Text(
-                        'Chi tiết',
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const Icon(
-                        Icons.chevron_right,
-                        size: 18,
-                        color: AppColors.primary,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  todayProfitAsync.when(
-                    data: (profit) => Row(
-                      children: [
-                        Expanded(
-                          child: _QuickKpiColumn(
-                            label: 'Doanh thu',
-                            amount: profit.revenueVnd,
-                            color: AppColors.success,
-                          ),
-                        ),
-                        Expanded(
-                          child: _QuickKpiColumn(
-                            label: 'Chi phí',
-                            amount: profit.expenseVnd,
-                            color: AppColors.error,
-                          ),
-                        ),
-                        Expanded(
-                          child: _QuickKpiColumn(
-                            label: profit.isLoss ? 'Lỗ hôm nay' : 'Lãi hôm nay',
-                            amount: profit.profitVnd,
-                            color: profit.isLoss
-                                ? AppColors.error
-                                : AppColors.primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    loading: () => const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: LinearProgressIndicator(),
-                    ),
-                    error: (_, _) => Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Chưa tải được số liệu hôm nay.',
-                            style: AppTypography.bodySmall.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () =>
-                              ref.invalidate(dailyProfitProvider(today)),
-                          child: const Text('Thử lại'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.calendar_today),
+            tooltip: 'Chọn ngày',
+            onPressed: () => unawaited(_selectDate()),
           ),
-          const SizedBox(height: 20),
-          const Text('Báo cáo & Kê khai', style: AppTypography.titleSmall),
-          const SizedBox(height: 12),
-          _ReportTileCard(
-            icon: Icons.edit_note_outlined,
-            title: 'Nhập chi phí tay',
-            subtitle:
-                'Ghi nhận trực tiếp khoản chi phí không qua quét hóa đơn vào sổ chi phí.',
-            onTap: () => context.push(AppRoutes.manualExpense),
+          IconButton(
+            icon: const Icon(Icons.ios_share),
+            tooltip: 'Xuất báo cáo',
+            disabledColor: Colors.white.withValues(alpha: 0.45),
+            onPressed:
+                profit != null &&
+                    (profit.revenueVnd != 0 || profit.expenseVnd != 0)
+                ? () => _showExport(context, profit)
+                : null,
           ),
         ],
       ),
+      bottomNavigationBar: widget.showBottomNav
+          ? const AppBottomNavBar(selectedIndex: 1)
+          : null,
+      body: SafeArea(
+        bottom: true,
+        child: DailyProfitBody(
+          selectedDate: _selectedDate,
+          profitAsync: profitAsync,
+          onShiftDate: _shiftDate,
+          onSelectDate: () => unawaited(_selectDate()),
+          onRetry: () => ref.invalidate(dailyProfitProvider(_selectedDate)),
+          onExport: (data) => _showExport(context, data),
+          header: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _CashflowShortcutCard(
+                onTap: () => unawaited(context.push(AppRoutes.cashflow)),
+              ),
+              const SizedBox(height: 16),
+              const Text('Báo cáo ngày', style: AppTypography.titleSmall),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
-class _QuickKpiColumn extends StatelessWidget {
-  const _QuickKpiColumn({
-    required this.label,
-    required this.amount,
-    required this.color,
-  });
+class _CashflowShortcutCard extends StatelessWidget {
+  const _CashflowShortcutCard({required this.onTap});
 
-  final String label;
-  final int amount;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: AppTypography.bodySmall.copyWith(
-            color: AppColors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: 4),
-        DefaultTextStyle.merge(
-          style: AppTypography.bodyMedium.copyWith(
-            color: color,
-            fontWeight: FontWeight.w700,
-          ),
-          child: MoneyText(amount),
-        ),
-      ],
-    );
-  }
-}
-
-class _ReportTileCard extends StatelessWidget {
-  const _ReportTileCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
   final VoidCallback onTap;
 
   @override
@@ -194,30 +147,42 @@ class _ReportTileCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppSpacing.radius),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(
             children: [
-              CircleAvatar(
-                backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                child: Icon(icon, color: AppColors.primary),
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.swap_vert_rounded,
+                  color: AppColors.primary,
+                  size: 24,
+                ),
               ),
-              const SizedBox(width: AppSpacing.padding),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: AppTypography.titleSmall),
-                    const SizedBox(height: 4),
+                    const Text(
+                      'Báo cáo dòng tiền',
+                      style: AppTypography.titleSmall,
+                    ),
+                    const SizedBox(height: 2),
                     Text(
-                      subtitle,
-                      style: AppTypography.bodyMedium.copyWith(
+                      'Theo dõi tiền vào, tiền ra và dòng tiền ròng theo ngày.',
+                      style: AppTypography.bodySmall.copyWith(
                         color: AppColors.textSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right),
+              const Icon(Icons.chevron_right, color: AppColors.textSecondary),
             ],
           ),
         ),

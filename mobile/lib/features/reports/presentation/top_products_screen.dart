@@ -151,6 +151,7 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
           IconButton(
             icon: const Icon(Icons.ios_share),
             tooltip: 'Xuất báo cáo',
+            disabledColor: Colors.white.withValues(alpha: 0.45),
             onPressed: products != null && products.isNotEmpty
                 ? () => _showExport(context, [
                     for (final item in products)

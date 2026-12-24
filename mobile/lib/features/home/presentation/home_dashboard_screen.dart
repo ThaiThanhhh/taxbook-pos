@@ -59,10 +59,10 @@ class _FeaturedNews {
 
 const _availableFeatures = <_DashboardFeature>[
   _DashboardFeature(
-    title: 'Báo cáo ngày',
-    keywords: 'bao cao ngay lai lo thu chi',
-    icon: Icons.analytics_outlined,
-    route: AppRoutes.dailyProfit,
+    title: 'Nhập\nchi phí tay',
+    keywords: 'nhap chi phi tay khoan chi so chi phi m52',
+    icon: Icons.edit_note_outlined,
+    route: AppRoutes.manualExpense,
     color: AppColors.success,
   ),
   _DashboardFeature(
@@ -530,9 +530,8 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
                                         ),
                                       ),
                                       TextButton(
-                                        onPressed: () => unawaited(
-                                          context.push(AppRoutes.dailyProfit),
-                                        ),
+                                        onPressed: () =>
+                                            context.go(AppRoutes.reports),
                                         child: const Text('Chi tiết'),
                                       ),
                                     ],

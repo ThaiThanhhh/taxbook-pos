@@ -1,9 +1,19 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
+import 'package:dt13_pos/features/reports/domain/cashflow_day.dart';
 import 'package:dt13_pos/features/reports/domain/daily_profit.dart';
 import 'package:dt13_pos/features/reports/domain/top_product.dart';
 import 'package:intl/intl.dart';
+
+/// Báo hiệu máy chủ chưa cài endpoint báo cáo dòng tiền (`404 Not Found`).
+class CashflowEndpointUnavailableException implements Exception {
+  const CashflowEndpointUnavailableException();
+
+  @override
+  String toString() => 'Báo cáo dòng tiền chưa sẵn sàng trên máy chủ.';
+}
 
 class ReportsRepository {
   ReportsRepository(this._api);
@@ -52,5 +62,40 @@ class ReportsRepository {
     return items
         .map((e) => TopProduct.fromJson(e as Map<String, dynamic>))
         .toList();
+  }
+
+  /// Hợp đồng OpenAPI (`GET /reports/cashflow`):
+  /// from/to bắt buộc (`YYYY-MM-DD`), phản hồi dạng `{ "items": [CashflowDay] }`.
+  Future<List<CashflowDay>> getCashflow({
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    try {
+      final response = await _api
+          .get<Map<String, dynamic>>(
+            '/reports/cashflow',
+            queryParameters: {
+              'from': _apiDate.format(from),
+              'to': _apiDate.format(to),
+            },
+          )
+          .timeout(_requestTimeout);
+      final data = response.data;
+      if (data == null) {
+        throw const FormatException('Máy chủ trả về dữ liệu rỗng');
+      }
+      final items = data['items'];
+      if (items is! List<dynamic>) {
+        throw const FormatException('Danh sách dòng tiền không hợp lệ');
+      }
+      return items
+          .map((e) => CashflowDay.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        throw const CashflowEndpointUnavailableException();
+      }
+      rethrow;
+    }
   }
 }
