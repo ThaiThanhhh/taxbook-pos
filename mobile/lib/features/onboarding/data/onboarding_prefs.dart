@@ -14,6 +14,26 @@ abstract interface class OnboardingPrefs {
   Future<BusinessSetup?> readSetup();
 }
 
+/// Bản RAM: dùng cho test và khi chưa đăng nhập.
+final class MemoryOnboardingPrefs implements OnboardingPrefs {
+  MemoryOnboardingPrefs({this.done = false, this.setup});
+
+  bool done;
+  BusinessSetup? setup;
+
+  @override
+  Future<bool> isDone() async => done;
+
+  @override
+  Future<void> markDone() async => done = true;
+
+  @override
+  Future<void> saveSetup(BusinessSetup s) async => setup = s;
+
+  @override
+  Future<BusinessSetup?> readSetup() async => setup;
+}
+
 final class SecureOnboardingPrefs implements OnboardingPrefs {
   const SecureOnboardingPrefs();
 

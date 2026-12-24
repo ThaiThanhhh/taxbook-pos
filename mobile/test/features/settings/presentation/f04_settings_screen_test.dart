@@ -5,6 +5,7 @@ import 'package:dt13_pos/core/ports/outbox_summary.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
+import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:dt13_pos/features/settings/data/bank_settings_provider.dart';
 import 'package:dt13_pos/features/settings/data/bank_settings_store.dart';
 import 'package:dt13_pos/features/settings/data/shop_profile.dart';
@@ -96,6 +97,9 @@ Future<_Harness> _pumpSettings(
         ...authTestOverrides(store: storage),
         bankSettingsStoreProvider.overrideWithValue(_NoopBankStore()),
         shopProfileStoreProvider.overrideWithValue(MemoryShopProfileStore()),
+        onboardingPrefsProvider.overrideWithValue(
+          MemoryOnboardingPrefs(done: true),
+        ),
         outboxSummaryProvider.overrideWith(
           (ref) => Stream.multi((controller) {
             controller.add(OutboxSummary.empty);

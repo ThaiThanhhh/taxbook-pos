@@ -3,6 +3,7 @@ import 'package:dt13_pos/core/db/app_database.dart';
 import 'package:dt13_pos/core/db/db_values.dart';
 import 'package:dt13_pos/core/ports/order_history_dao.dart';
 import 'package:dt13_pos/core/utils/vn_time.dart';
+import 'package:dt13_pos/features/sales/domain/cancel_order.dart';
 
 final class DriftOrderHistoryDao implements OrderHistoryDao {
   const DriftOrderHistoryDao(this._db);
@@ -69,7 +70,8 @@ final class DriftOrderHistoryDao implements OrderHistoryDao {
         .customSelect(
           '''
 WITH matching AS (
-  SELECT o.id, o.temp_number, o.total_vnd, o.created_at, latest.state
+  SELECT o.id, o.temp_number, o.total_vnd, o.created_at, latest.state,
+         o.cancel_reason, o.cancelled_at
   FROM orders AS o
   LEFT JOIN outbox AS latest ON latest.id = (
     SELECT entry.id
@@ -81,6 +83,7 @@ WITH matching AS (
   $where
 )
 SELECT id, temp_number, total_vnd, created_at, state,
+       cancel_reason, cancelled_at,
        EXISTS(SELECT 1 FROM matching LIMIT 1 OFFSET (?1 + ?2)) AS has_more
 FROM matching
 ORDER BY substr(created_at, 1, 19) DESC,
@@ -112,12 +115,19 @@ LIMIT ?1 OFFSET ?2
 
   static OrderHistoryEntry _readEntry(QueryRow row) {
     final state = row.readNullable<String>('state');
+    final cancelledAt = row.readNullable<String>('cancelled_at');
     return OrderHistoryEntry(
       id: row.read<String>('id'),
       tempNumber: row.read<String>('temp_number'),
       totalVnd: row.read<int>('total_vnd'),
       createdAtUtc: DateTime.parse(row.read<String>('created_at')).toUtc(),
       outboxState: state == null ? null : OutboxState.fromDb(state),
+      cancelReason: CancelReason.tryFromApiValue(
+        row.readNullable<String>('cancel_reason'),
+      ),
+      cancelledAt: cancelledAt == null
+          ? null
+          : DateTime.parse(cancelledAt).toUtc(),
     );
   }
 }

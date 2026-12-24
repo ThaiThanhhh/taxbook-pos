@@ -16,6 +16,7 @@ const _items = 3;
 Future<void> _pumpDialog(
   WidgetTester tester, {
   required FakeCancelOrderRepository repo,
+  List<({String orderId, CancelReason reason, String? note})>? markedCalls,
   void Function(bool? result)? onClosed,
 }) async {
   await tester.binding.setSurfaceSize(const Size(400, 900));
@@ -23,7 +24,15 @@ Future<void> _pumpDialog(
 
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [cancelOrderRepositoryProvider.overrideWithValue(repo)],
+      overrides: [
+        cancelOrderRepositoryProvider.overrideWithValue(repo),
+        markOrderCancelledProvider.overrideWithValue(
+          ({required orderId, required reason, note}) async {
+            markedCalls?.add((orderId: orderId, reason: reason, note: note));
+            return true;
+          },
+        ),
+      ],
       child: MaterialApp(
         theme: AppTheme.light(),
         home: Scaffold(
@@ -176,7 +185,12 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [cancelOrderRepositoryProvider.overrideWithValue(repo)],
+        overrides: [
+          cancelOrderRepositoryProvider.overrideWithValue(repo),
+          markOrderCancelledProvider.overrideWithValue(
+            ({required orderId, required reason, note}) async => true,
+          ),
+        ],
         child: MaterialApp(
           theme: AppTheme.light(),
           home: Consumer(

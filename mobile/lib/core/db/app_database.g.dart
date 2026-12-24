@@ -551,6 +551,39 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, OrderRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _cancelReasonMeta = const VerificationMeta(
+    'cancelReason',
+  );
+  @override
+  late final GeneratedColumn<String> cancelReason = GeneratedColumn<String>(
+    'cancel_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cancelNoteMeta = const VerificationMeta(
+    'cancelNote',
+  );
+  @override
+  late final GeneratedColumn<String> cancelNote = GeneratedColumn<String>(
+    'cancel_note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cancelledAtMeta = const VerificationMeta(
+    'cancelledAt',
+  );
+  @override
+  late final GeneratedColumn<String> cancelledAt = GeneratedColumn<String>(
+    'cancelled_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -565,6 +598,9 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, OrderRow> {
     invoiceStatus,
     invoiceCode,
     lookupUrl,
+    cancelReason,
+    cancelNote,
+    cancelledAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -677,6 +713,30 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, OrderRow> {
         lookupUrl.isAcceptableOrUnknown(data['lookup_url']!, _lookupUrlMeta),
       );
     }
+    if (data.containsKey('cancel_reason')) {
+      context.handle(
+        _cancelReasonMeta,
+        cancelReason.isAcceptableOrUnknown(
+          data['cancel_reason']!,
+          _cancelReasonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cancel_note')) {
+      context.handle(
+        _cancelNoteMeta,
+        cancelNote.isAcceptableOrUnknown(data['cancel_note']!, _cancelNoteMeta),
+      );
+    }
+    if (data.containsKey('cancelled_at')) {
+      context.handle(
+        _cancelledAtMeta,
+        cancelledAt.isAcceptableOrUnknown(
+          data['cancelled_at']!,
+          _cancelledAtMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -734,6 +794,18 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, OrderRow> {
         DriftSqlType.string,
         data['${effectivePrefix}lookup_url'],
       ),
+      cancelReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cancel_reason'],
+      ),
+      cancelNote: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cancel_note'],
+      ),
+      cancelledAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cancelled_at'],
+      ),
     );
   }
 
@@ -758,6 +830,14 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
   final String? invoiceStatus;
   final String? invoiceCode;
   final String? lookupUrl;
+
+  /// F20 schema v4. Null = chưa hủy.
+  /// [cancelReason]: apiValue của [CancelReason] (vd. 'mistake').
+  /// [cancelNote]: ghi chú tùy chọn người dùng nhập trong dialog.
+  /// [cancelledAt]: ISO-8601 UTC lúc ghi nhận hủy trên máy.
+  final String? cancelReason;
+  final String? cancelNote;
+  final String? cancelledAt;
   const OrderRow({
     required this.id,
     required this.idempotencyKey,
@@ -771,6 +851,9 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
     this.invoiceStatus,
     this.invoiceCode,
     this.lookupUrl,
+    this.cancelReason,
+    this.cancelNote,
+    this.cancelledAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -797,6 +880,15 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
     if (!nullToAbsent || lookupUrl != null) {
       map['lookup_url'] = Variable<String>(lookupUrl);
     }
+    if (!nullToAbsent || cancelReason != null) {
+      map['cancel_reason'] = Variable<String>(cancelReason);
+    }
+    if (!nullToAbsent || cancelNote != null) {
+      map['cancel_note'] = Variable<String>(cancelNote);
+    }
+    if (!nullToAbsent || cancelledAt != null) {
+      map['cancelled_at'] = Variable<String>(cancelledAt);
+    }
     return map;
   }
 
@@ -822,6 +914,15 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
       lookupUrl: lookupUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(lookupUrl),
+      cancelReason: cancelReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cancelReason),
+      cancelNote: cancelNote == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cancelNote),
+      cancelledAt: cancelledAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cancelledAt),
     );
   }
 
@@ -843,6 +944,9 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
       invoiceStatus: serializer.fromJson<String?>(json['invoiceStatus']),
       invoiceCode: serializer.fromJson<String?>(json['invoiceCode']),
       lookupUrl: serializer.fromJson<String?>(json['lookupUrl']),
+      cancelReason: serializer.fromJson<String?>(json['cancelReason']),
+      cancelNote: serializer.fromJson<String?>(json['cancelNote']),
+      cancelledAt: serializer.fromJson<String?>(json['cancelledAt']),
     );
   }
   @override
@@ -861,6 +965,9 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
       'invoiceStatus': serializer.toJson<String?>(invoiceStatus),
       'invoiceCode': serializer.toJson<String?>(invoiceCode),
       'lookupUrl': serializer.toJson<String?>(lookupUrl),
+      'cancelReason': serializer.toJson<String?>(cancelReason),
+      'cancelNote': serializer.toJson<String?>(cancelNote),
+      'cancelledAt': serializer.toJson<String?>(cancelledAt),
     };
   }
 
@@ -877,6 +984,9 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
     Value<String?> invoiceStatus = const Value.absent(),
     Value<String?> invoiceCode = const Value.absent(),
     Value<String?> lookupUrl = const Value.absent(),
+    Value<String?> cancelReason = const Value.absent(),
+    Value<String?> cancelNote = const Value.absent(),
+    Value<String?> cancelledAt = const Value.absent(),
   }) => OrderRow(
     id: id ?? this.id,
     idempotencyKey: idempotencyKey ?? this.idempotencyKey,
@@ -894,6 +1004,9 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
         : this.invoiceStatus,
     invoiceCode: invoiceCode.present ? invoiceCode.value : this.invoiceCode,
     lookupUrl: lookupUrl.present ? lookupUrl.value : this.lookupUrl,
+    cancelReason: cancelReason.present ? cancelReason.value : this.cancelReason,
+    cancelNote: cancelNote.present ? cancelNote.value : this.cancelNote,
+    cancelledAt: cancelledAt.present ? cancelledAt.value : this.cancelledAt,
   );
   OrderRow copyWithCompanion(OrdersCompanion data) {
     return OrderRow(
@@ -923,6 +1036,15 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
           ? data.invoiceCode.value
           : this.invoiceCode,
       lookupUrl: data.lookupUrl.present ? data.lookupUrl.value : this.lookupUrl,
+      cancelReason: data.cancelReason.present
+          ? data.cancelReason.value
+          : this.cancelReason,
+      cancelNote: data.cancelNote.present
+          ? data.cancelNote.value
+          : this.cancelNote,
+      cancelledAt: data.cancelledAt.present
+          ? data.cancelledAt.value
+          : this.cancelledAt,
     );
   }
 
@@ -940,7 +1062,10 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
           ..write('devicePrefix: $devicePrefix, ')
           ..write('invoiceStatus: $invoiceStatus, ')
           ..write('invoiceCode: $invoiceCode, ')
-          ..write('lookupUrl: $lookupUrl')
+          ..write('lookupUrl: $lookupUrl, ')
+          ..write('cancelReason: $cancelReason, ')
+          ..write('cancelNote: $cancelNote, ')
+          ..write('cancelledAt: $cancelledAt')
           ..write(')'))
         .toString();
   }
@@ -959,6 +1084,9 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
     invoiceStatus,
     invoiceCode,
     lookupUrl,
+    cancelReason,
+    cancelNote,
+    cancelledAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -975,7 +1103,10 @@ class OrderRow extends DataClass implements Insertable<OrderRow> {
           other.devicePrefix == this.devicePrefix &&
           other.invoiceStatus == this.invoiceStatus &&
           other.invoiceCode == this.invoiceCode &&
-          other.lookupUrl == this.lookupUrl);
+          other.lookupUrl == this.lookupUrl &&
+          other.cancelReason == this.cancelReason &&
+          other.cancelNote == this.cancelNote &&
+          other.cancelledAt == this.cancelledAt);
 }
 
 class OrdersCompanion extends UpdateCompanion<OrderRow> {
@@ -991,6 +1122,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
   final Value<String?> invoiceStatus;
   final Value<String?> invoiceCode;
   final Value<String?> lookupUrl;
+  final Value<String?> cancelReason;
+  final Value<String?> cancelNote;
+  final Value<String?> cancelledAt;
   final Value<int> rowid;
   const OrdersCompanion({
     this.id = const Value.absent(),
@@ -1005,6 +1139,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
     this.invoiceStatus = const Value.absent(),
     this.invoiceCode = const Value.absent(),
     this.lookupUrl = const Value.absent(),
+    this.cancelReason = const Value.absent(),
+    this.cancelNote = const Value.absent(),
+    this.cancelledAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   OrdersCompanion.insert({
@@ -1020,6 +1157,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
     this.invoiceStatus = const Value.absent(),
     this.invoiceCode = const Value.absent(),
     this.lookupUrl = const Value.absent(),
+    this.cancelReason = const Value.absent(),
+    this.cancelNote = const Value.absent(),
+    this.cancelledAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        idempotencyKey = Value(idempotencyKey),
@@ -1040,6 +1180,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
     Expression<String>? invoiceStatus,
     Expression<String>? invoiceCode,
     Expression<String>? lookupUrl,
+    Expression<String>? cancelReason,
+    Expression<String>? cancelNote,
+    Expression<String>? cancelledAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1055,6 +1198,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
       if (invoiceStatus != null) 'invoice_status': invoiceStatus,
       if (invoiceCode != null) 'invoice_code': invoiceCode,
       if (lookupUrl != null) 'lookup_url': lookupUrl,
+      if (cancelReason != null) 'cancel_reason': cancelReason,
+      if (cancelNote != null) 'cancel_note': cancelNote,
+      if (cancelledAt != null) 'cancelled_at': cancelledAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1072,6 +1218,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
     Value<String?>? invoiceStatus,
     Value<String?>? invoiceCode,
     Value<String?>? lookupUrl,
+    Value<String?>? cancelReason,
+    Value<String?>? cancelNote,
+    Value<String?>? cancelledAt,
     Value<int>? rowid,
   }) {
     return OrdersCompanion(
@@ -1087,6 +1236,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
       invoiceStatus: invoiceStatus ?? this.invoiceStatus,
       invoiceCode: invoiceCode ?? this.invoiceCode,
       lookupUrl: lookupUrl ?? this.lookupUrl,
+      cancelReason: cancelReason ?? this.cancelReason,
+      cancelNote: cancelNote ?? this.cancelNote,
+      cancelledAt: cancelledAt ?? this.cancelledAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1130,6 +1282,15 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
     if (lookupUrl.present) {
       map['lookup_url'] = Variable<String>(lookupUrl.value);
     }
+    if (cancelReason.present) {
+      map['cancel_reason'] = Variable<String>(cancelReason.value);
+    }
+    if (cancelNote.present) {
+      map['cancel_note'] = Variable<String>(cancelNote.value);
+    }
+    if (cancelledAt.present) {
+      map['cancelled_at'] = Variable<String>(cancelledAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1151,6 +1312,9 @@ class OrdersCompanion extends UpdateCompanion<OrderRow> {
           ..write('invoiceStatus: $invoiceStatus, ')
           ..write('invoiceCode: $invoiceCode, ')
           ..write('lookupUrl: $lookupUrl, ')
+          ..write('cancelReason: $cancelReason, ')
+          ..write('cancelNote: $cancelNote, ')
+          ..write('cancelledAt: $cancelledAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2540,6 +2704,635 @@ class DeviceCountersCompanion extends UpdateCompanion<DeviceCounterRow> {
   }
 }
 
+class $BankMatchOutboxTable extends BankMatchOutbox
+    with TableInfo<$BankMatchOutboxTable, BankMatchOutboxRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BankMatchOutboxTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _idempotencyKeyMeta = const VerificationMeta(
+    'idempotencyKey',
+  );
+  @override
+  late final GeneratedColumn<String> idempotencyKey = GeneratedColumn<String>(
+    'idempotency_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
+  static const VerificationMeta _opTypeMeta = const VerificationMeta('opType');
+  @override
+  late final GeneratedColumn<String> opType = GeneratedColumn<String>(
+    'op_type',
+    aliasedName,
+    false,
+    check: () => opType.isIn(const ['match', 'unmatch']),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadJsonMeta = const VerificationMeta(
+    'payloadJson',
+  );
+  @override
+  late final GeneratedColumn<String> payloadJson = GeneratedColumn<String>(
+    'payload_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stateMeta = const VerificationMeta('state');
+  @override
+  late final GeneratedColumn<String> state = GeneratedColumn<String>(
+    'state',
+    aliasedName,
+    false,
+    check: () => state.isIn(OutboxState.dbValues),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _attemptCountMeta = const VerificationMeta(
+    'attemptCount',
+  );
+  @override
+  late final GeneratedColumn<int> attemptCount = GeneratedColumn<int>(
+    'attempt_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _nextAttemptAtMeta = const VerificationMeta(
+    'nextAttemptAt',
+  );
+  @override
+  late final GeneratedColumn<String> nextAttemptAt = GeneratedColumn<String>(
+    'next_attempt_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastErrorCodeMeta = const VerificationMeta(
+    'lastErrorCode',
+  );
+  @override
+  late final GeneratedColumn<String> lastErrorCode = GeneratedColumn<String>(
+    'last_error_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<String> createdAt = GeneratedColumn<String>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    idempotencyKey,
+    opType,
+    payloadJson,
+    state,
+    attemptCount,
+    nextAttemptAt,
+    lastErrorCode,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bank_match_outbox';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BankMatchOutboxRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('idempotency_key')) {
+      context.handle(
+        _idempotencyKeyMeta,
+        idempotencyKey.isAcceptableOrUnknown(
+          data['idempotency_key']!,
+          _idempotencyKeyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_idempotencyKeyMeta);
+    }
+    if (data.containsKey('op_type')) {
+      context.handle(
+        _opTypeMeta,
+        opType.isAcceptableOrUnknown(data['op_type']!, _opTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_opTypeMeta);
+    }
+    if (data.containsKey('payload_json')) {
+      context.handle(
+        _payloadJsonMeta,
+        payloadJson.isAcceptableOrUnknown(
+          data['payload_json']!,
+          _payloadJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadJsonMeta);
+    }
+    if (data.containsKey('state')) {
+      context.handle(
+        _stateMeta,
+        state.isAcceptableOrUnknown(data['state']!, _stateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stateMeta);
+    }
+    if (data.containsKey('attempt_count')) {
+      context.handle(
+        _attemptCountMeta,
+        attemptCount.isAcceptableOrUnknown(
+          data['attempt_count']!,
+          _attemptCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('next_attempt_at')) {
+      context.handle(
+        _nextAttemptAtMeta,
+        nextAttemptAt.isAcceptableOrUnknown(
+          data['next_attempt_at']!,
+          _nextAttemptAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_error_code')) {
+      context.handle(
+        _lastErrorCodeMeta,
+        lastErrorCode.isAcceptableOrUnknown(
+          data['last_error_code']!,
+          _lastErrorCodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  BankMatchOutboxRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BankMatchOutboxRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      idempotencyKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}idempotency_key'],
+      )!,
+      opType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}op_type'],
+      )!,
+      payloadJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_json'],
+      )!,
+      state: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}state'],
+      )!,
+      attemptCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}attempt_count'],
+      )!,
+      nextAttemptAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}next_attempt_at'],
+      ),
+      lastErrorCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_error_code'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $BankMatchOutboxTable createAlias(String alias) {
+    return $BankMatchOutboxTable(attachedDatabase, alias);
+  }
+}
+
+class BankMatchOutboxRow extends DataClass
+    implements Insertable<BankMatchOutboxRow> {
+  final int id;
+  final String idempotencyKey;
+
+  /// 'match' hoặc 'unmatch'. Dio impl dùng cột này để chọn method.
+  final String opType;
+  final String payloadJson;
+  final String state;
+  final int attemptCount;
+  final String? nextAttemptAt;
+  final String? lastErrorCode;
+  final String createdAt;
+  final String updatedAt;
+  const BankMatchOutboxRow({
+    required this.id,
+    required this.idempotencyKey,
+    required this.opType,
+    required this.payloadJson,
+    required this.state,
+    required this.attemptCount,
+    this.nextAttemptAt,
+    this.lastErrorCode,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['idempotency_key'] = Variable<String>(idempotencyKey);
+    map['op_type'] = Variable<String>(opType);
+    map['payload_json'] = Variable<String>(payloadJson);
+    map['state'] = Variable<String>(state);
+    map['attempt_count'] = Variable<int>(attemptCount);
+    if (!nullToAbsent || nextAttemptAt != null) {
+      map['next_attempt_at'] = Variable<String>(nextAttemptAt);
+    }
+    if (!nullToAbsent || lastErrorCode != null) {
+      map['last_error_code'] = Variable<String>(lastErrorCode);
+    }
+    map['created_at'] = Variable<String>(createdAt);
+    map['updated_at'] = Variable<String>(updatedAt);
+    return map;
+  }
+
+  BankMatchOutboxCompanion toCompanion(bool nullToAbsent) {
+    return BankMatchOutboxCompanion(
+      id: Value(id),
+      idempotencyKey: Value(idempotencyKey),
+      opType: Value(opType),
+      payloadJson: Value(payloadJson),
+      state: Value(state),
+      attemptCount: Value(attemptCount),
+      nextAttemptAt: nextAttemptAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nextAttemptAt),
+      lastErrorCode: lastErrorCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastErrorCode),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory BankMatchOutboxRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BankMatchOutboxRow(
+      id: serializer.fromJson<int>(json['id']),
+      idempotencyKey: serializer.fromJson<String>(json['idempotencyKey']),
+      opType: serializer.fromJson<String>(json['opType']),
+      payloadJson: serializer.fromJson<String>(json['payloadJson']),
+      state: serializer.fromJson<String>(json['state']),
+      attemptCount: serializer.fromJson<int>(json['attemptCount']),
+      nextAttemptAt: serializer.fromJson<String?>(json['nextAttemptAt']),
+      lastErrorCode: serializer.fromJson<String?>(json['lastErrorCode']),
+      createdAt: serializer.fromJson<String>(json['createdAt']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'idempotencyKey': serializer.toJson<String>(idempotencyKey),
+      'opType': serializer.toJson<String>(opType),
+      'payloadJson': serializer.toJson<String>(payloadJson),
+      'state': serializer.toJson<String>(state),
+      'attemptCount': serializer.toJson<int>(attemptCount),
+      'nextAttemptAt': serializer.toJson<String?>(nextAttemptAt),
+      'lastErrorCode': serializer.toJson<String?>(lastErrorCode),
+      'createdAt': serializer.toJson<String>(createdAt),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+    };
+  }
+
+  BankMatchOutboxRow copyWith({
+    int? id,
+    String? idempotencyKey,
+    String? opType,
+    String? payloadJson,
+    String? state,
+    int? attemptCount,
+    Value<String?> nextAttemptAt = const Value.absent(),
+    Value<String?> lastErrorCode = const Value.absent(),
+    String? createdAt,
+    String? updatedAt,
+  }) => BankMatchOutboxRow(
+    id: id ?? this.id,
+    idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+    opType: opType ?? this.opType,
+    payloadJson: payloadJson ?? this.payloadJson,
+    state: state ?? this.state,
+    attemptCount: attemptCount ?? this.attemptCount,
+    nextAttemptAt: nextAttemptAt.present
+        ? nextAttemptAt.value
+        : this.nextAttemptAt,
+    lastErrorCode: lastErrorCode.present
+        ? lastErrorCode.value
+        : this.lastErrorCode,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  BankMatchOutboxRow copyWithCompanion(BankMatchOutboxCompanion data) {
+    return BankMatchOutboxRow(
+      id: data.id.present ? data.id.value : this.id,
+      idempotencyKey: data.idempotencyKey.present
+          ? data.idempotencyKey.value
+          : this.idempotencyKey,
+      opType: data.opType.present ? data.opType.value : this.opType,
+      payloadJson: data.payloadJson.present
+          ? data.payloadJson.value
+          : this.payloadJson,
+      state: data.state.present ? data.state.value : this.state,
+      attemptCount: data.attemptCount.present
+          ? data.attemptCount.value
+          : this.attemptCount,
+      nextAttemptAt: data.nextAttemptAt.present
+          ? data.nextAttemptAt.value
+          : this.nextAttemptAt,
+      lastErrorCode: data.lastErrorCode.present
+          ? data.lastErrorCode.value
+          : this.lastErrorCode,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BankMatchOutboxRow(')
+          ..write('id: $id, ')
+          ..write('idempotencyKey: $idempotencyKey, ')
+          ..write('opType: $opType, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('state: $state, ')
+          ..write('attemptCount: $attemptCount, ')
+          ..write('nextAttemptAt: $nextAttemptAt, ')
+          ..write('lastErrorCode: $lastErrorCode, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    idempotencyKey,
+    opType,
+    payloadJson,
+    state,
+    attemptCount,
+    nextAttemptAt,
+    lastErrorCode,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BankMatchOutboxRow &&
+          other.id == this.id &&
+          other.idempotencyKey == this.idempotencyKey &&
+          other.opType == this.opType &&
+          other.payloadJson == this.payloadJson &&
+          other.state == this.state &&
+          other.attemptCount == this.attemptCount &&
+          other.nextAttemptAt == this.nextAttemptAt &&
+          other.lastErrorCode == this.lastErrorCode &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class BankMatchOutboxCompanion extends UpdateCompanion<BankMatchOutboxRow> {
+  final Value<int> id;
+  final Value<String> idempotencyKey;
+  final Value<String> opType;
+  final Value<String> payloadJson;
+  final Value<String> state;
+  final Value<int> attemptCount;
+  final Value<String?> nextAttemptAt;
+  final Value<String?> lastErrorCode;
+  final Value<String> createdAt;
+  final Value<String> updatedAt;
+  const BankMatchOutboxCompanion({
+    this.id = const Value.absent(),
+    this.idempotencyKey = const Value.absent(),
+    this.opType = const Value.absent(),
+    this.payloadJson = const Value.absent(),
+    this.state = const Value.absent(),
+    this.attemptCount = const Value.absent(),
+    this.nextAttemptAt = const Value.absent(),
+    this.lastErrorCode = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  BankMatchOutboxCompanion.insert({
+    this.id = const Value.absent(),
+    required String idempotencyKey,
+    required String opType,
+    required String payloadJson,
+    required String state,
+    this.attemptCount = const Value.absent(),
+    this.nextAttemptAt = const Value.absent(),
+    this.lastErrorCode = const Value.absent(),
+    required String createdAt,
+    required String updatedAt,
+  }) : idempotencyKey = Value(idempotencyKey),
+       opType = Value(opType),
+       payloadJson = Value(payloadJson),
+       state = Value(state),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<BankMatchOutboxRow> custom({
+    Expression<int>? id,
+    Expression<String>? idempotencyKey,
+    Expression<String>? opType,
+    Expression<String>? payloadJson,
+    Expression<String>? state,
+    Expression<int>? attemptCount,
+    Expression<String>? nextAttemptAt,
+    Expression<String>? lastErrorCode,
+    Expression<String>? createdAt,
+    Expression<String>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (idempotencyKey != null) 'idempotency_key': idempotencyKey,
+      if (opType != null) 'op_type': opType,
+      if (payloadJson != null) 'payload_json': payloadJson,
+      if (state != null) 'state': state,
+      if (attemptCount != null) 'attempt_count': attemptCount,
+      if (nextAttemptAt != null) 'next_attempt_at': nextAttemptAt,
+      if (lastErrorCode != null) 'last_error_code': lastErrorCode,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  BankMatchOutboxCompanion copyWith({
+    Value<int>? id,
+    Value<String>? idempotencyKey,
+    Value<String>? opType,
+    Value<String>? payloadJson,
+    Value<String>? state,
+    Value<int>? attemptCount,
+    Value<String?>? nextAttemptAt,
+    Value<String?>? lastErrorCode,
+    Value<String>? createdAt,
+    Value<String>? updatedAt,
+  }) {
+    return BankMatchOutboxCompanion(
+      id: id ?? this.id,
+      idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+      opType: opType ?? this.opType,
+      payloadJson: payloadJson ?? this.payloadJson,
+      state: state ?? this.state,
+      attemptCount: attemptCount ?? this.attemptCount,
+      nextAttemptAt: nextAttemptAt ?? this.nextAttemptAt,
+      lastErrorCode: lastErrorCode ?? this.lastErrorCode,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (idempotencyKey.present) {
+      map['idempotency_key'] = Variable<String>(idempotencyKey.value);
+    }
+    if (opType.present) {
+      map['op_type'] = Variable<String>(opType.value);
+    }
+    if (payloadJson.present) {
+      map['payload_json'] = Variable<String>(payloadJson.value);
+    }
+    if (state.present) {
+      map['state'] = Variable<String>(state.value);
+    }
+    if (attemptCount.present) {
+      map['attempt_count'] = Variable<int>(attemptCount.value);
+    }
+    if (nextAttemptAt.present) {
+      map['next_attempt_at'] = Variable<String>(nextAttemptAt.value);
+    }
+    if (lastErrorCode.present) {
+      map['last_error_code'] = Variable<String>(lastErrorCode.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<String>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BankMatchOutboxCompanion(')
+          ..write('id: $id, ')
+          ..write('idempotencyKey: $idempotencyKey, ')
+          ..write('opType: $opType, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('state: $state, ')
+          ..write('attemptCount: $attemptCount, ')
+          ..write('nextAttemptAt: $nextAttemptAt, ')
+          ..write('lastErrorCode: $lastErrorCode, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2548,6 +3341,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $OrderItemsTable orderItems = $OrderItemsTable(this);
   late final $OutboxTable outbox = $OutboxTable(this);
   late final $DeviceCountersTable deviceCounters = $DeviceCountersTable(this);
+  late final $BankMatchOutboxTable bankMatchOutbox = $BankMatchOutboxTable(
+    this,
+  );
   late final Index idxOrdersCreatedAt = Index(
     'idx_orders_created_at',
     'CREATE INDEX idx_orders_created_at ON orders (created_at)',
@@ -2560,6 +3356,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_outbox_state_created_at',
     'CREATE INDEX idx_outbox_state_created_at ON outbox (state, created_at)',
   );
+  late final Index idxBmoStateCreatedAt = Index(
+    'idx_bmo_state_created_at',
+    'CREATE INDEX idx_bmo_state_created_at ON bank_match_outbox (state, created_at)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2570,9 +3370,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     orderItems,
     outbox,
     deviceCounters,
+    bankMatchOutbox,
     idxOrdersCreatedAt,
     idxOrderItemsOrderId,
     idxOutboxStateCreatedAt,
+    idxBmoStateCreatedAt,
   ];
 }
 
@@ -2817,6 +3619,9 @@ typedef $$OrdersTableCreateCompanionBuilder =
       Value<String?> invoiceStatus,
       Value<String?> invoiceCode,
       Value<String?> lookupUrl,
+      Value<String?> cancelReason,
+      Value<String?> cancelNote,
+      Value<String?> cancelledAt,
       Value<int> rowid,
     });
 typedef $$OrdersTableUpdateCompanionBuilder =
@@ -2833,6 +3638,9 @@ typedef $$OrdersTableUpdateCompanionBuilder =
       Value<String?> invoiceStatus,
       Value<String?> invoiceCode,
       Value<String?> lookupUrl,
+      Value<String?> cancelReason,
+      Value<String?> cancelNote,
+      Value<String?> cancelledAt,
       Value<int> rowid,
     });
 
@@ -2925,6 +3733,21 @@ class $$OrdersTableFilterComposer
 
   ColumnFilters<String> get lookupUrl => $composableBuilder(
     column: $table.lookupUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cancelReason => $composableBuilder(
+    column: $table.cancelReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cancelNote => $composableBuilder(
+    column: $table.cancelNote,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3022,6 +3845,21 @@ class $$OrdersTableOrderingComposer
     column: $table.lookupUrl,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get cancelReason => $composableBuilder(
+    column: $table.cancelReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cancelNote => $composableBuilder(
+    column: $table.cancelNote,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$OrdersTableAnnotationComposer
@@ -3082,6 +3920,21 @@ class $$OrdersTableAnnotationComposer
 
   GeneratedColumn<String> get lookupUrl =>
       $composableBuilder(column: $table.lookupUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get cancelReason => $composableBuilder(
+    column: $table.cancelReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cancelNote => $composableBuilder(
+    column: $table.cancelNote,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
+    builder: (column) => column,
+  );
 
   Expression<T> orderItemsRefs<T extends Object>(
     Expression<T> Function($$OrderItemsTableAnnotationComposer a) f,
@@ -3149,6 +4002,9 @@ class $$OrdersTableTableManager
                 Value<String?> invoiceStatus = const Value.absent(),
                 Value<String?> invoiceCode = const Value.absent(),
                 Value<String?> lookupUrl = const Value.absent(),
+                Value<String?> cancelReason = const Value.absent(),
+                Value<String?> cancelNote = const Value.absent(),
+                Value<String?> cancelledAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => OrdersCompanion(
                 id: id,
@@ -3163,6 +4019,9 @@ class $$OrdersTableTableManager
                 invoiceStatus: invoiceStatus,
                 invoiceCode: invoiceCode,
                 lookupUrl: lookupUrl,
+                cancelReason: cancelReason,
+                cancelNote: cancelNote,
+                cancelledAt: cancelledAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3179,6 +4038,9 @@ class $$OrdersTableTableManager
                 Value<String?> invoiceStatus = const Value.absent(),
                 Value<String?> invoiceCode = const Value.absent(),
                 Value<String?> lookupUrl = const Value.absent(),
+                Value<String?> cancelReason = const Value.absent(),
+                Value<String?> cancelNote = const Value.absent(),
+                Value<String?> cancelledAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => OrdersCompanion.insert(
                 id: id,
@@ -3193,6 +4055,9 @@ class $$OrdersTableTableManager
                 invoiceStatus: invoiceStatus,
                 invoiceCode: invoiceCode,
                 lookupUrl: lookupUrl,
+                cancelReason: cancelReason,
+                cancelNote: cancelNote,
+                cancelledAt: cancelledAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -4092,6 +4957,324 @@ typedef $$DeviceCountersTableProcessedTableManager =
       DeviceCounterRow,
       PrefetchHooks Function()
     >;
+typedef $$BankMatchOutboxTableCreateCompanionBuilder =
+    BankMatchOutboxCompanion Function({
+      Value<int> id,
+      required String idempotencyKey,
+      required String opType,
+      required String payloadJson,
+      required String state,
+      Value<int> attemptCount,
+      Value<String?> nextAttemptAt,
+      Value<String?> lastErrorCode,
+      required String createdAt,
+      required String updatedAt,
+    });
+typedef $$BankMatchOutboxTableUpdateCompanionBuilder =
+    BankMatchOutboxCompanion Function({
+      Value<int> id,
+      Value<String> idempotencyKey,
+      Value<String> opType,
+      Value<String> payloadJson,
+      Value<String> state,
+      Value<int> attemptCount,
+      Value<String?> nextAttemptAt,
+      Value<String?> lastErrorCode,
+      Value<String> createdAt,
+      Value<String> updatedAt,
+    });
+
+class $$BankMatchOutboxTableFilterComposer
+    extends Composer<_$AppDatabase, $BankMatchOutboxTable> {
+  $$BankMatchOutboxTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get idempotencyKey => $composableBuilder(
+    column: $table.idempotencyKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get opType => $composableBuilder(
+    column: $table.opType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get state => $composableBuilder(
+    column: $table.state,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nextAttemptAt => $composableBuilder(
+    column: $table.nextAttemptAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastErrorCode => $composableBuilder(
+    column: $table.lastErrorCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BankMatchOutboxTableOrderingComposer
+    extends Composer<_$AppDatabase, $BankMatchOutboxTable> {
+  $$BankMatchOutboxTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get idempotencyKey => $composableBuilder(
+    column: $table.idempotencyKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get opType => $composableBuilder(
+    column: $table.opType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get state => $composableBuilder(
+    column: $table.state,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nextAttemptAt => $composableBuilder(
+    column: $table.nextAttemptAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastErrorCode => $composableBuilder(
+    column: $table.lastErrorCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BankMatchOutboxTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BankMatchOutboxTable> {
+  $$BankMatchOutboxTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get idempotencyKey => $composableBuilder(
+    column: $table.idempotencyKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get opType =>
+      $composableBuilder(column: $table.opType, builder: (column) => column);
+
+  GeneratedColumn<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get state =>
+      $composableBuilder(column: $table.state, builder: (column) => column);
+
+  GeneratedColumn<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get nextAttemptAt => $composableBuilder(
+    column: $table.nextAttemptAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastErrorCode => $composableBuilder(
+    column: $table.lastErrorCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$BankMatchOutboxTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BankMatchOutboxTable,
+          BankMatchOutboxRow,
+          $$BankMatchOutboxTableFilterComposer,
+          $$BankMatchOutboxTableOrderingComposer,
+          $$BankMatchOutboxTableAnnotationComposer,
+          $$BankMatchOutboxTableCreateCompanionBuilder,
+          $$BankMatchOutboxTableUpdateCompanionBuilder,
+          (
+            BankMatchOutboxRow,
+            BaseReferences<
+              _$AppDatabase,
+              $BankMatchOutboxTable,
+              BankMatchOutboxRow
+            >,
+          ),
+          BankMatchOutboxRow,
+          PrefetchHooks Function()
+        > {
+  $$BankMatchOutboxTableTableManager(
+    _$AppDatabase db,
+    $BankMatchOutboxTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BankMatchOutboxTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BankMatchOutboxTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BankMatchOutboxTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> idempotencyKey = const Value.absent(),
+                Value<String> opType = const Value.absent(),
+                Value<String> payloadJson = const Value.absent(),
+                Value<String> state = const Value.absent(),
+                Value<int> attemptCount = const Value.absent(),
+                Value<String?> nextAttemptAt = const Value.absent(),
+                Value<String?> lastErrorCode = const Value.absent(),
+                Value<String> createdAt = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+              }) => BankMatchOutboxCompanion(
+                id: id,
+                idempotencyKey: idempotencyKey,
+                opType: opType,
+                payloadJson: payloadJson,
+                state: state,
+                attemptCount: attemptCount,
+                nextAttemptAt: nextAttemptAt,
+                lastErrorCode: lastErrorCode,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String idempotencyKey,
+                required String opType,
+                required String payloadJson,
+                required String state,
+                Value<int> attemptCount = const Value.absent(),
+                Value<String?> nextAttemptAt = const Value.absent(),
+                Value<String?> lastErrorCode = const Value.absent(),
+                required String createdAt,
+                required String updatedAt,
+              }) => BankMatchOutboxCompanion.insert(
+                id: id,
+                idempotencyKey: idempotencyKey,
+                opType: opType,
+                payloadJson: payloadJson,
+                state: state,
+                attemptCount: attemptCount,
+                nextAttemptAt: nextAttemptAt,
+                lastErrorCode: lastErrorCode,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BankMatchOutboxTable, BankMatchOutboxRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $BankMatchOutboxTable,
+                    BankMatchOutboxRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BankMatchOutboxTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BankMatchOutboxTable,
+      BankMatchOutboxRow,
+      $$BankMatchOutboxTableFilterComposer,
+      $$BankMatchOutboxTableOrderingComposer,
+      $$BankMatchOutboxTableAnnotationComposer,
+      $$BankMatchOutboxTableCreateCompanionBuilder,
+      $$BankMatchOutboxTableUpdateCompanionBuilder,
+      (
+        BankMatchOutboxRow,
+        BaseReferences<
+          _$AppDatabase,
+          $BankMatchOutboxTable,
+          BankMatchOutboxRow
+        >,
+      ),
+      BankMatchOutboxRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4106,4 +5289,6 @@ class $AppDatabaseManager {
       $$OutboxTableTableManager(_db, _db.outbox);
   $$DeviceCountersTableTableManager get deviceCounters =>
       $$DeviceCountersTableTableManager(_db, _db.deviceCounters);
+  $$BankMatchOutboxTableTableManager get bankMatchOutbox =>
+      $$BankMatchOutboxTableTableManager(_db, _db.bankMatchOutbox);
 }

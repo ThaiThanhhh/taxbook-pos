@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 /// Khung điều hướng chính: thanh 4 tab ở đáy.
 ///
 /// Thứ tự tab trùng thứ tự `StatefulShellBranch` trong `app_router.dart`:
-/// Trang chủ, Báo cáo, Sổ thu chi, Thêm (Tùy chỉnh).
+/// 0 Trang chủ · 1 Báo cáo · 2 Sổ thu chi · 3 Thêm.
 class MainShellScreen extends StatelessWidget {
   const MainShellScreen({required this.navigationShell, super.key});
 
