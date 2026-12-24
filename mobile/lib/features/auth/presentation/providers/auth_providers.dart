@@ -31,7 +31,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Phiên lưu trong kho khóa hệ điều hành. Test override bằng bản RAM.
 final sessionStoreProvider = Provider<SessionStore>(
-  (_) => const AuthTokenStorage(),
+  (ref) =>
+      AuthTokenStorage(allowFakeAuth: ref.watch(appEnvProvider).useFakeAuth),
   name: 'sessionStore',
 );
 

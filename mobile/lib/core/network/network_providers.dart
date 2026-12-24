@@ -8,7 +8,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'network_providers.g.dart';
 
 @Riverpod(keepAlive: true)
-TokenStorage tokenStorage(Ref ref) => const AuthTokenStorage();
+TokenStorage tokenStorage(Ref ref) =>
+    AuthTokenStorage(allowFakeAuth: ref.watch(appEnvProvider).useFakeAuth);
 
 @Riverpod(keepAlive: true)
 ApiClient apiClient(Ref ref) {

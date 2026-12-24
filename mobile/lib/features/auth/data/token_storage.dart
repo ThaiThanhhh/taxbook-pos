@@ -13,10 +13,11 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// Network and Auth read the same secure session envelope. No token logging.
 final class AuthTokenStorage implements ScopedTokenStorage, AtomicSessionStore {
   const AuthTokenStorage({
+    bool allowFakeAuth = false,
     this._storage = const FlutterSecureStorage(
       aOptions: AndroidOptions(resetOnError: false),
     ),
-  });
+  }) : _allowFakeAuth = allowFakeAuth;
 
   static const String accessTokenKey = 'dt13_pos.access_token';
   static const String refreshTokenKey = 'dt13_pos.refresh_token';
@@ -24,6 +25,7 @@ final class AuthTokenStorage implements ScopedTokenStorage, AtomicSessionStore {
   static const String userKey = 'dt13_pos.user';
 
   final FlutterSecureStorage _storage;
+  final bool _allowFakeAuth;
 
   // Serialize compare-and-swap across provider instances, not the HTTP call.
   static Future<void> _tail = Future<void>.value();
@@ -73,6 +75,12 @@ final class AuthTokenStorage implements ScopedTokenStorage, AtomicSessionStore {
       final expires = legacy
           ? await _storage.read(key: expiresAtKey)
           : data['expires'] as String?;
+      if (!_allowFakeAuth &&
+          (access?.startsWith('fake-access-') == true ||
+              refresh?.startsWith('fake-refresh-') == true)) {
+        await _clear();
+        return null;
+      }
       if (access == null ||
           access.isEmpty ||
           refresh == null ||
