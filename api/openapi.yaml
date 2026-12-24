@@ -684,6 +684,7 @@ paths:
     get:
       tags: [Tax]
       summary: Lay bo tham so thue hien hanh (hoac theo ngay)
+      description: Approved parameters take precedence. An explicitly configured local test database can provide a DRAFT_UNVERIFIED parameter set marked official=false.
       operationId: getTaxParams
       parameters:
         - name: as_of
@@ -698,7 +699,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TaxParamSet'
+                oneOf:
+                  - $ref: '#/components/schemas/TaxParamSet'
+                  - $ref: '#/components/schemas/TaxSandboxReadParameter'
         '404':
           $ref: '#/components/responses/NotFound'
   /tax/periods:
@@ -1203,6 +1206,7 @@ paths:
     get:
       tags: [Tax]
       summary: List sandbox reminder previews for the current household
+      description: ADMIN can read sandbox schedules. OWNER read access requires the sandbox read configuration. Mutations require ADMIN.
       operationId: listTaxDemoReminders
       responses:
         '200':
@@ -1220,11 +1224,13 @@ paths:
                       required: [id, filing_period, period_label, due_on, remind_on, days_before, status, official, delivered]
                       properties:
                         id: { type: string, format: uuid }
+                        parameter_id: { type: string, format: uuid }
                         filing_period: { type: string, enum: [MONTH, QUARTER, YEAR] }
                         period_label: { type: string }
                         due_on: { type: string, format: date }
                         remind_on: { type: string, format: date }
                         days_before: { type: integer }
+                        timezone: { type: string, example: Asia/Ho_Chi_Minh }
                         status: { type: string, enum: [OPEN, COMPLETED] }
                         official: { type: boolean, enum: [false] }
                         delivered: { type: boolean, enum: [false] }
@@ -2637,6 +2643,28 @@ components:
         actor_role: { $ref: '#/components/schemas/Role' }
         details: { type: object, additionalProperties: true }
         created_at: { type: string, format: date-time }
+    TaxSandboxReadParameter:
+      type: object
+      required: [id, schema_version, version, effective_from, status, approved_by, official, annual_threshold_vnd, sectors]
+      properties:
+        id: { type: string, format: uuid }
+        schema_version: { type: integer, enum: [2] }
+        version: { type: string }
+        effective_from: { type: string, format: date }
+        effective_to: { type: string, format: date, nullable: true }
+        status: { type: string, enum: [DRAFT_UNVERIFIED] }
+        approved_by: { type: string, nullable: true }
+        official: { type: boolean, enum: [false] }
+        annual_threshold_vnd: { $ref: '#/components/schemas/Money' }
+        sectors:
+          type: array
+          items:
+            type: object
+            required: [code, vat_rate, pit_rate]
+            properties:
+              code: { type: string }
+              vat_rate: { type: number, nullable: true }
+              pit_rate: { type: number }
     TaxPeriod:
       type: object
       required: [id, label, start_date, end_date, status]
@@ -2662,6 +2690,18 @@ components:
           $ref: '#/components/schemas/PitMethod'
         param_set_id:
           type: string
+        ytd_revenue_vnd:
+          description: Authoritative year-to-date revenue from a fresh sandbox calculation, when available.
+          type: integer
+        pit_method:
+          type: string
+          enum: [NONE, RATIO, INCOME]
+        param_status:
+          type: string
+          enum: [DRAFT_UNVERIFIED]
+        official:
+          type: boolean
+          enum: [false]
         status:
           $ref: '#/components/schemas/TaxPeriodStatus'
     DailyProfit:

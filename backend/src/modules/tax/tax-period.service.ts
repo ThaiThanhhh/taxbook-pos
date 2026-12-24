@@ -6,6 +6,7 @@ import { LedgerSummaryService, validateHousehold, validateRange } from '../ledge
 import { randomUUID } from 'node:crypto';
 import { DraftSnapshotReader, snapshotFromRow } from './draft-snapshot-reader';
 import type { SnapshotPage } from './draft-snapshot-reader';
+import { taxDemoReadVersion } from './tax-demo';
 
 const snapshotColumns = '*,start_date::text,end_date::text,source_revision::text';
 
@@ -36,6 +37,34 @@ export class TaxPeriodService {
       ...(row.revenue_vnd === undefined ? {} : { revenue_vnd: Number(row.revenue_vnd) }),
       ...(row.vat_vnd === undefined ? {} : { vat_vnd: Number(row.vat_vnd) }),
       ...(row.pit_vnd === undefined ? {} : { pit_vnd: Number(row.pit_vnd) }) }));
+    const demoVersion = taxDemoReadVersion();
+    if (demoVersion && items.length) {
+      const demo = await this.database.query(`SELECT c.period_id, s.revenue_vnd::text,
+        c.response->'calculation' AS calculation
+        FROM tax_demo_confirmation c
+        JOIN tax_draft_snapshot s ON s.household_id=c.household_id AND s.period_id=c.period_id AND s.id=c.snapshot_id
+        JOIN ledger_household_lock l ON l.household_id=c.household_id AND l.ledger_revision=c.source_revision
+        JOIN tax_period p ON p.household_id=c.household_id AND p.id=c.period_id
+          AND p.status='DRAFT' AND p.param_set_id=c.parameter_id
+        WHERE c.household_id=$1 AND c.period_id=ANY($2::uuid[]) AND c.parameter_version=$3
+          AND current_database()='taxbook_sales_test' AND c.response->>'official'='false'
+          AND c.response->'calculation'->>'status'='DRAFT_UNVERIFIED'`,
+      [household, rows.slice(0, limit).map(row => row.id), demoVersion]);
+      const byPeriod = new Map(demo.rows.map(row => [row.period_id, row]));
+      for (const item of items) {
+        const row = byPeriod.get((item as Record<string, unknown>).id);
+        if (!row) continue;
+        Object.assign(item, {
+          revenue_vnd: Number(row.revenue_vnd),
+          vat_vnd: row.calculation.vat_due_vnd,
+          pit_vnd: row.calculation.pit_due_vnd,
+          ytd_revenue_vnd: row.calculation.revenue_ytd_vnd,
+          pit_method: row.calculation.pit_method,
+          param_status: 'DRAFT_UNVERIFIED',
+          official: false,
+        });
+      }
+    }
     const last = items.at(-1) as Record<string, unknown> | undefined;
     return { items, next_cursor: rows.length > limit && last ? Buffer.from(JSON.stringify({
       date: last.start_date, id: last.id, scope,

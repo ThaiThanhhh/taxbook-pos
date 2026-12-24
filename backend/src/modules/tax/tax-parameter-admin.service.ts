@@ -2,7 +2,7 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException, U
 import { randomUUID } from 'node:crypto';
 import { Database } from '../../common/database';
 import type { Principal } from '../../common/http';
-import { assertTaxDemoEnvironment } from './tax-demo';
+import { assertTaxDemoEnvironment, taxDemoReadVersion } from './tax-demo';
 import { parseTaxParameter, selectApprovedTaxParameter } from './tax-parameter-config';
 import type { TaxParameterConfig } from './tax-parameter-config';
 import { date, idempotent, uuid } from '../ledger/helpers';
@@ -88,5 +88,27 @@ export class TaxParameterAdminService {
     if (result.rows[0].status !== 'DRAFT_UNVERIFIED') throw new ForbiddenException('Only unverified drafts can be calculated in sandbox');
     const payload = typeof result.rows[0].payload === 'string' ? JSON.parse(result.rows[0].payload) as Record<string, unknown> : result.rows[0].payload as Record<string, unknown>;
     return parseTaxParameter({ ...payload, id, status: 'DRAFT_UNVERIFIED' });
+  }
+
+  async effectiveDemo(asOf: string) {
+    const version = taxDemoReadVersion();
+    if (!version) return undefined;
+    const result = await this.database.query<{ id: string; payload: Record<string, unknown> }>(`SELECT id,payload
+      FROM tax_param_set WHERE status='DRAFT_UNVERIFIED' AND approved_by IS NULL
+        AND version=$2 AND effective_from<=$1::date AND (effective_to IS NULL OR effective_to >= $1::date)
+        AND current_database()='taxbook_sales_test'`, [asOf, version]);
+    const row = result.rows[0];
+    if (!row) return undefined;
+    const parameter = parseTaxParameter({ ...row.payload, id: row.id });
+    if (parameter.legacy || parameter.status !== 'DRAFT_UNVERIFIED') return undefined;
+    return {
+      ...parameter.raw,
+      annual_threshold_vnd: parameter.annual_exemption_threshold_vnd,
+      sectors: Object.entries(parameter.industry_groups).map(([code, rate]) => ({
+        code, vat_rate: rate.vat_rate, pit_rate: rate.pit_ratio,
+      })),
+      approved_by: null,
+      official: false as const,
+    };
   }
 }

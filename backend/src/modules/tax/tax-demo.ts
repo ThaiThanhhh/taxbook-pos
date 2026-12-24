@@ -25,6 +25,13 @@ export function assertTaxDemoEnvironment() {
   }
 }
 
+export function taxDemoReadVersion() {
+  const version = process.env.TAX_DEMO_READ_VERSION?.trim();
+  if (!version || process.env.NODE_ENV === 'production' || process.env.TAX_DEMO_ENABLED !== 'true') return undefined;
+  assertTaxDemoEnvironment();
+  return version;
+}
+
 @Injectable()
 export class TaxDemoService {
   constructor(private readonly database: Database) {}
@@ -538,10 +545,13 @@ export class TaxDemoService {
 
   async listReminders(principal: Principal) {
     assertTaxDemoEnvironment();
-    if (principal.role !== 'ADMIN') throw new ForbiddenException();
-    const result = await this.database.query(`SELECT id,filing_period,period_label,due_on::text,remind_on::text,
-      days_before,timezone,status,created_at::text,official,delivered FROM tax_demo_reminder
-      WHERE household_id=$1 ORDER BY remind_on,filing_period,period_label`, [principal.household_id]);
+    const version = principal.role === 'ADMIN' ? null : taxDemoReadVersion();
+    if (principal.role !== 'ADMIN' && (principal.role !== 'OWNER' || !version)) throw new ForbiddenException();
+    const result = await this.database.query(`SELECT r.id,r.parameter_id,r.filing_period,r.period_label,r.due_on::text,r.remind_on::text,
+      r.days_before,r.timezone,r.status,r.created_at::text,r.official,r.delivered FROM tax_demo_reminder r
+      JOIN tax_param_set p ON p.id=r.parameter_id
+      WHERE r.household_id=$1 AND ($2::text IS NULL OR (p.version=$2 AND current_database()='taxbook_sales_test'))
+      ORDER BY r.remind_on,r.filing_period,r.period_label`, [principal.household_id, version]);
     return { items: result.rows };
   }
 

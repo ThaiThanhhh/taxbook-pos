@@ -122,14 +122,15 @@ export class TaxController {
   }
   @Get('params')
   async params(@Query() query: TaxParamsQuery) {
+    const asOf = query.as_of ?? new Date().toISOString().slice(0, 10);
     let stored;
-    try { stored = await this.parameterAdmin.effective(query.as_of ?? new Date().toISOString().slice(0, 10)); }
+    try { stored = await this.parameterAdmin.effective(asOf); }
     catch (error) { console.error(error); throw new ServiceUnavailableException('Approved tax configuration is invalid'); }
     if (stored) return stored.raw;
     let params;
     try { params = await loadParams(resolve(process.env.TAX_CONFIG_DIR ?? '../config/tax')); }
     catch (error) { console.error(error); throw new ServiceUnavailableException('Tax configuration unavailable'); }
-    const selected = selectParams(params, query.as_of ?? new Date().toISOString().slice(0, 10));
+    const selected = selectParams(params, asOf) ?? await this.parameterAdmin.effectiveDemo(asOf);
     if (!selected) throw new NotFoundException('No approved tax parameters effective on this date');
     return selected;
   }
