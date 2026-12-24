@@ -6,6 +6,7 @@ import { sign } from 'jsonwebtoken';
 import { INestApplication } from '@nestjs/common';
 import { Database } from '../../common/database';
 import { createApp } from '../../app';
+import { LedgerService } from '../ledger/ledger.service';
 
 const url = new URL(process.env.DATABASE_URL ?? 'http://invalid.invalid');
 const sandbox =
@@ -137,6 +138,10 @@ after(async () => {
       household,
     ]);
     await database.query(
+      'DELETE FROM ledger_sale_refund WHERE household_id=$1',
+      [household],
+    );
+    await database.query(
       'DELETE FROM ledger_household_lock WHERE household_id=$1',
       [household],
     );
@@ -185,7 +190,89 @@ test(
       '/reports/cashflow?from=2026-12-20&to=2026-12-20',
     );
     assert.deepEqual(cashflow.body.items, [
-      { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 350 },
+      { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 100 },
     ]);
+  },
+);
+
+test(
+  'cashflow counts payment refunds and reversals once and excludes unsettled expense',
+  { skip },
+  async () => {
+    const ledger = app.get(LedgerService);
+    const sale = 'cashflow-' + randomUUID();
+    const sector = 'GOODS_DISTRIBUTION';
+    const day = '2026-12-24';
+    await ledger.recordSale(household, {
+      sale_id: sale,
+      entry_date: day,
+      amount_vnd: 900,
+      sector_code: sector,
+      payments: [
+        { method: 'CASH', amount_vnd: 500 },
+        { method: 'QR_TRANSFER', amount_vnd: 400 },
+      ],
+    });
+    const refund = {
+      refund_id: randomUUID(),
+      sale_id: sale,
+      entry_date: '2026-12-25',
+      amount_vnd: 150,
+      sector_amounts: [{ sector_code: sector, amount_vnd: 150 }],
+      payments: [{ method: 'QR_TRANSFER' as const, amount_vnd: 150 }],
+      reason: 'Cashflow integration test',
+    };
+    assert.equal((await ledger.refundSale(household, refund)).duplicate, false);
+    assert.equal((await ledger.refundSale(household, refund)).duplicate, true);
+    assert.equal(
+      (await ledger.reverseSale(household, sale, 'Cashflow integration test'))
+        .duplicate,
+      false,
+    );
+    assert.equal(
+      (await ledger.reverseSale(household, sale, 'Cashflow integration test'))
+        .duplicate,
+      true,
+    );
+    await database.query(
+      `INSERT INTO ledger_entry(id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
+    VALUES ($1,$2,'EXPENSE','2026-12-26','EXPENSE',300,'REPORT_TEST',$3),
+           ($4,$2,'EXPENSE','2026-12-27','EXPENSE',-100,'REPORT_REVERSAL',$3)`,
+      [randomUUID(), household, sale, randomUUID()],
+    );
+
+    const path = '/reports/cashflow?from=2026-12-24&to=2026-12-27';
+    assert.deepEqual(await get(path), {
+      status: 200,
+      body: {
+        items: [
+          { date: day, inflow_vnd: 900, outflow_vnd: 750 },
+          { date: '2026-12-25', inflow_vnd: 0, outflow_vnd: 150 },
+        ],
+      },
+    });
+    assert.deepEqual(await get(path, household + '-other'), {
+      status: 200,
+      body: { items: [] },
+    });
+    assert.deepEqual(
+      await get('/reports/cashflow?from=2026-12-26&to=2026-12-27'),
+      { status: 200, body: { items: [] } },
+    );
+    for (const invalid of [
+      'from=2026-02-30&to=2026-03-01',
+      'from=2026-12-27&to=2026-12-24',
+      'to=2026-12-24',
+    ]) {
+      assert.equal((await get('/reports/cashflow?' + invalid)).status, 422);
+    }
+    for (const headers of [undefined, { authorization: 'Bearer invalid' }]) {
+      const rejected = await fetch(base + path, { headers });
+      assert.equal(rejected.status, 401);
+      assert.equal(
+        ((await rejected.json()) as { error: { code: string } }).error.code,
+        'UNAUTHENTICATED',
+      );
+    }
   },
 );

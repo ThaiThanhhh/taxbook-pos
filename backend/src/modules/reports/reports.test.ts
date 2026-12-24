@@ -111,7 +111,7 @@ test('discount allocation conserves generated sale discounts and caps each line'
 
 test('daily profit and cashflow use only authorized household Ledger rows', async () => {
   await database.engine.exec(
-    "INSERT INTO ledger_entry VALUES " +
+    'INSERT INTO ledger_entry VALUES ' +
       "('00000000-0000-4000-8000-000000000001','report-house-a','2026-12-20','REVENUE',1000)," +
       "('00000000-0000-4000-8000-000000000006','report-house-a','2026-12-20','REVENUE',-200)," +
       "('00000000-0000-4000-8000-000000000002','report-house-a','2026-12-20','EXPENSE',300)," +
@@ -132,13 +132,22 @@ test('daily profit and cashflow use only authorized household Ledger rows', asyn
 
   const cashflow = await get('/reports/cashflow?from=2026-12-20&to=2026-12-20');
   assert.deepEqual(cashflow.body.items, [
-    { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 450 },
+    { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 200 },
   ]);
   const otherHouse = await get(
     '/reports/daily-profit?date=2026-12-20',
     'report-house-b',
   );
   assert.equal(otherHouse.body.revenue_vnd, 900000);
+  assert.deepEqual(
+    (
+      await get(
+        '/reports/cashflow?from=2026-12-20&to=2026-12-20',
+        'report-house-b',
+      )
+    ).body,
+    { items: [] },
+  );
 });
 
 test('top products applies demo discount allocation and Ho Chi Minh date boundary', async () => {
