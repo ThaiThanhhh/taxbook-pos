@@ -1532,6 +1532,7 @@ paths:
     get:
       tags: [Reports]
       summary: Dong tien theo ngay
+      description: Aggregates posted CASH and BANK movements for the caller's household by Ledger entry date, inclusive at both ends. Revenue and expense entries alone do not establish settlement.
       operationId: getCashflow
       parameters:
         - name: from
@@ -1548,7 +1549,7 @@ paths:
             format: date
       responses:
         '200':
-          description: Thu chi theo ngay
+          description: Daily inflow and outflow in ascending date order. Days without payment entries are omitted.
           content:
             application/json:
               schema:

@@ -159,11 +159,10 @@ export class ReportsService {
       outflow_vnd: string;
     }>(
       'SELECT entry_date::text AS date, ' +
-      "COALESCE(SUM(amount_vnd) FILTER (WHERE type IN ('CASH','BANK') AND amount_vnd > 0),0)::text AS inflow_vnd, " +
-        "(COALESCE(SUM(-amount_vnd) FILTER (WHERE type IN ('CASH','BANK') AND amount_vnd < 0),0) + " +
-        "COALESCE(SUM(amount_vnd) FILTER (WHERE type='EXPENSE'),0))::text AS outflow_vnd " +
+        'COALESCE(SUM(amount_vnd) FILTER (WHERE amount_vnd > 0),0)::text AS inflow_vnd, ' +
+        'COALESCE(SUM(-amount_vnd) FILTER (WHERE amount_vnd < 0),0)::text AS outflow_vnd ' +
         'FROM ledger_entry WHERE household_id=$1 AND entry_date BETWEEN $2::date AND $3::date ' +
-        "AND type IN ('CASH','BANK','EXPENSE') GROUP BY entry_date ORDER BY entry_date",
+        "AND type IN ('CASH','BANK') GROUP BY entry_date ORDER BY entry_date",
       [household, from, to],
     );
     return {
