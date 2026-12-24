@@ -6,6 +6,8 @@ import 'package:dt13_pos/features/auth/domain/entities/auth_user.dart';
 final class AuthState {
   const AuthState({
     this.user,
+    this.loginId,
+    this.householdId,
     this.offlineGrace = false,
     this.localPinVerified = false,
   });
@@ -18,12 +20,16 @@ final class AuthState {
     bool localPinVerified = false,
   }) => AuthState(
     user: session.user,
+    loginId: session.loginId,
+    householdId: session.householdId,
     offlineGrace: offlineGrace,
     localPinVerified: localPinVerified,
   );
 
   /// `null` = chưa đăng nhập.
   final AuthUser? user;
+  final String? loginId;
+  final String? householdId;
 
   /// Token đã hết hạn nhưng chưa làm mới được vì mất mạng; app chạy offline.
   final bool offlineGrace;
@@ -40,11 +46,14 @@ final class AuthState {
   bool operator ==(Object other) =>
       other is AuthState &&
       other.user == user &&
+      other.loginId == loginId &&
+      other.householdId == householdId &&
       other.offlineGrace == offlineGrace &&
       other.localPinVerified == localPinVerified;
 
   @override
-  int get hashCode => Object.hash(user, offlineGrace, localPinVerified);
+  int get hashCode =>
+      Object.hash(user, loginId, householdId, offlineGrace, localPinVerified);
 
   @override
   String toString() =>

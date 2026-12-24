@@ -14,10 +14,11 @@ Future<LedgerPage> ledgerPage(
   required DateTime from,
   required DateTime to,
   String? book,
+  String? cursor,
 }) {
   final start = DateTime(from.year, from.month, from.day);
   final end = DateTime(to.year, to.month, to.day);
   return ref
       .watch(ledgerRepositoryProvider)
-      .getLedgerPage(book: book, from: start, to: end);
+      .getLedgerPage(book: book, from: start, to: end, cursor: cursor);
 }

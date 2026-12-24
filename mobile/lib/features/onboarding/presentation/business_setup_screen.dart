@@ -92,7 +92,13 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
       sector: TaxSector.DIGITAL_CONTENT,
       title: 'Nội dung thông tin số',
       examples: 'Sản phẩm phần mềm, trò chơi, video/nội dung số trên nền tảng',
-      rate: 'GTGT 5% • TNCN 2%',
+      rate: 'GTGT 5% • TNCN 5%',
+    ),
+    (
+      sector: TaxSector.OTHER,
+      title: 'Hoạt động kinh doanh khác',
+      examples: 'Ngành chưa thuộc các nhóm phân loại còn lại',
+      rate: 'GTGT 2% • TNCN 1%',
     ),
   ];
 
@@ -116,6 +122,7 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
           _selectedTile = _PrimarySectorTile.foodAndBeverage;
         case TaxSector.RENTAL_AGENT:
         case TaxSector.DIGITAL_CONTENT:
+        case TaxSector.OTHER:
           _selectedTile = _PrimarySectorTile.other;
           _otherSubSector = existing.primarySector;
       }

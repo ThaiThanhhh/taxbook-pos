@@ -5,6 +5,12 @@ abstract interface class TokenStorage {
   Future<void> clear();
 }
 
+typedef BearerSnapshot = ({String access, String loginId});
+
+abstract interface class ScopedTokenStorage implements TokenStorage {
+  Future<BearerSnapshot?> readBearer();
+}
+
 /// Implementation lưu token trên RAM phục vụ unit và widget test.
 class InMemoryTokenStorage implements TokenStorage {
   String? _token;

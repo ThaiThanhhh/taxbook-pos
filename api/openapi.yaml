@@ -9,7 +9,7 @@ info:
     Quy uoc chung:
     - Duong dan goc /api/v1, JSON snake_case.
     - Tien la so nguyen VND. Thoi gian ISO 8601 UTC.
-    - Xac thuc Bearer JWT. Cac POST khong phai dong bo gui header Idempotency-Key.
+    - Xac thuc Bearer JWT. Cac POST khong thuoc Auth va dong bo gui header Idempotency-Key.
     - Moi loi tra ve khung ErrorEnvelope.
     - Cac con so thue trong vi du chi de minh hoa dinh dang, khong phai ket qua tinh thue that.
 servers:
@@ -32,10 +32,55 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /households/me:
+    get:
+      tags: [Households]
+      summary: Read the active owner's household
+      responses:
+        '200':
+          description: Current household profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseholdProfile' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /households/me/onboarding:
+    put:
+      tags: [Households]
+      summary: Complete onboarding once as the active owner
+      description: Valid retries return the current profile without editing it. Text is trimmed; blank or omitted optional fields become null on first completion.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [shop_name, sector_code]
+              properties:
+                shop_name: { type: string, minLength: 1, maxLength: 200 }
+                address: { type: string, nullable: true, maxLength: 500 }
+                business_phone: { type: string, nullable: true, pattern: '^(0[0-9]{9})?$' }
+                sector_code: { $ref: '#/components/schemas/HouseholdSector' }
+      responses:
+        '200':
+          description: Current household profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseholdProfile' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /auth/login:
     post:
       tags: [Auth]
-      summary: Dang nhap bang so dien thoai va PIN
+      summary: Kiem tra so dien thoai va PIN 6 so
+      description: |
+        Sai PIN 5 lan se khoa tai khoan trong 5 phut.
+        PIN hop le chi tao OTP challenge, chua cap token.
+        Client tiep tuc xac thuc so dien thoai bang Firebase.
       operationId: login
       security: []
       requestBody:
@@ -46,19 +91,63 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
-          description: Dang nhap thanh cong
+          description: Yeu cau xac thuc OTP
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginChallengeResponse'
+        '401':
+          description: Thong tin dang nhap khong hop le hoac tai khoan bi khoa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /auth/otp/verify:
+    post:
+      tags: [Auth]
+      summary: Xac minh Firebase OTP
+      description: |
+        Client xac thuc SMS OTP bang Firebase SDK.
+        Sau khi xac thuc thanh cong, gui Firebase ID Token
+        cung challenge_id ve backend.
+        Challenge chi duoc su dung mot lan.
+      operationId: verifyFirebaseOtp
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyFirebaseOtpRequest'
+      responses:
+        '200':
+          description: Xac thuc thanh cong va cap token dang nhap
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenResponse'
         '401':
-          $ref: '#/components/responses/Unauthenticated'
+          description: Firebase token hoac OTP challenge khong hop le
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: Dich vu xac thuc Firebase tam thoi khong kha dung
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /auth/refresh:
     post:
       tags: [Auth]
-      summary: Lam moi token
+      summary: Lam moi va xoay vong token
+      description: |
+        Refresh token cu khong duoc tai su dung sau khi xoay vong.
       operationId: refreshToken
       security: []
       requestBody:
@@ -69,13 +158,106 @@ paths:
               $ref: '#/components/schemas/RefreshRequest'
       responses:
         '200':
-          description: Token moi
+          description: Cap token moi
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /auth/register/start:
+    post:
+      tags: [Auth]
+      summary: Khoi tao dang ky tai khoan
+      description: |
+        Tao OTP challenge dang ky co hieu luc trong 5 phut.
+        Client tiep tuc xac thuc so dien thoai bang Firebase.
+        Chua tao tai khoan va chua cap token.
+      operationId: startRegistration
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartRegistrationRequest'
+      responses:
+        '200':
+          description: Tao challenge thanh cong
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationChallengeResponse'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: Vuot gioi han yeu cau dang ky
+          headers:
+            Retry-After:
+              description: So giay can cho truoc khi thu lai
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Xac minh OTP va dang ky chu ho kinh doanh
+      description: |
+        Client gui Firebase ID Token va challenge dang ky.
+        Backend xac minh so dien thoai, tao tai khoan OWNER,
+        ho kinh doanh va phien dang nhap trong transaction.
+        Challenge chi duoc su dung mot lan.
+      operationId: registerAccount
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Dang ky thanh cong
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationTokenResponse'
+        '401':
+          description: Challenge hoac Firebase ID Token khong hop le
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: So dien thoai da duoc dang ky
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: Firebase tam thoi khong kha dung
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /products:
     get:
       tags: [Products]
@@ -362,6 +544,19 @@ paths:
           schema:
             type: string
             format: date
+        - name: type
+          in: query
+          description: Loại bút toán đã ghi trong sổ.
+          schema:
+            type: string
+            enum: [REVENUE, EXPENSE, CASH, BANK]
+        - name: search
+          in: query
+          description: Tìm chuỗi literal, không phân biệt hoa thường trong mã loại, mã tham chiếu, danh mục hoặc ghi chú.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:
@@ -511,6 +706,9 @@ paths:
       tags: [Tax]
       summary: Danh sach ky thue
       operationId: listTaxPeriods
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: Cac ky thue cua ho
@@ -524,8 +722,690 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/TaxPeriod'
+                  next_cursor:
+                    type: string
+                    nullable: true
         '403':
           $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Tax]
+      summary: Tao ky thue dang nhap cho ho hien tai
+      operationId: createTaxPeriod
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaxPeriodCreateRequest'
+      responses:
+        '201':
+          description: Ky thue moi o trang thai DRAFT
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/TaxPeriod'
+                  - type: object
+                    required: [household_id, official]
+                    properties:
+                      household_id: { type: string }
+                      official: { type: boolean, enum: [false] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /tax/periods/{period_id}:
+    get:
+      tags: [Tax]
+      summary: Chi tiet ky thue thuoc household hien tai
+      operationId: getTaxPeriod
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+      responses:
+        '200':
+          description: Ky thue
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaxPeriod' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tax/periods/{period_id}/audit:
+    get:
+      tags: [Tax]
+      summary: Lich su thao tac cua ky thue trong household hien tai
+      operationId: getTaxPeriodAudit
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+      responses:
+        '200':
+          description: Audit events theo thu tu tao
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/TaxPeriodAuditEvent' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tax/demo/confirm:
+    post:
+      tags: [Tax]
+      summary: Confirm a sandbox-only tax draft using an existing fresh snapshot
+      description: |-
+        Requires TAX_DEMO_ENABLED=true, non-production NODE_ENV, the local
+        taxbook_sales_test database, an ADMIN principal, and an Idempotency-Key.
+        Writes only tax_demo_confirmation and leaves tax_period status unchanged.
+        The sandbox proposal trigger freezes Ledger writes in the demo-confirmed
+        date range. This does not create an official return or approved policy.
+      operationId: confirmTaxDemoPeriod
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [period_id, snapshot_id, parameter_id, bases]
+              properties:
+                period_id: { type: string, format: uuid }
+                snapshot_id: { type: string, format: uuid }
+                parameter_id: { type: string, format: uuid }
+                bases:
+                  type: array
+                  maxItems: 4
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [sector_code, vat_base_vnd, pit_base_vnd]
+                    properties:
+                      sector_code: { $ref: '#/components/schemas/SectorCode' }
+                      vat_base_vnd: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                      pit_base_vnd: { type: integer, minimum: 0, maximum: 9007199254740991 }
+      responses:
+        '200':
+          description: Idempotent persisted demo confirmation; not an official filing
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, household_id, period_id, snapshot_id, parameter_id, parameter_version, source_revision, status, confirmed, official, calculation]
+                properties:
+                  id: { type: string, format: uuid }
+                  household_id: { type: string }
+                  period_id: { type: string, format: uuid }
+                  snapshot_id: { type: string, format: uuid }
+                  parameter_id: { type: string, format: uuid }
+                  parameter_version: { type: string }
+                  source_revision: { type: string }
+                  status: { type: string, enum: [DEMO_CONFIRMED] }
+                  confirmed: { type: boolean, enum: [true] }
+                  official: { type: boolean, enum: [false] }
+                  calculation: { type: object }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/PeriodLocked' }
+        '503':
+          description: Local sandbox demo is disabled or unavailable
+  /tax/demo/periods/{period_id}/snapshot:
+    post:
+      tags: [Tax]
+      summary: Persist a draft Ledger snapshot in the local tax sandbox
+      description: |-
+        Requires TAX_DEMO_ENABLED=true, non-production NODE_ENV, the local
+        taxbook_sales_test database and an ADMIN principal. The returned
+        snapshot is internal DRAFT input and is never an official tax result.
+      operationId: prepareTaxDemoSnapshot
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+      responses:
+        '200':
+          description: Persisted draft snapshot with source revision and freshness context
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, household_id, period_id, status, source_revision, official]
+                properties:
+                  id: { type: string, format: uuid }
+                  household_id: { type: string }
+                  period_id: { type: string, format: uuid }
+                  status: { type: string, enum: [DRAFT] }
+                  source_revision: { type: string }
+                  official: { type: boolean, enum: [false] }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/PeriodLocked' }
+        '503':
+          description: Local sandbox demo is disabled or unavailable
+  /tax/demo/periods/{period_id}/calculate:
+    post:
+      tags: [Tax]
+      summary: Tinh ban nhap luy ke dua tren snapshot Ledger con freshness
+      description: |-
+        DEMO only. It reads a pinned DRAFT_UNVERIFIED schema v2 parameter and
+        requires the supplied current-period revenue events to equal the saved
+        Ledger snapshot. The result is never persisted or official.
+      operationId: calculateTaxPeriodDraft
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaxPeriodDraftCalculationRequest' }
+      responses:
+        '200':
+          description: Fresh draft preview only
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [period_id, snapshot_id, parameter_id, status, official, stale, calculation]
+                properties:
+                  period_id: { type: string, format: uuid }
+                  snapshot_id: { type: string, format: uuid }
+                  parameter_id: { type: string, format: uuid }
+                  status: { type: string, enum: [DRAFT_PREVIEW] }
+                  official: { type: boolean, enum: [false] }
+                  stale: { type: boolean, enum: [false] }
+                  calculation: { type: object }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { description: Local sandbox demo is disabled or unavailable }
+  /tax/demo/periods/{period_id}/confirm:
+    post:
+      tags: [Tax]
+      summary: Chot ban nhap thue trong sandbox sau khi xac nhan snapshot con fresh
+      description: |-
+        This records DEMO_CONFIRMED only. It never changes tax_period to the
+        official CONFIRMED state and never returns an official tax result.
+      operationId: confirmTaxPeriodDraft
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+        - $ref: '#/components/parameters/TaxParameterIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaxPeriodDraftCalculationRequest' }
+      responses:
+        '200':
+          description: Idempotent sandbox confirmation; official=false
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, household_id, period_id, snapshot_id, parameter_id, parameter_version, source_revision, status, confirmed, official, calculation]
+                properties:
+                  id: { type: string, format: uuid }
+                  household_id: { type: string }
+                  period_id: { type: string, format: uuid }
+                  snapshot_id: { type: string, format: uuid }
+                  parameter_id: { type: string, format: uuid }
+                  parameter_version: { type: string }
+                  source_revision: { type: string }
+                  status: { type: string, enum: [DEMO_CONFIRMED] }
+                  confirmed: { type: boolean, enum: [true] }
+                  official: { type: boolean, enum: [false] }
+                  calculation: { type: object }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { description: Local sandbox demo is disabled or unavailable }
+  /tax/periods/{period_id}/parameter:
+    post:
+      tags: [Tax]
+      summary: Pin phien ban tham so draft cho ky DRAFT trong sandbox
+      operationId: pinTaxPeriodDraftParameter
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parameter_id]
+              properties:
+                parameter_id: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Parameter version pinned; not official
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [period_id, parameter_id, parameter_version, status, official]
+                properties:
+                  period_id: { type: string, format: uuid }
+                  parameter_id: { type: string, format: uuid }
+                  parameter_version: { type: string }
+                  status: { type: string, enum: [DRAFT] }
+                  official: { type: boolean, enum: [false] }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /tax/demo/snapshots/{snapshot_id}:
+    get:
+      tags: [Tax]
+      summary: Doc snapshot draft va kiem tra freshness tren Ledger hien tai
+      operationId: getTaxDemoSnapshotFreshness
+      description: Sandbox-only. Snapshot stale is returned with stable reasons and cannot be used for sandbox confirmation.
+      parameters:
+        - name: snapshot_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Snapshot and current freshness state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, household_id, period_id, status, official, stale, stale_reasons, current_source_revision]
+                properties:
+                  id: { type: string, format: uuid }
+                  household_id: { type: string }
+                  period_id: { type: string, format: uuid }
+                  status: { type: string, enum: [DRAFT] }
+                  official: { type: boolean, enum: [false] }
+                  stale: { type: boolean }
+                  stale_reasons:
+                    type: array
+                    items: { type: string, enum: [LEDGER_REVISION_CHANGED, PERIOD_NOT_DRAFT, PERIOD_RANGE_CHANGED, PARAM_CONTEXT_CHANGED] }
+                  current_source_revision: { type: string }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { description: Local sandbox demo is disabled or unavailable }
+  /tax/demo/periods/{period_id}/return-draft:
+    get:
+      tags: [Tax]
+      summary: Download a sandbox-only synthetic tax return draft in PDF, XLSX, or CSV
+      description: |-
+        Admin-only and scoped to the current household. Requires a persisted
+        DEMO_CONFIRMED record and returns only a clearly labeled synthetic
+        document. Form codes are draft reference profiles derived from the current
+        DRAFT_UNVERIFIED BA ledger mapping; they are not verified legal forms.
+        It is not an official tax filing or BA-approved result.
+      operationId: downloadTaxDemoReturnDraft
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [pdf, xlsx, csv], default: pdf }
+      responses:
+        '200':
+          description: Synthetic demo return document
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503':
+          description: Local sandbox demo is disabled or unavailable
+  /tax/demo/threshold-alerts:
+    get:
+      tags: [Tax]
+      summary: List sandbox revenue threshold alerts for the current household
+      operationId: listTaxDemoThresholdAlerts
+      responses:
+        '200':
+          description: Household-scoped draft alert state; no notification was delivered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, alert_level, status, revenue_vnd, threshold_vnd, official, delivered]
+                      properties:
+                        id: { type: string, format: uuid }
+                        alert_level: { type: string }
+                        status: { type: string, enum: [OPEN, CLOSED] }
+                        revenue_vnd: { type: string }
+                        threshold_vnd: { type: string }
+                        official: { type: boolean, enum: [false] }
+                        delivered: { type: boolean, enum: [false] }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Tax]
+      summary: Calculate and persist sandbox threshold alert previews
+      description: |-
+        Admin-only, household scoped and based on annual Ledger revenue. The
+        threshold is supplied explicitly as a demo fixture. Records are deduped
+        and delivered=false; no notification is sent and this is not tax policy.
+      operationId: createTaxDemoThresholdAlerts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parameter_id, tax_year, threshold_vnd, threshold_ratios_percent]
+              properties:
+                parameter_id: { type: string, format: uuid }
+                tax_year: { type: integer, minimum: 2000, maximum: 2100 }
+                threshold_vnd: { type: integer, minimum: 1, maximum: 9007199254740991 }
+                threshold_ratios_percent:
+                  type: array
+                  description: Draft policy thresholds supplied from a sandbox configuration; never inferred or activated as official tax policy.
+                  minItems: 1
+                  maxItems: 10
+                  uniqueItems: true
+                  items: { type: integer, minimum: 1, maximum: 10000 }
+                bracket_boundaries_vnd:
+                  type: array
+                  description: Optional annual revenue boundaries from the selected draft parameter set.
+                  uniqueItems: true
+                  items: { type: integer, minimum: 1, maximum: 9007199254740991 }
+                household_established_on: { type: string, format: date }
+                new_household_grace_days: { type: integer, minimum: 0, maximum: 366 }
+      responses:
+        '201':
+          description: Deduplicated synthetic threshold alerts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tax_year, parameter_version, revenue_vnd, threshold_vnd, official, delivered, items]
+                properties:
+                  tax_year: { type: integer }
+                  parameter_version: { type: string }
+                  revenue_vnd: { type: string }
+                  threshold_vnd: { type: integer }
+                  official: { type: boolean, enum: [false] }
+                  delivered: { type: boolean, enum: [false] }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        alert_level: { type: string }
+                        status: { type: string, enum: [OPEN, CLOSED] }
+                        delivered: { type: boolean, enum: [false] }
+                        official: { type: boolean, enum: [false] }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tax/demo/threshold-alerts/from-ba-config:
+    post:
+      tags: [Tax]
+      summary: Create sandbox alerts using the pinned BA v2 draft threshold policy
+      description: Reads threshold and warning ratios from tax/tax-params.v1.json (2026.2-draft, DRAFT_UNVERIFIED); annual revenue is read from the authenticated household Ledger. No notification is delivered and policy is not official.
+      operationId: createTaxDemoThresholdAlertsFromBaConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parameter_id, tax_year]
+              properties:
+                parameter_id: { type: string, format: uuid }
+                tax_year: { type: integer, minimum: 2000, maximum: 2100 }
+      responses:
+        '201':
+          description: Deduplicated household-scoped draft alerts; delivered=false
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [policy_version, official, delivered, items]
+                properties:
+                  policy_version: { type: string, example: 2026.2-draft }
+                  official: { type: boolean, enum: [false] }
+                  delivered: { type: boolean, enum: [false] }
+                  items: { type: array, items: { type: object } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tax/demo/threshold-alerts/history:
+    get:
+      tags: [Tax]
+      summary: List household-scoped sandbox threshold alert history
+      description: Returns CREATED, REOPENED and CLOSED state changes; no notification was delivered.
+      operationId: listTaxDemoThresholdAlertHistory
+      responses:
+        '200':
+          description: Alert history for the authenticated household
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, official, delivered]
+                properties:
+                  items: { type: array, items: { type: object } }
+                  official: { type: boolean, enum: [false] }
+                  delivered: { type: boolean, enum: [false] }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /tax/demo/reminders:
+    get:
+      tags: [Tax]
+      summary: List sandbox reminder previews for the current household
+      operationId: listTaxDemoReminders
+      responses:
+        '200':
+          description: Synthetic schedules only; no notification has been sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, filing_period, period_label, due_on, remind_on, days_before, status, official, delivered]
+                      properties:
+                        id: { type: string, format: uuid }
+                        filing_period: { type: string, enum: [MONTH, QUARTER, YEAR] }
+                        period_label: { type: string }
+                        due_on: { type: string, format: date }
+                        remind_on: { type: string, format: date }
+                        days_before: { type: integer }
+                        status: { type: string, enum: [OPEN, COMPLETED] }
+                        official: { type: boolean, enum: [false] }
+                        delivered: { type: boolean, enum: [false] }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Tax]
+      summary: Create an idempotent sandbox reminder schedule from an explicit due date
+      description: Uses only the supplied fixture date, lead time and timezone. It never sends a notification or infers a legal deadline.
+      operationId: createTaxDemoReminder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parameter_id, filing_period, period_label, due_on, timezone]
+              properties:
+                parameter_id: { type: string, format: uuid }
+                filing_period: { type: string, enum: [MONTH, QUARTER, YEAR] }
+                period_label: { type: string, minLength: 1, maxLength: 32 }
+                due_on: { type: string, format: date }
+                days_before: { type: integer, minimum: 0, maximum: 90 }
+                timezone: { type: string, example: Asia/Ho_Chi_Minh }
+      responses:
+        '201':
+          description: Backward-compatible single preview schedule with delivered=false
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, household_id, filing_period, period_label, due_on, remind_on, days_before, timezone, status, parameter_version, official, delivered]
+                properties:
+                  id: { type: string, format: uuid }
+                  household_id: { type: string }
+                  filing_period: { type: string, enum: [MONTH, QUARTER, YEAR] }
+                  period_label: { type: string }
+                  due_on: { type: string, format: date }
+                  remind_on: { type: string, format: date }
+                  days_before: { type: integer }
+                  timezone: { type: string }
+                  status: { type: string, enum: [OPEN, COMPLETED] }
+                  parameter_version: { type: string }
+                  official: { type: boolean, enum: [false] }
+                  delivered: { type: boolean, enum: [false] }
+                  created_now: { type: boolean }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /tax/demo/reminders/schedule:
+    post:
+      tags: [Tax]
+      summary: Schedule configured draft reminders for one monthly, quarterly, or yearly filing period
+      description: Requires caller-supplied draft due date, reminder offsets, holiday dates, and adjustment choice. Does not infer legal dates or send notifications.
+      operationId: createTaxDemoReminderSchedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parameter_id, filing_period, period_label, due_on, days_before_list, timezone]
+              properties:
+                parameter_id: { type: string, format: uuid }
+                filing_period: { type: string, enum: [MONTH, QUARTER, YEAR] }
+                period_label: { type: string, minLength: 1, maxLength: 32 }
+                due_on: { type: string, format: date }
+                days_before_list:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  uniqueItems: true
+                  items: { type: integer, minimum: 0, maximum: 90 }
+                timezone: { type: string, example: Asia/Ho_Chi_Minh }
+                holidays:
+                  type: array
+                  description: Explicit configured holiday dates; omitted dates are not inferred.
+                  items: { type: string, format: date }
+                holiday_adjustment:
+                  type: string
+                  enum: [NONE, NEXT_CONFIGURED_BUSINESS_DAY, PREVIOUS_CONFIGURED_BUSINESS_DAY]
+      responses:
+        '201':
+          description: Persisted schedule group; every item remains undelivered and non-official
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [household_id, filing_period, period_label, parameter_version, official, delivered, items]
+                properties:
+                  household_id: { type: string }
+                  filing_period: { type: string, enum: [MONTH, QUARTER, YEAR] }
+                  period_label: { type: string }
+                  parameter_version: { type: string }
+                  official: { type: boolean, enum: [false] }
+                  delivered: { type: boolean, enum: [false] }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, due_on, remind_on, days_before, status]
+                      properties:
+                        id: { type: string, format: uuid }
+                        due_on: { type: string, format: date }
+                        remind_on: { type: string, format: date }
+                        days_before: { type: integer }
+                        status: { type: string, enum: [OPEN, COMPLETED] }
+                        created_now: { type: boolean }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /tax/demo/reminders/from-ba-config:
+    post:
+      tags: [Tax]
+      summary: Build a draft filing reminder schedule from BA v2 and household Ledger revenue
+      description: Selects B0-B3 from annual household Ledger revenue, applies configured filing frequency and 7/3/1-day reminder offsets, and shifts deadline for weekends plus explicit holiday dates supplied in the request. The configuration is DRAFT_UNVERIFIED; this does not send notifications or assert a legally approved deadline.
+      operationId: createTaxDemoRemindersFromBaConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parameter_id, period_end, timezone]
+              properties:
+                parameter_id: { type: string, format: uuid }
+                period_end: { type: string, format: date }
+                pit_method: { type: string, enum: [RATIO, INCOME] }
+                timezone: { type: string, example: Asia/Ho_Chi_Minh }
+                holidays:
+                  type: array
+                  maxItems: 366
+                  description: Explicit configured holiday dates. No public holiday calendar is inferred.
+                  items: { type: string, format: date }
+      responses:
+        '201':
+          description: Persisted draft schedules and reminder previews, all undelivered and non-official
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [policy_version, bracket_code, pit_method, annual_revenue_vnd, official, delivered, filing, schedules]
+                properties:
+                  policy_version: { type: string }
+                  bracket_code: { type: string, enum: [B0, B1, B2, B3] }
+                  pit_method: { type: string }
+                  annual_revenue_vnd: { type: string }
+                  official: { type: boolean, enum: [false] }
+                  delivered: { type: boolean, enum: [false] }
+                  filing: { type: array, items: { type: object } }
+                  schedules: { type: array, items: { type: object } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /tax/demo/reminders/{reminder_id}/complete:
+    post:
+      tags: [Tax]
+      summary: Mark a sandbox reminder complete for the current household
+      description: Household-scoped status update only; does not send notifications or lock a tax period.
+      operationId: completeTaxDemoReminder
+      parameters:
+        - name: reminder_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Completed draft reminder
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status, official, delivered]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { type: string, enum: [COMPLETED] }
+                  official: { type: boolean, enum: [false] }
+                  delivered: { type: boolean, enum: [false] }
+        '404': { $ref: '#/components/responses/NotFound' }
   /tax/periods/{period_id}/calculate:
     post:
       tags: [Tax]
@@ -533,27 +1413,14 @@ paths:
       operationId: calculateTaxPeriod
       parameters:
         - $ref: '#/components/parameters/PeriodId'
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                pit_method:
-                  $ref: '#/components/schemas/PitMethod'
       responses:
-        '200':
-          description: Ky thue sau khi tinh
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TaxPeriod'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/PeriodLocked'
+          description: Ky da khoa, hoac phep tinh chinh thuc dang bi vo hieu hoa cho den khi chinh sach BA duoc duyet
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   /tax/periods/{period_id}/confirm:
     post:
       tags: [Tax]
@@ -561,25 +1428,26 @@ paths:
       operationId: confirmTaxPeriod
       parameters:
         - $ref: '#/components/parameters/PeriodId'
-        - $ref: '#/components/parameters/IdempotencyKey'
       responses:
-        '200':
-          description: Ky da chot
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TaxPeriod'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/PeriodLocked'
+          description: Ky da khoa, hoac chot chinh thuc dang bi vo hieu hoa cho den khi tham so duoc duyet
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   /tax/periods/{period_id}/return-draft:
     get:
       tags: [Tax]
-      summary: Tai to khai mau dang nhap
+      summary: Download a sandbox draft return in PDF, XLSX, or CSV
+      description: Requires an existing sandbox DEMO_CONFIRMED record. Outputs and referenced form codes are synthetic DRAFT_UNVERIFIED data, never official legal templates.
       operationId: getReturnDraft
       parameters:
         - $ref: '#/components/parameters/PeriodId'
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [pdf, xlsx, csv], default: pdf }
       responses:
         '200':
           description: File to khai mau
@@ -592,8 +1460,11 @@ paths:
               schema:
                 type: string
                 format: binary
+            text/csv:
+              schema: { type: string, format: binary }
         '404':
           $ref: '#/components/responses/NotFound'
+        '403': { $ref: '#/components/responses/Forbidden' }
   /reports/daily-profit:
     get:
       tags: [Reports]
@@ -754,27 +1625,86 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /admin/tax-param-sets:
-    put:
+    get:
       tags: [Admin]
-      summary: Them bo tham so thue moi (chi ADMIN)
-      operationId: putTaxParamSet
+      summary: Danh sach phien ban tham so thue
+      operationId: listTaxParamSets
+      responses:
+        '200':
+          description: Cac ban nhap va phien ban duoc duyet
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/TaxParamSetRecord' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin]
+      summary: Tao phien ban tham so thue draft bat bien (chi ADMIN)
+      description: Server luon ghi DRAFT_UNVERIFIED va official=false; khong the approve qua API nay.
+      operationId: createTaxParamDraft
+      parameters:
+        - $ref: '#/components/parameters/TaxParameterIdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/TaxParamSetInput'
+              $ref: '#/components/schemas/TaxParameterDraftInput'
       responses:
         '201':
-          description: Da tao bo tham so
+          description: Tao draft moi hoac replay idempotent
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TaxParamSet'
+                $ref: '#/components/schemas/TaxParamSetRecord'
+        '409': { $ref: '#/components/responses/Conflict' }
         '403':
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /admin/tax-param-sets/{parameter_id}:
+    get:
+      tags: [Admin]
+      summary: Read one tax parameter version
+      operationId: getTaxParamSet
+      parameters:
+        - name: parameter_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Phien ban tham so
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaxParamSetRecord' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/tax-param-sets/{parameter_id}/audit:
+    get:
+      tags: [Admin]
+      summary: Read audit events for a tax parameter version
+      operationId: getTaxParamSetAudit
+      parameters:
+        - name: parameter_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Audit log bat bien cho phien ban tham so
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/TaxPeriodAuditEvent' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -782,6 +1712,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    TaxParameterIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -897,6 +1832,23 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
   schemas:
+    HouseholdSector:
+      type: string
+      enum: [GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT, RENTAL_AGENT, DIGITAL_CONTENT, OTHER]
+    HouseholdProfile:
+      type: object
+      required: [household_id, owner_name, shop_name, address, business_phone, tax_code, sector_code, onboarding_completed_at, household_setup_done, updated_at]
+      properties:
+        household_id: { type: string }
+        owner_name: { type: string }
+        shop_name: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+        business_phone: { type: string, nullable: true }
+        tax_code: { type: string, nullable: true }
+        sector_code: { type: string, nullable: true }
+        onboarding_completed_at: { type: string, format: date-time, nullable: true }
+        household_setup_done: { type: boolean }
+        updated_at: { type: string, format: date-time }
     ErrorEnvelope:
       type: object
       required: [error]
@@ -913,7 +1865,9 @@ components:
                 - NOT_FOUND
                 - CONFLICT
                 - PERIOD_LOCKED
+                - TAX_POLICY_UNAPPROVED
                 - VALIDATION_FAILED
+                - RATE_LIMITED
                 - PROVIDER_UNAVAILABLE
             message:
               type: string
@@ -935,6 +1889,7 @@ components:
       example: 90000
     LoginRequest:
       type: object
+      additionalProperties: false
       required: [phone, pin]
       properties:
         phone:
@@ -942,15 +1897,152 @@ components:
           pattern: '^0[0-9]{9}$'
         pin:
           type: string
-          pattern: '^[0-9]{4,6}$'
+          pattern: '^[0-9]{6}$'
+          writeOnly: true
         device_id:
           type: string
+          minLength: 1
+          maxLength: 200
+    LoginChallengeResponse:
+      type: object
+      additionalProperties: false
+      required: [otp_required, challenge_id, expires_at, expires_in]
+      properties:
+        otp_required:
+          type: boolean
+          enum: [true]
+        challenge_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+        expires_in:
+          type: integer
+          minimum: 1
+          example: 300
+          description: Thoi gian challenge con hieu luc, tinh bang giay
+    VerifyFirebaseOtpRequest:
+      type: object
+      additionalProperties: false
+      required: [challenge_id, firebase_id_token]
+      properties:
+        challenge_id:
+          type: string
+          format: uuid
+          description: UUID v4 nhan tu API dang nhap
+        firebase_id_token:
+          type: string
+          minLength: 1
+          maxLength: 8192
+          writeOnly: true
+          description: Firebase ID Token sau khi xac thuc SMS OTP
+    StartRegistrationRequest:
+      type: object
+      additionalProperties: false
+      required: [phone]
+      properties:
+        phone:
+          type: string
+          pattern: '^0[0-9]{9}$'
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: '\S'
+    RegistrationChallengeResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - otp_required
+        - challenge_id
+        - expires_at
+        - expires_in
+        - resend_after_seconds
+      properties:
+        otp_required:
+          type: boolean
+          enum: [true]
+        challenge_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+        expires_in:
+          type: integer
+          minimum: 1
+          example: 300
+        resend_after_seconds:
+          type: integer
+          minimum: 1
+          example: 30
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - phone
+        - full_name
+        - pin
+        - accepted_terms_at
+        - challenge_id
+        - firebase_id_token
+      properties:
+        phone:
+          type: string
+          pattern: '^0[0-9]{9}$'
+        full_name:
+          type: string
+          minLength: 2
+          maxLength: 60
+          description: Ho ten sau khi chuan hoa khoang trang
+        pin:
+          type: string
+          pattern: '^[0-9]{6}$'
+          writeOnly: true
+        tax_code:
+          type: string
+          pattern: '^([0-9]{10}|[0-9]{13})$'
+        accepted_terms_at:
+          type: string
+          format: date-time
+          description: Thoi diem chap nhan dieu khoan theo UTC
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$'
+        challenge_id:
+          type: string
+          format: uuid
+          description: UUID v4 tu API khoi tao dang ky
+        firebase_id_token:
+          type: string
+          minLength: 1
+          maxLength: 8192
+          writeOnly: true
+          description: Firebase ID Token sau khi xac minh SMS OTP
+    RegistrationTokenResponse:
+      allOf:
+        - $ref: '#/components/schemas/TokenResponse'
+        - type: object
+          required: [account_id, onboarding_required]
+          properties:
+            account_id:
+              type: string
+              format: uuid
+            role:
+              type: string
+              enum: [OWNER]
+            onboarding_required:
+              type: boolean
+              enum: [true]
     RefreshRequest:
       type: object
+      additionalProperties: false
       required: [refresh_token]
       properties:
         refresh_token:
           type: string
+          minLength: 1
+          maxLength: 4096
+          writeOnly: true
     TokenResponse:
       type: object
       required: [access_token, refresh_token, expires_in, role, household_id]
@@ -971,8 +2063,25 @@ components:
       enum: [OWNER, STAFF, ACCOUNTANT, ADMIN]
     SectorCode:
       type: string
-      description: Nhom nganh tinh thue. Anh xa nganh that vao nhom can chot theo van ban goc.
-      enum: [GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT, OTHER]
+      description: Nhom nganh theo BA tax-params v2 draft; giao dịch có thể dùng activity_code đặc biệt.
+      enum: [GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT, RENTAL_AGENT, DIGITAL_CONTENT, OTHER]
+    TaxIndustryGroup:
+      type: string
+      enum: [GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT, RENTAL_AGENT, DIGITAL_CONTENT, OTHER]
+    TaxIndustryRate:
+      type: object
+      additionalProperties: false
+      required: [vat_rate, pit_ratio]
+      properties:
+        vat_rate: { type: number, minimum: 0, maximum: 1, nullable: true }
+        pit_ratio: { type: number, minimum: 0, maximum: 1 }
+    TaxActivityMapping:
+      type: object
+      additionalProperties: false
+      required: [industry_group]
+      properties:
+        industry_group: { $ref: '#/components/schemas/TaxIndustryGroup' }
+        vat_rate_override: { type: number, minimum: 0, maximum: 1 }
     ProductInput:
       type: object
       required: [name, unit, price_vnd, sector_code]
@@ -1425,9 +2534,109 @@ components:
               type: string
             approved_by:
               type: string
+    TaxParameterDraftInput:
+      oneOf:
+        - $ref: '#/components/schemas/TaxParamSetInput'
+        - type: object
+          additionalProperties: true
+          required: [schema_version, version, status, effective_from, effective_to, annual_exemption_threshold_vnd, industry_groups, activity_codes, brackets, calculation_policy, legal_basis]
+          properties:
+            schema_version: { type: integer, enum: [2] }
+            version: { type: string, minLength: 1 }
+            status: { type: string, enum: [DRAFT_UNVERIFIED, APPROVED] }
+            effective_from: { type: string, format: date }
+            effective_to: { type: string, format: date, nullable: true }
+            annual_exemption_threshold_vnd: { $ref: '#/components/schemas/Money' }
+            industry_groups:
+              type: object
+              minProperties: 6
+              additionalProperties: { $ref: '#/components/schemas/TaxIndustryRate' }
+            activity_codes:
+              type: object
+              minProperties: 1
+              additionalProperties: { $ref: '#/components/schemas/TaxActivityMapping' }
+            brackets: { type: array, minItems: 1 }
+            calculation_policy: { type: object }
+            legal_basis: { type: array, minItems: 1, items: { type: string } }
+    TaxPeriodDraftCalculationRequest:
+      type: object
+      additionalProperties: false
+      required: [snapshot_id, parameter_id, calculation_input]
+      properties:
+        snapshot_id: { type: string, format: uuid }
+        parameter_id: { type: string, format: uuid }
+        calculation_input:
+          type: object
+          additionalProperties: false
+          required: [as_of, pit_method, ytd_revenue_by_activity, ytd_eligible_expense_by_activity, period_revenue_events, period_expenses, previously_declared_vat_vnd, previously_declared_pit_vnd]
+          properties:
+            as_of: { type: string, format: date }
+            pit_method: { type: string, enum: [RATIO, INCOME] }
+            ytd_revenue_by_activity: { type: object, additionalProperties: { $ref: '#/components/schemas/Money' } }
+            ytd_eligible_expense_by_activity: { type: object, additionalProperties: { $ref: '#/components/schemas/Money' } }
+            opening_loss_carryforward_by_activity: { type: object, additionalProperties: { $ref: '#/components/schemas/Money' } }
+            period_revenue_events:
+              type: array
+              maxItems: 10000
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, kind, amount_vnd]
+                properties:
+                  id: { type: string, minLength: 1 }
+                  activity_code: { type: string }
+                  kind: { type: string, enum: [SALE, DISCOUNT, REFUND, CANCELLATION] }
+                  amount_vnd: { $ref: '#/components/schemas/Money' }
+                  reverses_id: { type: string }
+            period_expenses:
+              type: array
+              maxItems: 10000
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, amount_vnd, business_related, documented, payment_method, status]
+                properties:
+                  id: { type: string, minLength: 1 }
+                  activity_code: { type: string }
+                  amount_vnd: { $ref: '#/components/schemas/Money' }
+                  business_related: { type: boolean }
+                  documented: { type: boolean }
+                  payment_method: { type: string, enum: [CASH, NON_CASH] }
+                  status: { type: string, enum: [POSTED, CANCELLED] }
+            previously_declared_vat_vnd: { $ref: '#/components/schemas/Money' }
+            previously_declared_pit_vnd: { $ref: '#/components/schemas/Money' }
+    TaxParamSetRecord:
+      type: object
+      required: [id, version, effective_from, status, payload, official]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: string }
+        effective_from: { type: string, format: date }
+        effective_to: { type: string, format: date, nullable: true }
+        status: { type: string, enum: [DRAFT_UNVERIFIED, APPROVED] }
+        approved_by: { type: string, nullable: true }
+        payload: { type: object }
+        official: { type: boolean }
     TaxPeriodStatus:
       type: string
       enum: [DRAFT, CONFIRMED]
+    TaxPeriodCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [label, start_date, end_date]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 64 }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+    TaxPeriodAuditEvent:
+      type: object
+      required: [id, action, actor_role, details, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        action: { type: string }
+        actor_role: { $ref: '#/components/schemas/Role' }
+        details: { type: object, additionalProperties: true }
+        created_at: { type: string, format: date-time }
     TaxPeriod:
       type: object
       required: [id, label, start_date, end_date, status]

@@ -246,6 +246,15 @@ describeWithDatabase('InvoiceOutbox - PostgreSQL', () => {
       saleId,
     );
 
+    // The worker claims from a shared queue. Give this test's row the oldest
+    // due time so unrelated fixture rows cannot change which ID is returned.
+    await database.query(
+      `UPDATE invoice_outbox
+       SET next_retry_at = '-infinity'::timestamptz
+       WHERE id = $1`,
+      [queued.id],
+    );
+
     const claimed = await repository.claimNext();
 
     expect(claimed).not.toBeNull();
@@ -255,11 +264,16 @@ describeWithDatabase('InvoiceOutbox - PostgreSQL', () => {
     expect(claimed?.lease_until).not.toBeNull();
     expect(claimed?.next_retry_at).toBeNull();
 
-    // Yêu cầu đang PROCESSING chưa hết lease
-    // thì không được lấy lại ngay.
-    const next = await repository.claimNext();
-
-    expect(next).toBeNull();
+    // The row must not become eligible again while its processing lease is live.
+    const eligible = await database.query<{ id: string }>(
+      `SELECT id
+       FROM invoice_outbox
+       WHERE id = $1
+         AND ((status IN ('PENDING', 'RETRY') AND next_retry_at <= NOW())
+           OR (status = 'PROCESSING' AND lease_until IS NOT NULL AND lease_until <= NOW()))`,
+      [queued.id],
+    );
+    expect(eligible.rows).toHaveLength(0);
   }, 20000);
 
   it('Hai worker không được lấy trùng một yêu cầu', async () => {
@@ -471,7 +485,18 @@ describeWithDatabase('InvoiceOutbox - PostgreSQL', () => {
       status: 'ISSUED',
       provider_ref: issued.provider_ref,
     });
+// Kiểm tra trạng thái đơn bán sau phát hành.
+const savedSale = await database.query<{
+  status: string;
+}>(
+  `SELECT status
+   FROM public.sales
+   WHERE id = $1 AND household_id = $2`,
+  [saleId, householdId],
+);
 
+expect(savedSale.rows).toHaveLength(1);
+expect(savedSale.rows[0].status).toBe('INVOICED');
     // Hoàn tất lần nữa không được lưu hóa đơn trùng.
     const duplicate = await repository.completeIssued(
       job.id,
@@ -620,7 +645,18 @@ describeWithDatabase('InvoiceOutbox - PostgreSQL', () => {
          WHERE id = $1 AND status = 'RETRY'`,
         [job.id],
       );
+// Đơn hàng chưa được chuyển sang INVOICED khi Retry.
+const retrySale = await database.query<{
+  status: string;
+}>(
+  `SELECT status
+   FROM public.sales
+   WHERE id = $1 AND household_id = $2`,
+  [saleId, householdId],
+);
 
+expect(retrySale.rows).toHaveLength(1);
+expect(retrySale.rows[0].status).toBe('SYNCED');
       // Lần hai: Mock Provider hoạt động trở lại.
       process.env.INVOICE_MOCK_MODE = 'SUCCESS';
 

@@ -4,6 +4,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Firebase options are normally supplied as dart-defines. Apply the Google
+// Services plugin only when a local project config is present, so sandbox and
+// fake-auth builds do not require an uncommitted google-services.json file.
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "vn.dt13.dt13_pos"
     compileSdk = flutter.compileSdkVersion

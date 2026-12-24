@@ -1,9 +1,11 @@
 import 'package:dt13_pos/core/utils/system_clock.dart';
+import 'package:dt13_pos/features/auth/data/firebase_registration_failure.dart';
 import 'package:dt13_pos/features/auth/domain/entities/pin_policy.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/auth_repository.dart';
 import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/firebase_registration_providers.dart';
 import 'package:dt13_pos/features/auth/presentation/utils/phone_validator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -189,6 +191,25 @@ class AuthRegisterController extends Notifier<AuthRegisterFormState> {
 
     state = state.copyWith(status: const LoginSending());
     try {
+      if (ref.read(firebaseRegistrationEnabledProvider)) {
+        ref.read(registerPendingProvider.notifier).set(null);
+        ref.read(loginChallengeProvider.notifier).set(null);
+        final attempt = await runRegistration(() {
+          final coordinator = ref.read(registrationCoordinatorProvider)!;
+          coordinator.discard();
+          return coordinator.start(phone: phone);
+        }, ref.read(clockProvider).nowUtc());
+        if (!ref.mounted) return;
+        final challenge = LoginChallenge.fromFirebase(
+          attempt,
+          ref.read(clockProvider).nowUtc(),
+          draft: draft,
+        );
+        ref.read(loginChallengeProvider.notifier).set(challenge);
+        state = state.copyWith(status: LoginCodeSent(challenge));
+        return;
+      }
+
       final response = await ref.read(requestOtpProvider)(
         phone,
         purpose: OtpPurpose.register,

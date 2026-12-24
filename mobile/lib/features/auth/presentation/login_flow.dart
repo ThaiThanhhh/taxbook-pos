@@ -1,4 +1,7 @@
 import 'package:dt13_pos/core/network/network_status_provider.dart';
+import 'package:dt13_pos/features/auth/data/firebase_phone_auth_service.dart';
+import 'package:dt13_pos/features/auth/data/login_coordinator.dart';
+import 'package:dt13_pos/features/auth/data/registration_coordinator.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/auth_repository.dart';
 import 'package:dt13_pos/features/auth/presentation/utils/phone_mask.dart';
@@ -38,6 +41,12 @@ class LoginChallengeNotifier extends Notifier<LoginChallenge?> {
   LoginChallenge? build() => null;
 
   void set(LoginChallenge? value) => state = value;
+
+  void clearLoginIfCurrent(LoginChallenge previous) {
+    if (!ref.mounted || !identical(state, previous)) return;
+    ref.read(loginDraftProvider.notifier).set(null);
+    state = null;
+  }
 }
 
 /// Thông tin đăng ký đang chờ xác nhận mã. Chỉ ở RAM; `toString` che hết.
@@ -108,7 +117,19 @@ final class LoginChallenge {
     required this.resendAt,
     required this.expiresAt,
     this.draft,
-  });
+    this.firebaseAttempt,
+    this.loginAttempt,
+  }) : assert(
+         loginAttempt == null || (draft == null && firebaseAttempt == null),
+       );
+
+  factory LoginChallenge.fromFirebaseLogin(LoginAttempt attempt) =>
+      LoginChallenge(
+        phone: attempt.phone,
+        resendAt: attempt.resendAvailableAt,
+        expiresAt: attempt.challenge.expiresAt,
+        loginAttempt: attempt,
+      );
 
   factory LoginChallenge.fromResponse(
     String phone,
@@ -122,10 +143,31 @@ final class LoginChallenge {
     draft: draft,
   );
 
+  factory LoginChallenge.fromFirebase(
+    RegistrationAttempt attempt,
+    DateTime nowUtc, {
+    required RegisterDraft draft,
+  }) => LoginChallenge(
+    phone: attempt.phone,
+    resendAt: nowUtc.add(
+      Duration(seconds: attempt.challenge.resendAfterSeconds),
+    ),
+    expiresAt: attempt.challenge.expiresAt,
+    draft: draft,
+    firebaseAttempt: attempt,
+  );
+
   final String phone;
   final DateTime resendAt;
   final DateTime expiresAt;
   final RegisterDraft? draft;
+  final RegistrationAttempt? firebaseAttempt;
+
+  final LoginAttempt? loginAttempt;
+  PhoneOtpStart? get _otp => loginAttempt?.otp ?? firebaseAttempt?.otp;
+  bool get isFirebase => _otp != null;
+  bool get isFirebaseManual => _otp is PhoneOtpCodeSent;
+  bool get isFirebaseAutomatic => _otp is PhoneOtpAutoVerified;
 
   bool get isRegister => draft != null;
 
@@ -137,10 +179,19 @@ final class LoginChallenge {
       other.phone == phone &&
       other.resendAt == resendAt &&
       other.expiresAt == expiresAt &&
-      other.draft == draft;
+      other.draft == draft &&
+      identical(other.loginAttempt, loginAttempt) &&
+      identical(other.firebaseAttempt, firebaseAttempt);
 
   @override
-  int get hashCode => Object.hash(phone, resendAt, expiresAt, draft);
+  int get hashCode => Object.hash(
+    phone,
+    resendAt,
+    expiresAt,
+    draft,
+    firebaseAttempt,
+    loginAttempt,
+  );
 
   @override
   String toString() => 'LoginChallenge($phoneMasked, resendAt: $resendAt)';
@@ -205,12 +256,24 @@ final class RegisterPending {
   const RegisterPending({
     required this.phone,
     required this.draft,
-    required this.verificationToken,
-  });
+    required String verificationToken,
+  }) : _verificationToken = verificationToken,
+       firebaseVerified = null;
+
+  const RegisterPending.firebase({
+    required this.phone,
+    required this.draft,
+    required VerifiedRegistrationAttempt verified,
+  }) : _verificationToken = null,
+       firebaseVerified = verified;
 
   final String phone;
   final RegisterDraft draft;
-  final String verificationToken;
+  final String? _verificationToken;
+  final VerifiedRegistrationAttempt? firebaseVerified;
+
+  String get verificationToken =>
+      _verificationToken ?? (throw StateError('Not a legacy registration'));
 
   @override
   String toString() => 'RegisterPending(***)';

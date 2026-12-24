@@ -4,6 +4,7 @@ import 'package:dt13_pos/features/auth/domain/entities/pin_policy.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/firebase_login_providers.dart';
 import 'package:dt13_pos/features/auth/presentation/utils/phone_validator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -72,12 +73,16 @@ final loginControllerProvider =
 
 /// Controller màn đăng nhập mới: SĐT (numpad) → PIN (numpad) → OTP.
 ///
-/// PIN được kiểm CỤC BỘ trước khi gửi OTP:
-/// - Nếu thiết bị đã có hash → kiểm khớp; sai thì báo lỗi, không gửi mã.
-/// - Nếu chưa có hash (thiết bị mới) → bỏ qua kiểm, lưu hash sau khi OTP xong.
+/// Chỉ luồng legacy kiểm PIN cục bộ.
 class LoginController extends Notifier<LoginFormState> {
   @override
-  LoginFormState build() => const LoginFormState();
+  LoginFormState build() {
+    ref.onCancel(() => _cancelStart?.call());
+    ref.onDispose(() => _cancelStart?.call());
+    return const LoginFormState();
+  }
+
+  void Function()? _cancelStart;
 
   // ── SĐT (phase 1) ────────────────────────────────────────────────────────
 
@@ -155,35 +160,53 @@ class LoginController extends Notifier<LoginFormState> {
 
     final pin = state.pin;
 
-    // Kiểm PIN cục bộ nếu thiết bị đã lưu hash.
-    final stored = await ref.read(localPinStoreProvider).readHash(phone);
-    if (!ref.mounted) return;
-    if (stored != null && !PinHasher.matches(pin, stored)) {
-      state = state.copyWith(pinError: const PinInvalid(attemptsLeft: 0));
-      ref.read(errorHapticProvider)();
-      return;
-    }
-
-    // Lưu draft để OtpController dùng sau khi verify thành công.
-    ref
-        .read(loginDraftProvider.notifier)
-        .set(LoginDraft(phone: phone, pin: pin));
-
-    state = state.copyWith(status: const LoginSending());
+    state = state.copyWith(status: const LoginSending(), clearPinError: true);
+    ref.read(loginDraftProvider.notifier).set(null);
+    ref.read(loginChallengeProvider.notifier).set(null);
     try {
-      final response = await ref.read(requestOtpProvider)(phone);
-      if (!ref.mounted) return;
-      final challenge = LoginChallenge.fromResponse(
-        phone,
-        response,
-        ref.read(clockProvider).nowUtc(),
-      );
+      final firebase = ref.read(firebaseLoginEnabledProvider);
+      final LoginChallenge challenge;
+      if (firebase) {
+        final coordinator = ref.read(loginCoordinatorProvider)!;
+        _cancelStart = coordinator.discard;
+        final attempt = await coordinator.start(phone: phone, pin: pin);
+        if (!ref.mounted || !coordinator.isActive(attempt)) return;
+        challenge = LoginChallenge.fromFirebaseLogin(attempt);
+      } else {
+        final stored = await ref.read(localPinStoreProvider).readHash(phone);
+        if (!ref.mounted) return;
+        if (stored != null && !PinHasher.matches(pin, stored)) {
+          throw const PinInvalid(attemptsLeft: 0);
+        }
+        final response = await ref.read(requestOtpProvider)(phone);
+        if (!ref.mounted) return;
+        challenge = LoginChallenge.fromResponse(
+          phone,
+          response,
+          ref.read(clockProvider).nowUtc(),
+        );
+      }
+      _cancelStart = null;
+      ref
+          .read(loginDraftProvider.notifier)
+          .set(LoginDraft(phone: phone, pin: pin));
       ref.read(loginChallengeProvider.notifier).set(challenge);
-      state = state.copyWith(status: LoginCodeSent(challenge));
+      state = state.copyWith(
+        pin: firebase ? '' : null,
+        status: LoginCodeSent(challenge),
+      );
     } on AuthFailure catch (failure) {
-      _fail(failure);
+      if (!ref.mounted) return;
+      if (failure is PinInvalid) {
+        state = state.copyWith(status: const LoginInitial(), pinError: failure);
+        ref.read(errorHapticProvider)();
+      } else {
+        _fail(failure);
+      }
     } on Exception {
       _fail(const Unknown());
+    } finally {
+      _cancelStart = null;
     }
   }
 

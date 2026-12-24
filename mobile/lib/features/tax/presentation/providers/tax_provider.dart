@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:dio/dio.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
 import 'package:dt13_pos/features/tax/data/tax_params_repository.dart';
@@ -67,10 +64,10 @@ final taxProvider =
       );
     });
 
-final remoteTaxPeriodCalculationProvider =
+final remoteTaxPeriodProvider =
     FutureProvider.family<
       TaxPeriodResult?,
-      ({DateTime from, DateTime to, PitMethodApi? pitMethod})
+      ({DateTime from, DateTime to})
     >((ref, query) async {
       final periods = await ref.watch(remoteTaxPeriodsProvider.future);
       final startDate = query.from.toIso8601String().split('T').first;
@@ -82,28 +79,10 @@ final remoteTaxPeriodCalculationProvider =
           break;
         }
       }
-      if (matchedPeriod == null || matchedPeriod.isLocked) return matchedPeriod;
-
-      try {
-        return await ref
-            .read(taxPeriodRepositoryProvider)
-            .calculateTaxPeriod(
-              periodId: matchedPeriod.id,
-              pitMethod: query.pitMethod,
-            );
-      } on TimeoutException {
-        final hasCalculatedData =
-            matchedPeriod.revenueVnd != null ||
-            matchedPeriod.vatVnd != null ||
-            matchedPeriod.pitVnd != null;
-        return hasCalculatedData ? matchedPeriod : null;
-      } on DioException {
-        final hasCalculatedData =
-            matchedPeriod.revenueVnd != null ||
-            matchedPeriod.vatVnd != null ||
-            matchedPeriod.pitVnd != null;
-        return hasCalculatedData ? matchedPeriod : null;
-      }
+      // Official calculation is intentionally blocked by the backend until
+      // BA policy is approved. Only read a persisted server period here; local
+      // DEMO calculations are shown separately by taxProvider.
+      return matchedPeriod;
     });
 
 TaxSector _sectorForCategory(String? category, TaxSector fallbackSector) {

@@ -95,7 +95,7 @@ Future<AppDatabase> _openLegacy({
 
 Future<void> _expectMigrated(AppDatabase db) async {
   final version = await db.customSelect('PRAGMA user_version').getSingle();
-  expect(version.read<int>('user_version'), 3);
+  expect(version.read<int>('user_version'), db.schemaVersion);
   final row = await db
       .customSelect(
         'SELECT temp_number, invoice_status, invoice_code, lookup_url '

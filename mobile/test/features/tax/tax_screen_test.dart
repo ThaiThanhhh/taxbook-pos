@@ -28,7 +28,7 @@ void main() {
             category: 'SERVICE',
           ),
         ],
-        hasMore: false,
+        nextCursor: null,
       );
       const expensePage = LedgerPage(
         items: [
@@ -41,7 +41,7 @@ void main() {
             category: 'SERVICE',
           ),
         ],
-        hasMore: false,
+        nextCursor: null,
       );
 
       await tester.pumpWidget(
@@ -95,9 +95,9 @@ void main() {
           category: 'GOODS_DISTRIBUTION',
         ),
       ],
-      hasMore: false,
+      nextCursor: null,
     );
-    const emptyExpensePage = LedgerPage(items: [], hasMore: false);
+    const emptyExpensePage = LedgerPage(items: [], nextCursor: null);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -131,7 +131,7 @@ void main() {
   ) async {
     final from = DateTime(2026, 1, 1);
     final to = DateTime(2026, 12, 31);
-    const emptyPage = LedgerPage(items: [], hasMore: false);
+    const emptyPage = LedgerPage(items: [], nextCursor: null);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -162,7 +162,7 @@ void main() {
     (tester) async {
       final from = DateTime(2026, 1, 1);
       final to = DateTime(2026, 12, 31);
-      const emptyPage = LedgerPage(items: [], hasMore: false);
+      const emptyPage = LedgerPage(items: [], nextCursor: null);
       const period = TaxPeriodResult(
         id: 'period-2026',
         label: 'Năm 2026',
@@ -179,10 +179,9 @@ void main() {
         ProviderScope(
           overrides: [
             taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),
-            remoteTaxPeriodCalculationProvider((
+            remoteTaxPeriodProvider((
               from: from,
               to: to,
-              pitMethod: null,
             )).overrideWith((ref) async => period),
             ledgerPageProvider(
               from: from,
@@ -203,7 +202,7 @@ void main() {
       expect(find.text('Đồng bộ từ máy chủ'), findsOneWidget);
       expect(find.text('Kỳ thuế trên máy chủ (Năm 2026)'), findsOneWidget);
       expect(find.text('120.000.000 ₫'), findsOneWidget);
-      expect(find.text('Tính lại từ server'), findsOneWidget);
+      expect(find.text('Làm mới kỳ trên máy chủ'), findsOneWidget);
     },
   );
 }

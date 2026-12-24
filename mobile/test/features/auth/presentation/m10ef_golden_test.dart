@@ -139,6 +139,8 @@ Future<void> _drain(WidgetTester t) async {
 // ── Goldens ───────────────────────────────────────────────────────────────────
 
 void main() {
+  setUpAll(loadAuthGoldenFonts);
+
   // ── M-10e ──────────────────────────────────────────────────────────────────
 
   testWidgets('golden M-10e: bước 1 – giới thiệu', (t) async {

@@ -536,4 +536,3 @@ class _UnitChip extends StatelessWidget {
     );
   }
 }
-

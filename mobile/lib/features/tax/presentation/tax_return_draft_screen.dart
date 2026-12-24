@@ -13,7 +13,6 @@ import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
 import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:uuid/uuid.dart';
 
 class TaxReturnDraftScreen extends ConsumerWidget {
   const TaxReturnDraftScreen({super.key});
@@ -71,11 +70,7 @@ class _TaxPeriodContent extends ConsumerStatefulWidget {
 }
 
 class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
-  static const Uuid _uuid = Uuid();
   bool _isCheckingDraft = false;
-  bool _isConfirming = false;
-  String? _confirmKeyPeriodId;
-  String? _confirmIdempotencyKey;
 
   Future<void> _checkDraft() async {
     final period = widget.period;
@@ -88,60 +83,14 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
       if (!mounted) return;
       _showMessage(
         available
-            ? 'Tờ khai nháp đã sẵn sàng trên máy chủ.'
-            : 'Chưa thể tải tờ khai nháp; có thể đang ngoại tuyến hoặc chưa có tệp.',
+            ? 'Tờ khai nháp PDF đã sẵn sàng trên máy chủ.'
+            : 'Chưa có tờ khai nháp PDF cho kỳ này.',
       );
     } catch (error) {
       if (!mounted) return;
       _showMessage('Không thể kiểm tra tờ khai nháp: $error');
     } finally {
       if (mounted) setState(() => _isCheckingDraft = false);
-    }
-  }
-
-  Future<void> _confirmPeriod() async {
-    final period = widget.period;
-    if (period == null || period.isLocked || _isConfirming) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Chốt kỳ thuế'),
-        content: const Text(
-          'Sau khi chốt không sửa được số liệu kỳ này. Bạn chắc chắn muốn chốt kỳ?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Chốt kỳ'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    if (_confirmKeyPeriodId != period.id || _confirmIdempotencyKey == null) {
-      _confirmKeyPeriodId = period.id;
-      _confirmIdempotencyKey = _uuid.v4();
-    }
-    setState(() => _isConfirming = true);
-    try {
-      await ref
-          .read(taxPeriodRepositoryProvider)
-          .confirmPeriod(period.id, idempotencyKey: _confirmIdempotencyKey);
-      _confirmIdempotencyKey = null;
-      _confirmKeyPeriodId = null;
-      if (!mounted) return;
-      ref.invalidate(remoteTaxPeriodsProvider);
-      _showMessage('Đã chốt kỳ thuế ${period.label}.');
-    } catch (error) {
-      if (!mounted) return;
-      _showMessage(error.toString());
-    } finally {
-      if (mounted) setState(() => _isConfirming = false);
     }
   }
 
@@ -265,16 +214,21 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
         ),
         const SizedBox(height: AppSpacing.padding),
         SecondaryButton(
-          label: 'Tải tờ khai nháp (PDF/XLSX)',
+          label: 'Kiểm tra tờ khai nháp PDF',
           isLoading: _isCheckingDraft,
           onPressed: _isCheckingDraft ? null : _checkDraft,
         ),
         if (period.status == 'DRAFT') ...[
           const SizedBox(height: 12),
+          const Text(
+            'Chốt kỳ chính thức đang tắt vì quy tắc thuế chưa được BA phê duyệt. '
+            'Kỳ này chỉ được xem ở chế độ bản nháp.',
+          ),
+          const SizedBox(height: 8),
           PrimaryButton(
-            label: 'Chốt kỳ thuế',
-            isLoading: _isConfirming,
-            onPressed: _isConfirming ? null : _confirmPeriod,
+            label: 'Chốt kỳ (chờ BA phê duyệt)',
+            isLoading: false,
+            onPressed: null,
           ),
         ],
       ],

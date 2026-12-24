@@ -1,0 +1,88 @@
+name: Mobile Flutter
+
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
+  workflow_dispatch:
+
+jobs:
+  flutter:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ref: ${{ github.event.pull_request.base.sha }}
+            revision: base
+          - ref: ${{ github.event.pull_request.head.sha }}
+            revision: proposal
+    name: Flutter full suite (${{ matrix.revision }})
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/checkout@v4
+        if: matrix.revision == 'base'
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: .proposal
+      - name: Use proposed Auth test harness and baselines when checking base code
+        if: matrix.revision == 'base'
+        run: |
+          cp .proposal/mobile/pubspec.yaml mobile/pubspec.yaml
+          cp .proposal/mobile/assets/fonts/materialicons-regular.otf mobile/assets/fonts/
+          cp .proposal/mobile/test/support/login_harness.dart mobile/test/support/login_harness.dart
+          cp .proposal/mobile/test/features/auth/presentation/login_golden_test.dart mobile/test/features/auth/presentation/
+          cp .proposal/mobile/test/features/auth/presentation/login_error_golden_test.dart mobile/test/features/auth/presentation/
+          cp .proposal/mobile/test/features/auth/presentation/register_golden_test.dart mobile/test/features/auth/presentation/
+          cp .proposal/mobile/test/features/auth/presentation/m10ef_golden_test.dart mobile/test/features/auth/presentation/
+          mkdir -p mobile/test/features/auth/presentation/goldens
+          cp .proposal/mobile/test/features/auth/presentation/goldens/*.png mobile/test/features/auth/presentation/goldens/
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          cache: true
+      - name: Install Flutter dependencies
+        working-directory: mobile
+        run: flutter pub get
+      - name: Generate Riverpod and Drift sources
+        working-directory: mobile
+        run: dart run build_runner build --delete-conflicting-outputs
+      - name: Analyze mobile source
+        working-directory: mobile
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Run full Flutter test suite
+        working-directory: mobile
+        run: flutter test
+
+  auth-golden-candidates:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          cache: true
+      - name: Install Flutter dependencies
+        working-directory: mobile
+        run: flutter pub get
+      - name: Generate Riverpod and Drift sources
+        working-directory: mobile
+        run: dart run build_runner build --delete-conflicting-outputs
+      - name: Generate Linux Auth golden candidates
+        working-directory: mobile
+        run: |
+          flutter test --update-goldens test/features/auth/presentation/login_golden_test.dart
+          flutter test --update-goldens test/features/auth/presentation/login_error_golden_test.dart
+          flutter test --update-goldens test/features/auth/presentation/register_golden_test.dart
+          flutter test --update-goldens test/features/auth/presentation/m10ef_golden_test.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auth-golden-candidates-${{ github.sha }}
+          path: mobile/test/features/auth/presentation/goldens/*.png
+          if-no-files-found: error
+          retention-days: 3

@@ -87,6 +87,23 @@ describe('SalesLedgerAdapter', () => {
     );
   });
 
+  it('Truyền breakdown nhiều ngành từ Catalog sang Ledger', async () => {
+    const { adapter, recordSale } = setup();
+    await adapter.recordAcceptedSale(client, 'sale-multi', sale, 300, {
+      ...context,
+      sectorAmounts: [
+        { sectorCode: 'GOODS_DISTRIBUTION', amountVnd: 200 },
+        { sectorCode: 'SERVICE', amountVnd: 100 },
+      ],
+    });
+    expect(recordSale).toHaveBeenCalledWith('household-001', expect.objectContaining({
+      sector_amounts: [
+        { sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 200 },
+        { sector_code: 'SERVICE', amount_vnd: 100 },
+      ],
+    }), client);
+  });
+
   it('Từ chối khi thiếu hộ kinh doanh', async () => {
     const { adapter, recordSale } = setup();
 

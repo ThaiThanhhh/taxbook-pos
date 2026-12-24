@@ -14,26 +14,36 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node --env-file-if-exists=.env dist/main.js",
     "lint": "oxlint src/",
-    "test": "npm run test:unit && npm run test:ledger",
+    "test": "npm run test:unit && npm run test:ledger && npm run test:reports",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "test:unit": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
+    "test:households": "npm run build && node --test dist/modules/households/household.test.js",
     "test:ledger": "npm run build && node --test dist/modules/ledger/*.test.js dist/modules/tax/*.test.js",
+    "test:reports": "npm run build && node --test dist/modules/reports/*.test.js",
+    "test:reports:postgres": "npm run build && node --test dist/modules/reports/reports.postgres.test.js",
     "token:demo": "node --env-file-if-exists=.env dist/demo-token.js",
     "db:bootstrap": "npm run build && node --env-file-if-exists=.env dist/bootstrap-db.js",
     "test:migrations": "npm run build && node --test dist/rehearsal/migrations.test.js",
-    "demo:ledger": "npm run build && node dist/rehearsal/demo.js"
+    "demo:ledger": "npm run build && node dist/rehearsal/demo.js",
+    "benchmark:ledger": "npm run build && node dist/rehearsal/ledger-benchmark.js",
+    "invoice:worker": "node --env-file-if-exists=.env dist/modules/invoice/invoice-worker.cli.js --watch"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
     "@nestjs/core": "^12.0.1",
     "@nestjs/platform-express": "^12.0.1",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
     "csv-parse": "^7.0.3",
+    "fflate": "^0.8.4",
+    "firebase-admin": "14.7.0",
     "jsonwebtoken": "^9.0.2",
+    "pdfkit": "^0.21.0",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
@@ -48,8 +58,10 @@
     "@types/jest": "^30.0.0",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^24.0.0",
+    "@types/pdfkit": "^0.17.7",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.0.0",
+    "fast-check": "^5.0.1",
     "jest": "^30.0.0",
     "oxlint": "^1.58.0",
     "prettier": "^3.4.2",
@@ -61,15 +73,20 @@
     "tsconfig-paths": "^4.2.0",
     "typescript": "^6.0.2"
   },
-  "engines": {
-    "node": ">=22"
-  },
   "overrides": {
+    "tmp": "^0.2.7",
+    "undici": "^6.29.2",
     "@nestjs/mau": {
-      "undici": "6.29.1"
+      "undici": "6.29.2",
+      "external-editor": {
+        "tmp": "0.2.7"
+      }
     },
     "@nestjs/cli": {
       "minimatch": "11.0.19"
     }
+  },
+  "engines": {
+    "node": ">=24.12.0"
   }
 }
