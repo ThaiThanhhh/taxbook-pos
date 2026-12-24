@@ -26,7 +26,7 @@ class Settings:
 def get_settings() -> Settings:
     today_raw = os.getenv("AI_TODAY", "").strip()
     return Settings(
-        backend_api_url=os.getenv("BACKEND_API_URL", "http://localhost:8080").rstrip("/"),
+        backend_api_url=os.getenv("BACKEND_API_URL", "http://localhost:3000/api/v1").rstrip("/"),
         backend_timeout_s=float(os.getenv("BACKEND_TIMEOUT_S", "3")),
         data_source=os.getenv("AI_DATA_SOURCE", "backend").strip().lower(),
         tesseract_cmd=os.getenv("TESSERACT_CMD") or None,
