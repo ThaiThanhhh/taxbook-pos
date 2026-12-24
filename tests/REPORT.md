@@ -3,7 +3,7 @@
 Người lập: Tấn Tài (QA/DevOps) · Cập nhật: 07/12/2026 · Theo TEST_PLAN v0.1 · Bảng test case chi tiết: Test_case_DT13_QA.xlsx
 
 ## 1. Tóm tắt
-- Có **52 test case**, đã chạy và **đạt 33**, **5 chờ backend** (test đồng bộ POST /sync/sales, tự bỏ qua khi chưa có backend), **14 chưa chạy** (cần phần của nhóm khác). Chưa có test nào thất bại.
+- Có **52 test case**, đã chạy và **đạt 33**, **6 chờ backend** (test đồng bộ POST /sync/sales, tự bỏ qua khi chưa có backend), **13 chưa chạy** (cần phần của nhóm khác). Chưa có test nào thất bại.
 - Đã chạy **8 test nghiệm thu trên backend Ledger/Tax thật** (chạy cục bộ với Postgres, cả 8 đạt). Các test còn lại chạy trên hàm tính độc lập, máy chủ giả và mock.
 - Test của backend (do nhóm viết): 40 test, 39 đạt, 1 bỏ qua vì cần Postgres. npm audit: 26 lỗ hổng, **tất cả nằm ở gói dev**, phần chạy thật (runtime) là 0.
 - Dữ liệu giả lập đạt yêu cầu đề: 50 hộ, 5 nhóm ngành, 20.000 giao dịch.
@@ -145,3 +145,19 @@ Chạy `python tests/acceptance/test_nghiem_thu_ledger.py` trên backend thật 
 Đã ghi vào Excel: TC-SEC-001 chuyển sang Đạt; thêm TC-LED-005, TC-LED-006, TC-API-002, TC-API-003, TC-SEC-002, TC-TAX-020. Tổng: 52 test case, 33 Đạt, 5 Chờ backend, 14 Chưa chạy, 0 Không đạt.
 
 Vẫn chưa có bằng chứng cho: hủy đơn và cân bằng sổ cái (TC-LED-001), ngày ghi sổ khi đồng bộ trễ (TC-LED-002, đã biết ngày ghi sổ đang theo ngày server nhận), lãi đổi đúng sau khi nhập chi phí (TC-LED-003), đối soát sao kê (TC-LED-004), kỳ thuế bị khóa (TC-TAX-008).
+
+## Kiểm tra khuôn lỗi ErrorEnvelope trên backend thật (20/12/2026)
+
+Test mới `tests/contract/test_error_envelope.py` (TC-API-001) gửi các yêu cầu lỗi lên backend thật và kiểm tra phản hồi theo `ErrorEnvelope` trong `api/openapi.yaml` (có `error.code` thuộc 7 mã của hợp đồng, `message` và `trace_id`): **8 OK, 0 SKIP, 0 FAIL**.
+
+- 401 khi không có token và khi token sai.
+- 422 khi thiếu `Idempotency-Key`, khi ngày sai định dạng ở `/ledger`, khi đồng bộ với body rỗng.
+- 404 khi đơn không tồn tại và khi đường dẫn không tồn tại.
+- JSON hỏng bị từ chối đúng khuôn (400 hoặc 422, mã VALIDATION_FAILED).
+- Test tự bỏ qua khi không có backend nên CI không bị ảnh hưởng.
+
+Chưa kiểm: 403, 409, PERIOD_LOCKED, PROVIDER_UNAVAILABLE, vì cần API hoặc dữ liệu chưa có.
+
+Điều chỉnh: TC-TAX-020 (tham số thuế chưa duyệt trả 404 hoặc bảng thuế) chuyển từ Đạt sang Chờ backend. Backend chưa có controller cho `/tax/params`, nên 404 có thể đến từ việc đường dẫn chưa tồn tại; test chấp nhận cả hai kết quả nên bằng chứng yếu.
+
+Tổng Excel sau cập nhật: 52 test case, 33 Đạt, 6 Chờ backend, 13 Chưa chạy, 0 Không đạt.
