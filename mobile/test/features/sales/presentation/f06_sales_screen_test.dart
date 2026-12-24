@@ -10,6 +10,7 @@ import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/features/sales/data/product_catalog_provider.dart';
 import 'package:dt13_pos/features/sales/domain/product.dart';
+import 'package:dt13_pos/features/sales/presentation/cart_notifier.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_screen.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/cart_bar.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/cart_panel.dart';
@@ -104,6 +105,25 @@ void main() {
     expect(_inCartBar(find.text(MoneyFormat.format(50000))), findsOneWidget);
   });
 
+  testWidgets('f06_tap_same_item_twice_is_one_line_quantity_two', (
+    tester,
+  ) async {
+    await _pumpSales(tester, _FakeCatalog((_) async => _fixture));
+    await tester.pumpAndSettle();
+
+    await tester.tap(_tile('com-suon'));
+    await tester.tap(_tile('com-suon'));
+    await tester.pump();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(SalesScreen)),
+    );
+    final lines = container.read(cartProvider).lines;
+    expect(lines, hasLength(1));
+    expect(lines.single.quantity, 2);
+    expect(_inCartBar(find.text('2 món')), findsOneWidget);
+    expect(_inCartBar(find.text(MoneyFormat.format(90000))), findsOneWidget);
+  });
   testWidgets('f06_empty', (tester) async {
     await _pumpSales(tester, _FakeCatalog((_) async => const []));
     await tester.pumpAndSettle();
