@@ -61,7 +61,7 @@ class SupportScreen extends ConsumerWidget {
                     icon: Icons.menu_book_outlined,
                     title: 'Hướng dẫn sử dụng',
                     subtitle: 'Bán đơn, ghi chi phí, xem thuế…',
-                    onTap: () => context.push(AppRoutes.support),
+                    onTap: () => context.push(AppRoutes.guide),
                   ),
                 ],
               ),

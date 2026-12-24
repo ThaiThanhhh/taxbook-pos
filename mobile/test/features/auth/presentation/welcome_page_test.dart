@@ -28,7 +28,9 @@ void main() {
 
       expect(find.text(WelcomePage.appName), findsOneWidget);
       expect(find.text(WelcomePage.tagline), findsOneWidget);
-      expect(find.byIcon(Icons.menu_book_rounded), findsOneWidget);
+      // Logo là Image.asset; môi trường test không giải mã PNG nên chỉ cần
+      // khẳng định widget logo tồn tại (semantics label đi kèm).
+      expect(find.bySemanticsLabel('Logo Bán Là Có Sổ'), findsOneWidget);
     });
 
     testWidgets('nút Đăng ký có key đúng', (tester) async {
