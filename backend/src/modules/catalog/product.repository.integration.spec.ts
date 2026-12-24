@@ -103,6 +103,24 @@ describeWithDatabase('Product Repository - PostgreSQL', () => {
     });
   });
 
+  it('Giữ nguyên UUID v7 do client cung cấp', async () => {
+    const id = '019ab000-0000-7000-8000-000000000001';
+    const product = await repository.create(
+      householdA,
+      makeProduct({ id }),
+      randomUUID(),
+    );
+    expect(product.id).toBe(id);
+  });
+
+  it('Không ghi đè product khi client gửi lại ID đã tồn tại', async () => {
+    const id = randomUUID();
+    await repository.create(householdA, makeProduct({ id }));
+    await expect(
+      repository.create(householdA, makeProduct({ id }), randomUUID()),
+    ).rejects.toThrow(ConflictException);
+  });
+
   // TEST 2: Gửi lại request.
   it('Gửi lại Idempotency-Key trả kết quả cũ', async () => {
     const dto = makeProduct();

@@ -117,17 +117,17 @@ export class ProductRepository {
 
   // Tạo dấu vân tay ổn định cho request.
   private fingerprint(dto: CreateProductDto): string {
+    const payload = {
+      ...(dto.id !== undefined ? { id: dto.id } : {}),
+      sku: dto.sku ?? null,
+      barcode: dto.barcode ?? null,
+      name: dto.name,
+      unit: dto.unit,
+      price_vnd: dto.price_vnd,
+      sector_code: dto.sector_code,
+    };
     return createHash('sha256')
-      .update(
-        JSON.stringify({
-          sku: dto.sku ?? null,
-          barcode: dto.barcode ?? null,
-          name: dto.name,
-          unit: dto.unit,
-          price_vnd: dto.price_vnd,
-          sector_code: dto.sector_code,
-        }),
-      )
+      .update(JSON.stringify(payload))
       .digest('hex');
   }
 
@@ -146,6 +146,16 @@ export class ProductRepository {
     ) {
       throw new ConflictException(
         'Mã vạch đã tồn tại trong hộ kinh doanh',
+      );
+    }
+
+    if (
+      pgError?.code === '23505' &&
+      (pgError.constraint === 'products_pkey' ||
+        pgError.constraint === 'products_household_id_id_key')
+    ) {
+      throw new ConflictException(
+        'Mã sản phẩm đã tồn tại trong hộ kinh doanh',
       );
     }
 
@@ -221,9 +231,27 @@ export class ProductRepository {
             }
           }
 
+          if (dto.id !== undefined) {
+            const existingId = await client.query(
+              `SELECT 1
+               FROM public.products
+               WHERE household_id = $1
+                 AND id = $2
+               FOR KEY SHARE`,
+              [householdId, dto.id],
+            );
+
+            if (existingId.rows.length) {
+              throw new ConflictException(
+                'Mã sản phẩm đã tồn tại trong hộ kinh doanh',
+              );
+            }
+          }
+
           const result =
             await client.query<ProductRow>(
               `INSERT INTO public.products (
+                 id,
                  household_id,
                  sku,
                  barcode,
@@ -232,9 +260,10 @@ export class ProductRepository {
                  price_vnd,
                  sector_code
                )
-               VALUES ($1, $2, $3, $4, $5, $6, $7)
+               VALUES (COALESCE($1, gen_random_uuid()::text), $2, $3, $4, $5, $6, $7, $8)
                RETURNING ${PRODUCT_COLUMNS}`,
               [
+                dto.id ?? null,
                 householdId,
                 dto.sku ?? null,
                 dto.barcode ?? null,

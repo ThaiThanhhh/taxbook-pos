@@ -326,6 +326,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /products/{product_id}:
@@ -374,6 +376,46 @@ paths:
                 $ref: '#/components/schemas/Product'
         '404':
           $ref: '#/components/responses/NotFound'
+  /products/{product_id}/stock:
+    get:
+      tags: [Products]
+      summary: Tra ton kho cua san pham
+      operationId: getProductStock
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: So du ton kho
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryBalance'
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /products/{product_id}/stock-in:
+    post:
+      tags: [Products]
+      summary: Nhap kho idempotent theo reference_id
+      operationId: stockInProduct
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockInInput'
+      responses:
+        '200':
+          description: Ket qua movement nhap kho; retry cung reference_id tra duplicate=true
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryMovement'
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /sync/sales:
     post:
       tags: [Sync]
@@ -1345,8 +1387,13 @@ components:
       enum: [GOODS_DISTRIBUTION, SERVICE, PRODUCTION_TRANSPORT, OTHER]
     ProductInput:
       type: object
+      additionalProperties: false
       required: [name, unit, price_vnd, sector_code]
       properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID client cung cap; neu bo trong server se sinh ID
         sku:
           type: string
         barcode:
@@ -1361,16 +1408,20 @@ components:
         sector_code:
           $ref: '#/components/schemas/SectorCode'
     ProductUpdate:
-      allOf:
-        - $ref: '#/components/schemas/ProductInput'
-        - type: object
-          required: [version]
-          properties:
-            version:
-              type: integer
-              description: Version hien tai de phat hien xung dot
-            is_active:
-              type: boolean
+      type: object
+      additionalProperties: false
+      required: [name, unit, price_vnd, sector_code, version]
+      properties:
+        sku: { type: string }
+        barcode: { type: string }
+        name: { type: string, maxLength: 200 }
+        unit: { type: string }
+        price_vnd: { $ref: '#/components/schemas/Money' }
+        sector_code: { $ref: '#/components/schemas/SectorCode' }
+        version:
+          type: integer
+          description: Version hien tai de phat hien xung dot
+        is_active: { type: boolean }
     Product:
       allOf:
         - $ref: '#/components/schemas/ProductInput'
@@ -1397,6 +1448,37 @@ components:
         next_cursor:
           type: string
           nullable: true
+    StockInInput:
+      type: object
+      additionalProperties: false
+      required: [quantity, reference_id]
+      properties:
+        quantity:
+          type: integer
+          format: int64
+          minimum: 1
+        reference_id:
+          type: string
+          format: uuid
+          description: UUID on dinh cua phien nhap kho de retry khong tao phong truyen dong
+    InventoryBalance:
+      type: object
+      required: [product_id, tracked, quantity]
+      properties:
+        product_id: { type: string }
+        tracked: { type: boolean }
+        quantity: { type: integer, format: int64, nullable: true }
+    InventoryMovement:
+      type: object
+      required: [id, product_id, movement_type, quantity_delta, balance_after, reference_id, duplicate]
+      properties:
+        id: { type: string }
+        product_id: { type: string }
+        movement_type: { type: string, enum: [STOCK_IN, SALE_OUT, SALE_RETURN, ADJUSTMENT] }
+        quantity_delta: { type: integer, format: int64 }
+        balance_after: { type: integer, format: int64 }
+        reference_id: { type: string, format: uuid }
+        duplicate: { type: boolean }
     PaymentMethod:
       type: string
       enum: [CASH, QR_TRANSFER, CARD]
