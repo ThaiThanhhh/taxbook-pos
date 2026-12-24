@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from typing import Callable, Optional
 
 from app.core.config import today as get_today
-from app.services.backend_client import LedgerDataSource
+from app.services.backend_client import LedgerDataSource, RangeTooLong
 from app.services.rag_service import TaxRAGService
 
 SUGGESTED_QUESTIONS = [
@@ -271,7 +271,12 @@ class LedgerAssistantService:
             return fut
         s = cls._clip(scope, today)
         report_src = {"type": "REPORT", "label": f"Báo cáo lãi {scope.label}", "screen": "M-60", "params": s.params()}
-        r = ds.profit_report(s.start, s.end)
+        try:
+            r = ds.profit_report(s.start, s.end)
+        except RangeTooLong:
+            return {"status": "NO_DATA",
+                    "answer": f"Khoảng {scope.label} quá dài để cộng từng ngày. Bạn hỏi theo tháng hoặc quý giúp mình nhé.",
+                    "sources": [report_src], "period": scope.as_dict()}
         if r is None:
             return {"status": "NO_DATA", "answer": f"Chưa có số liệu bán hàng hay chi phí {scope.label}.",
                     "sources": [report_src], "period": scope.as_dict()}
@@ -282,8 +287,8 @@ class LedgerAssistantService:
             head = f"{label} {'lãi' if p >= 0 else 'lỗ'} {vnd(abs(p))}"
             answer = f"{head} (doanh thu {vnd(r['revenue_vnd'])} − chi phí {vnd(r['expense_vnd'])})."
         else:
-            answer = (f"{label}: doanh thu {vnd(r['revenue_vnd'])} từ {r['sale_count']} đơn, "
-                      f"chi phí {vnd(r['expense_vnd'])}.")
+            orders = f" từ {r['sale_count']} đơn" if r.get("sale_count") is not None else ""
+            answer = f"{label}: doanh thu {vnd(r['revenue_vnd'])}{orders}, chi phí {vnd(r['expense_vnd'])}."
         extras = []
         if r.get("pending_expense_count"):
             extras.append(f"Chưa tính {r['pending_expense_count']} chi phí đang Chờ xác nhận.")
@@ -365,11 +370,17 @@ class LedgerAssistantService:
                     "answer": f"Chưa có kỳ thuế {'cho ' + scope.label if scope.explicit else 'nào'} để xem số thuế.",
                     "sources": [{"type": "TAX_PERIOD", "label": "Thuế tạm tính", "screen": "M-70", "params": {}}]}
 
+        if period.get("vat_vnd") is None or period.get("pit_vnd") is None:  # kỳ chưa được tính, không coi là 0
+            lbl = period.get("label") or f"{period.get('start_date')} – {period.get('end_date')}"
+            return {"status": "NO_DATA",
+                    "answer": f"Kỳ {lbl} chưa được tính thuế nên chưa có số thuế tạm tính.",
+                    "sources": [{"type": "TAX_PERIOD", "label": f"Thuế tạm tính kỳ {lbl}", "screen": "M-70",
+                                 "params": {"period_id": period.get("id")}}]}
         params = ds.tax_params() or {}
         unverified = (period.get("param_status") or params.get("status")) != "VERIFIED"
         status_vi = {"DRAFT": "đang mở", "CONFIRMED": "đã chốt"}.get(period.get("status", ""), period.get("status", ""))
         label = period.get("label") or f"{period.get('start_date')} – {period.get('end_date')}"
-        vat, pit = int(period.get("vat_vnd") or 0), int(period.get("pit_vnd") or 0)
+        vat, pit = int(period["vat_vnd"]), int(period["pit_vnd"])
         ytd = period.get("ytd_revenue_vnd")
         threshold = params.get("annual_threshold_vnd")
 
@@ -424,7 +435,9 @@ class LedgerAssistantService:
 
     @classmethod
     def _rates_text(cls, params: dict) -> str:
-        parts = [f"{SECTOR_LABELS.get(s['code'], s.get('name', s['code']))}: GTGT {pct(s['vat_rate'])}, TNCN {pct(s['pit_rate'])}"
+        def p(x):
+            return pct(x) if x is not None else "chưa có"
+        parts = [f"{SECTOR_LABELS.get(s['code'], s.get('name', s['code']))}: GTGT {p(s.get('vat_rate'))}, TNCN {p(s.get('pit_rate'))}"
                  for s in params.get("sectors", [])]
         return "; ".join(parts)
 
@@ -465,7 +478,10 @@ class LedgerAssistantService:
             left = (d - today).days
             when = f"còn {left} ngày" if left > 0 else ("hôm nay" if left == 0 else f"đã quá {-left} ngày")
             lines.append(f"{r.get('title', r['type'])}: {dmy(d)} ({when})")
-        return {"status": "ANSWERED", "answer": ". ".join(lines) + ".", "sources": [src], "tax_unverified": True}
+        answer = ". ".join(lines) + "."
+        if any(r.get("official") is False for r in items[:2]):
+            answer += " Đây là lịch nhắc thử nghiệm (sandbox), chưa phải lịch chính thức của cơ quan thuế."
+        return {"status": "ANSWERED", "answer": answer, "sources": [src], "tax_unverified": True}
 
     # ---- quy định (RAG) -------------------------------------------------- #
     @classmethod

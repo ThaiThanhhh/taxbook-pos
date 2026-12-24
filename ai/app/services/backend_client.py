@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Protocol
@@ -11,6 +12,14 @@ from app.core.config import get_settings, today
 from app.core.errors import AIError, provider_unavailable
 
 MOCK_FILE = Path(__file__).resolve().parent.parent / "data" / "mock_backend.json"
+
+MAX_REPORT_DAYS = 92      # quá số ngày này thì không gọi daily-profit từng ngày (tránh vượt timeout Gateway)
+REPORT_WORKERS = 8        # số lần gọi daily-profit chạy song song
+REPORT_BUDGET_S = 10.0    # tổng thời gian tối đa cho một câu hỏi nhiều ngày
+
+
+class RangeTooLong(Exception):
+    """Khoảng ngày dài hơn MAX_REPORT_DAYS; backend chưa có API tổng hợp theo khoảng."""
 
 
 class LedgerDataSource(Protocol):
@@ -58,14 +67,27 @@ class BackendClient:
         return {"from": start.isoformat(), "to": end.isoformat()}
 
     def profit_report(self, start: date, end: date) -> dict | None:
-        # Backend chỉ trả lãi theo từng ngày (?date=), nên gọi từng ngày rồi cộng lại
-        rev = exp = 0
-        day = start
-        while day <= end:
-            raw = self._get("/reports/daily-profit", {"date": day.isoformat()}) or {}
-            rev += int(raw.get("revenue_vnd", 0))
-            exp += int(raw.get("expense_vnd", 0))
-            day += timedelta(days=1)
+        # Backend chỉ trả lãi theo từng ngày (?date=): gọi song song từng ngày rồi cộng lại.
+        days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+        if len(days) > MAX_REPORT_DAYS:
+            raise RangeTooLong()
+
+        def one(day: date) -> dict:
+            raw = self._get("/reports/daily-profit", {"date": day.isoformat()})
+            if not isinstance(raw, dict):  # thiếu một ngày thì không cộng tiếp, tránh trả tổng thiếu
+                raise provider_unavailable(f"Thiếu số liệu ngày {day.strftime('%d/%m/%Y')} từ máy chủ sổ sách.")
+            return raw
+
+        with ThreadPoolExecutor(max_workers=REPORT_WORKERS) as pool:
+            futures = [pool.submit(one, d) for d in days]
+            done, not_done = wait(futures, timeout=REPORT_BUDGET_S)
+            if not_done:
+                for f in not_done:
+                    f.cancel()
+                raise provider_unavailable("Lấy báo cáo nhiều ngày quá lâu, vui lòng hỏi khoảng ngắn hơn.")
+            rows = [f.result() for f in futures]  # lỗi của bất kỳ ngày nào được ném lại ở đây
+        rev = sum(int(r.get("revenue_vnd") or 0) for r in rows)
+        exp = sum(int(r.get("expense_vnd") or 0) for r in rows)
         return _map_profit({"revenue_vnd": rev, "expense_vnd": exp})
 
     def top_products(self, start: date, end: date, limit: int = 3) -> list[dict]:
@@ -83,14 +105,16 @@ class BackendClient:
         return {"total": {"in_vnd": cin, "out_vnd": cout, "net_vnd": cin - cout}}
 
     def tax_periods(self) -> list[dict]:
-        items, cursor = [], None
-        for _ in range(20):  # chặn vòng lặp vô hạn nếu backend trả cursor lỗi
+        items, cursor, seen = [], None, set()
+        for _ in range(20):  # chặn vòng lặp vô hạn
             raw = self._get("/tax/periods", {"cursor": cursor} if cursor else None) or {}
             items += raw.get("items", [])
             cursor = raw.get("next_cursor")
-            if not cursor:
+            if not cursor or cursor in seen:  # backend trả lại cursor cũ → dừng, không đọc trùng trang
                 break
-        return _map_periods(items)
+            seen.add(cursor)
+        unique = list({p.get("id") or f"{p.get('start_date')}:{p.get('end_date')}": p for p in items}.values())
+        return _map_periods(unique)
 
     def tax_params(self) -> dict | None:
         return _map_params(self._get("/tax/params", {"as_of": today().isoformat()}))
@@ -105,7 +129,8 @@ class BackendClient:
             {"type": "TAX_FILING",
              "title": f"Hạn kê khai thuế kỳ {r.get('period_label', '')}".strip(),
              "due_date": r.get("due_on"),
-             "status": r.get("status", "OPEN")}
+             "status": r.get("status", "OPEN"),
+             "official": bool(r.get("official", False))}
             for r in demo.get("items", [])
         ]
 
@@ -119,11 +144,28 @@ def _map_periods(items: list[dict]) -> list[dict]:
         q.setdefault("pit_method", p.get("method", ""))
         q.setdefault("param_status", "DRAFT_UNVERIFIED")
         if q.get("ytd_revenue_vnd") is None and p.get("end_date"):
-            year, end = p["end_date"][:4], p["end_date"]
-            q["ytd_revenue_vnd"] = sum(int(x.get("revenue_vnd", 0)) for x in items
-                                       if (x.get("end_date") or "")[:4] == year and x["end_date"] <= end)
+            q["ytd_revenue_vnd"] = _ytd_revenue(items, p)
         out.append(q)
     return out
+
+
+def _ytd_revenue(items: list[dict], target: dict) -> int | None:
+    """Cộng doanh thu các kỳ KHÔNG chồng nhau từ đầu năm tới hết kỳ target.
+    Có cả kỳ tháng và kỳ quý thì chỉ lấy một lần cho mỗi khoảng ngày.
+    Kỳ nào chưa có revenue_vnd thì trả None (không đoán)."""
+    year, end = target["end_date"][:4], target["end_date"]
+    cands = sorted((x for x in items
+                    if (x.get("start_date") or "")[:4] == year and (x.get("end_date") or "") <= end),
+                   key=lambda x: (x["start_date"], x["end_date"]))
+    total, covered_to = 0, ""
+    for x in cands:
+        if x["start_date"] <= covered_to:  # chồng lên khoảng đã cộng → bỏ qua
+            continue
+        if x.get("revenue_vnd") is None:
+            return None
+        total += int(x["revenue_vnd"])
+        covered_to = x["end_date"]
+    return total
 
 
 def _map_params(raw: Any) -> dict | None:
@@ -134,9 +176,16 @@ def _map_params(raw: Any) -> dict | None:
     if "annual_threshold_vnd" not in q and raw.get("threshold_vnd") is not None:
         q["annual_threshold_vnd"] = int(raw["threshold_vnd"])
     if "sectors" not in q and isinstance(raw.get("rates"), dict):
-        q["sectors"] = [{"code": code, "vat_rate": r.get("vat", 0), "pit_rate": r.get("pit_revenue", 0)}
+        q["sectors"] = [{"code": code, "vat_rate": r.get("vat"), "pit_rate": r.get("pit_revenue")}
                         for code, r in raw["rates"].items()]
+    # Tham số v2 (tax-parameter.schema.v2.ts)
+    if "annual_threshold_vnd" not in q and raw.get("annual_exemption_threshold_vnd") is not None:
+        q["annual_threshold_vnd"] = int(raw["annual_exemption_threshold_vnd"])
+    if "sectors" not in q and isinstance(raw.get("industry_groups"), dict):
+        q["sectors"] = [{"code": code, "vat_rate": g.get("vat_rate"), "pit_rate": g.get("pit_ratio")}
+                        for code, g in raw["industry_groups"].items()]
     return q
+
 
 def _map_profit(raw: Any) -> dict | None:
     """Chuẩn hóa về: revenue_vnd, expense_vnd, profit_vnd, sale_count, pending_expense_count, unsynced_sale_count."""
@@ -150,7 +199,7 @@ def _map_profit(raw: Any) -> dict | None:
         "revenue_vnd": rev,
         "expense_vnd": exp,
         "profit_vnd": int(raw.get("profit_vnd", rev - exp)),
-        "sale_count": int(raw.get("sale_count", 0)),
+        "sale_count": int(raw["sale_count"]) if raw.get("sale_count") is not None else None,
         "pending_expense_count": int(raw.get("pending_expense_count", 0)),
         "unsynced_sale_count": int(raw.get("unsynced_sale_count", 0)),
     }
