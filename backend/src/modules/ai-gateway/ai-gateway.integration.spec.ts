@@ -114,7 +114,8 @@ test('validates and forwards one multipart image at the 5 MiB boundary', async (
   expect((await ocr(imageForm(32, 'image/jpeg'))).status).toBe(422);
   expect((await ocr(imageForm(limit + 1))).status).toBe(422);
   expect(received).toHaveLength(before);
-  expect((await ocr(imageForm(limit))).status).toBe(200);
+  // The Mobile repository uses Dio's default application/octet-stream.
+  expect((await ocr(imageForm(limit, 'application/octet-stream'))).status).toBe(200);
   const forwarded = received.at(-1)!;
   const form = await new Response(new Uint8Array(forwarded.body), {
     headers: { 'content-type': forwarded.contentType! },

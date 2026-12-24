@@ -43,7 +43,9 @@ export class AiGatewayController {
     if (!image?.size || image.size > maxImageBytes) invalid('image', 'An image up to 5 MB is required');
     const type = imageType(image.buffer);
     const declared = image.mimetype === 'image/jpg' ? 'image/jpeg' : image.mimetype;
-    if (!type || type !== declared) invalid('image', 'Expected JPEG, PNG, or WebP image');
+    if (!type || (declared !== 'application/octet-stream' && type !== declared)) {
+      invalid('image', 'Expected JPEG, PNG, or WebP image');
+    }
     const form = new FormData();
     const extension = type.slice('image/'.length);
     form.set('image', new Blob([new Uint8Array(image.buffer)], { type }), `image.${extension}`);
