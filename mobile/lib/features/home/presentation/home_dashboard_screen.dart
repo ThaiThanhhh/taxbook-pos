@@ -314,7 +314,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onTap: () => FocusScope.of(context).unfocus(),
+      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
       child: Scaffold(
         backgroundColor: AppColors.background,
         bottomNavigationBar: widget.showBottomNav
@@ -585,13 +585,10 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 20),
-                            Text(
+                            const SizedBox(height: 16),
+                            const Text(
                               'Truy cập nhanh',
-                              style: AppTypography.bodyMedium.copyWith(
-                                color: AppColors.textPrimary,
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style: AppTypography.titleSmall,
                             ),
                             const SizedBox(height: 12),
                             if (features.isEmpty)
@@ -609,23 +606,8 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
                                 ),
                               )
                             else
-                              GridView.builder(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: features.length,
-                                gridDelegate:
-                                    const SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: 3,
-                                      mainAxisSpacing: 12,
-                                      crossAxisSpacing: 12,
-                                      childAspectRatio: 0.92,
-                                    ),
-                                itemBuilder: (context, index) {
-                                  final item = features[index];
-                                  return _FeatureTile(item: item);
-                                },
-                              ),
-                            const SizedBox(height: 24),
+                              _QuickAccessGrid(features: features),
+                            const SizedBox(height: 20),
                             _RevenueChart(
                               selectedPeriod: _selectedRevenuePeriod,
                               onPeriodChanged: (period) => setState(
@@ -1040,6 +1022,41 @@ class _KpiItem extends StatelessWidget {
   }
 }
 
+class _QuickAccessGrid extends StatelessWidget {
+  const _QuickAccessGrid({required this.features});
+
+  final List<_DashboardFeature> features;
+
+  @override
+  Widget build(BuildContext context) {
+    const columns = 3;
+    final rowCount = (features.length + columns - 1) ~/ columns;
+
+    return Column(
+      children: [
+        for (var row = 0; row < rowCount; row++) ...[
+          if (row > 0) const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var col = 0; col < columns; col++) ...[
+                  if (col > 0) const SizedBox(width: 12),
+                  Expanded(
+                    child: row * columns + col < features.length
+                        ? _FeatureTile(item: features[row * columns + col])
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 class _FeatureTile extends StatelessWidget {
   const _FeatureTile({required this.item});
 
@@ -1056,9 +1073,9 @@ class _FeatureTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: () => unawaited(context.push(item.route)),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.start,
             children: [
               Container(
                 width: 48,
@@ -1069,15 +1086,16 @@ class _FeatureTile extends StatelessWidget {
                 ),
                 child: Icon(item.icon, color: item.color, size: 26),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Text(
                 item.title,
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.textPrimary,
                   fontWeight: FontWeight.w600,
-                  height: 1.2,
+                  height: 1.25,
                 ),
               ),
             ],

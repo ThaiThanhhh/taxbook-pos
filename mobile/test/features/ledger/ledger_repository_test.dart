@@ -350,4 +350,118 @@ void main() {
       ),
     );
   });
+
+  test(
+    'createManualExpense gửi POST /expenses với source MANUAL, vendor và Idempotency-Key',
+    () async {
+      final (repo, adapter) = _build(
+        (_) => _json({'id': 'exp-manual-1', 'confirmed': true}, status: 201),
+      );
+
+      final id = await repo.createManualExpense(
+        date: DateTime(2026, 12, 24),
+        amountVnd: 450000,
+        category: 'Nhập hàng',
+        vendor: 'Đại lý Minh Tâm',
+        idempotencyKey: 'manual-key-1',
+      );
+
+      expect(id, 'exp-manual-1');
+      final request = adapter.lastRequest!;
+      expect(request.method, 'POST');
+      expect(request.path, '/expenses');
+      expect(request.headers['Idempotency-Key'], 'manual-key-1');
+      expect(request.data, {
+        'date': '2026-12-24',
+        'amount_vnd': 450000,
+        'category': 'Nhập hàng',
+        'vendor': 'Đại lý Minh Tâm',
+        'source': 'MANUAL',
+      });
+    },
+  );
+
+  test(
+    'createManualExpense bỏ qua vendor khi rỗng và tự sinh Idempotency-Key',
+    () async {
+      final (repo, adapter) = _build(
+        (_) => _json({'id': 'exp-manual-2', 'confirmed': true}, status: 201),
+      );
+
+      await repo.createManualExpense(
+        date: DateTime(2026, 12, 24),
+        amountVnd: 120000,
+        category: 'Điện / Nước',
+        vendor: '   ',
+      );
+
+      final request = adapter.lastRequest!;
+      final key = request.headers['Idempotency-Key'] as String?;
+      expect(key, isNotNull);
+      expect(key, isNotEmpty);
+      expect(request.data, {
+        'date': '2026-12-24',
+        'amount_vnd': 120000,
+        'category': 'Điện / Nước',
+        'source': 'MANUAL',
+      });
+    },
+  );
+
+  test('createManualExpense từ chối số tiền <= 0 hoặc danh mục rỗng', () async {
+    final (repo, _) = _build((_) => _json({'id': 'exp-x'}, status: 201));
+
+    await expectLater(
+      repo.createManualExpense(
+        date: DateTime(2026, 12, 24),
+        amountVnd: 0,
+        category: 'Nhập hàng',
+      ),
+      throwsA(
+        isA<LedgerException>().having(
+          (e) => e.kind,
+          'kind',
+          LedgerErrorKind.validationFailed,
+        ),
+      ),
+    );
+
+    await expectLater(
+      repo.createManualExpense(
+        date: DateTime(2026, 12, 24),
+        amountVnd: 100000,
+        category: '   ',
+      ),
+      throwsA(
+        isA<LedgerException>().having(
+          (e) => e.kind,
+          'kind',
+          LedgerErrorKind.validationFailed,
+        ),
+      ),
+    );
+  });
+
+  test('createManualExpense xử lý 409 PERIOD_LOCKED', () async {
+    final (repo, _) = _build(
+      (_) => _json({
+        'error': {'code': 'PERIOD_LOCKED', 'message': 'locked'},
+      }, status: 409),
+    );
+
+    await expectLater(
+      repo.createManualExpense(
+        date: DateTime(2026, 12, 24),
+        amountVnd: 200000,
+        category: 'Nhập hàng',
+      ),
+      throwsA(
+        isA<LedgerException>().having(
+          (e) => e.kind,
+          'kind',
+          LedgerErrorKind.periodLocked,
+        ),
+      ),
+    );
+  });
 }

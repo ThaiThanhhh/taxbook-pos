@@ -25,6 +25,11 @@ class TaxReturnDraftScreen extends ConsumerWidget {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         leading: const AppBackButton(),
+        titleSpacing: 4,
+        titleTextStyle: AppTypography.titleSmall.copyWith(
+          fontSize: 19,
+          color: AppColors.onPrimary,
+        ),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         title: const Text('Tờ khai & Chốt kỳ'),

@@ -136,6 +136,11 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(),
+        titleSpacing: 4,
+        titleTextStyle: AppTypography.titleSmall.copyWith(
+          fontSize: 19,
+          color: AppColors.onPrimary,
+        ),
         title: const Text('Sản phẩm bán chạy'),
         actions: [
           IconButton(

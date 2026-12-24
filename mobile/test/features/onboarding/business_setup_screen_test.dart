@@ -59,6 +59,33 @@ void main() {
     // canPop = false (vào thẳng /onboarding) → go(home)
     expect(find.text('Trang chủ'), findsOneWidget);
   });
+
+  testWidgets(
+    'Giới hạn mã số thuế tối đa 13 số và cảnh báo đỏ ngay khi nhập sai',
+    (tester) async {
+      final repository = _MemoryOnboardingRepository();
+      final router = _testRouter();
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(_testApp(router, repository));
+      final taxField = find.byType(TextField).at(1);
+
+      await tester.enterText(taxField, '012345678901234567');
+      await tester.pump();
+      expect(find.text('0123456789012'), findsOneWidget);
+      expect(
+        find.text('Mã số thuế phải gồm đúng 10 hoặc 13 chữ số.'),
+        findsNothing,
+      );
+
+      await tester.enterText(taxField, '012345');
+      await tester.pump();
+      expect(
+        find.text('Mã số thuế phải gồm đúng 10 hoặc 13 chữ số.'),
+        findsOneWidget,
+      );
+    },
+  );
 }
 
 Widget _testApp(GoRouter router, _MemoryOnboardingRepository repository) {

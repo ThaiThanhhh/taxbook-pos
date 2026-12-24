@@ -87,6 +87,11 @@ class _DailyProfitScreenState extends ConsumerState<DailyProfitScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(),
+        titleSpacing: 4,
+        titleTextStyle: AppTypography.titleSmall.copyWith(
+          fontSize: 19,
+          color: AppColors.onPrimary,
+        ),
         title: const Text('Báo cáo ngày'),
         actions: [
           IconButton(

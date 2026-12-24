@@ -153,6 +153,27 @@ void main() {
       expect(router.state.uri.path, AppRoutes.home);
     });
 
+    testWidgets(
+      'bấm nút Back hệ thống ở tab Báo cáo / Sổ thu chi / Thêm sẽ quay về Trang chủ',
+      (t) async {
+        final router = await _pump(t);
+        for (final label in ['Báo cáo', 'Sổ thu chi', 'Thêm']) {
+          await t.tap(
+            find.descendant(
+              of: find.byKey(MainShellScreen.barKey),
+              matching: find.text(label),
+            ),
+          );
+          await t.pumpAndSettle();
+          expect(router.state.uri.path, isNot(AppRoutes.home));
+
+          await t.binding.handlePopRoute();
+          await t.pumpAndSettle();
+          expect(router.state.uri.path, AppRoutes.home);
+        }
+      },
+    );
+
     testWidgets('/pos là toàn màn, không có thanh tab', (t) async {
       final router = await _pump(t);
       router.go(AppRoutes.sales);

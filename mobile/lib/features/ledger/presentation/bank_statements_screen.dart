@@ -177,6 +177,11 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         leading: const AppBackButton(),
+        titleSpacing: 4,
+        titleTextStyle: AppTypography.titleSmall.copyWith(
+          fontSize: 19,
+          color: AppColors.onPrimary,
+        ),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         title: const Text('Sao kê & Đối soát'),

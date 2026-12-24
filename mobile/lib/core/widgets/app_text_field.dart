@@ -72,12 +72,13 @@ class _AppTextFieldState extends State<AppTextField> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (widget.label != null) ...[
-          Text(widget.label!, style: AppTypography.labelLarge),
+          _buildLabel(widget.label!),
           const SizedBox(height: 8),
         ],
         TextField(
           controller: _controller,
           enabled: widget.enabled,
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           keyboardType: digitsOnly
               ? TextInputType.number
               : widget.keyboardType ?? TextInputType.text,
@@ -89,8 +90,10 @@ class _AppTextFieldState extends State<AppTextField> {
           ),
           inputFormatters: [
             if (isMoney) const VndInputFormatter(),
-            if (widget.kind == AppTextFieldKind.taxCode)
+            if (widget.kind == AppTextFieldKind.taxCode) ...[
               FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(13),
+            ],
           ],
           decoration: InputDecoration(
             hintText: widget.hint ?? (isMoney ? '0' : null),
@@ -108,6 +111,25 @@ class _AppTextFieldState extends State<AppTextField> {
         ),
       ],
     );
+  }
+
+  Widget _buildLabel(String label) {
+    if (label.endsWith(' *')) {
+      final base = label.substring(0, label.length - 2);
+      return Text.rich(
+        TextSpan(
+          text: base,
+          style: AppTypography.labelLarge,
+          children: const [
+            TextSpan(
+              text: ' *',
+              style: TextStyle(color: AppColors.error),
+            ),
+          ],
+        ),
+      );
+    }
+    return Text(label, style: AppTypography.labelLarge);
   }
 
   void _handleChange() {
@@ -139,7 +161,8 @@ class _AppTextFieldState extends State<AppTextField> {
         if (parsed == null) return '';
         return MoneyFormat.group(parsed);
       case AppTextFieldKind.taxCode:
-        return raw.replaceAll(RegExp('[^0-9]'), '');
+        final digits = raw.replaceAll(RegExp('[^0-9]'), '');
+        return digits.length > 13 ? digits.substring(0, 13) : digits;
       case AppTextFieldKind.text:
         return raw;
     }

@@ -47,14 +47,22 @@ class MainShellScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: navigationShell,
-      bottomNavigationBar: NavigationBar(
-        key: barKey,
-        backgroundColor: AppColors.surface,
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: _onSelected,
-        destinations: destinations,
+    return PopScope(
+      canPop: navigationShell.currentIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && navigationShell.currentIndex != 0) {
+          navigationShell.goBranch(0);
+        }
+      },
+      child: Scaffold(
+        body: navigationShell,
+        bottomNavigationBar: NavigationBar(
+          key: barKey,
+          backgroundColor: AppColors.surface,
+          selectedIndex: navigationShell.currentIndex,
+          onDestinationSelected: _onSelected,
+          destinations: destinations,
+        ),
       ),
     );
   }

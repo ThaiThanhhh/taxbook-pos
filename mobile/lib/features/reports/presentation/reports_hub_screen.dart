@@ -124,38 +124,14 @@ class ReportsHubScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 20),
-          const Text('Báo cáo & Thuế', style: AppTypography.titleSmall),
+          const Text('Báo cáo & Kê khai', style: AppTypography.titleSmall),
           const SizedBox(height: 12),
           _ReportTileCard(
-            icon: Icons.today_outlined,
-            title: 'Báo cáo lãi / lỗ theo ngày',
+            icon: Icons.edit_note_outlined,
+            title: 'Nhập chi phí tay',
             subtitle:
-                'Xem tổng doanh thu, chi phí, lợi nhuận trong ngày và xuất Text / CSV.',
-            onTap: () => context.push(AppRoutes.dailyProfit),
-          ),
-          const SizedBox(height: 12),
-          _ReportTileCard(
-            icon: Icons.trending_up_outlined,
-            title: 'Sản phẩm bán chạy',
-            subtitle:
-                'Thống kê số lượng bán và doanh thu từng mặt hàng theo khoảng ngày.',
-            onTap: () => context.push(AppRoutes.topProducts),
-          ),
-          const SizedBox(height: 12),
-          _ReportTileCard(
-            icon: Icons.calculate_outlined,
-            title: 'Ước tính thuế HKD',
-            subtitle:
-                'Theo dõi ngưỡng miễn thuế 1 tỷ và so sánh 2 phương pháp tính thuế.',
-            onTap: () => context.push(AppRoutes.tax),
-          ),
-          const SizedBox(height: 12),
-          _ReportTileCard(
-            icon: Icons.description_outlined,
-            title: 'Tờ khai nháp & Chốt kỳ',
-            subtitle:
-                'Xem số liệu tờ khai nháp (PDF/XLSX) và xác nhận chốt kỳ thuế.',
-            onTap: () => context.push(AppRoutes.taxReturnDraft),
+                'Ghi nhận trực tiếp khoản chi phí không qua quét hóa đơn vào sổ chi phí.',
+            onTap: () => context.push(AppRoutes.manualExpense),
           ),
         ],
       ),
