@@ -34,6 +34,10 @@ Cả ba route kiểm JWT bằng `LedgerAuthGuard` trước khi chuyển nguyên 
 
 Kiểm thử qua AI thật trên máy Thành trả HTTP 200 cho thuế kỳ, câu hỏi gần ngưỡng, nhắc hạn, gợi ý và OCR ảnh mờ `LOW_QUALITY`. JWT hộ khác nhận `NO_DATA` khi hỏi hạn kê khai. Thiếu JWT nhận 401. Jest Gateway kiểm cả JWT sai, từ chối household trong payload, giữ JSON 422 của upstream, file quá giới hạn và hai timeout.
 
+Flutter chạy đạt 17 test repository và màn hình trợ lý/OCR hiện có. Ca riêng dùng `AssistantRepository` và JWT OWNER thật qua NestJS và AI của Thành trả 200 cho cả hỏi hạn và OCR. Khi chạy cùng bộ test Flutter, ca gọi LAN đã rơi vào fallback ở lượt đầu. Deadline phía Mobile cần được kiểm lại trên thiết bị.
+
+PR #92 đã nhận các commit Backend. GitHub báo `DIRTY` do xung đột với nhánh đích ở workflow Mobile và các file DB, sync, test hóa đơn của Mobile. Chưa có check run trên SHA mới. Build NestJS, OpenAPI lint, 4 test Gateway, 51 test Ledger/Tax và fixture kiểm trực tiếp trên PostgreSQL đều đã chạy cục bộ.
+
 ## Review PR #97
 
 - Ba mapping Reports khớp contract và bằng chứng UAT-14. Chưa đề nghị approve toàn PR. Các kiểm tra GitHub của PR xanh, job Python chạy suite ở `tests/`, không xác nhận số 148 của `ai/tests/`. Môi trường Windows cục bộ chạy AI suite được 147 pass và 1 fail OCR khi thiếu Tesseract. Kiểm thử OCR trực tiếp qua máy Thành cho HTTP 200 `LOW_QUALITY`.
