@@ -115,6 +115,9 @@ jobs:
       - name: Build Backend
         run: npm run build
 
+      - name: Run Reports demo integration against PostgreSQL sandbox
+        run: npm run test:reports:postgres
+
       - name: Run Auth SQL constraints
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
