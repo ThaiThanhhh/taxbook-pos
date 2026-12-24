@@ -63,7 +63,7 @@ def test_khong_token_401():
 
 
 def test_sai_token_401():
-    s, js, t = goi("GET", "/ledger", token="token.sai.hoan.toan")
+    s, js, t = goi("GET", "/ledger", token="token-gia-de-test")
     kiem_tra_khuon(s, js, t, {401}, "UNAUTHENTICATED")
 
 
