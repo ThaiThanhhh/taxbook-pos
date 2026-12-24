@@ -322,6 +322,11 @@ class LedgerAssistantService:
         cf = ds.cashflow(s.start, s.end)
         if cf is None:
             return {"status": "NO_DATA", "answer": f"Chưa có tiền vào/ra {scope.label}.", "sources": [src]}
+        if "total" in cf:  # backend thật: chỉ có tổng, không tách tiền mặt / chuyển khoản
+            t = cf["total"]
+            answer = (f"Dòng tiền {scope.label}: Tiền vào {vnd(t['in_vnd'])}, ra {vnd(t['out_vnd'])}, "
+                      f"chênh lệch {vnd(t['net_vnd'])}.")
+            return {"status": "ANSWERED", "answer": answer, "sources": [src]}
         c, b = cf["cash"], cf["bank"]
         answer = (f"Dòng tiền {scope.label}: Tiền mặt vào {vnd(c['in_vnd'])}, ra {vnd(c['out_vnd'])}, "
                   f"dư {vnd(c['net_vnd'])}. Chuyển khoản vào {vnd(b['in_vnd'])}, ra {vnd(b['out_vnd'])}, "
