@@ -81,6 +81,7 @@ jobs:
             migrations/012_auth.sql
             migrations/013_auth_firebase.sql
             migrations/014_auth_registration_households.sql
+            migrations/015_sales_accounting_config_backfill.sql
           )
 
           for file in "${files[@]}"; do
