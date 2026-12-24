@@ -50,12 +50,16 @@ test('draft export rows include source/version, industry, expense and already-de
   assert.ok(rows.some(row => row[0] === 'STATUS' && row[2] === 'Official' && row[3] === 'false'));
 });
 
-test('legacy sandbox result automatically selects its BA v2 revenue bracket for draft forms', () => {
+test('legacy sandbox result does not infer a YTD bracket or tax history from period revenue', () => {
   const legacy = data({ revenue_vnd: 800_000_000, calculation: {
     method: 'RATIO_REVENUE', vat_vnd: 0, pit_vnd: 0,
-  } });
-  const forms = taxDraftExportRows(legacy).filter(row => row[0] === 'FORM').map(row => row[1]);
-  assert.deepEqual(forms, ['01/TKN-CNKD', 'S1a-HKD', '01/BK-STK']);
+  }, draft_input: undefined });
+  const rows = taxDraftExportRows(legacy);
+  assert.deepEqual(rows.filter(row => row[0] === 'FORM').map(row => row[1]), ['01/BK-STK']);
+  for (const label of ['Doanh thu lũy kế', 'GTGT đã khai', 'TNCN đã khai']) {
+    assert.deepEqual(rows.find(row => row[2] === label)?.slice(3, 5), ['Chưa xác định', '']);
+  }
+  assert.equal(rows.find(row => row[2] === 'Tổng thuế dự thảo')?.[4], 0);
 });
 
 test('CSV is UTF-8 with BOM, preserves Vietnamese and escapes commas, quotes and newlines', () => {
@@ -94,6 +98,14 @@ test('empty draft data still exports a clearly labeled document', () => {
   assert.match(csv, /BẢN NHÁP/);
   assert.match(csv, /Chưa xác định/);
   assert.ok(taxDraftExportRows(empty).length >= 10);
+});
+
+test('draft export distinguishes missing PIT from an explicit zero VAT', () => {
+  const rows = taxDraftExportRows(data({
+    calculation: { vat_vnd: 0, pit_vnd: null },
+  }));
+  assert.equal(rows.find(row => row[2] === 'GTGT dự thảo còn phải nộp')?.[4], 0);
+  assert.deepEqual(rows.find(row => row[2] === 'Tổng thuế dự thảo')?.slice(3, 5), ['Chưa xác định', '']);
 });
 
 test('large draft exports handle all bounded rows', () => {
