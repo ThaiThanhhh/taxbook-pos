@@ -81,10 +81,10 @@ Authorization: Bearer <JWT>
 ```
 
 ```json
-{"items":[{"date":"2026-12-20","inflow_vnd":1000,"outflow_vnd":450}]}
+{"items":[{"date":"2026-12-20","inflow_vnd":1000,"outflow_vnd":200}]}
 ```
 
-Các ý nghĩa của ngày, phân bổ discount và tiền expense được ghi rõ là giả định demo trong `src/modules/reports/README.md`; cần BA duyệt trước khi dùng kết quả ngoài sandbox.
+Cashflow mới chỉ tính bút toán tiền mặt và ngân hàng đã ghi sổ. Fixture UAT-14 giữ nguyên. Kết quả cũ 450 ₫ có thêm 250 ₫ chi phí thuần chưa có bút toán thanh toán; kết quả hiện tại là 200 ₫. Daily Profit vẫn tính lợi nhuận 550 ₫. Xem `src/modules/reports/README.md`.
 
 ## 4. Trợ lý AI đọc Reports
 
