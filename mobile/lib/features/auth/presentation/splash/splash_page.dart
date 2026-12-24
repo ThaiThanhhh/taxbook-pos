@@ -18,14 +18,13 @@ class SplashPage extends ConsumerWidget {
   static const Key retryKey = ValueKey('splash-retry');
   static const Key loadingKey = ValueKey('splash-loading');
 
-  static const String appName = 'bán là có sổ';
+  static const String appName = 'Bán Là Có Sổ';
   static const String tagline = 'Bán xong là có sổ, có thuế';
   static const String errorText =
       'Chưa mở được sổ của bạn. Bạn bấm Thử lại nhé.';
 
-  /// Logo cách đỉnh 300dp trên khung 390×844; màn thấp hơn thì co theo tỉ lệ.
-  static const double _designHeight = 844;
-  static const double _logoTop = 300;
+  /// Logo asset dùng chung với màn chào mừng và trang chủ.
+  static const String logoAsset = 'assets/images/taxbook_logo.png';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -39,33 +38,43 @@ class SplashPage extends ConsumerWidget {
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, box) {
-              final top = box.maxHeight * _logoTop / _designHeight;
               return Column(
                 children: [
-                  SizedBox(height: top.clamp(24, _logoTop)),
-                  const _Logo(),
-                  const SizedBox(height: 24),
-                  Text(
-                    appName,
-                    style: AppTypography.headlineLarge.copyWith(
-                      color: AppColors.onPrimary,
+                  // Khối logo + tên + tagline nằm giữa màn hình; thanh
+                  // loading / nút thử lại và phiên bản neo đáy.
+                  Expanded(
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const _Logo(),
+                          const SizedBox(height: 24),
+                          Text(
+                            appName,
+                            textAlign: TextAlign.center,
+                            style: AppTypography.headlineLarge.copyWith(
+                              color: AppColors.onPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            tagline,
+                            textAlign: TextAlign.center,
+                            style: AppTypography.bodyMedium.copyWith(
+                              color: AppColors.onPrimary.withValues(alpha: 0.7),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    tagline,
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.onPrimary.withValues(alpha: 0.7),
-                    ),
-                  ),
-                  const SizedBox(height: 40),
                   if (failed)
                     _RetryBlock(
                       onRetry: () => ref.invalidate(authControllerProvider),
                     )
                   else
                     const _LoadingBar(),
-                  const Spacer(),
+                  const SizedBox(height: 24),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 24),
                     child: Text(
@@ -85,14 +94,14 @@ class SplashPage extends ConsumerWidget {
   }
 }
 
-/// Ô vuông bo 24, nền trắng, hình sổ + dấu tích màu primary.
+/// Ô vuông bo 24, nền trắng, logo PNG thật; lỗi tải → icon sổ + dấu tích.
 class _Logo extends StatelessWidget {
   const _Logo();
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Logo bán là có sổ',
+      label: 'Logo Bán Là Có Sổ',
       excludeSemantics: true,
       child: Container(
         width: 96,
@@ -101,26 +110,33 @@ class _Logo extends StatelessWidget {
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(24),
         ),
-        child: const Stack(
-          alignment: Alignment.center,
-          children: [
-            Icon(Icons.menu_book_rounded, size: 52, color: AppColors.primary),
-            Positioned(
-              right: 22,
-              bottom: 20,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.check_circle,
-                  size: 24,
-                  color: AppColors.primary,
+        clipBehavior: Clip.antiAlias,
+        child: Image.asset(
+          SplashPage.logoAsset,
+          width: 96,
+          height: 96,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) => const Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(Icons.menu_book_rounded, size: 52, color: AppColors.primary),
+              Positioned(
+                right: 22,
+                bottom: 20,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.check_circle,
+                    size: 24,
+                    color: AppColors.primary,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -48,6 +48,11 @@ final class AuthRepositoryImpl implements AuthRepository {
     );
   });
 
+  /// Máy chủ chưa có API kiểm PIN riêng cho đăng nhập: số chưa đăng ký sẽ bị
+  /// từ chối ở bước xin mã (`PHONE_NOT_FOUND`), PIN được kiểm lúc xác nhận mã.
+  @override
+  Future<void> checkLogin({required String phone, required String pin}) async {}
+
   /// POST /auth/register. Gửi số, họ tên, MST (nếu có) và thời điểm đồng ý
   /// điều khoản (UTC). Phản hồi cùng khung với xác nhận mã.
   @override

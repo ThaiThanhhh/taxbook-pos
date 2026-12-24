@@ -21,8 +21,14 @@ class Dt13App extends ConsumerWidget {
       themeMode: ThemeMode.light,
       routerConfig: router,
       // F12: gửi outbox khi có mạng lại / app quay lại / vừa lưu đơn.
-      builder: (context, child) =>
-          SyncLifecycleHost(child: child ?? const SizedBox.shrink()),
+      // Chạm vùng trống ở BẤT KỲ màn nào thì ẩn bàn phím. `translucent` để
+      // vùng trống nhận chạm; nút/ô nhập nằm sâu hơn nên thắng cuộc đua cử
+      // chỉ, còn kéo cuộn thắng chạm nên không bị ảnh hưởng.
+      builder: (context, child) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+        child: SyncLifecycleHost(child: child ?? const SizedBox.shrink()),
+      ),
     );
   }
 }

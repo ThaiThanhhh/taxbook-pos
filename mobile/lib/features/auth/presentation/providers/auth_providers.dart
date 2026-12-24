@@ -19,6 +19,7 @@ import 'package:dt13_pos/features/auth/domain/repositories/otp_guard_store.dart'
 import 'package:dt13_pos/features/auth/domain/repositories/session_store.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/change_phone.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/change_pin.dart';
+import 'package:dt13_pos/features/auth/domain/usecases/check_login.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/logout.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/refresh_session.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/register.dart';
@@ -94,6 +95,10 @@ final splashMinDurationProvider = Provider<Duration>(
 
 final requestOtpProvider = Provider<RequestOtp>(
   (ref) => RequestOtp(ref.watch(authRepositoryProvider)),
+);
+
+final checkLoginProvider = Provider<CheckLogin>(
+  (ref) => CheckLogin(ref.watch(authRepositoryProvider)),
 );
 
 final verifyOtpProvider = Provider<VerifyOtp>(

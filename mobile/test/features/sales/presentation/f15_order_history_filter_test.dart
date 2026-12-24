@@ -3,12 +3,15 @@ import 'package:dt13_pos/core/db/app_database.dart';
 import 'package:dt13_pos/core/db/db_values.dart';
 import 'package:dt13_pos/core/db/outbox_summary_provider.dart';
 import 'package:dt13_pos/core/network/network_status_provider.dart';
+import 'package:dt13_pos/core/ports/clock.dart';
 import 'package:dt13_pos/core/ports/order_history_dao.dart';
 import 'package:dt13_pos/core/ports/outbox_summary.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
+import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/sales/data/drift_order_history_dao.dart';
 import 'package:dt13_pos/features/sales/presentation/order_history_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_history_screen.dart';
+import 'package:dt13_pos/features/sales/presentation/widgets/order_history_filter_dialog.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -255,54 +258,140 @@ void main() {
     });
   });
 
-  testWidgets(
-    'F15: bất hợp lệ không truy vấn, khoảng ngày và chip về trang đầu',
-    (tester) async {
-      final dao = _RecordingDao(
-        respond: (_) => const OrderHistoryPage(entries: [], hasMore: true),
-      );
-      await _pumpHistory(tester, dao);
-      await tester.tap(find.text('Trang sau'));
-      await tester.pumpAndSettle();
-      expect(dao.calls.last.offset, 30);
+  group('F15: lọc theo thời gian', () {
+    // 14/11/2026 10:00 giờ VN.
+    final fixedNow = DateTime.utc(2026, 11, 14, 3);
 
+    Future<_RecordingDao> openFilter(WidgetTester tester) async {
+      final dao = _RecordingDao();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            orderHistoryDaoProvider.overrideWithValue(dao),
+            clockProvider.overrideWithValue(_FixedClock(fixedNow)),
+            networkOnlineProvider.overrideWith((ref) => Stream.value(false)),
+            outboxSummaryProvider.overrideWith(
+              (ref) => Stream.value(OutboxSummary.empty),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            home: const SalesHistoryScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Bộ lọc'));
       await tester.pumpAndSettle();
-      final dialog = find.byType(AlertDialog);
-      final dates = find.descendant(
-        of: dialog,
-        matching: find.byType(TextField),
-      );
-      final apply = find.text('Áp dụng');
-      await tester.enterText(dates.first, '31/11/2026');
-      await tester.tap(apply);
-      await tester.pumpAndSettle();
-      expect(find.text('Nhập ngày dạng dd/mm/yyyy.'), findsOneWidget);
-      expect(dao.calls, hasLength(2));
+      return dao;
+    }
 
-      await tester.enterText(dates.first, '14/11/2026');
-      await tester.enterText(dates.last, '14/11/2026');
+    Future<void> apply(WidgetTester tester) async {
+      final button = find.text('Áp dụng');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pickDay(WidgetTester tester, Key field, String day) async {
+      await tester.ensureVisible(find.byKey(field));
+      await tester.tap(find.byKey(field));
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await tester.tap(find.text(day));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('có đủ 4 lựa chọn: 7 ngày, 30 ngày, 1 tháng, Tùy chỉnh', (
+      tester,
+    ) async {
+      await openFilter(tester);
+      for (final label in ['7 ngày', '30 ngày', '1 tháng', 'Tùy chỉnh']) {
+        expect(find.text(label), findsOneWidget);
+      }
+    });
+
+    testWidgets('7 ngày = 6 ngày trước đến hôm nay', (tester) async {
+      final dao = await openFilter(tester);
+      await tester.tap(find.text('7 ngày'));
+      await tester.pump();
+      await apply(tester);
+      final options = dao.calls.last.filter.options;
+      expect(options.fromVn, DateTime.utc(2026, 11, 8));
+      expect(options.throughVn, DateTime.utc(2026, 11, 14));
+    });
+
+    testWidgets('30 ngày = 29 ngày trước đến hôm nay', (tester) async {
+      final dao = await openFilter(tester);
+      await tester.tap(find.text('30 ngày'));
+      await tester.pump();
+      await apply(tester);
+      final options = dao.calls.last.filter.options;
+      expect(options.fromVn, DateTime.utc(2026, 10, 16));
+      expect(options.throughVn, DateTime.utc(2026, 11, 14));
+    });
+
+    testWidgets('1 tháng = từ ngày 1 của tháng này đến hôm nay', (
+      tester,
+    ) async {
+      final dao = await openFilter(tester);
+      await tester.tap(find.text('1 tháng'));
+      await tester.pump();
+      await apply(tester);
+      final options = dao.calls.last.filter.options;
+      expect(options.fromVn, DateTime.utc(2026, 11));
+      expect(options.throughVn, DateTime.utc(2026, 11, 14));
+    });
+
+    testWidgets('Tùy chỉnh: bấm ô ngày mở lịch, chọn xong áp dụng', (
+      tester,
+    ) async {
+      final dao = await openFilter(tester);
+      await tester.tap(find.text('Tùy chỉnh'));
+      await tester.pump();
+
+      await pickDay(tester, OrderHistoryFilterDialog.startKey, '10');
+      await pickDay(tester, OrderHistoryFilterDialog.endKey, '12');
+
+      await apply(tester);
+      final options = dao.calls.last.filter.options;
+      expect(options.fromVn, DateTime.utc(2026, 11, 10));
+      expect(options.throughVn, DateTime.utc(2026, 11, 12));
+    });
+
+    testWidgets('đổi ngày bắt đầu sau ngày kết thúc → kéo ngày kết thúc theo', (
+      tester,
+    ) async {
+      final dao = await openFilter(tester);
+      await tester.tap(find.text('Tùy chỉnh'));
+      await tester.pump();
+
+      await pickDay(tester, OrderHistoryFilterDialog.endKey, '5');
+      await pickDay(tester, OrderHistoryFilterDialog.startKey, '12');
+
+      await apply(tester);
+      final options = dao.calls.last.filter.options;
+      expect(options.fromVn, DateTime.utc(2026, 11, 12));
+      expect(options.throughVn!.isBefore(options.fromVn!), isFalse);
+    });
+
+    testWidgets('lọc xong về trang đầu và giữ trạng thái Chờ gửi', (
+      tester,
+    ) async {
+      final dao = await openFilter(tester);
+      await tester.tap(find.text('7 ngày'));
       final waiting = find.descendant(
-        of: dialog,
+        of: find.byType(AlertDialog),
         matching: find.text('Chờ gửi'),
       );
       await tester.ensureVisible(waiting);
       await tester.tap(waiting);
-      await tester.tap(apply);
-      await tester.pumpAndSettle();
-      expect(dialog, findsNothing);
-      expect(dao.calls, hasLength(3));
-      expect(dao.calls.last, (
-        limit: 30,
-        offset: 0,
-        filter: _filter(
-          day: DateTime.utc(2026, 11, 14),
-          status: OrderHistoryStatus.waiting,
-        ),
-      ));
-    },
-  );
-
+      await apply(tester);
+      expect(dao.calls.last.offset, 0);
+      expect(dao.calls.last.filter.options.status, OrderHistoryStatus.waiting);
+    });
+  });
   testWidgets('f15_empty: widget có Xóa lọc và hiện lại năm đơn', (
     tester,
   ) async {
@@ -342,4 +431,13 @@ void main() {
     }
     expect(recording.calls.map((call) => call.filter.code), ['', 'zzzz', '']);
   });
+}
+
+class _FixedClock implements Clock {
+  const _FixedClock(this.value);
+
+  final DateTime value;
+
+  @override
+  DateTime nowUtc() => value;
 }

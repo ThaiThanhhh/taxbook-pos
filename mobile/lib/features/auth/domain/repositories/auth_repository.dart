@@ -42,6 +42,11 @@ abstract interface class AuthRepository {
     required String otp,
   });
 
+  /// Kiểm SĐT + PIN TRƯỚC khi gửi mã đăng nhập. Ném `PhoneNotFound` nếu số
+  /// chưa có tài khoản, `PinInvalid` nếu PIN sai. Màn đăng nhập gộp hai lỗi
+  /// này thành một câu để không lộ số nào đã đăng ký.
+  Future<void> checkLogin({required String phone, required String pin});
+
   /// Đăng ký chủ hộ mới SAU KHI [phone] đã xác nhận mã. [verificationToken]
   /// là token của lần xác nhận đó (máy chủ dùng để biết số đã được xác minh).
   /// Ném `PhoneExists` nếu số đã có tài khoản.

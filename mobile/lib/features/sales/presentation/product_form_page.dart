@@ -23,7 +23,7 @@ enum _Phase { loading, empty, error, ready }
 
 /// Thêm hoặc sửa sản phẩm (M-21). Lưu SQLite, dùng được khi mất mạng.
 ///
-/// [productId] null = thêm mới. Có id = nạp sẵn. Ẩn món cần xác nhận.
+/// [productId] null = thêm mới. Có id = nạp sẵn. Xóa món cần xác nhận.
 class ProductFormPage extends ConsumerStatefulWidget {
   const ProductFormPage({this.productId, this.store, this.ids, super.key});
 
@@ -37,9 +37,9 @@ class ProductFormPage extends ConsumerStatefulWidget {
   static const Key barcodeFieldKey = ValueKey('product-barcode');
   static const Key priceKey = ValueKey('product-price');
   static const Key saveButtonKey = ValueKey('product-save');
-  static const Key hideButtonKey = ValueKey('product-hide');
-  static const Key hideConfirmKey = ValueKey('product-hide-confirm');
-  static const Key hideCancelKey = ValueKey('product-hide-cancel');
+  static const Key deleteButtonKey = ValueKey('product-delete');
+  static const Key deleteConfirmKey = ValueKey('product-delete-confirm');
+  static const Key deleteCancelKey = ValueKey('product-delete-cancel');
 
   static const String createTitle = 'Thêm sản phẩm';
   static const String editTitle = 'Sửa sản phẩm';
@@ -48,8 +48,8 @@ class ProductFormPage extends ConsumerStatefulWidget {
   static const String errorMessage = 'Không đọc được sản phẩm trên máy.';
   static const String savedMessage = 'Đã lưu trên máy.';
   static const String saveFailedMessage = 'Chưa lưu được. Bấm Lưu để thử lại.';
-  static const String hiddenMessage = 'Đã ẩn. Món không còn trên màn bán.';
-  static const String hideFailedMessage = 'Chưa ẩn được. Bấm lại để thử.';
+  static const String deletedMessage = 'Đã xóa sản phẩm.';
+  static const String deleteFailedMessage = 'Chưa xóa được. Bấm lại để thử.';
   static const String hiddenNote = 'Đang ẩn — không hiện trên màn bán.';
 
   @override
@@ -260,22 +260,22 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
     _loadedUnit = _unit;
   }
 
-  Future<void> _confirmHide() async {
+  Future<void> _confirmDelete() async {
     final id = widget.productId;
-    if (id == null || !_active || _saving) return;
+    if (id == null || _saving) return;
     final name = _name.text.trim().isEmpty ? 'Sản phẩm này' : _name.text.trim();
     final dirtyNote = _dirty ? ' Thay đổi chưa lưu sẽ không được giữ.' : '';
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Ẩn sản phẩm?'),
+        title: const Text('Xóa sản phẩm?'),
         content: Text(
-          '«$name» sẽ không hiện trên màn bán. Đơn cũ vẫn giữ tên và giá lúc bán.$dirtyNote',
+          '«$name» sẽ bị xóa khỏi danh sách sản phẩm. Đơn cũ vẫn giữ tên và giá lúc bán.$dirtyNote',
           style: AppTypography.bodyLarge,
         ),
         actions: [
           TextButton(
-            key: ProductFormPage.hideCancelKey,
+            key: ProductFormPage.deleteCancelKey,
             style: TextButton.styleFrom(
               minimumSize: const Size(
                 AppSpacing.minTapTarget,
@@ -284,10 +284,10 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
               textStyle: AppTypography.button,
             ),
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Để sau'),
+            child: const Text('Hủy'),
           ),
           TextButton(
-            key: ProductFormPage.hideConfirmKey,
+            key: ProductFormPage.deleteConfirmKey,
             style: TextButton.styleFrom(
               minimumSize: const Size(
                 AppSpacing.minTapTarget,
@@ -297,7 +297,7 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
               textStyle: AppTypography.button,
             ),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Ẩn'),
+            child: const Text('Xóa'),
           ),
         ],
       ),
@@ -305,12 +305,12 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
     if (ok != true || !mounted) return;
     setState(() => _saving = true);
     try {
-      await _store.hide(id);
+      await _store.delete(id);
     } catch (error, stackTrace) {
-      AppLogger.e('Không ẩn được sản phẩm', error: error, stackTrace: stackTrace);
+      AppLogger.e('Không xóa được sản phẩm', error: error, stackTrace: stackTrace);
       if (!mounted) return;
       setState(() => _saving = false);
-      _snack(ProductFormPage.hideFailedMessage);
+      _snack(ProductFormPage.deleteFailedMessage);
       return;
     }
     if (!mounted) return;
@@ -319,7 +319,7 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
       _saving = false;
       _active = false;
     });
-    _snack(ProductFormPage.hiddenMessage);
+    _snack(ProductFormPage.deletedMessage);
     if (Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
 
@@ -430,11 +430,11 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
                   ),
                 ),
               ],
-              if (_isEdit && _active) ...[
+              if (_isEdit) ...[
                 const SizedBox(height: 16),
                 OutlinedButton(
-                  key: ProductFormPage.hideButtonKey,
-                  onPressed: _saving ? null : () => unawaited(_confirmHide()),
+                  key: ProductFormPage.deleteButtonKey,
+                  onPressed: _saving ? null : () => unawaited(_confirmDelete()),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(
                       double.infinity,
@@ -443,7 +443,7 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
                     foregroundColor: AppColors.error,
                     textStyle: AppTypography.button,
                   ),
-                  child: const Text('Ẩn sản phẩm'),
+                  child: const Text('Xóa sản phẩm'),
                 ),
               ],
             ],

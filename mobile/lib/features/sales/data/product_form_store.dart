@@ -63,5 +63,5 @@ final class RepositoryProductFormStore implements ProductFormStore {
   }
 
   @override
-  Future<void> hide(String id) => _repository.hideProduct(id);
+  Future<void> delete(String id) => _repository.deleteProduct(id);
 }

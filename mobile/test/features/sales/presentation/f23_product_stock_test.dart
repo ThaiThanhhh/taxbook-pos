@@ -55,6 +55,13 @@ final class _MemStock implements DayStockStore {
       );
     }
   }
+
+  @override
+  Future<void> removeProduct(String productId) async {
+    for (final map in days.values) {
+      map.remove(productId);
+    }
+  }
 }
 
 final class _Catalog implements ProductCatalog {

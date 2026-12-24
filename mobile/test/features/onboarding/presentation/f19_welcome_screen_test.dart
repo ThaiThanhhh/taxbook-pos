@@ -106,9 +106,11 @@ void main() {
 
       expect(find.text('Chào mừng bạn!'), findsOneWidget);
       expect(find.textContaining('3 phút thiết lập'), findsOneWidget);
-      expect(find.text('Bán được ngay khi mất mạng'), findsOneWidget);
-      expect(find.text('Hóa đơn tự cấp số'), findsOneWidget);
-      expect(find.text('Thuế tính sẵn, không lo sai'), findsOneWidget);
+      // 4 bước thiết lập.
+      expect(find.text('Nhập thông tin chủ hộ'), findsOneWidget);
+      expect(find.text('Chọn ngành hàng kinh doanh'), findsOneWidget);
+      expect(find.text('Thêm sản phẩm / dịch vụ đầu tiên'), findsOneWidget);
+      expect(find.text('Bắt đầu bán hàng'), findsOneWidget);
       expect(find.byKey(WelcomeScreen.ctaKey), findsOneWidget);
       expect(find.byKey(WelcomeScreen.skipKey), findsOneWidget);
     });
@@ -129,7 +131,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(WelcomeScreen.skipKey),
-          matching: find.text('Bỏ qua — tôi tự điền sau'),
+          matching: find.text('Thiết lập sau'),
         ),
         findsOneWidget,
       );
@@ -201,13 +203,11 @@ void main() {
       expect(find.text('home'), findsOneWidget);
     });
 
-    testWidgets('benefit_rows_have_success_check_icon', (tester) async {
+    testWidgets('co_dung_4_buoc_danh_so', (tester) async {
       await _pump(tester, _FakePrefs());
-      // 3 benefit rows + hero check badge = ≥ 3 check icons
-      expect(
-        find.byWidgetPredicate((w) => w is Icon && w.icon == Icons.check),
-        findsAtLeast(3),
-      );
+      for (final n in ['1', '2', '3', '4']) {
+        expect(find.text(n), findsOneWidget);
+      }
     });
 
     testWidgets('hero_bubble_text_is_present', (tester) async {

@@ -127,6 +127,18 @@ class FakeAuthRepository implements AuthRepository {
     );
   }
 
+  /// Số chưa đăng ký → [PhoneNotFound]. Sai PIN →
+  /// [PinInvalid] (tài khoản chưa đặt PIN dùng [fakePin]).
+  @override
+  Future<void> checkLogin({required String phone, required String pin}) async {
+    await _ready;
+    final account = _accounts[phone];
+    if (account == null) throw const PhoneNotFound();
+    if (pinOf(phone) != pin) {
+      throw const PinInvalid(attemptsLeft: 0);
+    }
+  }
+
   /// Xác nhận mã KHÔNG tạo tài khoản: số mới chỉ thật sự có tài khoản sau
   /// [register] (giống máy chủ thật).
   @override

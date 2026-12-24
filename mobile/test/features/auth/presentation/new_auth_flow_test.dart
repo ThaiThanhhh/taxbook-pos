@@ -42,13 +42,6 @@ Future<void> _focus(WidgetTester tester, String key) async {
   await tester.pump();
 }
 
-/// Cuộn đến widget rồi tap — tránh "widget off-screen" khi form dài.
-Future<void> _scrollAndTap(WidgetTester tester, Finder f) async {
-  await tester.ensureVisible(f);
-  await tester.pump();
-  await tester.tap(f);
-}
-
 void main() {
   group('LoginPage: SĐT + PIN 1 lần', () {
     testWidgets('bố cục: tiêu đề, nhãn PIN, 6 ô PIN, phím xác nhận', (
@@ -56,6 +49,7 @@ void main() {
     ) async {
       final h = LoginHarness();
       h.repo.seedRegistered(_phone, setupDone: true);
+      h.repo.seedPin(_phone, _pin);
       await pumpLoginApp(tester, h, location: AppRoutes.authLogin, full: true);
 
       expect(find.text('Đăng nhập'), findsOneWidget);
@@ -82,6 +76,7 @@ void main() {
     ) async {
       final h = LoginHarness();
       h.repo.seedRegistered(_phone, setupDone: true);
+      h.repo.seedPin(_phone, _pin);
       await pumpLoginApp(tester, h, location: AppRoutes.authLogin, full: true);
 
       await tapKeys(tester, _phone);
@@ -100,6 +95,7 @@ void main() {
     ) async {
       final h = LoginHarness();
       h.repo.seedRegistered(_phone, setupDone: true);
+      h.repo.seedPin(_phone, _pin);
       await h.localPins.saveHash(_phone, PinHasher.hash(_pin));
       await pumpLoginApp(tester, h, location: AppRoutes.authLogin, full: true);
 
@@ -108,17 +104,62 @@ void main() {
       await tapKeys(tester, '975319'); // sai PIN
       await _tapAction(tester);
 
-      expect(find.text('Mã PIN không đúng'), findsOneWidget);
+      expect(find.text('Chưa có tài khoản hoặc sai mã PIN'), findsOneWidget);
       expect(h.repo.requests, 0);
       expect(h.errorHaptics, 1);
       await unmount(tester);
     });
 
+    testWidgets(
+      'SĐT chưa đăng ký + PIN bất kỳ → ở lại màn, báo lỗi, không OTP',
+      (tester) async {
+        final h = LoginHarness();
+        await pumpLoginApp(
+          tester,
+          h,
+          location: AppRoutes.authLogin,
+          full: true,
+        );
+
+        await tapKeys(tester, '0987654321');
+        await _focus(tester, 'login-pin-boxes');
+        await tapKeys(tester, _pin);
+        await _tapAction(tester);
+        await _settle(tester);
+
+        expect(find.text('Chưa có tài khoản hoặc sai mã PIN'), findsOneWidget);
+        expect(h.repo.requests, 0, reason: 'không gửi OTP');
+        expect(find.text('Nhập mã xác nhận'), findsNothing);
+        expect(find.text('AUTH_REGISTER'), findsNothing);
+        await unmount(tester);
+      },
+    );
+
+    testWidgets('SĐT đã đăng ký nhưng sai PIN → cùng thông báo, không OTP', (
+      tester,
+    ) async {
+      final h = LoginHarness();
+      h.repo.seedRegistered(_phone, setupDone: true);
+      h.repo.seedPin(_phone, _pin);
+      h.repo.seedPin(_phone, '246810');
+      await pumpLoginApp(tester, h, location: AppRoutes.authLogin, full: true);
+
+      await tapKeys(tester, _phone);
+      await _focus(tester, 'login-pin-boxes');
+      await tapKeys(tester, _pin);
+      await _tapAction(tester);
+      await _settle(tester);
+
+      expect(find.text('Chưa có tài khoản hoặc sai mã PIN'), findsOneWidget);
+      expect(h.repo.requests, 0);
+      await unmount(tester);
+    });
     testWidgets('máy chưa lưu hash + OTP đúng → lưu hash, vào /home', (
       tester,
     ) async {
       final h = LoginHarness();
       h.repo.seedRegistered(_phone, setupDone: true);
+      h.repo.seedPin(_phone, _pin);
       await pumpLoginApp(tester, h, location: AppRoutes.authLogin, full: true);
 
       await tapKeys(tester, _phone);
@@ -144,6 +185,7 @@ void main() {
     testWidgets('hash đúng (khớp) + OTP đúng → vào /home', (tester) async {
       final h = LoginHarness();
       h.repo.seedRegistered(_phone, setupDone: true);
+      h.repo.seedPin(_phone, _pin);
       await h.localPins.saveHash(_phone, PinHasher.hash(_pin));
       await pumpLoginApp(tester, h, location: AppRoutes.authLogin, full: true);
 
@@ -264,15 +306,14 @@ void main() {
 
       await _enterOtp(tester, '123456');
 
-      expect(find.text('Thông tin quán'), findsOneWidget);
+      expect(find.text('Thông tin chủ hộ'), findsOneWidget);
       expect(h.repo.registers, isEmpty, reason: 'chưa submit form info');
       await unmount(tester);
     });
   });
 
   group('RegisterInfoPage: form cuối luồng đăng ký mới', () {
-    // Form có 5 tile ngành + TermsRow vượt khung 390×844.
-    // Dùng màn 390×1100 để toàn bộ form vừa viewport, tap không bị scroll chặn.
+    // Màn cao hơn khung chuẩn để bàn phím số và form vừa viewport.
     const Size infoSize = Size(390, 1100);
 
     Future<void> goToInfo(WidgetTester tester, LoginHarness h) async {
@@ -290,82 +331,67 @@ void main() {
       await tapKeys(tester, _pin);
       await _tapAction(tester);
       await _enterOtp(tester, '123456');
-      expect(find.text('Thông tin quán'), findsOneWidget);
+      expect(find.text('Thông tin chủ hộ'), findsOneWidget);
     }
 
-    testWidgets('bố cục: 3 ô, picker ngành, điều khoản, nút submit', (
+    testWidgets('bố cục: chỉ 1 ô "Tên chủ hộ" + nút, không có ô khác', (
       tester,
     ) async {
       final h = LoginHarness();
       await goToInfo(tester, h);
 
       expect(_key('field-fullname'), findsOneWidget);
-      expect(_key('field-shopname'), findsOneWidget);
-      await tester.ensureVisible(_key('field-address'));
-      expect(_key('field-address'), findsOneWidget);
-      await tester.ensureVisible(_key('industry-GOODS_DISTRIBUTION'));
-      expect(_key('industry-GOODS_DISTRIBUTION'), findsOneWidget);
-      await tester.ensureVisible(_key('terms-checkbox'));
-      expect(_key('terms-checkbox'), findsOneWidget);
-      await tester.ensureVisible(_key('register-info-submit'));
+      expect(find.byType(TextField), findsOneWidget);
+      expect(_key('field-shopname'), findsNothing);
+      expect(_key('field-address'), findsNothing);
+      expect(_key('terms-checkbox'), findsNothing);
+      expect(_key('industry-SERVICE'), findsNothing);
       expect(_key('register-info-submit'), findsOneWidget);
       await unmount(tester);
     });
 
-    testWidgets('nút khóa cho đến khi đủ tên + tên quán + tick', (
-      tester,
-    ) async {
+    testWidgets('nút khóa khi chưa nhập tên, mở khi đã nhập', (tester) async {
       final h = LoginHarness();
       await goToInfo(tester, h);
 
-      await tester.ensureVisible(_key('register-info-submit'));
       Finder btn() => _key('register-info-submit');
       expect(tester.widget<FilledButton>(btn()).onPressed, isNull);
 
+      await tester.enterText(_key('field-fullname'), '   ');
+      await tester.pump();
+      expect(tester.widget<FilledButton>(btn()).onPressed, isNull);
+
       await tester.enterText(_key('field-fullname'), 'Nguyễn Thị Lan');
-      await tester.pump();
-      expect(tester.widget<FilledButton>(btn()).onPressed, isNull);
-
-      await tester.enterText(_key('field-shopname'), 'Quán bà Lan');
-      await tester.pump();
-      expect(tester.widget<FilledButton>(btn()).onPressed, isNull);
-
-      await _scrollAndTap(tester, _key('terms-checkbox'));
       await tester.pump();
       expect(tester.widget<FilledButton>(btn()).onPressed, isNotNull);
       await unmount(tester);
     });
 
-    testWidgets(
-      'điền đủ + chọn ngành + submit → tạo tài khoản, lưu hash, /home',
-      (tester) async {
-        final h = LoginHarness();
-        await goToInfo(tester, h);
+    testWidgets('nhập tên + submit → tạo tài khoản, lưu hash, sang thiết lập', (
+      tester,
+    ) async {
+      final h = LoginHarness();
+      await goToInfo(tester, h);
 
-        await tester.enterText(_key('field-fullname'), 'Nguyễn Thị Lan');
-        await tester.enterText(_key('field-shopname'), 'Quán bà Lan');
-        await tester.enterText(_key('field-address'), '12 Lê Lợi');
-        await _scrollAndTap(tester, _key('industry-SERVICE'));
-        await tester.pump();
-        await _scrollAndTap(tester, _key('terms-checkbox'));
-        await tester.pump();
+      await tester.enterText(_key('field-fullname'), 'Nguyễn Thị Lan');
+      await tester.pump();
+      await tester.tap(_key('register-info-submit'));
+      await _settle(tester);
 
-        await tester.ensureVisible(_key('register-info-submit'));
-        await tester.tap(_key('register-info-submit'));
-        await _settle(tester);
-
-        final call = h.repo.registers.single;
-        expect(call.phone, '0912345678');
-        expect(call.fullName, 'Nguyễn Thị Lan');
-        expect(call.pin, _pin, reason: 'PIN truyền vào từ bước đăng ký');
-        expect(h.localPins.hashOf('0912345678'), PinHasher.hash(_pin));
-        expect(h.onboarding.savedSetup?.industry.code, 'SERVICE');
-        expect(h.onboarding.savedSetup?.shopName, 'Quán bà Lan');
-        expect(h.onboarding.markCalls, 1);
-        expect(find.text('HOME'), findsOneWidget, reason: 'hoàn tất → /home');
-        await unmount(tester);
-      },
-    );
+      final call = h.repo.registers.single;
+      expect(call.phone, '0912345678');
+      expect(call.fullName, 'Nguyễn Thị Lan');
+      expect(call.pin, _pin, reason: 'PIN truyền vào từ bước đăng ký');
+      expect(h.localPins.hashOf('0912345678'), PinHasher.hash(_pin));
+      expect(h.onboarding.markCalls, 0, reason: 'chưa thiết lập xong');
+      expect(
+        find.text('ONBOARDING'),
+        findsOneWidget,
+        reason: 'đăng ký xong → Bắt đầu thiết lập, không vào thẳng Trang chủ',
+      );
+      expect(find.text('HOME'), findsNothing);
+      await unmount(tester);
+    });
 
     testWidgets('lỗi tạo tài khoản → hiện lỗi, thử lại được', (tester) async {
       final h = LoginHarness();
@@ -373,25 +399,18 @@ void main() {
       h.repo.registerFailure = const Unknown();
 
       await tester.enterText(_key('field-fullname'), 'Nguyễn Thị Lan');
-      await tester.enterText(_key('field-shopname'), 'Quán bà Lan');
-      await _scrollAndTap(tester, _key('terms-checkbox'));
       await tester.pump();
-
-      await tester.ensureVisible(_key('register-info-submit'));
       await tester.tap(_key('register-info-submit'));
       await _settle(tester);
 
-      // Có lỗi hiện → nút còn trên màn, chưa đến /home.
       expect(_key('register-info-submit'), findsOneWidget);
-      expect(find.text('HOME'), findsNothing);
+      expect(find.text('ONBOARDING'), findsNothing);
 
-      // Thử lại sau khi hết lỗi.
       h.repo.registerFailure = null;
-      await tester.ensureVisible(_key('register-info-submit'));
       await tester.tap(_key('register-info-submit'));
       await _settle(tester);
 
-      expect(find.text('HOME'), findsOneWidget);
+      expect(find.text('ONBOARDING'), findsOneWidget);
       expect(h.repo.registers.length, 2);
       await unmount(tester);
     });

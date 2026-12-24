@@ -5,6 +5,7 @@ import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/utils/app_logger.dart';
+import 'package:dt13_pos/core/widgets/double_back_exit.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:flutter/material.dart';
@@ -46,116 +47,128 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
     }
     // CTA → bắt đầu luồng onboarding M-11 → M-13. Chưa markDone ở đây:
     // splash sẽ đưa người dùng quay lại M-11 nếu chưa hoàn tất.
-    context.go(AppRoutes.onboardingInfo);
+    unawaited(context.push(AppRoutes.onboardingInfo));
+    if (mounted) setState(() => _busy = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.surface,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // ── Hero ──────────────────────────────────────────────────────────
-            Expanded(flex: 4, child: _HeroSection()),
-            // ── Body ──────────────────────────────────────────────────────────
-            Expanded(
-              flex: 6,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 8,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 8),
-                    Text(
-                      'Chào mừng bạn!',
-                      style: AppTypography.headlineLarge.copyWith(
-                        fontSize: 30,
-                        color: AppColors.primary,
+    return DoubleBackExit(
+      child: Scaffold(
+        backgroundColor: AppColors.surface,
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // ── Hero ──────────────────────────────────────────────────────────
+              Expanded(flex: 4, child: _HeroSection()),
+              // ── Body ──────────────────────────────────────────────────────────
+              Expanded(
+                flex: 6,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 8,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 8),
+                      Text(
+                        'Chào mừng bạn!',
+                        style: AppTypography.headlineLarge.copyWith(
+                          fontSize: 30,
+                          color: AppColors.primary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Chỉ cần 3 phút thiết lập, bạn có thể bắt đầu bán hàng ngay.',
-                      style: AppTypography.bodyLarge.copyWith(
-                        fontSize: 15,
-                        color: AppColors.textSecondary,
+                      const SizedBox(height: 10),
+                      Text(
+                        'Chỉ cần 3 phút thiết lập, bạn có thể bắt đầu bán hàng ngay.',
+                        style: AppTypography.bodyLarge.copyWith(
+                          fontSize: 15,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                    const _BenefitRow(text: 'Bán được ngay khi mất mạng'),
-                    const SizedBox(height: 14),
-                    const _BenefitRow(text: 'Hóa đơn tự cấp số'),
-                    const SizedBox(height: 14),
-                    const _BenefitRow(text: 'Thuế tính sẵn, không lo sai'),
-                    const SizedBox(height: 32),
-                    // CTA cam ─────────────────────────────────────────────────
-                    SizedBox(
-                      width: double.infinity,
-                      height: 54,
-                      child: FilledButton(
-                        key: WelcomeScreen.ctaKey,
-                        onPressed: _busy
-                            ? null
-                            : () => unawaited(_proceed(skip: false)),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.actionOrange,
-                          foregroundColor: AppColors.onActionOrange,
-                          disabledBackgroundColor: AppColors.disabledBackground,
-                          disabledForegroundColor: AppColors.onDisabled,
-                          elevation: 0,
-                          shape: const RoundedRectangleBorder(
-                            borderRadius: BorderRadius.all(
-                              Radius.circular(AppSpacing.radius + 4),
+                      const SizedBox(height: 24),
+                      const _StepItem(step: 1, text: 'Nhập thông tin chủ hộ'),
+                      const SizedBox(height: 14),
+                      const _StepItem(
+                        step: 2,
+                        text: 'Chọn ngành hàng kinh doanh',
+                      ),
+                      const SizedBox(height: 14),
+                      const _StepItem(
+                        step: 3,
+                        text: 'Thêm sản phẩm / dịch vụ đầu tiên',
+                      ),
+                      const SizedBox(height: 14),
+                      const _StepItem(step: 4, text: 'Bắt đầu bán hàng'),
+                      const SizedBox(height: 32),
+                      // CTA cam ─────────────────────────────────────────────────
+                      SizedBox(
+                        width: double.infinity,
+                        height: 54,
+                        child: FilledButton(
+                          key: WelcomeScreen.ctaKey,
+                          onPressed: _busy
+                              ? null
+                              : () => unawaited(_proceed(skip: false)),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.actionOrange,
+                            foregroundColor: AppColors.onActionOrange,
+                            disabledBackgroundColor:
+                                AppColors.disabledBackground,
+                            disabledForegroundColor: AppColors.onDisabled,
+                            elevation: 0,
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: BorderRadius.all(
+                                Radius.circular(AppSpacing.radius + 4),
+                              ),
+                            ),
+                            textStyle: AppTypography.button.copyWith(
+                              fontSize: 15,
                             ),
                           ),
-                          textStyle: AppTypography.button.copyWith(
-                            fontSize: 15,
-                          ),
+                          child: _busy
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: AppColors.onActionOrange,
+                                  ),
+                                )
+                              : const Text('Bắt đầu thiết lập →'),
                         ),
-                        child: _busy
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  color: AppColors.onActionOrange,
-                                ),
-                              )
-                            : const Text('Bắt đầu thiết lập →'),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    // Skip link ───────────────────────────────────────────────
-                    Center(
-                      child: TextButton(
-                        key: WelcomeScreen.skipKey,
-                        onPressed: _busy
-                            ? null
-                            : () => unawaited(_proceed(skip: true)),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.textSecondary,
-                          textStyle: AppTypography.labelSmall.copyWith(
-                            fontSize: 12,
+                      const SizedBox(height: 16),
+                      // Skip link ───────────────────────────────────────────────
+                      Center(
+                        child: TextButton(
+                          key: WelcomeScreen.skipKey,
+                          onPressed: _busy
+                              ? null
+                              : () => unawaited(_proceed(skip: true)),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.textSecondary,
+                            textStyle: AppTypography.labelSmall.copyWith(
+                              fontSize: 12,
+                            ),
+                            minimumSize: const Size(
+                              AppSpacing.minTapTarget,
+                              AppSpacing.minTapTarget,
+                            ),
                           ),
-                          minimumSize: const Size(
-                            AppSpacing.minTapTarget,
-                            AppSpacing.minTapTarget,
-                          ),
+                          child: const Text('Thiết lập sau'),
                         ),
-                        child: const Text('Bỏ qua — tôi tự điền sau'),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
+                      const SizedBox(height: 8),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -241,10 +254,11 @@ class _HeroSection extends StatelessWidget {
   }
 }
 
-// ── Benefit row ─────────────────────────────────────────────────────────────
-class _BenefitRow extends StatelessWidget {
-  const _BenefitRow({required this.text});
+// ── Step item ────────────────────────────────────────────────────────────────
+class _StepItem extends StatelessWidget {
+  const _StepItem({required this.step, required this.text});
 
+  final int step;
   final String text;
 
   @override
@@ -256,10 +270,19 @@ class _BenefitRow extends StatelessWidget {
           width: 28,
           height: 28,
           decoration: const BoxDecoration(
-            color: AppColors.successContainer,
+            color: AppColors.primaryContainer,
             shape: BoxShape.circle,
           ),
-          child: const Icon(Icons.check, size: 16, color: AppColors.success),
+          child: Center(
+            child: Text(
+              '$step',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.primary,
+              ),
+            ),
+          ),
         ),
         const SizedBox(width: 12),
         Expanded(
