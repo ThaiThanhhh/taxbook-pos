@@ -32,7 +32,7 @@ class AuthRegisterPage extends ConsumerWidget {
       status,
     ) {
       // SĐT + PIN×2 đã gửi mã xong → sang màn nhập mã (đăng ký).
-      if (status is LoginCodeSent) context.go(AppRoutes.loginOtp);
+      if (status is LoginCodeSent) unawaited(context.push(AppRoutes.loginOtp));
     });
 
     final state = ref.watch(authRegisterControllerProvider);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
@@ -24,7 +26,7 @@ class PhonePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen(phoneControllerProvider.select((s) => s.status), (_, status) {
-      if (status is LoginCodeSent) context.go(AppRoutes.loginOtp);
+      if (status is LoginCodeSent) unawaited(context.push(AppRoutes.loginOtp));
     });
 
     final state = ref.watch(phoneControllerProvider);

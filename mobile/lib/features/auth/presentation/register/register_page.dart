@@ -102,7 +102,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     FocusScope.of(context).unfocus();
     // Quay lại từ bước 2 mà không sửa gì: dùng lại mã đã gửi, không xin mã mới.
     if (controller.hasReusableChallenge()) {
-      context.go(AppRoutes.loginOtp);
+      unawaited(context.push(AppRoutes.loginOtp));
       return;
     }
     unawaited(controller.submit());
@@ -111,7 +111,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   @override
   Widget build(BuildContext context) {
     ref.listen(registerFormProvider.select((s) => s.status), (_, status) {
-      if (status is LoginCodeSent) context.go(AppRoutes.loginOtp);
+      if (status is LoginCodeSent) unawaited(context.push(AppRoutes.loginOtp));
     });
 
     final s = ref.watch(registerFormProvider);
