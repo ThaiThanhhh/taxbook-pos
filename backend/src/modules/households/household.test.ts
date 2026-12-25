@@ -1,4 +1,4 @@
-﻿import 'reflect-metadata';
+import 'reflect-metadata';
 import { after, before, test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -13,6 +13,7 @@ import { Database, type SqlClient } from '../../common/database';
 import { AuthService } from '../auth/auth.service';
 import { FirebaseTokenService } from '../auth/firebase-token.service';
 import { HouseholdService } from './household.service';
+import { PaymentMethod } from '../sales/dto/sync-sales.dto';
 import { SalesAccountingContextService } from '../sales/sales-accounting-context.service';
 
 let db: PGlite;
@@ -21,6 +22,7 @@ const owner = randomUUID();
 const other = randomUUID();
 const unsupportedOwner = randomUUID();
 const existingConfigOwner = randomUUID();
+const third = randomUUID();
 const secret = randomUUID();
 const path = '/api/v1/households/me';
 const body = {
@@ -62,6 +64,7 @@ before(async () => {
   db = new PGlite({ loadDataDir, database: 'taxbook_sales_test' });
   for (const name of [
     '006_sales_accounting_config',
+    '008_catalog_products',
     '012_auth',
     '013_auth_firebase',
     '014_auth_registration_households',
@@ -73,6 +76,7 @@ before(async () => {
     [other, 'two', '0900000002'],
     [unsupportedOwner, 'three', '0900000003'],
     [existingConfigOwner, 'four', '0900000004'],
+    [third, 'five', '0900000005'],
   ]) {
     await db.query(
       `INSERT INTO auth_accounts(id, household_id, phone, pin_hash, role, full_name, terms_accepted_at)
@@ -157,7 +161,7 @@ for (const invalid of [
   { address: 'x'.repeat(501) },
   { business_phone: '1234567890' },
   { business_phone: '0123' },
-  { sector_code: 'OTHER' },
+  { sector_code: 'UNKNOWN' },
   { sector_code: null },
   ...[
     'household_id',
@@ -199,6 +203,12 @@ test('rolls back a failure after UPDATE', async () => {
     ).rows[0].count,
     0,
   );
+});
+test('keeps OTHER pending ADR-021 approval', async () => {
+  await put(
+    { ...body, sector_code: 'OTHER' },
+    token('five', 'OWNER', third),
+  ).expect(422);
 });
 test('normalizes blanks and serializes competing completions', async () => {
   const jwt = token('two', 'OWNER', other);
@@ -296,7 +306,18 @@ test('SalesAccountingContextService reads the config created by onboarding', asy
   } as Database;
   const context = new SalesAccountingContextService(database);
   assert.equal(await context.getTimeZone('one'), 'Asia/Ho_Chi_Minh');
-  const resolved = await context.resolve('one', {} as never);
+  const productId = randomUUID();
+  await db.query(
+    "INSERT INTO products(id, household_id, name, unit, price_vnd, sector_code) VALUES ($1,'one','Test','item',100,'SERVICE')",
+    [productId],
+  );
+  const resolved = await context.resolve('one', {
+    client_op_id: randomUUID(),
+    local_seq: 1,
+    client_created_at: new Date().toISOString(),
+    items: [{ product_id: productId, qty: 1, unit_price_vnd: 100 }],
+    payments: [{ method: PaymentMethod.CASH, amount_vnd: 100 }],
+  });
   assert.equal(resolved.sectorCode, 'SERVICE');
 });
 test('backfill is idempotent and only restores completed supported households', async () => {

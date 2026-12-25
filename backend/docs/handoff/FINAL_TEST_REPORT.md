@@ -1,0 +1,85 @@
+# Báo cáo kiểm thử cuối — Ledger & Tax
+
+Ngày: 2026-12-23\
+PR: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)\
+Code HEAD có CI dưới đây: `75386abe2e9754daf438d9e48208f64f2a14d05e`
+
+## GitHub Actions
+
+| Workflow | Run | Kết quả |
+|---|---|---|
+| [CI / OpenAPI](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51183595985) | 51183595985 | SUCCESS |
+| [Sales / Inventory](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51183595872) | 51183595872 | SUCCESS |
+| [Backend Ledger / Tax](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51183596030) | 51183596030 | SUCCESS |
+| [Mobile Flutter](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51183595982) | 51183595982 | SUCCESS; base 777/777, proposal 782/782; analyze passed |
+
+These initial runs are attached to `75386abe`. After the evidence and handoff commits were pushed, all four workflows also passed on HEAD `a05300726fb6db6bd3392608b462f95e8186ce11`: [CI/OpenAPI 51187104138](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51187104138), [Sales/Inventory 51187104130](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51187104130), [Backend Ledger/Tax 51187104288](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51187104288), [Mobile Flutter 51187104293](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51187104293). Mobile again passed 777 base and 782 proposal tests. The manual candidate-generation job was skipped by its workflow_dispatch-only condition; the full Flutter base/proposal suites ran. Do not count the conditional candidate job as a skipped test suite. These latest runs are on `a053007`, the current report commit's parent; the next documentation-only commit should receive normal PR CI.
+
+## Backend, database and browser
+
+- `npm ci`: pass; install reports 20 moderate advisories in development/tooling dependencies.
+- lint and build: pass in Backend Ledger/Tax workflow.
+- Jest ledger: stage 1: 130 passed, 0 failed, 2 skipped; PostgreSQL stage 2: 132 passed, 0 failed, 0 skipped.
+- General backend Jest summary: 32 suites passed, 9 skipped; 268 tests passed, 93 skipped of 361. The skipped suites require `DATABASE_URL`; separate workflow with PostgreSQL ran Sales/Inventory 40 suites / 360 tests, all passed, with no pending tests. Do not add these aggregate counts together because suites overlap.
+- Reports test: 4 passed, 1 skipped; database-backed Reports demo integration ran in the successful Sales/Inventory workflow.
+- Migration rehearsal: 3 passed, 0 failed, 0 skipped.
+- `demo:ledger`: two runs against clean isolated schemas; both reported `skipped: 0`.
+- Production dependency audit: `npm audit --omit=dev --audit-level=moderate` passed. Dev/tooling moderate findings remain and were not force-upgraded.
+- Browser acceptance: PASS 12/12 on isolated PostgreSQL schemas, 17 routes, no unexpected errors/issues. Exact 150.000 VND QR-only sale persisted once; same payload retry was deduplicated; UI, API state and PostgreSQL-backed demo state agreed after reload. Browser run also exercised six sector codes, cash/transfer/split payment, household isolation, locked period rejection, fresh/stale snapshot, tax draft confirm flow, reminders/alerts and PDF/XLSX/CSV downloads.
+- Expected HTTP 422 input validation and 409 locked-period responses were part of negative cases and treated as expected; this is not a claim that there were no raw expected error events.
+
+## PostgreSQL benchmark
+
+`benchmark:ledger` used isolated PostgreSQL up to 100,000 ledger entries and captured `EXPLAIN ANALYZE`. Single-runner latency (ms):
+
+| Rows | Ledger list p50/p95 | Aggregation p50/p95 | Snapshot p50/p95 |
+|---:|---:|---:|---:|
+| 1,000 | 0.99 / 1.09 | 0.51 / 0.59 | 2.37 / 2.54 |
+| 10,000 | 4.76 / 5.15 | 2.73 / 3.39 | 4.35 / 4.70 |
+| 50,000 | 22.29 / 23.36 | 19.32 / 19.83 | 21.08 / 22.67 |
+| 100,000 | 30.26 / 31.62 | 21.14 / 21.55 | 26.44 / 27.16 |
+
+CSV benchmark sizes: 100, 500, 1,000, 5,000 rows. For each size, precision 1.0, recall among unique unambiguous matches 1.0, recall including intentionally ambiguous candidates 0.857142857..., false suggestions 0, and ambiguous abstention 100%. CSV import does not auto-confirm a reconciliation (`auto_matched=0`); ambiguous records require user review. This benchmark does not claim the BA ≥80% metric without the agreed denominator definition.
+
+## Mobile and skip limitations
+
+Flutter CI passed 777 base / 782 proposal tests and analyze. The 21 Auth golden PNGs are proposal baselines pending Mobile owner review. The Android debug APK builds, but the Pixel AVD failed to boot because it needed 7,372.8 MB data partition with only about 7,220.52 MB available. No actual Flutter app-to-Backend/PostgreSQL E2E was run. `mobile/config/env/dev.json` enables fake Auth and fake Sync, and no service listens on port 3000. Browser demo E2E is separate from Mobile E2E.
+
+The 9 backend suites / 93 tests shown as skipped in the embedded test invocation are database-gated, not asserted successful; Sales/Inventory CI separately covers its PostgreSQL suite. Reports showed one skipped test in its default test invocation, while the successful workflow executes the database demo. Remaining skips should be evaluated by owners if they want those suites moved into the common job rather than treated as inapplicable.
+
+## Evidence files
+
+- [Acceptance matrix](FINAL_ACCEPTANCE_LE_HOAI_BAO.md)
+- [Mobile QA](FINAL_MOBILE_QA_LE_HOAI_BAO.md)
+- [Final handoff](FINAL_HANDOFF_LE_HOAI_BAO.md)
+- Screenshots: `backend/demo-web/screenshots/`
+
+## Cập nhật self-acceptance V3 — xác minh HEAD `dfee97c` (23/12/2026)
+
+**GitHub:** PR #92 mở, Draft, base `main`, mergeable; chưa có review decision. Không merge vào main.
+
+**Auth:** chủ sản phẩm xác nhận quy trình đăng ký bằng điện thoại → OTP xác minh → đặt PIN → đăng nhập bằng PIN; quên PIN/đổi số cần OTP. Đã đối chiếu Mobile `LoginCoordinator`/`RegistrationCoordinator` và Backend Auth challenge/Firebase proof, PIN endpoint, household onboarding và refresh rotation. Tích hợp hai commit của Quang Dũng `b3166d6` và `5ca0a21` bằng merge commit `4aeec2e`, không sửa PR #58 (vẫn Draft). Firebase-enabled client chỉ chạy Android dev; không có Firebase test configuration để xác nhận OTP SMS E2E và không gửi SMS thật. Backend Auth CI dùng verifier test double.
+
+**Mai Trinh:** PR #18 (daily profit), #19 (top products), #21 (Ledger screen) và #25 (Tax screen) đã merge; nhánh của Mai cho reports daily-profit, top-products và tax-calculation là ancestor của nhánh tích hợp. PR #23 OCR cũng đã merge. Không cherry-pick lại. Flutter suite kiểm tra UI/repository contracts; chưa có kết nối Flutter runtime tới backend sandbox chung nên không tuyên bố Mobile→PostgreSQL E2E.
+
+**Sửa mới trên PR #92:** `1475b01` thêm `OTHER` vào household validation/OpenAPI bằng migration forward `015_household_other_sector.sql` và integration/DTO tests; `e0c3238` cập nhật secure-storage regression test cho atomic access/refresh session; `dfee97c` đổi fixture ngành không hợp lệ từ `OTHER` sang `UNKNOWN`. Lần CI `e0c3238` có 950 pass/1 fail vì fixture cũ đó; đã sửa và CI xanh trên `dfee97c`.
+
+**Kết quả CI trên đúng HEAD `dfee97c464670928b933bfc9fbf2ae5c5fb5cc8f`:** [CI 51364634898](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51364634898), [Backend Sales/Inventory 51364634973](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51364634973), [Backend Ledger/Tax 51364635048](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51364635048), [Mobile Flutter 51364634875](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51364634875) đều SUCCESS. Flutter base 777/777, proposal 951/951; analyze exit 0 với flags `--no-fatal-infos --no-fatal-warnings` (có diagnostic info/deprecation). Backend Jest 283 passed, 93 skipped; real PostgreSQL workflow, migration rehearsal, demo hai lần, benchmark và production audit đều thành công; production audit ghi 0 vulnerabilities. 93 Jest skip còn lại là các test có điều kiện/fixture ngoài phạm vi lệnh suite; xem log workflow cho danh sách. `auth-golden-candidates` bị skip do chỉ chạy khi dispatch thủ công, không phải test thất bại.
+
+**Workstation:** household integration tests 21/21; Ledger 130 pass/2 skip; Reports 4 pass/1 skip. Migration rehearsal local không chạy vì không cấu hình `TEST_DATABASE_URL`; không có fallback sang `DATABASE_URL`. CI PostgreSQL isolated đã chạy rehearsal thành công.
+
+**Giới hạn:** không có cấu hình Firebase sandbox để chạy OTP client thật; không có Mobile-to-Backend shared sandbox proof. 21 golden là candidate technical baselines, chưa có Figma/source design để ký duyệt pixels. PR #92 vẫn cần review nhóm; không nhận approval thay reviewer.
+
+## OCR ownership handoff to PR #94 (23/12/2026)
+
+Theo thông báo của Thái Văn Thành, PR #94 (`feature/ai-service`, HEAD `a095a2bdbc9368873aea6b885e11e4d02d0ecfc2`) là bản sửa OCR/ErrorEnvelope theo OpenAPI. PR #94 đang OPEN + Draft, chưa merge. Vì vậy hai thay đổi trùng trong PR #92 đã được hoàn tác bằng revert commits `7caacfe` (revert `93f6673`) và `b84e088` (revert `db4d27a`), không rewrite history/force-push. PR #92 hiện nhận lại behavior AI trước hai bản sửa; **OCR OpenAPI chưa được tích hợp cuối và không được tính PASS**. Chỉ xác nhận lại sau khi #94 merge và được đưa vào nhánh tích hợp.
+
+Sau revert: `uv run --isolated --with-requirements ai/requirements.txt -- python -m pytest ai/tests -q` đạt 109 passed, 1 Starlette/httpx deprecation warning; test này xác nhận suite hiện tại, không xác nhận field `image` theo OpenAPI.
+
+Đã thêm [REPORTS_DEMO_GUIDE_THANH.md](REPORTS_DEMO_GUIDE_THANH.md) để hướng dẫn `REPORTS_MODE=DEMO`, chạy NestJS, Base URL, JWT/household scope, mẫu response và luồng trợ lý AI. Tài liệu cũng nêu ba mismatch hiện có giữa AI BackendClient và Reports API (daily-profit query, `qty`/`quantity`, cashflow response mapping); do đây là module AI và đang thuộc nhánh Thành, không sửa các phần đó trong PR #92.
+
+## Trạng thái sau fetch main mới nhất
+
+Tại lần fetch tường minh sau cùng, `origin/main` là `52a8a728b11237c8f77bb52e81ffb21b66991a44` (merge nhánh Gia Bảo); PR #94 vẫn OPEN/Draft ở `a095a2b`. PR #92 head `60c7b592` đang bị GitHub đánh dấu DIRTY so với main. `git merge-tree` xác định bốn xung đột Mobile: `mobile/lib/core/db/app_database.dart`, `mobile/lib/features/sync/data/sync_providers.dart`, `mobile/lib/features/sync/domain/sync_coordinator.dart`, `mobile/test/features/sales/presentation/f17_invoice_test.dart`. Chúng thuộc cập nhật Mobile trên main, không phải xung đột ở hai revert OCR. Theo điều kiện đã giao, chưa merge main vào PR #92 trước khi PR #94 merge; không tự chọn/ghi đè biến thể Mobile.
+
+Sau hai revert, kiểm tra cục bộ: Python AI suite 109 passed/1 deprecation warning; Backend `npm run lint`, `npm run build`, `npm test` đạt (Jest 283 pass/93 skip, Ledger/Tax 130 pass/2 skip, Reports 4 pass/1 skip). `git push` chưa sinh CI mới trên PR #92; GitHub hiện báo no checks for current branch trong khi base đang conflict. Các CI xanh cuối cùng trước revert là HEAD `be5a81a`; không xem đó là CI sau revert.

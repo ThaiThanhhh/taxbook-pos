@@ -17,12 +17,12 @@ approved accounting or filing result:
   line_no as the deterministic tie-break. Canceled and not-yet-posted sales
   are excluded. BA must approve the date basis, ranking tie-break, and discount
   allocation before this route can be used for real reports.
-- Cashflow treats positive CASH/BANK Ledger entries as inflow, negative CASH/BANK
-  reversals as outflow, and posted EXPENSE Ledger entries as paid on their
-  entry_date. Expense payment settlement is not represented in the current
-  Ledger schema, so this is only a demo assumption.
+- Cashflow totals only posted CASH/BANK Ledger movements by entry_date. Positive
+  amounts are inflow. Negative amounts, including recorded payouts and payment
+  reversals, are outflow. A revenue or expense entry alone does not establish
+  settlement. Days with no payment entries are omitted.
 
-No OpenAPI contract was changed. Before production use, BA and Mobile must
+The OpenAPI response shape is unchanged. Before production use, BA and Mobile must
 confirm these meanings, then the reports module needs a reviewed contract and
 the demo database gate must be replaced with the approved runtime policy.
 
@@ -40,13 +40,13 @@ The following behavior is implemented and remains demo-only:
 | Revenue and expense | Included in `GET /reports/daily-profit` | Posted Ledger entries and reversals, by `entry_date` |
 | Daily profit | Implemented | Revenue minus expense; not taxable or statutory profit |
 | Top products | Implemented | `SYNCED`/`INVOICED` Sales only; canceled sales excluded; `limit` 1–50 |
-| Cashflow | Implemented | CASH/BANK receipts and reversals; posted expense is assumed paid for demo |
+| Cashflow | Implemented | Combined posted CASH/BANK inflow and outflow, including payment refunds and reversals |
 | Date range | Partial | Top products and cashflow accept `from`/`to`; daily profit accepts one `date` |
 | Export | Partial | Mobile formats daily-profit and top-products text/CSV; no server PDF/XLSX route |
 | Pagination and filters | Partial | Date filters and top-products limit exist; cursor pagination and category filters do not |
 | Industry report | Not in current contract | Catalog has `sector_code`, but no Reports endpoint groups by it |
 | Tax preparation summary | Not in current contract | Reports do not emit tax bases or tax amounts |
-| Unpaid sales and partial refunds | Not represented by current Sales contract | Sales currently requires payments to equal the sale total; no partial-refund record is exposed to Reports |
+| Unpaid sales and partial refunds | Cashflow follows payment postings | Sales requires payments to equal the sale total. Ledger refund postings reduce cash or bank separately from the revenue reversal. |
 
 Industry grouping, tax-preparation output, cursor pagination, expense-specific
 filters, and broader exports need an OpenAPI contract proposal and Mobile

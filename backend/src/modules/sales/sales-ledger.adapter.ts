@@ -93,6 +93,22 @@ export class SalesLedgerAdapter {
     };
   }
 
+  /** Translate a prepared projection to Bao's sector_amounts contract.
+   * This does not post and must not be used by the legacy write path.
+   */
+  toLedgerSectorPosting(prepared: VersionedSalePosting): SalePosting {
+    const [primary] = prepared.revenue_by_sector;
+    if (!primary) throw new BadRequestException('Sector revenue is required');
+    return {
+      sale_id: prepared.sale_id,
+      entry_date: prepared.entry_date,
+      amount_vnd: prepared.total_vnd,
+      sector_code: primary.sector_code,
+      sector_amounts: prepared.revenue_by_sector.map((sector) => ({ ...sector })),
+      payments: prepared.payments.map((payment) => ({ ...payment })),
+    };
+  }
+
   async recordAcceptedSale(
     client: SqlClient,
     saleId: string,

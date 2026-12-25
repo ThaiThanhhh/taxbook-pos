@@ -10,6 +10,7 @@ class BankLine {
     required this.status,
     this.suggestedEntryTitle,
     this.isAutoMatched = false,
+    this.syncPending = false,
     this.suggestedLedgerId,
     this.matchedLedgerId,
   });
@@ -51,12 +52,14 @@ class BankLine {
   final String status;
   final String? suggestedEntryTitle;
   final bool isAutoMatched;
+  final bool syncPending;
   final String? suggestedLedgerId;
   final String? matchedLedgerId;
 
   BankLine copyWith({
     String? status,
     bool? isAutoMatched,
+    bool? syncPending,
     String? matchedLedgerId,
     bool clearMatchedLedgerId = false,
   }) {
@@ -68,6 +71,7 @@ class BankLine {
       status: status ?? this.status,
       suggestedEntryTitle: suggestedEntryTitle,
       isAutoMatched: isAutoMatched ?? this.isAutoMatched,
+      syncPending: syncPending ?? this.syncPending,
       suggestedLedgerId: suggestedLedgerId,
       matchedLedgerId: clearMatchedLedgerId
           ? null

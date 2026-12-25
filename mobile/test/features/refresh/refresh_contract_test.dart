@@ -196,6 +196,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         appEnvProvider.overrideWithValue(env),
+        sessionStoreProvider.overrideWithValue(store),
         refreshSessionProvider.overrideWith(
           (ref) =>
               RefreshSession(ref.watch(authRepositoryProvider), gate ?? store),

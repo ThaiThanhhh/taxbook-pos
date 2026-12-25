@@ -138,9 +138,10 @@ describe('SalesLedgerAdapter', () => {
         { method: PaymentMethod.CARD, amount_vnd: 20 },
       ],
     };
-    expect(adapter.prepareVersionedPosting(context, 'sale-001', request, {
+    const prepared = adapter.prepareVersionedPosting(context, 'sale-001', request, {
       order_total_vnd: 90, revenue_by_sector: sectors,
-    })).toEqual({
+    });
+    expect(prepared).toEqual({
       householdId: 'household-001',
       posting: {
         posting_version: 2,
@@ -150,6 +151,11 @@ describe('SalesLedgerAdapter', () => {
         revenue_by_sector: [...sectors].sort((a, b) => a.sector_code.localeCompare(b.sector_code)),
         payments: request.payments,
       },
+    });
+    expect(adapter.toLedgerSectorPosting(prepared.posting)).toEqual({
+      sale_id: 'sale-001', entry_date: '2026-11-02', amount_vnd: 90,
+      sector_code: prepared.posting.revenue_by_sector[0].sector_code,
+      sector_amounts: prepared.posting.revenue_by_sector, payments: request.payments,
     });
     expect(recordSale).not.toHaveBeenCalled();
   });

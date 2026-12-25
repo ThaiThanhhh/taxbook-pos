@@ -8,11 +8,12 @@ import { PGlite } from '@electric-sql/pglite';
 import { INestApplication } from '@nestjs/common';
 import { sign } from 'jsonwebtoken';
 import { Pool, QueryResultRow } from 'pg';
+import { unzipSync } from 'fflate';
 import { createApp } from '../../app';
 import { Database, SqlClient } from '../../common/database';
 import { LedgerService } from './ledger.service';
 import { parseBankCsv } from './bank.service';
-import type { SalePosting, SalesLedgerPort } from './sales-ledger.contract';
+import type { SalePosting, SaleRefundPosting, SalesLedgerPort } from './sales-ledger.contract';
 import { LedgerSummaryService } from './ledger-summary.service';
 import { TaxPeriodService } from '../tax/tax-period.service';
 
@@ -93,6 +94,8 @@ before(async () => {
   const migration = await readFile(resolve('migrations/proposals/tax-draft-snapshot.sql'), 'utf8');
   await database.transaction(client => client.query(migration));
   await database.transaction(async client => client.query(await readFile(resolve('migrations/proposals/snapshot-list-index.sql'),'utf8')));
+  await database.transaction(async client => client.query(await readFile(resolve('migrations/proposals/tax-demo-confirmation.sql'),'utf8')));
+  await database.transaction(async client => client.query(await readFile(resolve('migrations/proposals/tax-api-audit.sql'),'utf8')));
   app = await createApp(database);
   await app.listen(0, '127.0.0.1');
   base = `${await app.getUrl()}/api/v1`;
@@ -116,9 +119,235 @@ test('tax period API preserves OpenAPI states and isolates households', async ()
   const result = await request('/tax/periods', { household: 'period-house' });
   assert.equal(result.status, 200);
   assert.deepEqual(result.body.items, [{ id, label: '2026-Q4', start_date: '2026-10-01', end_date: '2026-12-31', status: 'DRAFT' }]);
+  assert.deepEqual((await request(`/tax/periods/${id}`, { household: 'period-house' })).body, result.body.items[0]);
+  assert.equal(result.body.next_cursor, null);
   assert.deepEqual((await request('/tax/periods', { household: 'other-house' })).body.items, []);
   assert.equal((await request('/tax/periods', { auth: null })).status, 401);
   assert.equal((await request('/tax/periods', { role: 'STAFF' })).status, 403);
+});
+
+test('tax period list and detail preserve known amounts and derive YTD from posted Ledger without summing overlapping periods', async () => {
+  const household = 'tax-amount-contract';
+  const other = 'tax-amount-other';
+  const draft = randomUUID();
+  const partial = randomUUID();
+  const zero = randomUUID();
+  const calculated = randomUUID();
+  const confirmed = randomUUID();
+  const parameter = randomUUID();
+  await database.query(`INSERT INTO tax_param_set(id,version,effective_from,status,payload)
+    VALUES($1,'amount-contract-test','2026-01-01','DRAFT_UNVERIFIED','{}')`, [parameter]);
+  await database.query(`INSERT INTO tax_period(id,household_id,label,start_date,end_date,revenue_vnd,vat_vnd,pit_vnd,status,param_set_id) VALUES
+    ($1,$6,'empty','2025-10-01','2025-12-31',NULL,NULL,NULL,'DRAFT',NULL),
+    ($2,$6,'monthly','2026-01-01','2026-01-31',700,NULL,NULL,'DRAFT',NULL),
+    ($3,$6,'net-zero','2026-02-01','2026-02-28',0,0,0,'DRAFT',NULL),
+    ($4,$6,'quarterly','2026-01-01','2026-03-31',700,35,14,'DRAFT',NULL),
+    ($5,$6,'confirmed','2026-04-01','2026-06-30',NULL,40,20,'CONFIRMED',$7)`,
+  [draft, partial, zero, calculated, confirmed, household, parameter]);
+  for (const [entryHouse, day, type, amount] of [
+    [household, '2025-12-31', 'EXPENSE', 12],
+    [household, '2026-01-01', 'REVENUE', 800],
+    [household, '2026-01-31', 'REVENUE', -100],
+    [household, '2026-02-01', 'REVENUE', -700],
+    [household, '2026-03-31', 'REVENUE', 700],
+    [household, '2026-07-01', 'REVENUE', 300],
+    [other, '2026-01-01', 'REVENUE', 9999],
+  ] as const) {
+    const id = randomUUID();
+    await database.query(`INSERT INTO ledger_entry(id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
+      VALUES($1::uuid,$2,$4,$3,$4,$5,'TAX_AMOUNT_TEST',$1::uuid::text)`, [id, entryHouse, day, type, amount]);
+  }
+  const expected = {
+    [draft]: {},
+    [partial]: { revenue_vnd: 700, ytd_revenue_vnd: 700 },
+    [zero]: { revenue_vnd: 0, vat_vnd: 0, pit_vnd: 0, ytd_revenue_vnd: 0 },
+    [calculated]: { revenue_vnd: 700, vat_vnd: 35, pit_vnd: 14, ytd_revenue_vnd: 700 },
+    [confirmed]: { vat_vnd: 40, pit_vnd: 20, ytd_revenue_vnd: 700 },
+  };
+  const result = await request('/tax/periods', { household });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.items.length, 5);
+  for (const item of result.body.items) {
+    const detail = await request(`/tax/periods/${item.id}`, { household });
+    assert.deepEqual(detail, { status: 200, body: item });
+    const amounts = Object.fromEntries(Object.entries(item).filter(([key]) => key.endsWith('_vnd')));
+    assert.deepEqual(amounts, expected[item.id]);
+  }
+  assert.equal(result.body.items.find((item: { id: string }) => item.id === confirmed).status, 'CONFIRMED');
+  assert.deepEqual((await request('/tax/periods', { household: other })).body.items, []);
+  assert.equal((await request(`/tax/periods/${confirmed}`, { household: other })).status, 404);
+});
+
+test('tax period create is household-scoped, idempotent, paginated and auditable on PostgreSQL', async () => {
+  const body = { label: '2026-API-A', start_date: '2026-01-01', end_date: '2026-03-31' };
+  const key = randomUUID();
+  const created = await request('/tax/periods', { method: 'POST', body, key, household: 'tax-api-house', role: 'OWNER' });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.status, 'DRAFT');
+  assert.equal(created.body.official, false);
+  assert.deepEqual(await request('/tax/periods', { method: 'POST', body, key, household: 'tax-api-house', role: 'OWNER' }), created);
+  assert.equal((await request('/tax/periods', { method: 'POST', body, key: randomUUID(), household: 'tax-api-house' })).status, 409);
+  assert.equal((await request('/tax/periods', { method: 'POST', body, key: randomUUID(), role: 'STAFF' })).status, 403);
+  const detail = await request(`/tax/periods/${created.body.id}`, { household: 'tax-api-house' });
+  assert.equal(detail.status, 200);
+  assert.equal(detail.body.label, body.label);
+  assert.equal((await request(`/tax/periods/${created.body.id}`, { household: 'another-tax-house' })).status, 404);
+  const audit = await request(`/tax/periods/${created.body.id}/audit`, { household: 'tax-api-house' });
+  assert.equal(audit.status, 200);
+  assert.equal(audit.body.items[0].action, 'PERIOD_CREATED');
+  assert.equal((await request('/tax/periods', { method: 'POST', body: { label: '2026-API-B', start_date: '2026-04-01', end_date: '2026-06-30' }, key: randomUUID(), household: 'tax-api-house' })).status, 201);
+  const pageOne = await request('/tax/periods?limit=1', { household: 'tax-api-house' });
+  assert.equal(pageOne.status, 200);
+  assert.equal(pageOne.body.items.length, 1);
+  assert.equal(typeof pageOne.body.next_cursor, 'string');
+  const pageTwo = await request(`/tax/periods?limit=1&cursor=${encodeURIComponent(pageOne.body.next_cursor)}`, { household: 'tax-api-house' });
+  assert.equal(pageTwo.status, 200);
+  assert.equal(pageTwo.body.items.length, 1);
+  assert.notEqual(pageOne.body.items[0].id, pageTwo.body.items[0].id);
+});
+
+test('Admin parameter API stores only immutable-version drafts and exposes audit without household data', async () => {
+  const oldEnabled = process.env.TAX_DEMO_ENABLED; const oldUrl = process.env.DATABASE_URL;
+  process.env.TAX_DEMO_ENABLED = 'true';
+  process.env.DATABASE_URL = 'postgresql://127.0.0.1/taxbook_sales_test';
+  try {
+    const fixture = JSON.parse(await readFile(resolve('../config/tax/fixtures/tax-params.2026.2-draft.fixture.json'), 'utf8'));
+    fixture.version = `api-draft-${randomUUID()}`;
+    fixture.status = 'APPROVED'; fixture.approved_by = 'caller-must-not-approve';
+    const key = randomUUID();
+    const created = await request('/admin/tax-param-sets', { method: 'POST', body: fixture, key, role: 'ADMIN' });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(created.body.status, 'DRAFT_UNVERIFIED');
+    assert.equal(created.body.official, false);
+    assert.equal(created.body.approved_by, null);
+    assert.deepEqual(await request('/admin/tax-param-sets', { method: 'POST', body: fixture, key, role: 'ADMIN' }), created);
+    assert.equal((await request('/admin/tax-param-sets', { role: 'OWNER' })).status, 403);
+    const stored = await database.query('SELECT status,approved_by,payload FROM tax_param_set WHERE id=$1', [created.body.id]);
+    assert.equal(stored.rows[0].status, 'DRAFT_UNVERIFIED');
+    assert.equal(stored.rows[0].approved_by, null);
+    const audit = await request(`/admin/tax-param-sets/${created.body.id}/audit`, { role: 'ADMIN' });
+    assert.equal(audit.status, 200);
+    assert.equal(audit.body.items[0].action, 'PARAMETER_DRAFT_CREATED');
+    assert.equal((await request('/tax/params?as_of=2026-12-21')).status, 404);
+    const approvedId = randomUUID();
+    const approved = { ...fixture, id: approvedId, version: `approved-test-${approvedId}`, status: 'APPROVED', approved_by: 'test-fixture-only', effective_from: '2027-01-01' };
+    await database.query(`INSERT INTO tax_param_set(id,version,effective_from,effective_to,status,approved_by,payload)
+      VALUES ($1,$2,$3,$4,'APPROVED',$5,$6::jsonb)`, [approvedId, approved.version, approved.effective_from,
+      approved.effective_to, approved.approved_by, JSON.stringify(approved)]);
+    const selected = await request('/tax/params?as_of=2027-01-01');
+    assert.equal(selected.status, 200);
+    assert.equal(selected.body.version, approved.version);
+    assert.equal(selected.body.status, 'APPROVED');
+  } finally {
+    if (oldEnabled === undefined) delete process.env.TAX_DEMO_ENABLED; else process.env.TAX_DEMO_ENABLED = oldEnabled;
+    if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
+  }
+});
+
+test('Tax v2 draft lifecycle recalculates fresh Ledger input, refuses stale snapshots and confirms only in sandbox', async () => {
+  const oldEnabled = process.env.TAX_DEMO_ENABLED; const oldUrl = process.env.DATABASE_URL;
+  const oldReadVersion = process.env.TAX_DEMO_READ_VERSION;
+  process.env.TAX_DEMO_ENABLED = 'true'; process.env.DATABASE_URL = 'postgresql://127.0.0.1/taxbook_sales_test';
+  try {
+    const fixture = JSON.parse(await readFile(resolve('../config/tax/fixtures/tax-params.2026.2-draft.fixture.json'), 'utf8'));
+    fixture.version = `period-v2-${randomUUID()}`;
+    const parameter = await request('/admin/tax-param-sets', { method: 'POST', key: randomUUID(), role: 'ADMIN', body: fixture });
+    assert.equal(parameter.status, 201);
+    const household = `tax-v2-api-${randomUUID()}`;
+    const period = await request('/tax/periods', { method: 'POST', key: randomUUID(), household, role: 'ADMIN',
+      body: { label: '2026-FY', start_date: '2026-01-01', end_date: '2026-12-31' } });
+    assert.equal(period.status, 201);
+    const pin = await request(`/tax/periods/${period.body.id}/parameter`, { method: 'POST', role: 'ADMIN', household,
+      body: { parameter_id: parameter.body.id } });
+    assert.equal(pin.status, 200);
+    const official = await request(`/tax/periods/${period.body.id}/calculate`, { method: 'POST', role: 'ADMIN', household });
+    assert.equal(official.status, 409);
+    assert.equal(official.body.error.code, 'TAX_POLICY_UNAPPROVED');
+    const ledger = app.get(LedgerService);
+    const saleOne = { sale_id: `sale-${randomUUID()}`, entry_date: '2026-10-01', amount_vnd: 2_000_000_000,
+      sector_code: 'SERVICE', payments: [{ method: 'CASH' as const, amount_vnd: 2_000_000_000 }] };
+    await ledger.recordSale(household, saleOne);
+    const snapshotOne = await request(`/tax/demo/periods/${period.body.id}/snapshot`, { method: 'POST', role: 'ADMIN', household });
+    assert.equal(snapshotOne.status, 200);
+    const makeInput = (saleIds: string[]) => ({ as_of: '2026-12-31', pit_method: 'RATIO',
+      ytd_revenue_by_activity: {}, ytd_eligible_expense_by_activity: {}, period_expenses: [],
+      period_revenue_events: saleIds.map((id, index) => ({ id, kind: 'SALE', activity_code: 'SERVICE', amount_vnd: index === 0 ? 2_000_000_000 : 100 })),
+      previously_declared_vat_vnd: 0, previously_declared_pit_vnd: 0 });
+    const preview = await request(`/tax/demo/periods/${period.body.id}/calculate`, { method: 'POST', role: 'ADMIN', household,
+      body: { snapshot_id: snapshotOne.body.id, parameter_id: parameter.body.id, calculation_input: makeInput([saleOne.sale_id]) } });
+    assert.equal(preview.status, 200);
+    assert.equal(preview.body.official, false);
+    assert.equal(preview.body.calculation.revenue_ytd_vnd, 2_000_000_000);
+    const saleTwo = { ...saleOne, sale_id: `sale-${randomUUID()}`, amount_vnd: 100,
+      payments: [{ method: 'CASH' as const, amount_vnd: 100 }] };
+    await ledger.recordSale(household, saleTwo);
+    const stale = await request(`/tax/demo/snapshots/${snapshotOne.body.id}`, { role: 'ADMIN', household });
+    assert.equal(stale.status, 200);
+    assert.equal(stale.body.stale, true);
+    assert.ok(stale.body.stale_reasons.includes('LEDGER_REVISION_CHANGED'));
+    const blocked = await request(`/tax/demo/periods/${period.body.id}/calculate`, { method: 'POST', role: 'ADMIN', household,
+      body: { snapshot_id: snapshotOne.body.id, parameter_id: parameter.body.id, calculation_input: makeInput([saleOne.sale_id]) } });
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.body.error.code, 'SNAPSHOT_STALE');
+    const snapshotTwo = await request(`/tax/demo/periods/${period.body.id}/snapshot`, { method: 'POST', role: 'ADMIN', household });
+    assert.equal(snapshotTwo.status, 200);
+    const calculationInput = makeInput([saleOne.sale_id, saleTwo.sale_id]);
+    const calculated = await request(`/tax/demo/periods/${period.body.id}/calculate`, { method: 'POST', role: 'ADMIN', household,
+      body: { snapshot_id: snapshotTwo.body.id, parameter_id: parameter.body.id, calculation_input: calculationInput } });
+    assert.equal(calculated.status, 200);
+    assert.equal(calculated.body.calculation.revenue_ytd_vnd, 2_000_000_100);
+    const confirmationBody = { snapshot_id: snapshotTwo.body.id, parameter_id: parameter.body.id, calculation_input: calculationInput };
+    const confirmKey = randomUUID();
+    const confirmed = await request(`/tax/demo/periods/${period.body.id}/confirm`, { method: 'POST', role: 'ADMIN', household,
+      key: confirmKey, body: confirmationBody });
+    assert.equal(confirmed.status, 200);
+    assert.equal(confirmed.body.status, 'DEMO_CONFIRMED');
+    assert.equal(confirmed.body.official, false);
+    assert.equal(confirmed.body.draft_input.pit_method, 'RATIO');
+    assert.equal(confirmed.body.draft_input.period_revenue_events.length, 2);
+    assert.deepEqual(await request(`/tax/demo/periods/${period.body.id}/confirm`, { method: 'POST', role: 'ADMIN', household,
+      key: confirmKey, body: confirmationBody }), confirmed);
+    const audit = await request(`/tax/periods/${period.body.id}/audit`, { role: 'ADMIN', household });
+    assert.ok(audit.body.items.some((event: any) => event.action === 'DEMO_TAX_CONFIRMED'));
+    const returned = await fetch(`${base}/tax/periods/${period.body.id}/return-draft?format=xlsx`, {
+      headers: { authorization: `Bearer ${token(household, 'ADMIN')}` },
+    });
+    assert.equal(returned.status, 200);
+    assert.match(returned.headers.get('content-type') ?? '', /spreadsheetml/);
+    const csvReturn = await fetch(`${base}/tax/periods/${period.body.id}/return-draft?format=csv`, {
+      headers: { authorization: `Bearer ${token(household, 'ADMIN')}` },
+    });
+    const csvText = Buffer.from(await csvReturn.arrayBuffer()).toString('utf8');
+    assert.equal(csvReturn.status, 200);
+    assert.match(csvReturn.headers.get('content-type') ?? '', /text\/csv/);
+    assert.equal(csvText.charCodeAt(0), 0xfeff);
+    assert.match(csvText, /BẢN NHÁP/);
+    assert.match(csvText, /sale-/);
+    await assert.rejects(() => ledger.recordSale(household, { ...saleTwo, sale_id: `post-confirm-${randomUUID()}` }));
+    const current = await database.query('SELECT current_database() AS name');
+    if (current.rows[0].name === 'taxbook_sales_test') {
+      process.env.TAX_DEMO_READ_VERSION = fixture.version;
+      const fresh = await request('/tax/periods', { household });
+      assert.equal(fresh.status, 200);
+      assert.equal(fresh.body.items[0].official, false);
+      assert.equal(fresh.body.items[0].vat_vnd, confirmed.body.calculation.vat_due_vnd);
+      assert.equal(fresh.body.items[0].pit_vnd, confirmed.body.calculation.pit_due_vnd);
+      assert.equal(fresh.body.items[0].ytd_revenue_vnd, 2_000_000_100);
+      const path = `/tax/periods/${period.body.id}`;
+      assert.deepEqual((await request(path, { household })).body, fresh.body.items[0]);
+      await ledger.recordSale(household, { ...saleTwo, sale_id: randomUUID(), entry_date: '2027-01-01' });
+      const staleRead = await request(path, { household });
+      for (const field of ['revenue_vnd', 'vat_vnd', 'pit_vnd', 'official']) {
+        assert.equal(Object.hasOwn(staleRead.body, field), false, field);
+      }
+      assert.equal(staleRead.body.ytd_revenue_vnd, 2_000_000_100);
+      assert.deepEqual((await request('/tax/periods', { household })).body.items, [staleRead.body]);
+    }
+  } finally {
+    if (oldEnabled === undefined) delete process.env.TAX_DEMO_ENABLED; else process.env.TAX_DEMO_ENABLED = oldEnabled;
+    if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
+    if (oldReadVersion === undefined) delete process.env.TAX_DEMO_READ_VERSION; else process.env.TAX_DEMO_READ_VERSION = oldReadVersion;
+  }
 });
 
 test('manual expense posts once; idempotent retries return the same response', async () => {
@@ -190,6 +419,30 @@ test('stable cursor pagination is scoped to household and filters', async () => 
   assert.notEqual(first.body.items[0].id, second.body.items[0].id);
   assert.deepEqual((await request('/ledger', { household: 'house-b' })).body.items, []);
   assert.equal((await request(`/ledger?cursor=${first.body.next_cursor}`, { household: 'house-b' })).status, 422);
+});
+
+test('Ledger filters by entry type and performs literal case-insensitive search with cursor scope', async () => {
+  const household = 'ledger-search-house';
+  const sales = app.get(LedgerService);
+  for (const saleId of ['sale-alpha', 'sale-alpine']) await sales.recordSale(household, {
+    sale_id: saleId, entry_date: '2026-10-20', amount_vnd: 100,
+    sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 100 }],
+  });
+  await sales.createExpense(household, randomUUID(), { date: '2026-10-21', amount_vnd: 50, category: 'Office supplies' });
+
+  const revenue = await request('/ledger?type=REVENUE&search=ALPHA', { household });
+  assert.equal(revenue.status, 200); assert.equal(revenue.body.items.length, 1);
+  assert.equal(revenue.body.items[0].ref_id, 'sale-alpha');
+  const expense = await request('/ledger?type=EXPENSE&search=OFFICE', { household });
+  assert.equal(expense.body.items.length, 1); assert.equal(expense.body.items[0].category, 'Office supplies');
+  const cashPage = await request('/ledger?type=CASH&search=sale-al&limit=1', { household });
+  assert.equal(cashPage.body.items.length, 1); assert.ok(cashPage.body.next_cursor);
+  const nextCashPage = await request(`/ledger?type=CASH&search=sale-al&limit=1&cursor=${cashPage.body.next_cursor}`, { household });
+  assert.equal(nextCashPage.body.items.length, 1); assert.equal(nextCashPage.body.next_cursor, null);
+  assert.equal((await request(`/ledger?type=CASH&search=alpha&limit=1&cursor=${cashPage.body.next_cursor}`, { household })).status, 422);
+  assert.equal((await request('/ledger?type=UNKNOWN', { household })).status, 422);
+  assert.equal((await request(`/ledger?search=${'x'.repeat(201)}`, { household })).status, 422);
+  assert.deepEqual((await request('/ledger?search=sale-alpha', { household: 'other-ledger-search-house' })).body.items, []);
 });
 
 test('accepted sale integration records original sale date and rejects changed retries', async () => {
@@ -300,8 +553,7 @@ test('confirmed tax period prevents new postings and OCR confirmation without pa
 
 test('unverified repository tax parameters are not published as official', async () => {
   const response = await request('/tax/params?as_of=2026-10-31');
-  assert.equal(response.status, 404);
-  assert.match(response.body.error.message, /approved/i);
+  assert.equal(response.status, 503);
   assert.equal((await request('/tax/params?as_of=2026-02-30')).status, 422);
 });
 
@@ -392,6 +644,120 @@ test('cancelling a split payment preserves originals and dates, and respects a c
   assert.deepEqual(await read(other), otherOriginals);
 });
 
+test('partial and full refund postings preserve original split-sale rows, update net totals, and stale tax snapshots', async () => {
+  const household = 'refund-multiple';
+  const ledger = app.get(LedgerService);
+  const periods = app.get(TaxPeriodService);
+  const periodId = randomUUID();
+  await database.query("INSERT INTO tax_period (id,household_id,label,start_date,end_date) VALUES ($1,$2,'refund-period','2026-11-01','2026-11-30')", [periodId, household]);
+  const sale: SalePosting = { sale_id: 'split-sale', entry_date: '2026-11-10', amount_vnd: 1000,
+    sector_code: 'SERVICE', sector_amounts: [{ sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 600 }, { sector_code: 'SERVICE', amount_vnd: 400 }],
+    payments: [{ method: 'CASH', amount_vnd: 300 }, { method: 'QR_TRANSFER', amount_vnd: 700 }] };
+  await ledger.recordSale(household, sale);
+  const first: SaleRefundPosting = { refund_id: 'refund-one', sale_id: sale.sale_id, entry_date: '2026-11-20', amount_vnd: 200,
+    sector_amounts: [{ sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 100 }, { sector_code: 'SERVICE', amount_vnd: 100 }],
+    payments: [{ method: 'CASH', amount_vnd: 100 }, { method: 'QR_TRANSFER', amount_vnd: 100 }], reason: 'Partial return one' };
+  await assert.rejects(() => ledger.refundSale('another-household', first), /Posted sale not found/);
+  const originals = (await database.query('SELECT id,amount_vnd,book,type,ref_type,ref_id,category FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows;
+  const snapshot = await periods.prepareSnapshot(household, periodId);
+  assert.deepEqual(await ledger.refundSale(household, first), { duplicate: false });
+  assert.deepEqual(await ledger.refundSale(household, { ...first, sector_amounts: [...first.sector_amounts].reverse() }), { duplicate: true });
+  await assert.rejects(() => ledger.refundSale(household, { ...first, reason: 'changed payload' }), /different input/);
+  const second: SaleRefundPosting = { refund_id: 'refund-two', sale_id: sale.sale_id, entry_date: '2026-11-22', amount_vnd: 300,
+    sector_amounts: [{ sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 100 }, { sector_code: 'SERVICE', amount_vnd: 200 }],
+    payments: [{ method: 'CASH', amount_vnd: 50 }, { method: 'CARD', amount_vnd: 250 }], reason: 'Partial return two' };
+  assert.deepEqual(await ledger.refundSale(household, second), { duplicate: false });
+  assert.equal((await periods.readSnapshot(household, snapshot.id)).stale, true);
+  const rows = (await database.query('SELECT id,amount_vnd,book,type,ref_type,ref_id,category FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows;
+  assert.equal(rows.filter(row => row.ref_type === 'SALE' || row.ref_type.startsWith('SALE_SECTOR:')).length, 2);
+  assert.equal(rows.filter(row => row.ref_type === 'SALE_PAYMENT').length, 2);
+  assert.equal(rows.filter(row => row.ref_type.startsWith('SALE_REFUND_SECTOR:')).length, 4);
+  assert.equal(rows.filter(row => row.ref_type === 'SALE_REFUND_PAYMENT').length, 4);
+  assert.equal(rows.filter(row => row.type === 'REVENUE').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 500);
+  assert.equal(rows.filter(row => row.type === 'CASH').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 150);
+  assert.equal(rows.filter(row => row.type === 'BANK').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 350);
+  await assert.rejects(() => ledger.refundSale(household, { ...second, refund_id: 'refund-over-sector', amount_vnd: 401,
+    sector_amounts: [{ sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 401 }], payments: [{ method: 'CASH', amount_vnd: 401 }] }), /exceeds remaining/);
+  assert.deepEqual((await database.query('SELECT id,amount_vnd,book,type,ref_type,ref_id,category FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows, rows);
+
+  assert.deepEqual(await ledger.reverseSale(household, sale.sale_id, 'Cancel remaining balance'), { duplicate: false });
+  const afterCancel = (await database.query('SELECT id,amount_vnd,book,type,ref_type,ref_id,category FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows;
+  assert.deepEqual(afterCancel.filter(row => originals.some(original => original.id === row.id)), originals);
+  assert.equal(afterCancel.filter(row => row.type === 'REVENUE').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 0);
+  assert.equal(afterCancel.filter(row => row.type === 'CASH').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 0);
+  assert.equal(afterCancel.filter(row => row.type === 'BANK').reduce((sum, row) => sum + Number(row.amount_vnd), 0), 0);
+});
+
+test('retrying cancellation after one original row was fully refunded does not duplicate remaining reversals', async () => {
+  const household = 'refund-reversal-retry';
+  const ledger = app.get(LedgerService);
+  await ledger.recordSale(household, { sale_id: 'partially-returned-sale', entry_date: '2026-11-10', amount_vnd: 200,
+    sector_code: 'GOODS_DISTRIBUTION',
+    sector_amounts: [{ sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 100 }, { sector_code: 'SERVICE', amount_vnd: 100 }],
+    payments: [{ method: 'CASH', amount_vnd: 100 }, { method: 'QR_TRANSFER', amount_vnd: 100 }] });
+  const firstOriginal = (await database.query('SELECT book,category FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 AND ref_type LIKE \'SALE%\' ORDER BY id LIMIT 1', [household, 'partially-returned-sale'])).rows[0];
+  const sector = firstOriginal.book === 'REVENUE' ? firstOriginal.category : 'GOODS_DISTRIBUTION';
+  const paymentMethod = firstOriginal.book === 'CASH' ? 'CASH' : 'QR_TRANSFER';
+  await ledger.refundSale(household, { refund_id: 'refund-first-original', sale_id: 'partially-returned-sale', entry_date: '2026-11-12', amount_vnd: 100,
+    sector_amounts: [{ sector_code: sector, amount_vnd: 100 }],
+    payments: [{ method: paymentMethod, amount_vnd: 100 }], reason: 'Return fully covers first original row' });
+
+  assert.deepEqual(await ledger.reverseSale(household, 'partially-returned-sale', 'Cancel remainder'), { duplicate: false });
+  const firstReversalCount = (await database.query("SELECT COUNT(*)::int AS count FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE_REVERSAL'", [household])).rows[0].count;
+  assert.ok(firstReversalCount > 0);
+  assert.deepEqual(await ledger.reverseSale(household, 'partially-returned-sale', 'Cancel remainder'), { duplicate: true });
+  const retryReversalCount = (await database.query("SELECT COUNT(*)::int AS count FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE_REVERSAL'", [household])).rows[0].count;
+  assert.equal(retryReversalCount, firstReversalCount);
+});
+
+test('refund supports one-request full return, rejects payout over original method, and serializes concurrent refunds', async () => {
+  const ledger = app.get(LedgerService);
+  const fullHousehold = 'refund-full';
+  await ledger.recordSale(fullHousehold, { sale_id: 'full-sale', entry_date: '2026-11-10', amount_vnd: 120,
+    sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 50 }, { method: 'QR_TRANSFER', amount_vnd: 70 }] });
+  const full: SaleRefundPosting = { refund_id: 'full-return', sale_id: 'full-sale', entry_date: '2026-11-11', amount_vnd: 120,
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 120 }],
+    payments: [{ method: 'CASH', amount_vnd: 50 }, { method: 'QR_TRANSFER', amount_vnd: 70 }], reason: 'Full return' };
+  assert.deepEqual(await ledger.refundSale(fullHousehold, full), { duplicate: false });
+  assert.deepEqual(await ledger.refundSale(fullHousehold, full), { duplicate: true });
+  assert.deepEqual(await ledger.reverseSale(fullHousehold, 'full-sale', 'cancel already fully refunded'), { duplicate: true });
+  const fullTotals = await app.get(LedgerSummaryService).range(fullHousehold, { from: '2026-11-10', to: '2026-11-11' });
+  assert.equal(fullTotals.revenue_vnd, 0);
+
+  const raceHousehold = 'refund-race';
+  await ledger.recordSale(raceHousehold, { sale_id: 'race-sale', entry_date: '2026-11-10', amount_vnd: 500,
+    sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 250 }, { method: 'QR_TRANSFER', amount_vnd: 250 }] });
+  const request = (refund_id: string): SaleRefundPosting => ({ refund_id, sale_id: 'race-sale', entry_date: '2026-11-12', amount_vnd: 300,
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 300 }],
+    payments: [{ method: 'CASH', amount_vnd: 150 }, { method: 'QR_TRANSFER', amount_vnd: 150 }], reason: 'Concurrent return' });
+  const outcomes = await Promise.allSettled([ledger.refundSale(raceHousehold, request('race-refund-a')),
+    ledger.refundSale(raceHousehold, request('race-refund-b'))]);
+  assert.equal(outcomes.filter(value => value.status === 'fulfilled').length, 1);
+  assert.equal(outcomes.filter(value => value.status === 'rejected').length, 1);
+  assert.equal((await app.get(LedgerSummaryService).range(raceHousehold, { from: '2026-11-10', to: '2026-11-12' })).revenue_vnd, 200);
+  await assert.rejects(() => ledger.refundSale(raceHousehold, { ...request('payout-too-large'), amount_vnd: 200,
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 200 }], payments: [{ method: 'CASH', amount_vnd: 200 }] }), /exceeds remaining CASH payment amount/);
+});
+
+test('locked refund period and transaction failure leave refund and Ledger unchanged', async () => {
+  const household = 'refund-locked-rollback';
+  const ledger = app.get(LedgerService);
+  const sale: SalePosting = { sale_id: 'refund-sale', entry_date: '2026-11-10', amount_vnd: 100,
+    sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 100 }] };
+  await ledger.recordSale(household, sale);
+  const refund: SaleRefundPosting = { refund_id: 'locked-refund', sale_id: sale.sale_id, entry_date: '2026-11-20', amount_vnd: 25,
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 25 }], payments: [{ method: 'CASH', amount_vnd: 25 }], reason: 'Locked-period test' };
+  await lockPeriod(household, '2026-11-01', '2026-11-30');
+  await assert.rejects(() => ledger.refundSale(household, refund), { status: 409, response: { code: 'PERIOD_LOCKED', message: 'Tax period is locked' } });
+  const before = (await database.query('SELECT id,amount_vnd,ref_type,ref_id FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows;
+  await assert.rejects(() => database.transaction(async client => {
+    await ledger.refundSale(household, { ...refund, refund_id: 'rollback-refund', entry_date: '2026-12-01' }, client);
+    throw new Error('refund caller rollback');
+  }), /refund caller rollback/);
+  assert.deepEqual((await database.query('SELECT refund_id FROM ledger_sale_refund WHERE household_id=$1', [household])).rows, []);
+  assert.deepEqual((await database.query('SELECT id,amount_vnd,ref_type,ref_id FROM ledger_entry WHERE household_id=$1 ORDER BY id', [household])).rows, before);
+});
+
 test('Sales adapter can participate in caller transaction and roll back all ledger entries', async () => {
   const service = app.get(LedgerService);
   const input = { sale_id: 'transaction-sale', entry_date: '2026-10-31', amount_vnd: 100,
@@ -474,6 +840,13 @@ test('Sales port validates input and serializes 10, 50 and 100 concurrent revenu
       (error: any) => error.getStatus?.() === 422);
   }
   assert.deepEqual((await request('/ledger', { household: 'sales-port' })).body.items, []);
+  for (const sector_code of ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER']) {
+    const household = `industry-${sector_code.toLowerCase()}`;
+    const posted = await service.recordSale(household, { ...input, sale_id: `industry-${sector_code}`, sector_code });
+    assert.equal(posted.duplicate, false, sector_code);
+    const rows = (await request('/ledger', { household })).body.items;
+    assert.equal(rows.find((row: any) => row.type === 'REVENUE')?.category, sector_code, sector_code);
+  }
   for (const requestCount of [10, 50, 100]) {
     const household = `sales-port-${requestCount}`;
     const sale = { ...input, sale_id: `concurrent-sale-${requestCount}` };
@@ -483,6 +856,31 @@ test('Sales port validates input and serializes 10, 50 and 100 concurrent revenu
   }
   await assert.rejects(() => service.reverseSale('sales-port', input.sale_id, 123 as unknown as string),
     (error: any) => error.getStatus?.() === 422);
+});
+
+test('Sales posting preserves a multi-sector breakdown and reverses each sector row', async () => {
+  const service = app.get(LedgerService);
+  const posting: SalePosting = {
+    sale_id: 'multi-sector-sale', entry_date: '2026-12-01', amount_vnd: 299,
+    sector_code: 'GOODS_DISTRIBUTION',
+    sector_amounts: [
+      { sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 200 },
+      { sector_code: 'SERVICE', amount_vnd: 99 },
+    ],
+    payments: [{ method: 'CASH', amount_vnd: 299 }],
+  };
+  assert.deepEqual(await service.recordSale('multi-sector', posting), { duplicate: false });
+  assert.deepEqual(await service.recordSale('multi-sector', posting), { duplicate: true });
+  const revenue = (await database.query("SELECT category,amount_vnd::float8 FROM ledger_entry WHERE household_id=$1 AND ref_type LIKE 'SALE_SECTOR:%' ORDER BY category", ['multi-sector'])).rows;
+  assert.deepEqual(revenue.map((row: any) => [row.category, row.amount_vnd]), [
+    ['GOODS_DISTRIBUTION', 200], ['SERVICE', 99],
+  ]);
+  assert.deepEqual(await service.reverseSale('multi-sector', posting.sale_id, 'test reversal'), { duplicate: false });
+  const totals = await database.query(`SELECT COALESCE(sum(amount_vnd),0)::float8 AS total FROM ledger_entry
+    WHERE household_id=$1 AND book='REVENUE' AND
+      (id IN (SELECT id FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 AND ref_type LIKE 'SALE_SECTOR:%')
+       OR ref_id IN (SELECT id::text FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 AND ref_type LIKE 'SALE_SECTOR:%'))`, ['multi-sector', posting.sale_id]);
+  assert.equal(totals.rows[0].total, 0);
 });
 
 test('HTTP CSV rejects invalid rows and upload limits without partial import', async () => {
@@ -673,13 +1071,16 @@ test('draft period snapshot is scoped, deterministic, non-official and refuses c
   assert.equal(withParams.tax_result, null);
   await assert.rejects(() => service.prepareSnapshot('another-house', id), (e: any) => e.getStatus?.() === 404);
   await assert.rejects(() => service.prepareSnapshot('summary-house', 'invalid'), (e: any) => e.getStatus?.() === 422);
-  // There is no approved tax policy; official HTTP calculate/confirm remain unavailable.
-  for (const action of ['calculate','confirm']) assert.equal((await request(`/tax/periods/${id}/${action}`, {
-    household: 'summary-house', method: 'POST', key: randomUUID(),
-  })).status, 404);
+  // There is no approved tax policy; official HTTP calculate/confirm are explicitly blocked.
+  for (const action of ['calculate','confirm']) {
+    const response = await request(`/tax/periods/${id}/${action}`, { household: 'summary-house', method: 'POST' });
+    assert.equal(response.status, 409);
+    assert.equal(response.body.error.code, 'TAX_POLICY_UNAPPROVED');
+  }
   await lockPeriod('summary-house', '2026-12-01', '2026-12-31');
   const confirmed = await database.query("SELECT id FROM tax_period WHERE household_id='summary-house' AND status='CONFIRMED'");
-  await assert.rejects(() => service.prepareSnapshot('summary-house', confirmed.rows[0].id), (e: any) => e.getResponse?.().code === 'PERIOD_LOCKED');
+  await assert.rejects(() => service.prepareSnapshot('summary-house', confirmed.rows[0].id), (e: any) =>
+    e.getStatus?.() === 409 && e.getResponse?.().code === 'PERIOD_LOCKED');
   assert.equal((await service.list('summary-house')).items.length, 2);
 });
 
@@ -748,6 +1149,81 @@ test('draft snapshot persists and is readable from a new service/connection with
     await assert.rejects(() => restarted.readSnapshot('another-house', loaded.id), (e: any) => e.getStatus?.() === 404);
     await assert.rejects(() => restarted.readSnapshot(household, 'invalid'), (e: any) => e.getStatus?.() === 422);
   } finally { if (freshDb !== database) await freshDb.onModuleDestroy(); }
+});
+
+test('sandbox tax confirmation API checks freshness, stores one demo result and freezes Ledger writes for that date range', async () => {
+  const previous = process.env.TAX_DEMO_ENABLED; const previousUrl = process.env.DATABASE_URL;
+  process.env.TAX_DEMO_ENABLED = 'true';
+  process.env.DATABASE_URL = 'postgresql://127.0.0.1/taxbook_sales_test';
+  try {
+    const household = 'api-tax-demo-confirm'; const periodId = randomUUID(); const parameterId = randomUUID();
+    const parameter = {
+      version: `fixture-${parameterId}`, status: 'DRAFT_UNVERIFIED', effective_from: '2026-01-01', threshold_vnd: 0,
+      vat_base: 'FULL_REVENUE', pit_methods: ['RATIO_REVENUE'], filing_period: 'TO_BE_CONFIRMED',
+      rates: { GOODS_DISTRIBUTION: { vat: 0.01, pit_revenue: 0.005 }, SERVICE: { vat: 0.05, pit_revenue: 0.02 },
+        PRODUCTION_TRANSPORT: { vat: 0.03, pit_revenue: 0.015 }, OTHER: { vat: 0.02, pit_revenue: 0.01 } },
+      legal_basis: ['UNAPPROVED_TEST_FIXTURE'],
+    };
+    await database.query(`INSERT INTO tax_param_set(id,version,effective_from,status,payload)
+      VALUES ($1,$2,$3,'DRAFT_UNVERIFIED',$4::jsonb)`, [parameterId,parameter.version,parameter.effective_from,JSON.stringify(parameter)]);
+    await database.query(`INSERT INTO tax_period(id,household_id,label,start_date,end_date,param_set_id)
+      VALUES ($1,$2,'demo','2026-12-01','2026-12-31',$3)`, [periodId,household,parameterId]);
+    const postedId = randomUUID();
+    await database.query(`INSERT INTO ledger_entry(id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
+      VALUES ($1,$2,'CASH','2026-12-10','REVENUE',100,'SALE','pre-confirm')`, [postedId,household]);
+    const snapshot = await request(`/tax/demo/periods/${periodId}/snapshot`, { method: 'POST', household, role: 'ADMIN', body: {} });
+    assert.equal(snapshot.status, 200);
+    const key = randomUUID();
+    const body = { period_id: periodId, snapshot_id: snapshot.body.id, parameter_id: parameterId,
+      bases: [{ sector_code: 'SERVICE', vat_base_vnd: 100_000, pit_base_vnd: 100_000 }] };
+    const confirmed = await request('/tax/demo/confirm', { method: 'POST', household, role: 'ADMIN', key, body });
+    assert.equal(confirmed.status, 201);
+    assert.equal(confirmed.body.status, 'DEMO_CONFIRMED');
+    assert.equal(confirmed.body.official, false);
+    assert.equal((await request('/tax/demo/confirm', { method: 'POST', household, role: 'ADMIN', key, body })).body.id, confirmed.body.id);
+    const pdfResponse = await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token(household, 'ADMIN')}` } });
+    const pdf = Buffer.from(await pdfResponse.arrayBuffer());
+    assert.equal(pdfResponse.status, 200); assert.match(pdfResponse.headers.get('content-type') ?? '', /application\/pdf/);
+    assert.equal(pdf.subarray(0,5).toString(), '%PDF-');
+    const xlsxResponse = await fetch(`${base}/tax/demo/periods/${periodId}/return-draft?format=xlsx`, { headers: { authorization: `Bearer ${token(household, 'ADMIN')}` } });
+    const xlsx = Buffer.from(await xlsxResponse.arrayBuffer());
+    assert.equal(xlsxResponse.status, 200); assert.match(xlsxResponse.headers.get('content-type') ?? '', /spreadsheetml/);
+    assert.equal(xlsx.subarray(0,2).toString(), 'PK');
+    const sheet = Buffer.from(unzipSync(new Uint8Array(xlsx))['xl/worksheets/sheet1.xml']).toString();
+    assert.match(sheet, /BẢN NHÁP \/ DRAFT/);
+    assert.equal((await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token('another-house', 'ADMIN')}` } })).status, 404);
+    assert.equal((await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token(household, 'OWNER')}` } })).status, 403);
+    const alerts = await request('/tax/demo/threshold-alerts', { method: 'POST', household, role: 'ADMIN',
+      body: { parameter_id: parameterId, tax_year: 2026, threshold_vnd: 100, threshold_ratios_percent: [80, 100] } });
+    assert.equal(alerts.status, 201); assert.equal(alerts.body.items.length, 2);
+    const alertsReplay = await request('/tax/demo/threshold-alerts', { method: 'POST', household, role: 'ADMIN',
+      body: { parameter_id: parameterId, tax_year: 2026, threshold_vnd: 100, threshold_ratios_percent: [80, 100] } });
+    assert.equal(alertsReplay.body.items.length, 2); assert.equal(alertsReplay.body.items.every((item: any) => item.created_now === false), true);
+    const reminderInput = { parameter_id: parameterId, filing_period: 'MONTH', period_label: '2026-12',
+      due_on: '2027-01-20', days_before: 5, timezone: 'Asia/Ho_Chi_Minh' };
+    const reminder = await request('/tax/demo/reminders', { method: 'POST', household, role: 'ADMIN', body: reminderInput });
+    assert.equal(reminder.status, 201); assert.equal(reminder.body.remind_on, '2027-01-15'); assert.equal(reminder.body.delivered, false);
+    const reminderReplay = await request('/tax/demo/reminders', { method: 'POST', household, role: 'ADMIN', body: reminderInput });
+    assert.equal(reminderReplay.body.id, reminder.body.id); assert.equal(reminderReplay.body.created_now, false);
+    const batch = await request('/tax/demo/reminders/schedule', { method: 'POST', household, role: 'ADMIN', body: {
+      parameter_id: parameterId, filing_period: 'YEAR', period_label: '2026', due_on: '2027-01-31',
+      days_before_list: [7, 3, 1], timezone: 'Asia/Ho_Chi_Minh', holidays: ['2027-01-24'],
+      holiday_adjustment: 'NEXT_CONFIGURED_BUSINESS_DAY',
+    } });
+    assert.equal(batch.status, 201); assert.equal(batch.body.items.length, 3);
+    const completed = await request(`/tax/demo/reminders/${batch.body.items[0].id}/complete`, { method: 'POST', household, role: 'ADMIN' });
+    assert.equal(completed.body.status, 'COMPLETED'); assert.equal(completed.body.delivered, false);
+    assert.equal((await request('/tax/demo/reminders', { household, role: 'ADMIN' })).body.items.length, 4);
+    assert.equal((await request('/tax/demo/reminders', { household: 'another-house', role: 'ADMIN' })).body.items.length, 0);
+    const entry: SalePosting = { sale_id: 'after-demo-confirm', entry_date: '2026-12-20', amount_vnd: 100,
+      sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 100 }] };
+    await assert.rejects(() => app.get(LedgerService).recordSale(household, entry), /Demo-confirmed period is locked/);
+    await assert.rejects(() => database.query("UPDATE ledger_entry SET note='edit' WHERE id=$1", [postedId]), /Demo-confirmed period is locked/);
+    await assert.rejects(() => database.query('DELETE FROM ledger_entry WHERE id=$1', [postedId]), /Demo-confirmed period is locked/);
+  } finally {
+    if (previous === undefined) delete process.env.TAX_DEMO_ENABLED; else process.env.TAX_DEMO_ENABLED = previous;
+    if (previousUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = previousUrl;
+  }
 });
 
 test('snapshot revision detects equal-total ledger edits and rollback does not advance revision', async () => {

@@ -81,6 +81,7 @@ flutter:
   assets:
     - assets/images/
     - assets/seed/com_tam.json
+    - assets/fonts/materialicons-regular.otf
   fonts:
     - family: BeVietnamPro
       fonts:

@@ -12,6 +12,7 @@ import { CatalogModule } from './modules/catalog/catalog.module';
 import { InvoiceModule } from './modules/invoice/invoice.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { AiGatewayModule } from './modules/ai-gateway/ai-gateway.module';
 import { HouseholdController } from './modules/households/household.controller';
 import { HouseholdService } from './modules/households/household.service';
 @Module({
@@ -23,6 +24,7 @@ import { HouseholdService } from './modules/households/household.service';
     InvoiceModule,
     ReportsModule,
     AuthModule,
+    AiGatewayModule,
   ],
   controllers: [AppController, HouseholdController],
   providers: [AppService, HouseholdService],

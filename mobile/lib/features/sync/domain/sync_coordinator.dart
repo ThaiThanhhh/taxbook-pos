@@ -35,9 +35,11 @@ final class SyncCoordinator {
     required this._saveRequests,
     OutboxWorker? bankMatchWorker,
     OutboxStore? bankMatchStore,
+    Future<void> Function()? replayAuxiliary,
     this._onError,
   }) : _workers = [?bankMatchWorker, worker],
-       _stores = [?bankMatchStore, store];
+       _stores = [?bankMatchStore, store],
+       _replayAuxiliary = replayAuxiliary;
 
   /// Bank match đứng trước để thao tác ghép nối đến server trước đơn mới
   /// cùng lúc lên mạng; thứ tự giữa hai worker không ảnh hưởng tính đúng.
@@ -46,6 +48,7 @@ final class SyncCoordinator {
   final NetworkStatus _network;
   final Clock _clock;
   final Stream<void> _saveRequests;
+  final Future<void> Function()? _replayAuxiliary;
   final SyncErrorHandler? _onError;
 
   final List<StreamSubscription<Object?>> _subs = [];
@@ -117,6 +120,8 @@ final class SyncCoordinator {
       do {
         _again = false;
         runCount++;
+        final replayAuxiliary = _replayAuxiliary;
+        if (replayAuxiliary != null) await _guard(replayAuxiliary);
         // Mỗi worker tự có mutex; lỗi một worker không chặn worker kia.
         for (final worker in _workers) {
           await _guard(worker.run);

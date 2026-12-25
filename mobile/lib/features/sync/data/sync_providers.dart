@@ -8,6 +8,7 @@ import 'package:dt13_pos/core/network/network_status_provider.dart';
 import 'package:dt13_pos/core/utils/app_logger.dart';
 import 'package:dt13_pos/core/utils/sync_request_hub.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
+import 'package:dt13_pos/features/ledger/data/bank_statement_repository.dart';
 import 'package:dt13_pos/features/sync/data/bank_match_remote_dio.dart';
 import 'package:dt13_pos/features/sync/data/drift_bank_match_outbox_store.dart';
 import 'package:dt13_pos/features/sync/data/drift_outbox_store.dart';
@@ -73,6 +74,9 @@ SyncCoordinator syncCoordinator(Ref ref) {
     network: ref.watch(networkStatusProvider),
     clock: ref.watch(clockProvider),
     saveRequests: ref.watch(syncRequestHubProvider).requests,
+    replayAuxiliary: ref
+        .watch(bankStatementRepositoryProvider)
+        .flushPendingActions,
     // Chỉ loại lỗi; không log payload, header hay token.
     onError: (error, stackTrace) => AppLogger.e(
       'Lượt gửi bị lỗi',

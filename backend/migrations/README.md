@@ -24,6 +24,7 @@ Cập nhật: 17/12/2026.
 | 016_catalog_product_revisions.sql | Lưu revision ngành Catalog theo hộ, sản phẩm và version | Quang Dũng |
 | 017_sales_versioned_snapshots.sql | Snapshot ngành và contract đồng bộ đơn phiên bản 2 | Quang Dũng |
 | 018_catalog_product_history_delete_guard.sql | Chặn xóa sản phẩm đã có lịch sử bán hàng | Quang Dũng |
+| 019_ledger_tax_sandbox_compatibility.sql | Bổ sung cấu trúc Ledger và Tax cho sandbox cũ | Tích hợp QDung và Hoài Bảo |
 
 ### Nguyên tắc triển khai
 

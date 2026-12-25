@@ -20,6 +20,8 @@ export class LedgerQuery extends PageQuery {
   @Optional() @IsString() @MinLength(1) @MaxLength(100) book?: string;
   @Optional() @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) from?: string;
   @Optional() @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string;
+  @Optional() @IsIn(['REVENUE', 'EXPENSE', 'CASH', 'BANK']) type?: 'REVENUE' | 'EXPENSE' | 'CASH' | 'BANK';
+  @Optional() @IsString() @MinLength(1) @MaxLength(200) search?: string;
 }
 export class BankQuery extends PageQuery {
   @Optional() @IsIn(['MATCHED', 'UNMATCHED']) status?: string;

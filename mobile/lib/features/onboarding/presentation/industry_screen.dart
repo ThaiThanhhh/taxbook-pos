@@ -31,6 +31,8 @@ class IndustryScreen extends ConsumerStatefulWidget {
 
 class _IndustryScreenState extends ConsumerState<IndustryScreen> {
   late Industry _selected;
+  static final _availableIndustries = Industry.values
+      .where((industry) => industry != Industry.other).toList(growable: false);
 
   @override
   void initState() {
@@ -89,10 +91,10 @@ class _IndustryScreenState extends ConsumerState<IndustryScreen> {
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.padding,
               ),
-              itemCount: Industry.values.length,
+              itemCount: _availableIndustries.length,
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (_, index) {
-                final industry = Industry.values[index];
+                final industry = _availableIndustries[index];
                 final isSelected = industry == _selected;
                 return _IndustryCard(
                   industry: industry,
@@ -117,7 +119,7 @@ class _IndustryScreenState extends ConsumerState<IndustryScreen> {
                   height: 54,
                   child: FilledButton(
                     key: IndustryScreen.ctaKey,
-                    onPressed: _confirm,
+                    onPressed: _availableIndustries.contains(_selected) ? _confirm : null,
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: AppColors.onPrimary,

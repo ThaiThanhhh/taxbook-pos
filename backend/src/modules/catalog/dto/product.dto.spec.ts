@@ -35,6 +35,14 @@ describe('Product DTO', () => {
     expect(await validate(dto)).toHaveLength(0);
   });
 
+  it.each(Object.values(ProductSectorCode))(
+    'chấp nhận mã ngành Catalog đã hỗ trợ %s',
+    async (sector_code) => {
+      const dto = plainToInstance(CreateProductDto, { ...validProduct, sector_code });
+      expect(await validate(dto)).toHaveLength(0);
+    },
+  );
+
   it('Giữ nguyên số 0 đầu mã vạch', async () => {
     const dto = plainToInstance(
       CreateProductDto,

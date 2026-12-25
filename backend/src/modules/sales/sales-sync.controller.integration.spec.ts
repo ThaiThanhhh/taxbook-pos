@@ -707,7 +707,8 @@ it(
         [householdId],
       );
 
-      // Tạo bộ tham số thuế chỉ dùng cho kiểm thử.
+      // Dùng bản nháp chỉ để thỏa mãn khóa ngoại của kỳ. Không tạo APPROVED
+      // test data: tham số đã duyệt là bất biến và không được dọn sau test.
       await client.query(
         `INSERT INTO public.tax_param_set (
            id,
@@ -719,8 +720,8 @@ it(
          )
          VALUES (
            $1, $2, $3,
-           'APPROVED',
-           'test-reviewer',
+           'DRAFT_UNVERIFIED',
+           NULL,
            '{}'::jsonb
          )`,
         [
@@ -1889,7 +1890,7 @@ await client.query(
   [householdId, periodId],
 );
 
-// Xóa bộ tham số thuế kiểm thử.
+// Xóa bộ tham số nháp kiểm thử; tham số APPROVED không được tạo hoặc xóa.
 await client.query(
   `DELETE FROM public.tax_param_set
    WHERE id = $1`,

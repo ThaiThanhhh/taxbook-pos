@@ -1,27 +1,28 @@
 import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// ADR-012: đúng 5 nhóm ngành, không có "Khác"; dữ liệu cũ phải đọc được.
+/// BA v2 draft: đủ sáu nhóm ngành; dữ liệu cũ vẫn đọc được.
 void main() {
-  group('Industry · ADR-012', () {
-    test('đúng 5 nhóm, mã chuẩn, theo thứ tự', () {
+  group('Industry · BA v2 draft', () {
+    test('đúng 6 nhóm, mã chuẩn, theo thứ tự', () {
       expect(Industry.values.map((i) => i.code).toList(), [
         'GOODS_DISTRIBUTION',
         'SERVICE',
         'PRODUCTION_TRANSPORT',
         'RENTAL_AGENT',
         'DIGITAL_CONTENT',
+        'OTHER',
       ]);
     });
 
-    test('không còn nhóm OTHER / "Khác"', () {
-      expect(Industry.values.any((i) => i.code == 'OTHER'), isFalse);
-      expect(Industry.values.any((i) => i.label == 'Khác'), isFalse);
+    test('nhóm OTHER có nhãn riêng', () {
+      expect(Industry.other.code, 'OTHER');
+      expect(Industry.other.label, 'Hoạt động kinh doanh khác');
     });
 
     test('mã là duy nhất và nhãn là duy nhất', () {
-      expect(Industry.values.map((i) => i.code).toSet().length, 5);
-      expect(Industry.values.map((i) => i.label).toSet().length, 5);
+      expect(Industry.values.map((i) => i.code).toSet().length, 6);
+      expect(Industry.values.map((i) => i.label).toSet().length, 6);
     });
 
     test('tỷ lệ thuế đúng bảng ADR-012', () {
@@ -29,7 +30,8 @@ void main() {
       expect(Industry.service.taxSummary, 'GTGT 5% · TNCN 2%');
       expect(Industry.productionTransport.taxSummary, 'GTGT 3% · TNCN 1.5%');
       expect(Industry.rentalAgent.taxSummary, 'GTGT 5% · TNCN 5%');
-      expect(Industry.digitalContent.taxSummary, 'GTGT 5% · TNCN 2%');
+      expect(Industry.digitalContent.taxSummary, 'GTGT 5% · TNCN 5%');
+      expect(Industry.other.taxSummary, 'GTGT 2% · TNCN 1%');
     });
 
     test('mặc định là GOODS_DISTRIBUTION', () {
@@ -49,7 +51,7 @@ void main() {
       expect(Industry.parse('fb'), Industry.productionTransport);
       expect(Industry.parse('cafe'), Industry.productionTransport);
       expect(Industry.parse('other'), Industry.productionTransport);
-      expect(Industry.parse('OTHER'), Industry.productionTransport);
+      expect(Industry.parse('OTHER'), Industry.other);
       expect(Industry.parse('grocery'), Industry.goodsDistribution);
       expect(Industry.parse('fashion'), Industry.goodsDistribution);
       expect(Industry.parse('repair'), Industry.service);

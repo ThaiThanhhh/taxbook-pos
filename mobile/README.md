@@ -4,7 +4,7 @@ App bán hàng và tính thuế cho hộ kinh doanh, offline-first. Android + iO
 
 | Thành phần | Lựa chọn |
 |---|---|
-| Flutter / Dart | stable 3.47 / Dart 3.13 (`sdk: ^3.12.0`) |
+| Flutter / Dart | Flutter 3.50.4 / Dart 3.14.4 (`sdk: ^3.12.0`); matches `.github/workflows/mobile.yml` |
 | State | `flutter_riverpod` 3 + `riverpod_annotation`/`riverpod_generator` |
 | Routing | `go_router` |
 | Network | `dio` (`lib/core/network/api_client.dart`) |
@@ -31,6 +31,21 @@ flutter run --dart-define-from-file=config/env/dev.json
 flutter run --dart-define-from-file=config/env/staging.json
 flutter run --release --dart-define-from-file=config/env/prod.json
 ```
+
+Chạy Firebase Phone Auth thật trên Android dev cần cấu hình Firebase client của
+project qua `--dart-define` (không commit giá trị project):
+
+```bash
+flutter run --dart-define-from-file=config/env/dev.json \
+  --dart-define=ENABLE_FAKE_AUTH=false \
+  --dart-define=FIREBASE_API_KEY=<api-key> \
+  --dart-define=FIREBASE_APP_ID=<android-app-id> \
+  --dart-define=FIREBASE_MESSAGING_SENDER_ID=<sender-id> \
+  --dart-define=FIREBASE_PROJECT_ID=<project-id>
+```
+
+Thiếu một trong bốn define bắt buộc sẽ báo lỗi rõ ràng khi bật Firebase Auth.
+Chế độ demo `ENABLE_FAKE_AUTH=true` không khởi tạo Firebase và không gửi SMS.
 
 - `dev.json` trỏ tới `http://10.0.2.2:3000/api/v1` (localhost của máy host, nhìn từ Android emulator).
   iOS simulator hoặc máy thật: sửa thành `http://localhost:3000/api/v1` hoặc IP LAN của máy chạy backend.
@@ -122,3 +137,12 @@ Feature không import trực tiếp lẫn nhau; dùng chung thì đưa vào `cor
 Thêm màn mới: thêm hằng số vào `AppRoutes`, thêm `GoRoute` trong
 `core/router/app_router.dart`. Các test trong `test/app_smoke_test.dart` kiểm tra
 mọi route trong `AppRoutes` đều đã được khai báo.
+
+Auth golden PNGs were regenerated on the pinned Linux CI runner with Flutter 3.50.4
+using the app's `AppTheme`, BeVietnamPro and the pinned Material Icons font asset in
+`assets/fonts`; the font's
+Attribution 4.0 license is included beside it (Material Icons by Google). The login
+harness disables the debug banner to match `Dt13App`. They are **proposed baselines**
+derived from the current UI code, not visual approval from the Mobile owners. CI does not auto-update golden files:
+the base and proposal suites compare their renders against these same tracked proposals
+so visual changes remain visible.

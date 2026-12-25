@@ -373,7 +373,7 @@ void main() {
   // ── M-12: UI ─────────────────────────────────────────────────────────────────
 
   group('f19b_M12_ui', () {
-    testWidgets('all_6_industries_rendered', (tester) async {
+    testWidgets('all five supported industries render while OTHER awaits approval', (tester) async {
       await tester.binding.setSurfaceSize(const Size(400, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -406,7 +406,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      for (final industry in Industry.values) {
+      expect(find.text(Industry.other.label), findsNothing);
+      for (final industry in [
+        Industry.goodsDistribution,
+        Industry.service,
+        Industry.productionTransport,
+        Industry.rentalAgent,
+        Industry.digitalContent,
+      ]) {
         expect(
           find.text(industry.label),
           findsAtLeast(1),

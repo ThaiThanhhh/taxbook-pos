@@ -85,6 +85,7 @@ jobs:
             migrations/016_catalog_product_revisions.sql
             migrations/017_sales_versioned_snapshots.sql
             migrations/018_catalog_product_history_delete_guard.sql
+            migrations/019_ledger_tax_sandbox_compatibility.sql
           )
 
           for file in "${files[@]}"; do
