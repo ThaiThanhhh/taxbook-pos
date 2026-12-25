@@ -7,19 +7,23 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'reports_providers.g.dart';
 
+/// Không tự retry ngầm trên Riverpod 3.0 để lỗi 404/mạng hiện ngay trên UI
+/// kèm nút "Thử lại", tránh bị giữ trạng thái loading.
+Duration? _noRetry(int retryCount, Object error) => null;
+
 @riverpod
 ReportsRepository reportsRepository(Ref ref) =>
     ReportsRepository(ref.watch(apiClientProvider));
 
 /// [date] được chuẩn hóa về ngày thuần để cùng một ngày luôn gọi API một lần.
-@riverpod
+@Riverpod(retry: _noRetry)
 Future<DailyProfit> dailyProfit(Ref ref, DateTime date) {
   final day = DateTime(date.year, date.month, date.day);
   return ref.watch(reportsRepositoryProvider).getDailyProfit(day);
 }
 
 /// [from] và [to] được chuẩn hóa về ngày thuần (cùng lý do như dailyProfit).
-@riverpod
+@Riverpod(retry: _noRetry)
 Future<List<TopProduct>> topProducts(
   Ref ref, {
   required DateTime from,
@@ -34,7 +38,7 @@ Future<List<TopProduct>> topProducts(
 }
 
 /// [from] và [to] được chuẩn hóa về ngày thuần để tránh gọi lặp API cùng khoảng.
-@riverpod
+@Riverpod(retry: _noRetry)
 Future<List<CashflowDay>> cashflow(
   Ref ref, {
   required DateTime from,
