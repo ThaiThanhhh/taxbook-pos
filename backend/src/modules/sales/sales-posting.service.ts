@@ -16,6 +16,7 @@ import {
 } from './sales-ledger.adapter';
 
 import type { SyncSaleDto } from './dto/sync-sales.dto';
+import { validateSalesContract } from './sales-versioned-contract';
 
 @Injectable()
 export class SalesPostingService {
@@ -151,6 +152,7 @@ const receivedAt = new Date();
 
     for (const sale of orderedSales) {
       try {
+        validateSalesContract(sale);
         // 1. Kiểm tra số tiền của đơn.
         this.salesService.calculateSaleTotal(sale);
 

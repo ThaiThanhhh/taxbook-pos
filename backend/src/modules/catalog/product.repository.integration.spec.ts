@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 
 import { Database } from '../../common/database';
 import { ProductRepository } from './product.repository';
@@ -81,6 +82,73 @@ describeWithDatabase('Product Repository - PostgreSQL', () => {
     sandboxVerified = true;
 
     repository = new ProductRepository(database);
+  });
+
+  it('preserves immutable sector revisions across create retries and concurrent updates', async () => {
+    const dto = makeProduct({ id: randomUUID() });
+    const key = randomUUID();
+    const [created, replay] = await Promise.all([
+      repository.create(householdA, dto, key),
+      repository.create(householdA, dto, key),
+    ]);
+    expect(replay).toEqual(created);
+    expect(created.id).toBe(dto.id);
+    expect(await repository.findRevision(householdA, created.id, 1)).toEqual({
+      version: 1,
+      sector_code: dto.sector_code,
+    });
+    expect(await repository.findRevision(householdB, created.id, 1)).toBeNull();
+    const update = { ...dto, version: 1, sector_code: ProductSectorCode.SERVICE };
+    const results = await Promise.allSettled([
+      repository.update(householdA, created.id, update),
+      repository.update(householdA, created.id, update),
+    ]);
+    const successes = results.filter((result) => result.status === 'fulfilled');
+    const failures = results.filter((result) => result.status === 'rejected');
+    expect(successes).toHaveLength(1);
+    expect(failures).toHaveLength(1);
+    expect(failures[0].reason).toBeInstanceOf(ConflictException);
+    expect(await repository.findRevision(householdA, created.id, 2)).toEqual({
+      version: 2,
+      sector_code: ProductSectorCode.SERVICE,
+    });
+    expect(await repository.findRevision(householdA, created.id, 3)).toBeNull();
+
+    for (const statement of [
+      "UPDATE public.product_revisions SET sector_code = 'OTHER'",
+      'DELETE FROM public.product_revisions',
+    ]) {
+      await expect(database.query(
+        `${statement} WHERE household_id = $1 AND product_id = $2 AND version = 1`,
+        [householdA, created.id],
+      )).rejects.toThrow('Product revisions are immutable');
+    }
+    await expect(database.query(
+      "UPDATE public.products SET sector_code = 'OTHER' WHERE household_id = $1 AND id = $2",
+      [householdA, created.id],
+    )).rejects.toThrow('require the next product version');
+    expect(await repository.findRevision(householdA, created.id, 1)).toEqual({
+      version: 1,
+      sector_code: dto.sector_code,
+    });
+    expect(await repository.create(householdA, dto, key)).toEqual(created);
+  });
+
+  it('reapplies the revision migration without duplicating or overwriting revisions', async () => {
+    const dto = makeProduct();
+    const product = await repository.create(householdA, dto);
+    await repository.update(householdA, product.id, {
+      ...dto, version: 1, sector_code: ProductSectorCode.SERVICE,
+    });
+    const migration = await readFile('migrations/016_catalog_product_revisions.sql', 'utf8');
+    await database.query(migration);
+    expect(await repository.findRevision(householdA, product.id, 1)).toEqual({
+      version: 1, sector_code: dto.sector_code,
+    });
+    expect(await repository.findRevision(householdA, product.id, 2)).toEqual({
+      version: 2, sector_code: ProductSectorCode.SERVICE,
+    });
+    expect(await repository.findRevision(householdA, product.id, 3)).toBeNull();
   });
 
   // TEST 1: Tạo sản phẩm.

@@ -1,7 +1,15 @@
 import { InvoiceOutboxRepository } from '../invoice/invoice-outbox.repository';
 import 'reflect-metadata';
 import { InventoryRepository } from '../catalog/inventory.repository';
+import { InventoryController } from '../catalog/inventory.controller';
+import { InventoryService } from '../catalog/inventory.service';
+import { ProductController } from '../catalog/product.controller';
+import { ProductRepository } from '../catalog/product.repository';
+import { ProductService } from '../catalog/product.service';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { salesRequestFingerprint } from './sales-versioned-contract';
+import type { SyncSaleDto } from './dto/sync-sales.dto';
 
 import {
   afterAll,
@@ -224,7 +232,7 @@ await database.transaction(async (client) => {
       // 3. Khởi tạo các service thật.
       const moduleRef =
         await Test.createTestingModule({
-          controllers: [SalesSyncController],
+          controllers: [SalesSyncController, ProductController, InventoryController],
 
           providers: [
             {
@@ -233,6 +241,9 @@ await database.transaction(async (client) => {
             },
 
             LedgerAuthGuard,
+            ProductRepository,
+            ProductService,
+            InventoryService,
             LedgerService,
             SalesService,
             SalesRepository,
@@ -310,6 +321,221 @@ SalesLedgerAdapter,
 
 expect(outbox.rows[0]?.total).toBe(0);
     }
+
+    it('keeps v2 in review with a verified allocation and stable concurrent replay', async () => {
+      const serviceProduct = randomUUID();
+      await database!.query(
+        `INSERT INTO public.products (id, household_id, name, unit, price_vnd, sector_code)
+         VALUES ($1, $2, 'Service', 'item', 10, 'SERVICE')`,
+        [serviceProduct, householdId],
+      );
+      const sale = {
+        ...makeSale(80001, new Date().toISOString()),
+        posting_version: 2,
+        discount_vnd: 1,
+        items: [reviewProductId, serviceProduct].map((product_id) => ({
+          product_id, product_version: 1, qty: 1, unit_price_vnd: 10,
+        })),
+        payments: [{ method: 'CASH', amount_vnd: 19 }],
+      };
+      const [first, second] = await Promise.all([post([sale]), post([sale])]);
+      expect(first.status).toBe(200);
+      expect(second.status).toBe(200);
+      const results = await Promise.all([first.json(), second.json()]);
+      const rows = results.map((response) => response.results[0]);
+      expect(rows.map((row) => row.duplicate).sort()).toEqual([false, true]);
+      expect(rows[0].review_id).toBe(rows[1].review_id);
+      expect(rows[0]).toMatchObject({
+        status: 'PENDING_REVIEW', reason: 'SECTOR_POSTING_UNSUPPORTED',
+      });
+      const saved = await database!.query(
+        `SELECT posting_version, request_fingerprint, revenue_projection
+         FROM public.sales_sync_review WHERE household_id = $1 AND id = $2`,
+        [householdId, rows[0].review_id],
+      );
+      expect(saved.rows[0]).toMatchObject({
+        posting_version: 2,
+        request_fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
+        revenue_projection: {
+          order_total_vnd: 19,
+          revenue_by_sector: [
+            { sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 9 },
+            { sector_code: 'SERVICE', amount_vnd: 10 },
+          ],
+          lines: [
+            { sector_code_snapshot: 'GOODS_DISTRIBUTION', product_version_snapshot: 1,
+              allocated_discount_vnd: 1, net_revenue_vnd: 9 },
+            { sector_code_snapshot: 'SERVICE', product_version_snapshot: 1,
+              allocated_discount_vnd: 0, net_revenue_vnd: 10 },
+          ],
+        },
+      });
+      await database!.query(
+        `UPDATE public.products SET version = 2, sector_code = 'OTHER'
+         WHERE household_id = $1 AND id = $2`, [householdId, serviceProduct],
+      );
+      const replay = await (await post([sale])).json();
+      expect(replay.results[0]).toMatchObject({ review_id: rows[0].review_id, duplicate: true });
+      const oldRevision = await (await post([{ ...sale, client_op_id: randomUUID(), local_seq: 80002 }])).json();
+      expect(oldRevision.results[0]).toMatchObject({ reason: 'SECTOR_POSTING_UNSUPPORTED' });
+      const conflict = await (await post([{ ...sale, tmp_number: 'changed' }])).json();
+      expect(conflict.results[0]).toMatchObject({ status: 'REJECTED', error: { error: { code: 'CONFLICT' } } });
+      const otherHousehold = await (await post([sale], acceptedHouseholdId)).json();
+      expect(otherHousehold.results[0]).toMatchObject({
+        status: 'PENDING_REVIEW', reason: 'SECTOR_SNAPSHOT_UNVERIFIED', duplicate: false,
+      });
+      expect(otherHousehold.results[0].review_id).not.toBe(rows[0].review_id);
+      const absent = await (await post([{
+        ...sale, client_op_id: randomUUID(), local_seq: 80003,
+        items: [{ ...sale.items[0], product_version: 99 }, sale.items[1]],
+      }])).json();
+      expect(absent.results[0]).toMatchObject({ reason: 'SECTOR_SNAPSHOT_UNVERIFIED' });
+      const invalidShape = await (await post([{
+        ...sale, client_op_id: randomUUID(), local_seq: 80004,
+        items: [{ product_id: reviewProductId, qty: 2, unit_price_vnd: 10 }],
+      }])).json();
+      expect(invalidShape.results[0]).toMatchObject({
+        status: 'REJECTED', error: { error: { code: 'VALIDATION_FAILED' } },
+      });
+      expect((await post([{ ...sale, items: [{ ...sale.items[0], sector_code: 'SERVICE' }] }])).status)
+        .toBe(400);
+      await expectDatabaseState(1, sale.client_op_id);
+      const effects = await database!.query(
+        `SELECT
+           (SELECT count(*)::int FROM public.payments p JOIN public.sales s ON s.id = p.sale_id
+            WHERE s.household_id = $1) AS payments,
+           (SELECT count(*)::int FROM public.inventory_movements WHERE household_id = $1) AS movements`,
+        [householdId],
+      );
+      expect(effects.rows[0]).toEqual({ payments: 0, movements: 1 });
+    });
+
+    it('preflights one pending review under its household lock without accepting or changing it', async () => {
+      const sale = {
+        ...makeSale(81001, new Date().toISOString()),
+        posting_version: 2 as const,
+        items: [{ product_id: reviewProductId, product_version: 1, qty: 2, unit_price_vnd: 45000 }],
+      } as SyncSaleDto;
+      const response = await (await post([sale])).json();
+      const reviewId: string = response.results[0].review_id;
+      const fingerprint = salesRequestFingerprint(sale)!;
+      const repository = app!.get(SalesSyncReviewRepository);
+      const inspect = (household: string, hash: string) => database!.transaction((client) =>
+        repository.prepareVersionedRetry(client, household, reviewId, hash));
+      const getStored = () => database!.query(
+        `SELECT status, sale_payload, request_fingerprint, revenue_projection
+         FROM public.sales_sync_review WHERE household_id = $1 AND id = $2`,
+        [householdId, reviewId],
+      );
+      const before = await getStored();
+      const [a, b] = await Promise.all([inspect(householdId, fingerprint), inspect(householdId, fingerprint)]);
+      expect(a).toEqual(b);
+      expect(a).toMatchObject({
+        kind: 'READY_FOR_POSTING_CHECKS', reviewId, householdId,
+        requestFingerprint: fingerprint, sale,
+        projection: { order_total_vnd: 90000 },
+      });
+      expect(await inspect(acceptedHouseholdId, fingerprint)).toBeNull();
+      await expect(inspect(householdId, '0'.repeat(64))).rejects.toThrow('matching pending');
+
+      const legacy = {
+        ...sale, posting_version: undefined,
+        items: sale.items.map(({ product_version: _revision, ...item }) => item),
+      };
+      const downgrade = await (await post([legacy])).json();
+      expect(downgrade.results[0]).toMatchObject({
+        status: 'REJECTED', error: { error: { code: 'CONFLICT' } },
+      });
+      const missingSale = {
+        ...sale, client_op_id: randomUUID(), local_seq: 81002,
+        items: [{ ...sale.items[0], product_version: 99 }],
+      };
+      const missing = await (await post([missingSale])).json();
+      await expect(database!.transaction((client) => repository.prepareVersionedRetry(
+        client, householdId, missing.results[0].review_id, salesRequestFingerprint(missingSale)!,
+      ))).resolves.toEqual({ kind: 'SNAPSHOT_UNVERIFIED' });
+
+      // Exercise the acceptance collision check in a fixture rolled back on failure.
+      await expect(database!.transaction(async (client) => {
+        await client.query(
+          `INSERT INTO public.sales (household_id, device_id, client_op_id, local_seq,
+             total_vnd, client_created_at) VALUES ($1, $2, $3, $4, 90000, $5)`,
+          [householdId, deviceId, sale.client_op_id, sale.local_seq, sale.client_created_at],
+        );
+        return repository.prepareVersionedRetry(client, householdId, reviewId, fingerprint);
+      })).rejects.toMatchObject({ status: 409 });
+      expect((await getStored()).rows).toEqual(before.rows);
+      await expectDatabaseState(1, sale.client_op_id);
+    });
+
+    it('replays a stored v2 acceptance before Catalog lookup and rejects changed content', async () => {
+      const productId = randomUUID();
+      await database!.query(
+        `INSERT INTO public.products (id, household_id, name, unit, price_vnd, sector_code)
+         VALUES ($1, $2, 'Replay product', 'item', 45000, 'SERVICE')`,
+        [productId, householdId],
+      );
+      const sale = {
+        ...makeSale(80006, new Date().toISOString(), productId),
+        posting_version: 2,
+        items: [{ product_id: productId, product_version: 1, qty: 2, unit_price_vnd: 45000 }],
+      } as SyncSaleDto;
+      const accepted = await database!.query<{ id: string }>(
+        `INSERT INTO public.sales (household_id, device_id, client_op_id, local_seq,
+           total_vnd, client_created_at, posting_version, request_fingerprint)
+         VALUES ($1, $2, $3, $4, 90000, $5, 2, $6) RETURNING id`,
+        [householdId, deviceId, sale.client_op_id, sale.local_seq,
+          sale.client_created_at, salesRequestFingerprint(sale)],
+      );
+      try {
+        await database!.query(
+          `UPDATE public.products SET version = 2, sector_code = 'OTHER'
+           WHERE household_id = $1 AND id = $2`, [householdId, productId],
+        );
+        const replay = await (await post([sale])).json();
+        expect(replay.results[0]).toMatchObject({
+          sale_id: accepted.rows[0].id, status: 'SYNCED', duplicate: true,
+        });
+        const changed = await (await post([{ ...sale, tmp_number: 'changed' }])).json();
+        expect(changed.results[0]).toMatchObject({
+          status: 'REJECTED', error: { error: { code: 'CONFLICT' } },
+        });
+      } finally {
+        await database!.query('DELETE FROM public.sales WHERE household_id = $1 AND id = $2',
+          [householdId, accepted.rows[0].id]);
+      }
+    });
+
+    it('replays migration 017 and prevents mutation of persisted snapshots', async () => {
+      await database!.query(await readFile('migrations/017_sales_versioned_snapshots.sql', 'utf8'));
+      const rollback = new Error('Rollback snapshot test fixture');
+      await expect(database!.transaction(async (client) => {
+        const sale = await client.query<{ id: string }>(
+          `INSERT INTO public.sales (household_id, device_id, client_op_id, local_seq,
+             total_vnd, client_created_at, posting_version, request_fingerprint)
+           VALUES ($1, $2, $3, 80007, 9, now(), 2, repeat('a', 64)) RETURNING id`,
+          [householdId, deviceId, randomUUID()],
+        );
+        const saleId = sale.rows[0].id;
+        await client.query(
+          `INSERT INTO public.sale_items (sale_id, line_no, product_id, qty, unit_price_vnd,
+             sector_code_snapshot, product_version_snapshot, allocated_discount_vnd, net_revenue_vnd)
+           VALUES ($1, 1, $2, 1, 10, 'GOODS_DISTRIBUTION', 1, 1, 9)`,
+          [saleId, reviewProductId],
+        );
+        for (const sql of [
+          "UPDATE public.sale_items SET sector_code_snapshot = 'OTHER' WHERE sale_id = $1",
+          'DELETE FROM public.sale_items WHERE sale_id = $1',
+          "UPDATE public.sales SET request_fingerprint = repeat('b', 64) WHERE id = $1",
+        ]) {
+          await client.query('SAVEPOINT snapshot_mutation');
+          await expect(client.query(sql, [saleId])).rejects.toThrow(/immutable/i);
+          await client.query('ROLLBACK TO SAVEPOINT snapshot_mutation');
+          await client.query('RELEASE SAVEPOINT snapshot_mutation');
+        }
+        throw rollback;
+      })).rejects.toBe(rollback);
+    });
 
     it(
       'Đơn khác ngày được lưu Review và chống trùng',
@@ -1306,6 +1532,195 @@ it(
   },
   20000,
 );
+    it('posts one legacy revenue and one payment per book during concurrent retries', async () => {
+      const { firstId, inventory } = await createInventoryFixtures(10, 10);
+      const sale = {
+        ...makeSale(81003, new Date().toISOString(), firstId),
+        payments: [
+          { method: 'CASH', amount_vnd: 40000 },
+          { method: 'QR_TRANSFER', amount_vnd: 30000 },
+          { method: 'CARD', amount_vnd: 20000 },
+        ],
+      };
+      const replies = await Promise.all(Array.from({ length: 4 }, async () => {
+        const response = await post([sale], acceptedHouseholdId);
+        expect(response.status).toBe(200);
+        return (await response.json()).results[0];
+      }));
+      expect(replies.filter((reply) => !reply.duplicate)).toHaveLength(1);
+      expect(replies.every((reply) => reply.status === 'SYNCED')).toBe(true);
+      const saleId = replies[0].sale_id;
+      expect(replies.every((reply) => reply.sale_id === saleId)).toBe(true);
+      const upgraded = await (await post([{
+        ...sale, posting_version: 2,
+        items: sale.items.map((item) => ({ ...item, product_version: 1 })),
+      }], acceptedHouseholdId)).json();
+      expect(upgraded.results[0]).toMatchObject({
+        status: 'REJECTED', error: { error: { code: 'CONFLICT' } },
+      });
+      const posted = await database!.query(
+        `SELECT type, amount_vnd::int AS amount_vnd, ref_type FROM public.ledger_entry
+         WHERE household_id = $1 AND ref_id = $2 ORDER BY type`, [acceptedHouseholdId, saleId],
+      );
+      expect(posted.rows).toEqual([
+        { type: 'BANK', amount_vnd: 50000, ref_type: 'SALE_PAYMENT' },
+        { type: 'CASH', amount_vnd: 40000, ref_type: 'SALE_PAYMENT' },
+        { type: 'REVENUE', amount_vnd: 90000, ref_type: 'SALE' },
+      ]);
+      const effects = await database!.query(
+        `SELECT s.total_vnd::int AS total_vnd, s.posting_version,
+           (SELECT count(*)::int FROM public.payments WHERE sale_id = s.id) AS payments,
+           (SELECT count(*)::int FROM public.invoice_outbox WHERE sale_id = s.id) AS outbox
+         FROM public.sales s WHERE s.household_id = $1 AND s.id = $2`,
+        [acceptedHouseholdId, saleId],
+      );
+      expect(effects.rows).toEqual([{ total_vnd: 90000, posting_version: null, payments: 3, outbox: 1 }]);
+      expect(await inventory.getBalance(acceptedHouseholdId, firstId)).toBe(8);
+    });
+
+    function catalogRequest(
+      method: string,
+      path = '',
+      body?: object,
+      targetHousehold = acceptedHouseholdId,
+      key?: string,
+    ) {
+      return fetch(`${baseUrl}/api/v1/products${path}`, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token(targetHousehold)}`,
+          ...(key ? { 'Idempotency-Key': key } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    }
+
+    async function createAcceptanceProduct() {
+      await database!.query(
+        `INSERT INTO public.sales_accounting_config (household_id, sector_code, time_zone)
+         VALUES ($1, 'GOODS_DISTRIBUTION', 'Asia/Ho_Chi_Minh') ON CONFLICT DO NOTHING`,
+        [acceptedHouseholdId],
+      );
+      const uuid = randomUUID();
+      const id = uuid.slice(0, 14) + '7' + uuid.slice(15);
+      const details = {
+        name: 'Acceptance product', unit: 'item', price_vnd: 45000,
+        sector_code: 'GOODS_DISTRIBUTION', barcode: randomUUID(),
+      };
+      const key = randomUUID();
+      const create = () => catalogRequest('POST', '', { id, ...details }, acceptedHouseholdId, key);
+      const first = await create();
+      const retry = await create();
+      expect([first.status, retry.status]).toEqual([201, 201]);
+      expect(await first.json()).toMatchObject({ id, version: 1, price_vnd: 45000 });
+      expect(await retry.json()).toMatchObject({ id, version: 1 });
+      return { id, details };
+    }
+
+    it('accepts the Catalog → Inventory → Sales flow and keeps a retry financially unchanged', async () => {
+      const { id } = await createAcceptanceProduct();
+      const stockPath = `/${id}/stock`;
+      const referenceId = randomUUID();
+      const firstStock = await catalogRequest('POST', `${stockPath}-in`, {
+        quantity: 100, reference_id: referenceId,
+      });
+      expect(firstStock.status).toBe(201);
+      expect(await firstStock.json()).toMatchObject({
+        product_id: id, movement_type: 'STOCK_IN', quantity_delta: 100,
+        balance_after: 100, duplicate: false,
+      });
+      expect((await catalogRequest('GET', stockPath, undefined, householdId)).status).toBe(404);
+      const sale = {
+        ...makeSale(82001, new Date().toISOString(), id),
+        items: [{ product_id: id, qty: 3, unit_price_vnd: 45000 }],
+        payments: [{ method: 'CASH', amount_vnd: 135000 }],
+      };
+      const first = await (await post([sale], acceptedHouseholdId)).json();
+      const result = first.results[0];
+      expect(result).toMatchObject({ status: 'SYNCED', duplicate: false });
+      const readState = async () => {
+        const stock = await catalogRequest('GET', stockPath);
+        expect(stock.status).toBe(200);
+        const { rows: [financial] } = await database!.query(
+          `SELECT s.total_vnd::int AS sale_total,
+            (SELECT count(*)::int FROM public.payments WHERE sale_id = s.id) AS payments,
+            (SELECT sum(amount_vnd)::int FROM public.payments WHERE sale_id = s.id) AS payment_total,
+            (SELECT count(*)::int FROM public.ledger_entry WHERE household_id = s.household_id
+              AND ref_type = 'SALE' AND ref_id = s.id AND type = 'REVENUE') AS revenue_entries,
+            (SELECT sum(amount_vnd)::int FROM public.ledger_entry WHERE household_id = s.household_id
+              AND ref_type = 'SALE' AND ref_id = s.id AND type = 'REVENUE') AS revenue_total,
+            (SELECT count(*)::int FROM public.invoice_outbox WHERE sale_id = s.id) AS outbox
+           FROM public.sales s WHERE s.household_id = $1 AND s.id = $2`,
+          [acceptedHouseholdId, result.sale_id],
+        );
+        const movements = await database!.query(
+          `SELECT movement_type, quantity_delta::int, balance_after::int, reference_id
+           FROM public.inventory_movements WHERE household_id = $1 AND product_id = $2
+           ORDER BY movement_type`, [acceptedHouseholdId, id],
+        );
+        const lines = await database!.query(
+          'SELECT product_id, qty FROM public.sale_items WHERE sale_id = $1', [result.sale_id],
+        );
+        return { stock: await stock.json(), financial, movements: movements.rows, lines: lines.rows };
+      };
+      const before = await readState();
+      expect(before).toEqual({
+        stock: { product_id: id, tracked: true, quantity: 97 },
+        financial: { sale_total: 135000, payments: 1, payment_total: 135000,
+          revenue_entries: 1, revenue_total: 135000, outbox: 1 },
+        movements: [
+          { movement_type: 'SALE_OUT', quantity_delta: -3, balance_after: 97, reference_id: result.sale_id },
+          { movement_type: 'STOCK_IN', quantity_delta: 100, balance_after: 100, reference_id: referenceId },
+        ],
+        lines: [{ product_id: id, qty: 3 }],
+      });
+      const replay = await (await post([sale], acceptedHouseholdId)).json();
+      expect(replay.results[0]).toMatchObject({ sale_id: result.sale_id, status: 'SYNCED', duplicate: true });
+      expect(await readState()).toEqual(before);
+    });
+
+    it('keeps an untracked sale untracked and protects the inactive product and its sales history', async () => {
+      const { id, details } = await createAcceptanceProduct();
+      const repository = app!.get(ProductRepository);
+      const untracked = { product_id: id, tracked: false, quantity: null };
+      expect(await (await catalogRequest('GET', `/${id}/stock`)).json()).toEqual(untracked);
+      const sale = makeSale(82002, new Date().toISOString(), id);
+      const accepted = await (await post([sale], acceptedHouseholdId)).json();
+      const result = accepted.results[0];
+      expect(result).toMatchObject({ status: 'SYNCED', duplicate: false });
+      expect(await (await catalogRequest('GET', `/${id}/stock`)).json()).toEqual(untracked);
+      const deactivate = await catalogRequest('PUT', `/${id}`, { ...details, version: 1, is_active: false });
+      expect(deactivate.status).toBe(200);
+      expect(await deactivate.json()).toMatchObject({ id, version: 2, is_active: false });
+      const byBarcode = await catalogRequest('GET', `/by-barcode/${details.barcode}`);
+      expect(await byBarcode.json()).toMatchObject({ id, version: 2, is_active: false });
+      const rejected = await (await post([makeSale(82003, new Date().toISOString(), id)], acceptedHouseholdId)).json();
+      expect(rejected.results[0]).toMatchObject({ status: 'REJECTED', error: { error: { code: 'CONFLICT' } } });
+      const replay = await (await post([sale], acceptedHouseholdId)).json();
+      expect(replay.results[0]).toMatchObject({ sale_id: result.sale_id, status: 'SYNCED', duplicate: true });
+      // Even without an inventory FK, the sale and its accounting history prevent deletion.
+      await expect(database!.query('DELETE FROM public.products WHERE household_id = $1 AND id = $2',
+        [acceptedHouseholdId, id])).rejects.toMatchObject({
+        code: '23503', constraint: 'products_sales_history_restrict',
+      });
+      expect(await repository.findRevision(acceptedHouseholdId, id, 1)).toEqual({
+        version: 1, sector_code: details.sector_code,
+      });
+      expect(await repository.findRevision(acceptedHouseholdId, id, 2)).toEqual({
+        version: 2, sector_code: details.sector_code,
+      });
+      const movements = await database!.query(
+        'SELECT count(*)::int AS count FROM public.inventory_movements WHERE household_id = $1 AND product_id = $2',
+        [acceptedHouseholdId, id],
+      );
+      expect(movements.rows).toEqual([{ count: 0 }]);
+      const history = await database!.query(
+        'SELECT product_id FROM public.sale_items WHERE sale_id = $1', [result.sale_id],
+      );
+      expect(history.rows).toEqual([{ product_id: id }]);
+    });
+
     afterAll(async () => {
       try {
         if (database && fixtureCreated) {

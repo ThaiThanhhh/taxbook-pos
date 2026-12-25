@@ -7,6 +7,7 @@ import {
   IsEnum,
   IsInt,
   IsISO8601,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -14,6 +15,7 @@ import {
   Max,
   Min,
   ValidateNested,
+  ValidateIf,
 } from 'class-validator';
 
 // Các phương thức thanh toán được hệ thống hỗ trợ
@@ -28,6 +30,12 @@ export class SaleItemInputDto {
   @IsString()
   @IsNotEmpty()
   product_id!: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  product_version?: number;
 
   @IsInt()
   @Min(1)
@@ -56,6 +64,10 @@ export class PaymentInputDto {
 
 // Thông tin một đơn bán trên thiết bị
 export class SyncSaleDto {
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn([1, 2])
+  posting_version?: 1 | 2;
+
   @IsUUID()
   client_op_id!: string;
 

@@ -385,12 +385,13 @@ paths:
         - $ref: '#/components/parameters/ProductId'
       responses:
         '200':
-          description: So du ton kho
+          description: So du ton kho. Chua nhap kho tra tracked=false, quantity=null. Het hang da theo doi tra tracked=true, quantity=0.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/InventoryBalance'
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /products/{product_id}/stock-in:
     post:
       tags: [Products]
@@ -405,8 +406,8 @@ paths:
             schema:
               $ref: '#/components/schemas/StockInInput'
       responses:
-        '200':
-          description: Ket qua movement nhap kho; retry cung reference_id tra duplicate=true
+        '201':
+          description: Ket qua movement nhap kho. Trong cung ho va san pham, retry cung reference_id va quantity tra movement goc voi duplicate=true. Doi quantity tra 409.
           content:
             application/json:
               schema:
@@ -1498,6 +1499,11 @@ components:
       properties:
         product_id:
           type: string
+        product_version:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: Required for every item when posting_version is 2. Omit for legacy sales.
         qty:
           type: integer
           minimum: 1
@@ -1507,6 +1513,11 @@ components:
       type: object
       required: [client_op_id, local_seq, client_created_at, items, payments]
       properties:
+        posting_version:
+          type: integer
+          enum: [1, 2]
+          default: 1
+          description: Version 2 verifies product revisions and goes to review while version 2 posting is disabled.
         client_op_id:
           type: string
           format: uuid
@@ -1556,11 +1567,17 @@ components:
           oneOf:
             - $ref: '#/components/schemas/SaleStatus'
             - type: string
-              enum: [REJECTED]
+              enum: [REJECTED, PENDING_REVIEW]
         duplicate:
           type: boolean
         sale_id:
           type: string
+        review_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [CROSS_DAY, FUTURE_TIME, INVALID_TIME, CLOSED_PERIOD, SECTOR_POSTING_UNSUPPORTED, SECTOR_SNAPSHOT_UNVERIFIED]
         invoice:
           type: object
           nullable: true

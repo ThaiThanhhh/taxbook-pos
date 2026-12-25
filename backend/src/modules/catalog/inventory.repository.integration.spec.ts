@@ -402,6 +402,53 @@ describeWithDatabase('Inventory Repository - PostgreSQL', () => {
     ).toBe(100);
   });
 
+  it('serializes conflicting and independent stock-in references without losing stock', async () => {
+    const product = await makeProduct();
+    const reference = randomUUID();
+    const results = await Promise.allSettled([
+      inventory.stockIn(householdA, product.id, 5, reference),
+      inventory.stockIn(householdA, product.id, 7, reference),
+      inventory.stockIn(householdA, product.id, 11, randomUUID()),
+    ]);
+    const saved = results.filter((result) => result.status === 'fulfilled').map((result) => result.value);
+    const rejected = results.filter((result) => result.status === 'rejected');
+    expect(saved).toHaveLength(2);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toBeInstanceOf(ConflictException);
+    const quantities = saved.map((movement) => movement.quantity_delta);
+    expect(quantities).toContain(11);
+    expect(await inventory.getBalance(householdA, product.id)).toBe(quantities[0] + quantities[1]);
+    const history = await database.query(
+      `SELECT quantity_delta::int, balance_after::int
+       FROM public.inventory_movements
+       WHERE household_id = $1 AND product_id = $2 ORDER BY balance_after`,
+      [householdA, product.id],
+    );
+    const [first, second] = history.rows;
+    expect(history.rows).toHaveLength(2);
+    expect(first.balance_after).toBe(first.quantity_delta);
+    expect(second.balance_after).toBe(first.balance_after + second.quantity_delta);
+  });
+
+  it('preserves tracked zero and replays a stock-in after the product becomes inactive', async () => {
+    const product = await makeProduct();
+    const reference = randomUUID();
+    const inbound = await inventory.stockIn(householdA, product.id, 2, reference);
+    await inventory.saleOut(householdA, product.id, 2, randomUUID());
+    await products.update(householdA, product.id, {
+      ...product, is_active: false,
+    });
+    expect(await inventory.getBalance(householdA, product.id)).toBe(0);
+    expect(await inventory.stockIn(householdA, product.id, 2, reference)).toEqual({
+      ...inbound, duplicate: true,
+    });
+    await expect(inventory.stockIn(householdA, product.id, 1, randomUUID()))
+      .rejects.toThrow(ConflictException);
+    await expect(database.query('DELETE FROM public.products WHERE household_id = $1 AND id = $2',
+      [householdA, product.id])).rejects.toMatchObject({ code: '23503' });
+    expect(await inventory.getBalance(householdA, product.id)).toBe(0);
+  });
+
   // TEST 11: Rollback transaction dùng chung.
   it('Rollback tồn kho khi transaction bên ngoài thất bại', async () => {
     const product = await makeProduct();

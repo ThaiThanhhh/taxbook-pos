@@ -21,6 +21,9 @@ Cập nhật: 17/12/2026.
 | 009_inventory.sql | Quản lý tồn kho | Quang Dũng |
 | 010_tax_draft_snapshot.sql | Dự kiến dành cho Tax Snapshot | Hoài Bảo |
 | 011_snapshot_list_index.sql | Dự kiến dành cho Snapshot Index | Hoài Bảo |
+| 016_catalog_product_revisions.sql | Lưu revision ngành Catalog theo hộ, sản phẩm và version | Quang Dũng |
+| 017_sales_versioned_snapshots.sql | Snapshot ngành và contract đồng bộ đơn phiên bản 2 | Quang Dũng |
+| 018_catalog_product_history_delete_guard.sql | Chặn xóa sản phẩm đã có lịch sử bán hàng | Quang Dũng |
 
 ### Nguyên tắc triển khai
 

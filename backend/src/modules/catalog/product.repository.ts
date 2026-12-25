@@ -79,6 +79,26 @@ export class ProductRepository {
     private readonly database: Database,
   ) {}
 
+  async findRevision(
+    householdId: string,
+    productId: string,
+    version: number,
+  ): Promise<{ version: number; sector_code: ProductSectorCode } | null> {
+    return this.database.transaction(async (client) => {
+      await this.assertSandbox(client);
+      const result = await client.query<{
+        version: number;
+        sector_code: ProductSectorCode;
+      }>(
+        `SELECT version, sector_code
+         FROM public.product_revisions
+         WHERE household_id = $1 AND product_id = $2 AND version = $3`,
+        [householdId, productId, version],
+      );
+      return result.rows[0] ?? null;
+    });
+  }
+
   // Bảo vệ database của nhóm.
   private async assertSandbox(
     client: SqlClient,

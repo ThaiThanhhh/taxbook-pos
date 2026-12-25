@@ -8,13 +8,9 @@ import type { SqlClient } from '../../common/database';
 
 type SyncTable = 'sales' | 'sales_sync_review';
 
-export async function lockAndCheckCrossTable(
+export async function lockSalesSyncHousehold(
   client: SqlClient,
   householdId: string,
-  deviceId: string,
-  clientOpId: string,
-  localSeq: number,
-  otherTable: SyncTable,
 ): Promise<void> {
   // 1. Xác minh database trên chính transaction.
   const db = await client.query<{ db: string }>(
@@ -36,7 +32,16 @@ export async function lockAndCheckCrossTable(
      )`,
     [householdId],
   );
+}
 
+export async function assertNoSyncIdentity(
+  client: SqlClient,
+  householdId: string,
+  deviceId: string,
+  clientOpId: string,
+  localSeq: number,
+  otherTable: SyncTable,
+): Promise<void> {
   // 3. Tên bảng lấy từ danh sách cố định,
   // không lấy trực tiếp từ dữ liệu người dùng.
   const table =
@@ -70,4 +75,16 @@ export async function lockAndCheckCrossTable(
       'Đơn đã tồn tại ở luồng đồng bộ khác',
     );
   }
+}
+
+export async function lockAndCheckCrossTable(
+  client: SqlClient,
+  householdId: string,
+  deviceId: string,
+  clientOpId: string,
+  localSeq: number,
+  otherTable: SyncTable,
+): Promise<void> {
+  await lockSalesSyncHousehold(client, householdId);
+  await assertNoSyncIdentity(client, householdId, deviceId, clientOpId, localSeq, otherTable);
 }

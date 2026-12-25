@@ -10,6 +10,7 @@ import {
   type SqlClient,
 } from '../../common/database';
 import type { SyncSaleDto } from './dto/sync-sales.dto';
+import { assertAcceptedSaleContract, validateSalesContract } from './sales-versioned-contract';
 
 interface SaleAmounts {
   totalVnd: number;
@@ -62,8 +63,9 @@ export class SalesRepository {
       device_id: string;
       local_seq: number;
       status: string;
+      request_fingerprint: string | null;
     }>(
-      `SELECT id, device_id, local_seq, status
+      `SELECT id, device_id, local_seq, status, request_fingerprint
        FROM public.sales
        WHERE household_id = $1
          AND client_op_id = $2
@@ -85,6 +87,8 @@ export class SalesRepository {
         'client_op_id không khớp thiết bị hoặc thứ tự đơn',
       );
     }
+
+    assertAcceptedSaleContract(existing.request_fingerprint, sale);
 
     return {
       sale_id: existing.id,
@@ -214,6 +218,10 @@ async createSale(
   ) => Promise<void>,
 ) {
 
+    validateSalesContract(sale);
+    if (sale.posting_version === 2) {
+      throw new ConflictException('Version 2 sales cannot be posted at this checkpoint');
+    }
     return this.database.transaction(async (client) => {
       // Khóa transaction theo hộ kinh doanh.
       // Kiểm tra đơn chưa tồn tại trong bảng chờ đối soát.
@@ -263,8 +271,9 @@ async createSale(
           device_id: string;
           local_seq: number;
           status: string;
+          request_fingerprint: string | null;
         }>(
-          `SELECT id, device_id, local_seq, status
+          `SELECT id, device_id, local_seq, status, request_fingerprint
            FROM sales
            WHERE client_op_id = $1
              AND household_id = $2`,
@@ -283,6 +292,7 @@ async createSale(
             );
           }
 
+          assertAcceptedSaleContract(previousSale.request_fingerprint, sale);
           return {
             sale_id: previousSale.id,
             status: previousSale.status,

@@ -42,7 +42,18 @@ Base URL: `/api/v1`
 | GET | /products/:product_id/stock | Tra cứu tồn kho |
 | POST | /products/:product_id/stock-in | Nhập kho |
 
-Hai endpoint tồn kho là đề xuất mở rộng, cần được nhóm thống nhất trước khi cập nhật OpenAPI chính thức.
+Hai endpoint tồn kho đã được mô tả trong OpenAPI. Stock-in trả HTTP 201.
+Cùng household, sản phẩm và `reference_id`, gửi lại cùng số lượng trả movement gốc
+với `duplicate=true`. Gửi lại khác số lượng trả HTTP 409. `balance_after` của
+movement cũ là số dư lúc ghi movement đó. Dùng GET stock để đọc số dư hiện tại.
+
+Chưa có bản ghi tồn nghĩa là `tracked=false`, `quantity=null`. Nhập lần đầu
+bắt đầu theo dõi tồn. Bán hết vẫn trả `tracked=true`, `quantity=0`. Sản phẩm
+chưa theo dõi tồn vẫn có thể bán và không sinh movement xuất kho.
+
+Dừng kinh doanh qua PUT với `is_active=false` và version hiện tại. Catalog
+vẫn trả trạng thái inactive để client đồng bộ và ẩn khỏi luồng chọn hàng.
+Không có API DELETE và không có API liệt kê lịch sử movement ở checkpoint này.
 
 ## 3. Database
 
@@ -63,8 +74,12 @@ Migration đề xuất:
 
 - migrations/008_catalog_products.sql
 - migrations/009_inventory.sql
+- migrations/016_catalog_product_revisions.sql
+- migrations/018_catalog_product_history_delete_guard.sql
 
 Áp dụng migration Catalog trước Inventory.
+Migration 018 giữ sản phẩm đã xuất hiện trong dòng bán của hộ, kể cả khi
+chưa theo dõi tồn. Khóa ngoại Inventory tiếp tục bảo vệ sản phẩm đã có tồn.
 
 Chưa áp dụng trên database chung của nhóm.
 

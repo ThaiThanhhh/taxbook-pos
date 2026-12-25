@@ -51,6 +51,13 @@ export class SalesOfflineRoutingService {
       };
     }
 
+    if (sale.posting_version === 2) {
+      const review = await this.reviewRepository.savePending(
+        householdId, deviceId, sale, 'SECTOR_POSTING_UNSUPPORTED',
+      );
+      return { kind: 'HANDLED' as const, result: review };
+    }
+
     // 3. Lấy múi giờ từ cấu hình đáng tin cậy của Backend.
     const timeZone =
       await this.accountingContext.getTimeZone(
