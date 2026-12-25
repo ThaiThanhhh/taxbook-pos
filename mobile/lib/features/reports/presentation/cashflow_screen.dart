@@ -124,16 +124,25 @@ class _CashflowScreenState extends ConsumerState<CashflowScreen> {
     );
   }
 
+  static List<CashflowDay> _prepareDisplayDays(List<CashflowDay> days) {
+    final activeDays = days
+        .where((day) => day.inflowVnd != 0 || day.outflowVnd != 0)
+        .toList();
+    activeDays.sort((a, b) => b.date.compareTo(a.date));
+    return activeDays;
+  }
+
   @override
   Widget build(BuildContext context) {
     final dateFormat = DateFormat('dd/MM/yyyy');
     final cashflowAsync = ref.watch(
       cashflowProvider(from: _range.start, to: _range.end),
     );
-    final days = cashflowAsync.value;
-    final hasExportData =
-        days != null &&
-        days.any((day) => day.inflowVnd != 0 || day.outflowVnd != 0);
+    final rawDays = cashflowAsync.value;
+    final displayDays = rawDays == null
+        ? const <CashflowDay>[]
+        : _prepareDisplayDays(rawDays);
+    final hasExportData = displayDays.isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -154,7 +163,9 @@ class _CashflowScreenState extends ConsumerState<CashflowScreen> {
             icon: const Icon(Icons.ios_share),
             tooltip: 'Xuất báo cáo',
             disabledColor: Colors.white.withValues(alpha: 0.45),
-            onPressed: hasExportData ? () => _showExport(context, days) : null,
+            onPressed: hasExportData
+                ? () => _showExport(context, displayDays)
+                : null,
           ),
         ],
       ),
@@ -200,10 +211,8 @@ class _CashflowScreenState extends ConsumerState<CashflowScreen> {
             Expanded(
               child: cashflowAsync.when(
                 data: (days) {
-                  final activeDays = days
-                      .where((d) => d.inflowVnd != 0 || d.outflowVnd != 0)
-                      .toList();
-                  if (activeDays.isEmpty) {
+                  final sortedDays = _prepareDisplayDays(days);
+                  if (sortedDays.isEmpty) {
                     return const EmptyState(
                       title: 'Chưa có giao dịch dòng tiền',
                       message:
@@ -211,8 +220,6 @@ class _CashflowScreenState extends ConsumerState<CashflowScreen> {
                     );
                   }
 
-                  final sortedDays = List<CashflowDay>.from(activeDays)
-                    ..sort((a, b) => b.date.compareTo(a.date));
                   final totalInflow = sortedDays.fold<int>(
                     0,
                     (sum, d) => sum + d.inflowVnd,
@@ -304,6 +311,22 @@ class _CashflowSummaryCard extends StatelessWidget {
         : 50;
     final outflowPct = 100 - inflowPct;
     final isNegative = totalNet < 0;
+    final isBalanced = totalNet == 0;
+    final statusLabel = isNegative
+        ? 'Dòng tiền âm'
+        : isBalanced
+        ? 'Dòng tiền cân bằng'
+        : 'Dòng tiền dương';
+    final statusColor = isNegative
+        ? AppColors.error
+        : isBalanced
+        ? AppColors.textSecondary
+        : AppColors.success;
+    final netColor = isNegative
+        ? AppColors.error
+        : isBalanced
+        ? AppColors.textPrimary
+        : AppColors.primary;
 
     return AppCard(
       child: Column(
@@ -320,14 +343,13 @@ class _CashflowSummaryCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: (isNegative ? AppColors.error : AppColors.success)
-                      .withValues(alpha: 0.12),
+                  color: statusColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  isNegative ? 'Dòng tiền âm' : 'Dòng tiền dương',
+                  statusLabel,
                   style: AppTypography.bodySmall.copyWith(
-                    color: isNegative ? AppColors.error : AppColors.success,
+                    color: statusColor,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -355,7 +377,7 @@ class _CashflowSummaryCard extends StatelessWidget {
                 child: _SummaryMetric(
                   label: 'Ròng',
                   amount: totalNet,
-                  color: isNegative ? AppColors.error : AppColors.primary,
+                  color: netColor,
                 ),
               ),
             ],
@@ -452,7 +474,11 @@ class _CashflowDayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final parsed = day.parsedDate;
     final dateLabel = parsed != null ? dateFormat.format(parsed) : day.date;
-    final netColor = day.isNegative ? AppColors.error : AppColors.primary;
+    final netColor = day.isNegative
+        ? AppColors.error
+        : day.netVnd == 0
+        ? AppColors.textSecondary
+        : AppColors.primary;
 
     return AppCard(
       child: Column(

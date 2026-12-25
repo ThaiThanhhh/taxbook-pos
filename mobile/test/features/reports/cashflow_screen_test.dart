@@ -16,7 +16,6 @@ void main() {
 
   Widget createWidgetUnderTest(Override override) {
     return ProviderScope(
-      retry: (count, error) => null,
       overrides: [override],
       child: MaterialApp(
         home: CashflowScreen(
@@ -77,15 +76,66 @@ void main() {
     expect(find.text('-500.000 ₫'), findsNWidgets(2));
   });
 
-  testWidgets('Hiển thị EmptyState và khóa nút xuất khi chưa có giao dịch', (
+  testWidgets('Hiển thị nhãn Dòng tiền cân bằng khi tiền vào bằng tiền ra', (
+    tester,
+  ) async {
+    const days = [
+      CashflowDay(date: '2026-12-20', inflowVnd: 500000, outflowVnd: 500000),
+    ];
+
+    await tester.pumpWidget(
+      createWidgetUnderTest(
+        cashflowProvider(from: from, to: to).overrideWith((ref) async => days),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dòng tiền cân bằng'), findsOneWidget);
+    expect(find.text('Dòng tiền dương'), findsNothing);
+    expect(find.text('Dòng tiền âm'), findsNothing);
+  });
+
+  testWidgets(
+    'Loại bỏ đồng bộ ngày 0/0 trên cả giao diện và bản xuất trên AppBar',
+    (tester) async {
+      const days = [
+        CashflowDay(date: '2026-12-18', inflowVnd: 0, outflowVnd: 0),
+        CashflowDay(date: '2026-12-20', inflowVnd: 1000, outflowVnd: 200),
+      ];
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          cashflowProvider(
+            from: from,
+            to: to,
+          ).overrideWith((ref) async => days),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Chi tiết theo ngày (1 ngày)'), findsOneWidget);
+      expect(find.text('20/12/2026'), findsOneWidget);
+      expect(find.text('18/12/2026'), findsNothing);
+
+      await tester.tap(find.widgetWithIcon(IconButton, Icons.ios_share));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('20/12/2026'), findsWidgets);
+      expect(find.textContaining('18/12/2026'), findsNothing);
+    },
+  );
+
+  testWidgets('Hiển thị EmptyState và khóa nút xuất khi mọi ngày đều 0/0', (
     tester,
   ) async {
     await tester.pumpWidget(
       createWidgetUnderTest(
-        cashflowProvider(
-          from: from,
-          to: to,
-        ).overrideWith((ref) async => const <CashflowDay>[]),
+        cashflowProvider(from: from, to: to).overrideWith(
+          (ref) async => const [
+            CashflowDay(date: '2026-12-19', inflowVnd: 0, outflowVnd: 0),
+            CashflowDay(date: '2026-12-20', inflowVnd: 0, outflowVnd: 0),
+          ],
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -100,28 +150,30 @@ void main() {
     expect(shareButton.disabledColor, isNotNull);
   });
 
-  testWidgets('Hiển thị thông báo rõ ràng khi máy chủ chưa mở API (404)', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      createWidgetUnderTest(
-        cashflowProvider(from: from, to: to).overrideWith(
-          (ref) => Future<List<CashflowDay>>.error(
-            const CashflowEndpointUnavailableException(),
+  testWidgets(
+    'Hiển thị ngay thông báo lỗi 404 mà không bị giữ trạng thái loading',
+    (tester) async {
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          cashflowProvider(from: from, to: to).overrideWith(
+            (ref) => Future<List<CashflowDay>>.error(
+              const CashflowEndpointUnavailableException(),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byType(ErrorState), findsOneWidget);
-    expect(
-      find.text('Báo cáo dòng tiền chưa sẵn sàng trên máy chủ.'),
-      findsOneWidget,
-    );
-  });
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(ErrorState), findsOneWidget);
+      expect(
+        find.text('Báo cáo dòng tiền chưa sẵn sàng trên máy chủ.'),
+        findsOneWidget,
+      );
+    },
+  );
 
-  testWidgets('Hiển thị ErrorState khi lỗi mạng', (tester) async {
+  testWidgets('Hiển thị ErrorState ngay khi lỗi mạng', (tester) async {
     await tester.pumpWidget(
       createWidgetUnderTest(
         cashflowProvider(from: from, to: to).overrideWith(
@@ -131,6 +183,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.byType(ErrorState), findsOneWidget);
     expect(
       find.text('Không tải được báo cáo dòng tiền. Vui lòng thử lại.'),
