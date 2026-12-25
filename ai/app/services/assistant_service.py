@@ -1,26 +1,26 @@
 from __future__ import annotations
-
+ 
 import calendar
 import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Callable, Optional
-
+ 
 from app.core.config import today as get_today
 from app.services.backend_client import LedgerDataSource, RangeTooLong
 from app.services.rag_service import TaxRAGService
-
+ 
 SUGGESTED_QUESTIONS = [
     "Hôm nay lãi bao nhiêu?",
     "Món nào bán chạy nhất tháng này?",
     "Thuế tạm tính kỳ này là bao nhiêu?",
     "Doanh thu năm nay đã gần ngưỡng chưa?",
 ]
-
+ 
 TAX_DISCLAIMER = "Số thuế là tạm tính theo tham số chưa xác minh (DRAFT_UNVERIFIED), chỉ để tham khảo, không thay thế tư vấn thuế."
 MOCK_DISCLAIMER = "Đang dùng dữ liệu mô phỏng (chế độ thử nghiệm), không phải sổ thật của hộ."
-
+ 
 SECTOR_LABELS = {
     "GOODS_DISTRIBUTION": "Hàng hóa (tạp hóa)",
     "SERVICE": "Dịch vụ",
@@ -29,55 +29,55 @@ SECTOR_LABELS = {
     "RENTAL_AGENT": "Cho thuê, đại lý",
     "DIGITAL_CONTENT": "Nội dung số",
 }
-
+ 
 def normalize(text: str) -> str:
     """Chữ thường, bỏ dấu tiếng Việt, giữ chữ số và dấu / - để đọc ngày."""
     text = (text or "").lower().replace("đ", "d")
     text = "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn")
     text = re.sub(r"[^a-z0-9/\-%\s]", " ", text)
     return re.sub(r"\s+", " ", text).strip()
-
-
+ 
+ 
 def vnd(amount: int | float) -> str:
     return f"{int(round(amount)):,}".replace(",", ".") + " ₫"
-
-
+ 
+ 
 def pct(rate: float) -> str:
     return f"{rate * 100:.2f}".rstrip("0").rstrip(".").replace(".", ",") + "%"
-
-
+ 
+ 
 def dmy(d: date) -> str:
     return d.strftime("%d/%m/%Y")
-
-
+ 
+ 
 def has_any(text: str, words: list[str]) -> bool:
     return any(re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", text) for w in words)
-
-
+ 
+ 
 @dataclass
 class Scope:
     start: date
     end: date
     label: str
     explicit: bool
-
+ 
     def as_dict(self) -> dict:
         return {"from": self.start.isoformat(), "to": self.end.isoformat(), "label": self.label}
-
+ 
     def params(self) -> dict:
         return {"from": self.start.isoformat(), "to": self.end.isoformat()}
-
-
+ 
+ 
 def _month_scope(y: int, m: int, today: date) -> Scope:
     last = calendar.monthrange(y, m)[1]
     return Scope(date(y, m, 1), date(y, m, last), f"tháng {m:02d}/{y}", True)
-
-
+ 
+ 
 def _quarter_scope(y: int, q: int) -> Scope:
     m1 = 3 * (q - 1) + 1
     return Scope(date(y, m1, 1), date(y, m1 + 2, calendar.monthrange(y, m1 + 2)[1]), f"quý {q}/{y}", True)
-
-
+ 
+ 
 def parse_period_param(period: str, today: date) -> Scope:
     p = period.strip().upper()
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", p):
@@ -89,13 +89,13 @@ def parse_period_param(period: str, today: date) -> Scope:
         return _month_scope(int(p[:4]), int(p[5:]), today)
     y = int(p)
     return Scope(date(y, 1, 1), date(y, 12, 31), f"năm {y}", True)
-
-
+ 
+ 
 def parse_scope(question: str, today: date, period: Optional[str] = None) -> Scope:
     if period:
         return parse_period_param(period, today)
     q = normalize(question)
-
+ 
     if "hom qua" in q:
         d = today - timedelta(days=1)
         return Scope(d, d, f"hôm qua ({dmy(d)})", True)
@@ -110,7 +110,7 @@ def parse_scope(question: str, today: date, period: Optional[str] = None) -> Sco
         return _month_scope(y, m, today)
     if "thang nay" in q:
         return _month_scope(today.year, today.month, today)
-
+ 
     m = re.search(r"(?:ngay\s*)?\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))\b", q) or \
         re.search(r"ngay\s*(\d{1,2})[/-](\d{1,2})\b", q)
     if m:
@@ -120,34 +120,34 @@ def parse_scope(question: str, today: date, period: Optional[str] = None) -> Sco
             return Scope(d, d, f"ngày {dmy(d)}", True)
         except ValueError:
             pass
-
+ 
     m = re.search(r"thang\s*(\d{1,2})(?:\s*[/-]\s*(\d{4})|\s+nam\s+(\d{4}))?", q)
     if m and 1 <= int(m.group(1)) <= 12:
         y = int(m.group(2) or m.group(3) or today.year)
         return _month_scope(y, int(m.group(1)), today)
-
+ 
     m = re.search(r"quy\s*([1-4])(?:\s*[/-]\s*(\d{4})|\s+nam\s+(\d{4}))?", q)
     if m:
         return _quarter_scope(int(m.group(2) or m.group(3) or today.year), int(m.group(1)))
     if "quy nay" in q:
         return _quarter_scope(today.year, (today.month - 1) // 3 + 1)
-
+ 
     m = re.search(r"nam\s*(20\d{2})", q)
     if m:
         y = int(m.group(1))
         return Scope(date(y, 1, 1), date(y, 12, 31), f"năm {y}", True)
     if "nam nay" in q:
         return Scope(date(today.year, 1, 1), date(today.year, 12, 31), f"năm {today.year}", True)
-
+ 
     if "hom nay" in q:
         return Scope(today, today, f"hôm nay ({dmy(today)})", True)
     return Scope(today, today, f"hôm nay ({dmy(today)})", False)
-
-
+ 
+ 
 def detect_intent(question: str) -> str:
     raw = (question or "").lower()
     q = normalize(question)
-
+ 
     if has_any(q, ["ho khac", "quan khac", "cua hang khac", "doi thu", "quan ben canh", "nha ben canh", "hang xom"]):
         return "OTHER_HOUSEHOLD"
     if has_any(q, ["thue", "nop"]) and re.search(r"(neu|gia su|gia dinh|tinh thu)\b.*\d", q):
@@ -176,21 +176,21 @@ def detect_intent(question: str) -> str:
     if has_any(q, ["chao", "xin chao", "hello", "hi", "giup", "lam duoc gi", "huong dan", "tro ly"]):
         return "HELP"
     return "OUT_OF_SCOPE"
-
-
+ 
+ 
 class LedgerAssistantService:
     _rag: Optional[TaxRAGService] = None
-
+ 
     @classmethod
     def rag(cls) -> TaxRAGService:
         if cls._rag is None:
             cls._rag = TaxRAGService()
         return cls._rag
-
+ 
     @staticmethod
     def suggestions() -> list[str]:
         return list(SUGGESTED_QUESTIONS)
-
+ 
     @classmethod
     def answer(cls, question: str, ds: Optional[LedgerDataSource] = None, period: Optional[str] = None) -> dict:
         today = get_today()
@@ -212,7 +212,7 @@ class LedgerAssistantService:
         if result.get("period") is None and result["sources"] and intent in {"PROFIT", "REVENUE_EXPENSE", "TOP_PRODUCTS", "CASHFLOW"}:
             result["period"] = scope.as_dict()
         return cls._to_contract(result)
-
+ 
     # ---- hình dạng theo api/openapi.yaml (AskResponse, AnswerSource) ------ #
     SOURCE_FIELDS = {
         "REPORT": ["revenue_vnd", "expense_vnd", "profit_vnd"],
@@ -223,7 +223,7 @@ class LedgerAssistantService:
         "REMINDER": ["title", "due_date"],
         "REGULATION": ["content"],
     }
-
+ 
     @classmethod
     def _to_contract(cls, result: dict) -> dict:
         """Thêm các trường bắt buộc theo hợp đồng: refused, refusal_reason, sources[].id, sources[].fields."""
@@ -247,7 +247,7 @@ class LedgerAssistantService:
         result["refused"] = refused
         result["refusal_reason"] = result["answer"] if refused else None
         return result
-
+ 
     # ---- khoảng thời gian chưa tới -------------------------------------- #
     @staticmethod
     def _future(scope: Scope, today: date, screen: str = "M-60") -> Optional[dict]:
@@ -256,14 +256,14 @@ class LedgerAssistantService:
             return {"status": "NO_DATA", "answer": f"Chưa tới {scope.label} nên chưa có số liệu.",
                     "sources": [src], "period": scope.as_dict()}
         return None
-
+ 
     @staticmethod
     def _clip(scope: Scope, today: date) -> Scope:
         label = scope.label
         if scope.end > today and scope.start < today:
             label = f"{label} (đến {today:%d/%m})"
         return Scope(scope.start, min(scope.end, today), label, scope.explicit)
-
+ 
     # ---- số liệu bán hàng ------------------------------------------------ #
     @classmethod
     def _profit_like(cls, ds: LedgerDataSource, scope: Scope, today: date, mode: str) -> dict:
@@ -280,7 +280,7 @@ class LedgerAssistantService:
         if r is None:
             return {"status": "NO_DATA", "answer": f"Chưa có số liệu bán hàng hay chi phí {scope.label}.",
                     "sources": [report_src], "period": scope.as_dict()}
-
+ 
         label = s.label[0].upper() + s.label[1:]
         if mode == "PROFIT":
             p = r["profit_vnd"]
@@ -296,15 +296,15 @@ class LedgerAssistantService:
             extras.append(f"Chưa gồm {r['unsynced_sale_count']} đơn chưa đồng bộ.")
         sources = [report_src, {"type": "LEDGER", "label": f"Sổ thu chi {scope.label}", "screen": "M-50", "params": s.params()}]
         return {"status": "ANSWERED", "answer": " ".join([answer, *extras]), "sources": sources, "period": scope.as_dict()}
-
+ 
     @classmethod
     def _h_profit(cls, ds, scope, today, **_):
         return cls._profit_like(ds, scope, today, "PROFIT")
-
+ 
     @classmethod
     def _h_revenue_expense(cls, ds, scope, today, **_):
         return cls._profit_like(ds, scope, today, "REVENUE_EXPENSE")
-
+ 
     @classmethod
     def _h_top_products(cls, ds, scope, today, **_):
         if (fut := cls._future(scope, today, "M-60")):
@@ -317,7 +317,7 @@ class LedgerAssistantService:
         listing = "; ".join(f"{i + 1}. {it['product_name']}: {it['quantity']} đã bán, {vnd(it['revenue_vnd'])}"
                             for i, it in enumerate(items))
         return {"status": "ANSWERED", "answer": f"Bán chạy nhất {scope.label}: {listing}.", "sources": [src]}
-
+ 
     @classmethod
     def _h_cashflow(cls, ds, scope, today, **_):
         if (fut := cls._future(scope, today, "M-61")):
@@ -337,7 +337,7 @@ class LedgerAssistantService:
                   f"dư {vnd(c['net_vnd'])}. Chuyển khoản vào {vnd(b['in_vnd'])}, ra {vnd(b['out_vnd'])}, "
                   f"dư {vnd(b['net_vnd'])}.")
         return {"status": "ANSWERED", "answer": answer, "sources": [src]}
-
+ 
     # ---- thuế ------------------------------------------------------------ #
     @staticmethod
     def _pick_period(periods: list[dict], scope: Scope, today: date) -> Optional[dict]:
@@ -350,18 +350,18 @@ class LedgerAssistantService:
         if scope.explicit:
             return None
         return max(periods, key=lambda p: p.get("end_date", ""))
-
+ 
     @staticmethod
     def _params_src(params: dict) -> dict:
         return {"type": "TAX_PARAMS",
                 "label": f"Bộ tham số thuế {params.get('version', '?')} ({params.get('status', 'chưa rõ trạng thái')})",
                 "screen": "M-90", "params": {"version": params.get("version")}}
-
+ 
     @staticmethod
     def _no_params() -> dict:
         return {"status": "NO_DATA", "answer": "Chưa có tham số thuế đang hiệu lực nên chưa trả lời được câu này.",
                 "sources": [{"type": "TAX_PARAMS", "label": "Tham số thuế", "screen": "M-90", "params": {}}]}
-
+ 
     @classmethod
     def _h_tax_amount(cls, ds, scope, today, **_):
         period = cls._pick_period(ds.tax_periods(), scope, today)
@@ -369,7 +369,7 @@ class LedgerAssistantService:
             return {"status": "NO_DATA",
                     "answer": f"Chưa có kỳ thuế {'cho ' + scope.label if scope.explicit else 'nào'} để xem số thuế.",
                     "sources": [{"type": "TAX_PERIOD", "label": "Thuế tạm tính", "screen": "M-70", "params": {}}]}
-
+ 
         if period.get("vat_vnd") is None or period.get("pit_vnd") is None:  # kỳ chưa được tính, không coi là 0
             lbl = period.get("label") or f"{period.get('start_date')} – {period.get('end_date')}"
             return {"status": "NO_DATA",
@@ -383,7 +383,7 @@ class LedgerAssistantService:
         vat, pit = int(period["vat_vnd"]), int(period["pit_vnd"])
         ytd = period.get("ytd_revenue_vnd")
         threshold = params.get("annual_threshold_vnd")
-
+ 
         if vat + pit == 0 and ytd is not None and threshold and ytd <= threshold:
             answer = (f"Kỳ {label} ({status_vi}): thuế tạm tính 0 ₫ vì doanh thu từ đầu năm {vnd(ytd)} "
                       f"chưa vượt ngưỡng {vnd(threshold)}. Chi tiết theo ngành vẫn xem được ở màn Thuế.")
@@ -394,7 +394,7 @@ class LedgerAssistantService:
                       f"TNCN {vnd(pit)}{' (' + method + ')' if method else ''}.")
         if period.get("status") == "DRAFT":
             answer += " Số này còn thay đổi cho tới khi chốt kỳ."
-
+ 
         sources = [
             {"type": "TAX_PERIOD", "label": f"Thuế tạm tính kỳ {label}", "screen": "M-70", "params": {"period_id": period.get("id")}},
             {"type": "TAX_PERIOD", "label": f"Bảng tính thuế theo ngành kỳ {label}", "screen": "M-71", "params": {"period_id": period.get("id")}},
@@ -403,7 +403,7 @@ class LedgerAssistantService:
             sources.append(cls._params_src(params))
         return {"status": "ANSWERED", "answer": answer, "sources": sources, "tax_unverified": unverified,
                 "period": {"from": period.get("start_date"), "to": period.get("end_date"), "label": label}}
-
+ 
     @classmethod
     def _h_tax_threshold(cls, ds, scope, today, **_):
         params = ds.tax_params()
@@ -413,13 +413,16 @@ class LedgerAssistantService:
         warn = float(params.get("warn_ratio", 0.8))
         sources = [cls._params_src(params)]
         period = cls._pick_period(ds.tax_periods(), Scope(today, today, "", False), today)
-        if not period or period.get("ytd_revenue_vnd") is None:
+        end = (period or {}).get("end_date") or ""
+        # Kỳ gần nhất thuộc năm khác thì lũy kế của kỳ đó không phải doanh thu năm nay
+        if not period or period.get("ytd_revenue_vnd") is None or end[:4] != str(today.year):
             return {"status": "ANSWERED", "tax_unverified": params.get("status") != "VERIFIED", "sources": sources,
                     "answer": f"Ngưỡng doanh thu năm trong bộ tham số thuế là {vnd(threshold)}. "
                               f"Chưa có số doanh thu từ đầu năm để so sánh."}
         ytd = int(period["ytd_revenue_vnd"])
         ratio = ytd / threshold
-        answer = f"Doanh thu từ đầu năm {vnd(ytd)}, bằng {pct(ratio)} ngưỡng {vnd(threshold)}."
+        upto = f" (đến {dmy(date.fromisoformat(end))})" if end < today.isoformat() else ""
+        answer = f"Doanh thu từ đầu năm{upto} {vnd(ytd)}, bằng {pct(ratio)} ngưỡng {vnd(threshold)}."
         if ratio >= 1:
             days = params.get("einvoice_register_days")
             answer += (" Hộ đã vượt ngưỡng: hóa đơn điện tử trở thành bắt buộc"
@@ -432,7 +435,7 @@ class LedgerAssistantService:
                            "params": {"period_id": period.get("id")}})
         return {"status": "ANSWERED", "answer": answer, "sources": sources,
                 "tax_unverified": params.get("status") != "VERIFIED"}
-
+ 
     @classmethod
     def _rates_text(cls, params: dict) -> str:
         def p(x):
@@ -440,7 +443,7 @@ class LedgerAssistantService:
         parts = [f"{SECTOR_LABELS.get(s['code'], s.get('name', s['code']))}: GTGT {p(s.get('vat_rate'))}, TNCN {p(s.get('pit_rate'))}"
                  for s in params.get("sectors", [])]
         return "; ".join(parts)
-
+ 
     @classmethod
     def _h_tax_rates(cls, ds, **_):
         params = ds.tax_params()
@@ -450,7 +453,7 @@ class LedgerAssistantService:
                   "Thuế tính theo ngành của từng sản phẩm, không theo ngành chung của hộ.")
         return {"status": "ANSWERED", "answer": answer, "sources": [cls._params_src(params)],
                 "tax_unverified": params.get("status") != "VERIFIED"}
-
+ 
     @classmethod
     def _h_tax_what_if(cls, ds, **_):
         params = ds.tax_params()
@@ -463,26 +466,30 @@ class LedgerAssistantService:
                   f"tỷ lệ theo ngành: {cls._rates_text(params)}. Màn Bảng tính thuế (M-71) có so sánh hai cách tính TNCN.")
         return {"status": "ANSWERED", "answer": answer, "sources": [cls._params_src(params)],
                 "tax_unverified": params.get("status") != "VERIFIED"}
-
+ 
     @classmethod
     def _h_tax_deadline(cls, ds, today, **_):
         items = [r for r in ds.reminders()
                  if r.get("type") in ("TAX_FILING", "TAX_PAYMENT") and r.get("status", "OPEN") == "OPEN" and r.get("due_date")]
-        src = {"type": "REMINDER", "label": "Nhắc hạn và thông báo", "screen": "M-74", "params": {}}
         if not items:
-            return {"status": "NO_DATA", "answer": "Hiện chưa có nhắc hạn kê khai hay nộp thuế nào.", "sources": [src]}
+            return {"status": "NO_DATA", "answer": "Hiện chưa có nhắc hạn kê khai hay nộp thuế nào.",
+                    "sources": [{"type": "REMINDER", "label": "Nhắc hạn và thông báo", "screen": "M-74", "params": {}}]}
         items.sort(key=lambda r: r["due_date"])
-        lines = []
+        lines, sources = [], []
         for r in items[:2]:
             d = date.fromisoformat(r["due_date"])
             left = (d - today).days
             when = f"còn {left} ngày" if left > 0 else ("hôm nay" if left == 0 else f"đã quá {-left} ngày")
-            lines.append(f"{r.get('title', r['type'])}: {dmy(d)} ({when})")
+            title = r.get("title", r["type"])
+            lines.append(f"{title}: {dmy(d)} ({when})")
+            keys = ("id", "filing_period", "period_label", "due_date", "official")
+            sources.append({"type": "REMINDER", "label": title, "screen": "M-74",
+                            "params": {k: r[k] for k in keys if r.get(k) is not None}})
         answer = ". ".join(lines) + "."
         if any(r.get("official") is False for r in items[:2]):
             answer += " Đây là lịch nhắc thử nghiệm (sandbox), chưa phải lịch chính thức của cơ quan thuế."
-        return {"status": "ANSWERED", "answer": answer, "sources": [src], "tax_unverified": True}
-
+        return {"status": "ANSWERED", "answer": answer, "sources": sources, "tax_unverified": True}
+ 
     # ---- quy định (RAG) -------------------------------------------------- #
     @classmethod
     def _h_regulation(cls, question, **_):
@@ -498,7 +505,7 @@ class LedgerAssistantService:
                     "params": {"id": d["id"]}} for d in docs]
         return {"status": "ANSWERED", "answer": top["content"], "sources": sources,
                 "tax_unverified": any(d.get("status") == "DRAFT_UNVERIFIED" for d in docs)}
-
+ 
     # ---- trợ giúp / ngoài phạm vi ---------------------------------------- #
     @classmethod
     def _h_help(cls, **_):
@@ -506,16 +513,17 @@ class LedgerAssistantService:
                 "answer": "Mình trả lời được: lãi, doanh thu, chi phí theo ngày/tháng; món bán chạy; dòng tiền; "
                           "thuế tạm tính của kỳ; còn bao xa tới ngưỡng doanh thu; hạn kê khai. Bạn muốn xem gì?",
                 "suggested_questions": cls.suggestions()}
-
+ 
     @classmethod
     def _h_out_of_scope(cls, **_):
         return {"status": "OUT_OF_SCOPE",
                 "answer": "Xin lỗi, câu này nằm ngoài phạm vi của trợ lý. Mình chỉ trả lời về sổ bán hàng, "
                           "chi phí, báo cáo và thuế tạm tính của hộ bạn.",
                 "suggested_questions": cls.suggestions()}
-
+ 
     @classmethod
     def _h_other_household(cls, **_):
         return {"status": "OUT_OF_SCOPE",
                 "answer": "Trợ lý chỉ xem được số liệu của hộ bạn, không xem được số liệu của hộ hay cửa hàng khác.",
                 "suggested_questions": cls.suggestions()}
+ 
