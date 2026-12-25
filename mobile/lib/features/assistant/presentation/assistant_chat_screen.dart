@@ -56,107 +56,118 @@ class _AssistantChatScreenState extends ConsumerState<AssistantChatScreen> {
   Widget build(BuildContext context) {
     final chatState = ref.watch(assistantChatProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: const AppBackButton(),
-        title: const Text('Trợ lý AI thuế HKDN'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Xóa hội thoại',
-            onPressed: () => unawaited(_clearChat()),
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+      child: Scaffold(
+        appBar: AppBar(
+          leading: const AppBackButton(),
+          titleSpacing: 4,
+          titleTextStyle: AppTypography.titleSmall.copyWith(
+            fontSize: 19,
+            color: AppColors.onPrimary,
           ),
-          IconButton(
-            icon: const Icon(Icons.history_edu_outlined),
-            tooltip: 'Lịch sử chat',
-            onPressed: () => unawaited(_showHistory()),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            SizedBox(
-              height: 64,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.padding,
-                  vertical: 8,
-                ),
-                child: Row(
-                  children: [
-                    for (final suggestion in _suggestions)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ActionChip(
-                          label: Text(suggestion),
-                          onPressed: chatState.isSending
-                              ? null
-                              : () => unawaited(_send(suggestion)),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+          title: const Text('Trợ lý AI thuế HKDN'),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              iconSize: 28,
+              tooltip: 'Xóa hội thoại',
+              onPressed: () => unawaited(_clearChat()),
             ),
-            Expanded(
-              child: ListView.builder(
-                reverse: true,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.padding,
-                  vertical: 8,
-                ),
-                itemCount: chatState.messages.length,
-                itemBuilder: (context, index) {
-                  final messageIndex = chatState.messages.length - index - 1;
-                  return _MessageBubble(
-                    message: chatState.messages[messageIndex],
-                  );
-                },
-              ),
+            IconButton(
+              icon: const Icon(Icons.history_edu_outlined),
+              iconSize: 28,
+              tooltip: 'Lịch sử chat',
+              onPressed: () => unawaited(_showHistory()),
             ),
-            if (chatState.isSending)
-              const LinearProgressIndicator(minHeight: 2),
-            if (_hasPrefilledContext)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.padding,
-                  8,
-                  AppSpacing.padding,
-                  0,
-                ),
-                child: Container(
+          ],
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              SizedBox(
+                height: 64,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryContainer,
-                    borderRadius: BorderRadius.circular(8),
+                    horizontal: AppSpacing.padding,
+                    vertical: 8,
                   ),
                   child: Row(
                     children: [
-                      const Icon(
-                        Icons.receipt_long_outlined,
-                        size: 16,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Đã điền sẵn thông tin hóa đơn để hỏi Trợ lý AI.',
-                          style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.primary,
+                      for (final suggestion in _suggestions)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ActionChip(
+                            label: Text(suggestion),
+                            onPressed: chatState.isSending
+                                ? null
+                                : () => unawaited(_send(suggestion)),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 ),
               ),
-            _buildComposer(chatState.isSending),
-          ],
+              Expanded(
+                child: ListView.builder(
+                  reverse: true,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.padding,
+                    vertical: 8,
+                  ),
+                  itemCount: chatState.messages.length,
+                  itemBuilder: (context, index) {
+                    final messageIndex = chatState.messages.length - index - 1;
+                    return _MessageBubble(
+                      message: chatState.messages[messageIndex],
+                    );
+                  },
+                ),
+              ),
+              if (chatState.isSending)
+                const LinearProgressIndicator(minHeight: 2),
+              if (_hasPrefilledContext)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.padding,
+                    8,
+                    AppSpacing.padding,
+                    0,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryContainer,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.receipt_long_outlined,
+                          size: 16,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Đã điền sẵn thông tin hóa đơn để hỏi Trợ lý AI.',
+                            style: AppTypography.bodySmall.copyWith(
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              _buildComposer(chatState.isSending),
+            ],
+          ),
         ),
       ),
     );

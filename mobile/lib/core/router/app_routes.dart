@@ -83,10 +83,14 @@ abstract final class AppRoutes {
   /// Nhập sao kê & đối soát CSV (M-54).
   static const String bankStatements = '/ledger/bank-statements';
 
+  /// Nhập chi phí tay (M-52).
+  static const String manualExpense = '/ledger/expenses/new';
+
   /// Báo cáo. Tab 3 của khung 5 tab; màn do nhánh reports làm.
   static const String reports = '/reports';
   static const String dailyProfit = '/reports/daily-profit';
   static const String topProducts = '/reports/top-products';
+  static const String cashflow = '/reports/cashflow';
 
   /// Thuế. Mở toàn màn từ Tùy chỉnh hoặc báo cáo; không nằm trong thanh tab.
   static const String tax = '/tax';
@@ -187,9 +191,11 @@ abstract final class AppRoutes {
     guide,
     ledger,
     bankStatements,
+    manualExpense,
     reports,
     dailyProfit,
     topProducts,
+    cashflow,
     tax,
     taxReturnDraft,
     assistant,

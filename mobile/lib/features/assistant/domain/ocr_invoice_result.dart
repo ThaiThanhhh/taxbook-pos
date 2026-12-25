@@ -22,9 +22,13 @@ class OcrInvoiceResult {
     if (draft is Map<String, dynamic>) {
       final status = json['status'] as String? ?? 'DRAFT';
       final rawDate = draft['date'] as String?;
+      final rawTaxCode = draft['supplier_tax_code'] as String?;
+      final rawVendor = draft['vendor'] as String?;
       return OcrInvoiceResult(
         filename: filename,
-        taxCode: draft['vendor'] as String?,
+        taxCode: (rawTaxCode != null && rawTaxCode.trim().isNotEmpty)
+            ? rawTaxCode.trim()
+            : rawVendor,
         invoiceDate: _normalizeDateToDisplay(rawDate),
         totalAmount: (draft['amount_vnd'] as num?)?.toDouble(),
         suggestedCategory: draft['category'] as String?,
