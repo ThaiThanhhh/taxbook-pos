@@ -350,6 +350,57 @@ test('Tax v2 draft lifecycle recalculates fresh Ledger input, refuses stale snap
   }
 });
 
+test('derived QA cases retain exact VAT and PIT at 3b and 50b through Ledger, snapshot and Tax HTTP', async () => {
+  const oldEnabled = process.env.TAX_DEMO_ENABLED;
+  const oldUrl = process.env.DATABASE_URL;
+  process.env.TAX_DEMO_ENABLED = 'true';
+  process.env.DATABASE_URL = 'postgresql://127.0.0.1/taxbook_sales_test';
+  try {
+    const fixture = JSON.parse(await readFile(resolve('../config/tax/fixtures/tax-params.2026.2-draft.fixture.json'), 'utf8'));
+    const parameter = await request('/admin/tax-param-sets', { method: 'POST', key: randomUUID(), role: 'ADMIN',
+      body: { ...fixture, version: `qa-boundary-${randomUUID()}` } });
+    assert.equal(parameter.status, 201);
+    const cases = [
+      { revenue: 3_000_000_000, bracket: 'B1', method: 'RATIO', vat: 150_000_000, pit: 40_000_000 },
+      { revenue: 3_000_000_001, bracket: 'B2', method: 'INCOME', vat: 150_000_000, pit: 510_000_000 },
+      { revenue: 50_000_000_000, bracket: 'B2', method: 'INCOME', vat: 2_500_000_000, pit: 8_500_000_000 },
+      { revenue: 50_000_000_001, bracket: 'B3', method: 'INCOME', vat: 2_500_000_000, pit: 10_000_000_000 },
+    ];
+    for (const { revenue, bracket, method, vat, pit } of cases) {
+      const household = `qa-tax-boundary-${revenue}`;
+      const admin = { role: 'ADMIN', household, method: 'POST' };
+      const period = await request('/tax/periods', { ...admin, key: randomUUID(),
+        body: { label: '2026-FY', start_date: '2026-01-01', end_date: '2026-12-31' } });
+      assert.equal(period.status, 201);
+      const path = `/tax/demo/periods/${period.body.id}`;
+      const pin = await request(`/tax/periods/${period.body.id}/parameter`, { ...admin,
+        body: { parameter_id: parameter.body.id } });
+      assert.equal(pin.status, 200);
+      const saleId = randomUUID();
+      await app.get(LedgerService).recordSale(household, { sale_id: saleId, entry_date: '2026-10-01',
+        amount_vnd: revenue, sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: revenue }] });
+      const snapshot = await request(`${path}/snapshot`, admin);
+      assert.equal(snapshot.status, 200);
+      assert.equal(snapshot.body.totals.revenue_vnd, revenue);
+      const preview = await request(`${path}/calculate`, { ...admin, body: {
+        snapshot_id: snapshot.body.id, parameter_id: parameter.body.id,
+        calculation_input: { as_of: '2026-12-31', pit_method: method,
+          ytd_revenue_by_activity: {}, ytd_eligible_expense_by_activity: {}, period_expenses: [],
+          period_revenue_events: [{ id: saleId, kind: 'SALE', activity_code: 'SERVICE', amount_vnd: revenue }],
+          previously_declared_vat_vnd: 0, previously_declared_pit_vnd: 0 },
+      } });
+      assert.equal(preview.status, 200, JSON.stringify(preview.body));
+      assert.equal(preview.body.official, false);
+      const result = preview.body.calculation;
+      assert.deepEqual([result.revenue_ytd_vnd, result.bracket_code, result.pit_method, result.vat_due_vnd, result.pit_due_vnd],
+        [revenue, bracket, method, vat, pit]);
+    }
+  } finally {
+    if (oldEnabled === undefined) delete process.env.TAX_DEMO_ENABLED; else process.env.TAX_DEMO_ENABLED = oldEnabled;
+    if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
+  }
+});
+
 test('manual expense posts once; idempotent retries return the same response', async () => {
   const key = randomUUID();
   const first = await request('/expenses', { method: 'POST', key, body: expense });
