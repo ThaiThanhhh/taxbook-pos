@@ -1,6 +1,8 @@
 import 'package:dt13_pos/core/db/current_account.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
+import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -145,7 +147,26 @@ class ShopProfileNotifier extends AsyncNotifier<ShopProfile> {
     final stored = await ref.watch(shopProfileStoreProvider).load();
     if (stored != null && stored.shopName.isNotEmpty) return stored;
 
-    // Migration: shopName chưa có → thử lấy từ businessProfileNotifierProvider
+    // Migration 1: shopName chưa có → đọc bản setup lưu lúc đăng ký
+    // (onboarding prefs, secure storage). Đây là nguồn gốc của tên quán
+    // khi tài khoản vừa đăng ký xong trên thiết bị này.
+    // try/catch: store hỏng (vd. plugin chưa có trong test) không được
+    // làm sập màn hồ sơ — bỏ qua, rơi xuống nguồn fallback sau.
+    BusinessSetup? registered;
+    try {
+      registered = await ref.watch(onboardingPrefsProvider).readSetup();
+    } catch (_) {
+      registered = null;
+    }
+    if (registered != null && registered.shopName.isNotEmpty) {
+      final base = stored ?? const ShopProfile();
+      return base.copyWith(
+        shopName: registered.shopName,
+        address: registered.address ?? base.address,
+      );
+    }
+
+    // Migration 2: thử lấy từ businessProfileNotifierProvider
     // (nguồn duy nhất cho ngành + phương pháp thuế). Dùng valueOrNull để không
     // block khi provider chưa load; khi provider load xong sẽ trigger rebuild.
     final migName =

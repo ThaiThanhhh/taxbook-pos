@@ -41,7 +41,7 @@ class BackendClient:
         except httpx.HTTPError:
             raise provider_unavailable("Chưa kết nối được máy chủ sổ sách, vui lòng thử lại hoặc xem báo cáo thủ công.")
         if resp.status_code == 401:
-            raise AIError(401, "UNAUTHORIZED", "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.")
+            raise AIError(401, "UNAUTHENTICATED", "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.")
         if resp.status_code == 403:
             raise AIError(403, "FORBIDDEN", "Tài khoản của bạn không có quyền xem số liệu này.")
         if resp.status_code == 404:
@@ -174,5 +174,5 @@ def get_data_source(authorization: str | None) -> LedgerDataSource:
     if get_settings().use_mock:
         return MockBackendClient()
     if not authorization or not authorization.lower().startswith("bearer "):
-        raise AIError(401, "UNAUTHORIZED", "Thiếu token đăng nhập.")
+        raise AIError(401, "UNAUTHENTICATED", "Thiếu token đăng nhập.")
     return BackendClient(authorization)

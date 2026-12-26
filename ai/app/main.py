@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.core.errors import register_error_handlers
+from app.core.errors import error_body, register_error_handlers
 from app.routers import ai_router
 
 logger = logging.getLogger("dt13.ai")
@@ -41,7 +41,7 @@ async def add_process_time_header(request: Request, call_next):
         logger.exception("Unhandled error in AI service")
         return JSONResponse(
             status_code=500,
-            content={"code": "INTERNAL_ERROR", "message": "Lỗi nội bộ dịch vụ AI, vui lòng thử lại sau.", "details": None},
+            content=error_body("INTERNAL_ERROR", "Lỗi nội bộ dịch vụ AI, vui lòng thử lại sau."),
         )
     response.headers["X-Process-Time-Ms"] = str(round((time.perf_counter() - start_time) * 1000, 2))
     return response

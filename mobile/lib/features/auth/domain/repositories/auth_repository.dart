@@ -77,8 +77,9 @@ abstract interface class AuthRepository {
   Future<OtpChallenge> requestPinReset(String phone);
 
   /// Quên PIN, bước cuối: mã và PIN mới đi cùng một lần gọi (máy chủ kiểm mã
-  /// ở đây). Ném `OtpInvalid` / `OtpExpired` / `OtpLocked` / `PinWeak`.
-  Future<void> confirmPinReset({
+  /// ở đây). Trả phiên mới cho thiết bị này.
+  /// Ném `OtpInvalid` / `OtpExpired` / `OtpLocked` / `PinWeak`.
+  Future<AuthSession> confirmPinReset({
     required String phone,
     required String otp,
     required String newPin,

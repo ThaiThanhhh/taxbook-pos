@@ -1,4 +1,5 @@
 import 'package:dt13_pos/core/theme/app_theme.dart';
+import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:dt13_pos/features/settings/data/shop_profile.dart';
 import 'package:dt13_pos/features/settings/presentation/profile/profile_screen.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +26,9 @@ Future<MemoryShopProfileStore> _pump(
       overrides: [
         ...authTestOverrides(),
         shopProfileStoreProvider.overrideWithValue(store),
+        onboardingPrefsProvider.overrideWithValue(
+          MemoryOnboardingPrefs(done: true),
+        ),
       ],
       child: MaterialApp(theme: AppTheme.light(), home: const ProfileScreen()),
     ),

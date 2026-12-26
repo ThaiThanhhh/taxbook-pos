@@ -3,6 +3,7 @@ import 'package:dt13_pos/core/db/app_database.dart';
 import 'package:dt13_pos/core/db/db_values.dart';
 import 'package:dt13_pos/core/ports/order_detail_dao.dart';
 import 'package:dt13_pos/core/ports/order_history_dao.dart';
+import 'package:dt13_pos/features/sales/domain/cancel_order.dart';
 
 final class DriftOrderDetailDao implements OrderDetailDao {
   const DriftOrderDetailDao(this._db);
@@ -31,6 +32,7 @@ final class DriftOrderDetailDao implements OrderDetailDao {
       if (rows.isEmpty) return null;
       final order = rows.first.readTable(orders);
       final entry = rows.first.readTableOrNull(outbox);
+      final cancelledAt = order.cancelledAt;
       return SavedOrderDetail(
         order: OrderHistoryEntry(
           id: order.id,
@@ -38,6 +40,10 @@ final class DriftOrderDetailDao implements OrderDetailDao {
           totalVnd: order.totalVnd,
           createdAtUtc: DateTime.parse(order.createdAt).toUtc(),
           outboxState: entry == null ? null : OutboxState.fromDb(entry.state),
+          cancelReason: CancelReason.tryFromApiValue(order.cancelReason),
+          cancelledAt: cancelledAt == null
+              ? null
+              : DateTime.parse(cancelledAt).toUtc(),
         ),
         items: List.unmodifiable(
           rows
@@ -60,6 +66,7 @@ final class DriftOrderDetailDao implements OrderDetailDao {
         invoiceStatus: order.invoiceStatus,
         invoiceCode: order.invoiceCode,
         lookupUrl: order.lookupUrl,
+        cancelNote: order.cancelNote,
       );
     });
   }

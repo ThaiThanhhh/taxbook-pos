@@ -209,7 +209,7 @@ void main() {
     await repository.flushPendingActions();
     expect(await queue.pendingCount(), 0);
     final row = await db.customSelect(
-      'SELECT state, last_error_code FROM bank_match_outbox WHERE idempotency_key = ?',
+      'SELECT state, last_error_code FROM ledger_bank_match_outbox WHERE idempotency_key = ?',
       variables: const [Variable<String>('conflict-key')],
     ).getSingle();
     expect(row.read<String>('state'), 'CONFLICT');

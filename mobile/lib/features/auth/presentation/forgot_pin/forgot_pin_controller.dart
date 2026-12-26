@@ -263,15 +263,21 @@ class ForgotPinController extends Notifier<ForgotPinState> {
     if (!state.pinReady || !_online) return;
     state = state.copyWith(busy: true, clearFailure: true);
     try {
-      await ref
+      final session = await ref
           .read(resetPinProvider)
           .confirm(phone: phone, otp: state.code, newPin: state.pin);
       if (!ref.mounted) return;
-      // Lưu PIN băm vào kho thiết bị: lần sau dùng màn gate.
+      // Lưu phiên mới và PIN băm vào kho thiết bị.
+      await ref.read(sessionStoreProvider).save(session);
+      if (!ref.mounted) return;
       await ref
           .read(localPinStoreProvider)
           .saveHash(phone, PinHasher.hash(state.pin));
       if (!ref.mounted) return;
+      // Kích hoạt phiên → router tự đưa vào trang chủ, không cần pop/go.
+      ref
+          .read(authControllerProvider.notifier)
+          .activate(session, pinVerified: true);
       // Xóa PIN khỏi RAM ngay khi xong.
       state = state.copyWith(
         busy: false,

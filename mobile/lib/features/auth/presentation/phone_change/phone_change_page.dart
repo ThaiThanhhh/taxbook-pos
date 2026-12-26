@@ -30,11 +30,9 @@ class PhoneChangePage extends ConsumerStatefulWidget {
 
   static const String offlineText = 'Cần có mạng để đổi số điện thoại';
   static const String successText = 'Đã đổi số điện thoại';
-  static const List<String> stepLabels = [
-    'Xác minh số cũ',
-    'Nhập số mới',
-    'Xác nhận mã',
-  ];
+  /// Chỉ hiện các bước người dùng thấy trên màn này. Bước 1 "Xác minh số
+  /// cũ" đã xong ngầm nhờ phiên đăng nhập, không đếm vào thanh tiến trình.
+  static const List<String> stepLabels = ['Nhập số mới', 'Xác nhận mã'];
 
   @override
   ConsumerState<PhoneChangePage> createState() => _PhoneChangePageState();
@@ -130,7 +128,7 @@ class _PhoneChangePageState extends ConsumerState<PhoneChangePage> {
               if (!online)
                 const OfflineBanner(text: PhoneChangePage.offlineText),
               RegisterStepHeader(
-                step: otp ? 3 : 2,
+                step: otp ? 2 : 1,
                 labels: PhoneChangePage.stepLabels,
                 onBack: s.busy ? () {} : (otp ? c.backToForm : _leave),
               ),

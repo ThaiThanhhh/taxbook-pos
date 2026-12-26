@@ -25,15 +25,15 @@ def test_upload_invalid_file_type_returns_422():
     response = client.post("/ai/expense-ocr", files=files)
     assert response.status_code == 422
     body = response.json()
-    assert body["code"] == "VALIDATION_FAILED"
-    assert body["details"][0]["field"] == "file"
+    assert body["error"]["code"] == "VALIDATION_FAILED"
+    assert body["error"]["details"][0]["field"] == "image"
 
 
 def test_upload_empty_file_returns_422():
     files = {"file": ("empty.jpg", b"", "image/jpeg")}
     response = client.post("/ai/expense-ocr", files=files)
     assert response.status_code == 422
-    assert response.json()["code"] == "VALIDATION_FAILED"
+    assert response.json()["error"]["code"] == "VALIDATION_FAILED"
 
 
 def test_upload_too_large_returns_422(monkeypatch):
@@ -54,7 +54,7 @@ def test_ocr_engine_failure_returns_provider_unavailable():
         files = {"file": ("invoice.jpg", b"fake", "image/jpeg")}
         response = client.post("/ai/expense-ocr", files=files)
     assert response.status_code == 503
-    assert response.json()["code"] == "PROVIDER_UNAVAILABLE"
+    assert response.json()["error"]["code"] == "PROVIDER_UNAVAILABLE"
 
 
 def _sharp_quality():
@@ -78,13 +78,13 @@ def test_upload_valid_image_returns_draft_needing_confirmation():
         response = client.post("/ai/expense-ocr", files=files)
     assert response.status_code == 200
     data = response.json()
-    assert data["status"] == "READ_OK"
+    assert data["status"] == "DRAFT"
+    assert data["read_status"] == "READ_OK"
     assert data["need_user_confirmation"] is True
     assert data["draft"]["amount_vnd"] == 2500000
-    assert data["draft"]["expense_date"] == "2026-11-11"
-    assert data["draft"]["supplier_name"] == "CÔNG TY CỔ PHẦN ZENTECH"
+    assert data["draft"]["date"] == "2026-11-11"
+    assert data["draft"]["vendor"] == "CÔNG TY CỔ PHẦN ZENTECH"
     assert data["draft"]["supplier_tax_code"] == "0312345678"
-
 
 def test_draft_always_needs_confirmation_even_when_fully_read():
     parsed = OCRService.parse_invoice_data(

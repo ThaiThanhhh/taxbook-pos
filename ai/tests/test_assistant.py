@@ -150,7 +150,7 @@ def test_mock_data_is_labelled():
 def test_empty_question_422():
     res = client.post("/ai/ask", json={"question": "   "})
     assert res.status_code == 422
-    assert res.json()["code"] == "VALIDATION_FAILED"
+    assert res.json()["error"]["code"] == "VALIDATION_FAILED"
 
 
 def test_bad_period_422():
@@ -175,7 +175,7 @@ def test_backend_mode_requires_token(monkeypatch):
     monkeypatch.setenv("AI_DATA_SOURCE", "backend")
     res = client.post("/ai/ask", json={"question": "Hôm nay lãi bao nhiêu?"})
     assert res.status_code == 401
-    assert res.json()["code"] == "UNAUTHORIZED"
+    assert res.json()["error"]["code"] == "UNAUTHENTICATED"
 
 
 def test_backend_unreachable_is_provider_unavailable(monkeypatch):
@@ -188,7 +188,7 @@ def test_backend_unreachable_is_provider_unavailable(monkeypatch):
     res = client.post("/ai/ask", json={"question": "Hôm nay lãi bao nhiêu?"},
                       headers={"Authorization": "Bearer t"})
     assert res.status_code == 503
-    assert res.json()["code"] == "PROVIDER_UNAVAILABLE"
+    assert res.json()["error"]["code"] == "PROVIDER_UNAVAILABLE"
 
 
 def test_backend_forbidden_is_passed_through(monkeypatch):
@@ -265,3 +265,18 @@ def test_ngoai_pham_vi_tu_choi_va_goi_y(q):
     assert data["status"] == "OUT_OF_SCOPE"
     assert data["sources"] == []          # không dùng số liệu nào
     assert data["suggested_questions"]    # gợi ý hỏi lại đúng chủ đề
+
+@pytest.mark.parametrize("q,man", [
+    ("Tháng 12 lãi bao nhiêu?", "M-60"),
+    ("Doanh thu tháng 12 bao nhiêu?", "M-60"),
+    ("Món nào bán chạy tháng 12?", "M-60"),
+    ("Dòng tiền tháng 12 thế nào?", "M-61"),
+])
+def test_nguon_mo_dung_man_hinh(q, man):
+    """Nút nguồn phải mở đúng màn: lãi/doanh thu/bán chạy → M-60, dòng tiền → M-61."""
+    assert ask(q)["sources"][0]["screen"] == man
+
+
+def test_thang_dang_do_ghi_ro_den_hom_nay():
+    """Tháng chưa hết thì ghi rõ số liệu tính đến hôm nay, tránh hiểu nhầm là cả tháng."""
+    assert ask("Lãi tháng này bao nhiêu?")["answer"].startswith("Tháng 11/2026 (đến 13/11) lãi")
