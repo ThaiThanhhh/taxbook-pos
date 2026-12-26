@@ -790,6 +790,10 @@ paths:
     post:
       tags: [Ledger]
       summary: Nhap chi phi (tay hoac tu ban nhap OCR)
+      description: >-
+        For a manual expense already paid in full on date, send payment_method to post one
+        matching cash or bank outflow alongside the expense. Omitting payment_method records
+        the expense without a cash movement. OCR drafts do not establish settlement.
       operationId: createExpense
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -806,6 +810,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Expense'
+        '409':
+          description: Accounting period locked or Idempotency-Key reused with a different request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /expenses/{expense_id}/confirm:
@@ -2793,6 +2803,12 @@ components:
           type: string
           enum: [MANUAL, OCR]
           default: MANUAL
+        payment_method:
+          type: string
+          enum: [CASH, BANK_TRANSFER]
+          description: >-
+            Optional for MANUAL only. Confirms full payment on date. Omitted means no payment
+            was recorded by this request and does not assert an accounts-payable status.
     Expense:
       allOf:
         - $ref: '#/components/schemas/ExpenseInput'
