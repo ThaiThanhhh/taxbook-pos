@@ -30,6 +30,7 @@ Cập nhật: 17/12/2026.
 | 022_invoice_reconciliation.sql | Trạng thái chờ đối soát kết quả phát hành và khóa retry thủ công | Quang Dũng |
 | 023_sales_full_refunds.sql | Full Refund sandbox, confirmation evidence và payment allocation | Quang Dũng |
 | 024_sales_payment_layout.sql | Layout bat bien: v2 gop cu va v2 tach theo khoan thanh toan | Quang Dung |
+| 025_sales_ba_sector_codes.sql | Đồng bộ sáu mã ngành BA cho Catalog, revision và snapshot trong sandbox | Hoài Bảo |
 
 ### Nguyên tắc triển khai
 

@@ -2,9 +2,10 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import type { SqlClient } from '../../common/database';
 import type { SyncSaleDto } from './dto/sync-sales.dto';
+import { INDUSTRY_GROUPS } from '../tax/tax-parameter-config';
 import { allocateSalesRevenue } from './revenue-allocation';
 
-const supportedSectors = new Set(['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT']);
+const supportedSectors: ReadonlySet<string> = new Set(INDUSTRY_GROUPS);
 
 export const versionedPostingEnabled = () =>
   process.env.NODE_ENV === 'test' && process.env.SALES_POSTING_V2 === 'true';

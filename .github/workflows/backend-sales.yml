@@ -91,6 +91,9 @@ jobs:
             migrations/022_invoice_reconciliation.sql
             migrations/023_sales_full_refunds.sql
             migrations/024_sales_payment_layout.sql
+            migrations/025_sales_ba_sector_codes.sql
+            migrations/proposals/tax-draft-snapshot.sql
+            migrations/proposals/snapshot-list-index.sql
           )
 
           for file in "${files[@]}"; do
