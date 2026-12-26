@@ -51,12 +51,17 @@ export class BankService {
   async list(household: string, query: BankQuery) {
     const scope = { household, status: query.status };
     const after = cursor(query.cursor, scope);
+    // A competing statement row can be on another page or in another import.
     const result = await this.database.query(`SELECT b.id,b.txn_date::text,b.amount_vnd::float8,b.description,b.matched_ledger_id,
       CASE WHEN b.matched_ledger_id IS NULL THEN 'UNMATCHED' ELSE 'MATCHED' END AS status,
-      (SELECT CASE WHEN count(*)=1 THEN min(l.id::text) END FROM ledger_entry l
+      CASE WHEN b.matched_ledger_id IS NULL AND NOT EXISTS (
+        SELECT 1 FROM bank_statement_line competing
+        WHERE competing.household_id=b.household_id AND competing.txn_date=b.txn_date
+        AND competing.amount_vnd=b.amount_vnd AND competing.id<>b.id AND competing.matched_ledger_id IS NULL
+      ) THEN (SELECT CASE WHEN count(*)=1 THEN min(l.id::text) END FROM ledger_entry l
        WHERE l.household_id=b.household_id AND l.type='BANK' AND l.entry_date=b.txn_date
        AND l.amount_vnd=b.amount_vnd AND NOT EXISTS
-       (SELECT 1 FROM bank_statement_line used WHERE used.household_id=b.household_id AND used.matched_ledger_id=l.id)) AS suggested_ledger_id
+       (SELECT 1 FROM bank_statement_line used WHERE used.household_id=b.household_id AND used.matched_ledger_id=l.id)) END AS suggested_ledger_id
       FROM bank_statement_line b WHERE b.household_id=$1
       AND ($2::text IS NULL OR ($2='MATCHED')=(b.matched_ledger_id IS NOT NULL))
       AND ($3::date IS NULL OR (b.txn_date,b.id)>($3::date,$4::uuid)) ORDER BY b.txn_date,b.id LIMIT $5`,

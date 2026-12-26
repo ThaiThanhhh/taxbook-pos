@@ -517,25 +517,35 @@ test('CSV parser preserves identical rows, handles BOM and quotes, rejects a bad
   assert.throws(() => parseBankCsv('a,b,c\n2026-10-20,90000,x'));
 });
 
-test('CSV import retries do not duplicate rows; matching requires user confirmation', async () => {
+test('CSV retries preserve identical rows and ambiguous statement rows require manual selection', async () => {
   const csv = 'txn_date,amount_vnd,description\n2026-10-20,90000,paid\n2026-10-20,90000,paid';
-  const upload = async () => {
-    const form = new FormData(); form.append('file', new Blob([csv]), 'bank.csv');
-    const response = await fetch(`${base}/bank-statements/import`, { method: 'POST', headers: { authorization: `Bearer ${token('house-bank')}` }, body: form });
-    assert.equal(response.status, 201);
-    return response.json() as Promise<any>;
-  };
-  assert.deepEqual(await upload(), { imported: 2, auto_matched: 0, unmatched: 2 });
-  assert.equal((await upload()).imported, 0);
-  const lines = (await request('/bank-statements/matches', { household: 'house-bank' })).body.items;
+  const household = 'bank-competing-lines';
+  const other = 'bank-single-line';
+  for (const scope of [household, other]) {
+    await app.get(LedgerService).recordSale(scope, { sale_id: 'csv-payment', entry_date: '2026-10-20', amount_vnd: 90000,
+      sector_code: 'SERVICE', payments: [{ method: 'QR_TRANSFER', amount_vnd: 90000 }] });
+  }
+  const imported = await uploadCsv(csv, household);
+  assert.equal(imported.status, 201);
+  assert.deepEqual(imported.body, { imported: 2, auto_matched: 0, unmatched: 2 });
+  assert.equal((await uploadCsv(csv, household)).body.imported, 0);
+  assert.equal((await uploadCsv('txn_date,amount_vnd,description\n2026-10-20,90000,paid', other)).status, 201);
+  const path = '/bank-statements/matches';
+  const first = (await request(`${path}?limit=1`, { household })).body;
+  assert.ok(first.next_cursor);
+  const second = (await request(`${path}?limit=1&cursor=${encodeURIComponent(first.next_cursor)}`, { household })).body;
+  const lines = [...first.items, ...second.items];
   assert.equal(lines.length, 2);
-  assert.equal(lines[0].status, 'UNMATCHED');
-  const input = { action: 'CONFIRM', ledger_id: lines[0].suggested_ledger_id };
-  assert.ok(input.ledger_id);
-  const matched = await request(`/bank-statements/${lines[0].id}/match`, { method: 'POST', household: 'house-bank', key: randomUUID(), body: input });
+  assert.ok(lines.every(line => line.status === 'UNMATCHED' && line.suggested_ledger_id === null));
+  const [bankEntry] = (await request('/ledger?type=BANK', { household })).body.items;
+  const [otherEntry] = (await request('/ledger?type=BANK', { household: other })).body.items;
+  assert.equal((await request(path, { household: other })).body.items[0].suggested_ledger_id, otherEntry.id);
+  const input = { action: 'CONFIRM', ledger_id: bankEntry.id };
+  const matched = await request(`/bank-statements/${lines[0].id}/match`, { method: 'POST', household, key: randomUUID(), body: input });
   assert.equal(matched.status, 200);
   assert.equal(matched.body.status, 'MATCHED');
-  assert.equal((await request(`/bank-statements/${lines[1].id}/match`, { method: 'POST', household: 'house-bank', key: randomUUID(), body: input })).status, 409);
+  assert.ok((await request(path, { household })).body.items.every((line: any) => line.suggested_ledger_id === null));
+  assert.equal((await request(`/bank-statements/${lines[1].id}/match`, { method: 'POST', household, key: randomUUID(), body: input })).status, 409);
   assert.equal((await request(`/bank-statements/${lines[0].id}/match`, { method: 'POST', household: 'house-b', key: randomUUID(), body: input })).status, 404);
 });
 
@@ -990,8 +1000,7 @@ test('concurrent bank matches allow only one line per ledger entry', async () =>
     sector_code: 'SERVICE', payments: [{ method: 'QR_TRANSFER', amount_vnd: 10 }] });
   await uploadCsv('txn_date,amount_vnd,description\n2026-10-31,10,a\n2026-10-31,10,b', household);
   const lines = (await request('/bank-statements/matches', { household })).body.items;
-  const ledgerId = lines[0].suggested_ledger_id;
-  assert.ok(ledgerId);
+  const [{ id: ledgerId }] = (await request('/ledger?type=BANK', { household })).body.items;
   const results = await Promise.all(lines.map((line: any) => request(`/bank-statements/${line.id}/match`, {
     household, method: 'POST', key: randomUUID(), body: { action: 'CONFIRM', ledger_id: ledgerId },
   })));
@@ -1009,8 +1018,7 @@ test('10, 50 and 100 concurrent bank matches cannot claim one ledger entry more 
     assert.equal((await uploadCsv(`txn_date,amount_vnd,description\n${rows.join('\n')}`, household)).body.imported, requestCount);
     const lines = (await request('/bank-statements/matches?limit=200', { household })).body.items;
     assert.equal(lines.length, requestCount);
-    const ledgerId = lines[0].suggested_ledger_id;
-    assert.ok(ledgerId);
+    const [{ id: ledgerId }] = (await request('/ledger?type=BANK', { household })).body.items;
     const results = await Promise.all(lines.map((line: any) => request(`/bank-statements/${line.id}/match`, {
       household, method: 'POST', key: randomUUID(), body: { action: 'CONFIRM', ledger_id: ledgerId },
     })));
