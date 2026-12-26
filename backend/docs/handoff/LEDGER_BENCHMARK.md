@@ -91,3 +91,17 @@ ambiguous cases remain unapproved.
 The Node benchmark runner reported 3,203.924 ms user CPU, 1,562.707 ms system CPU and
 146.12 MiB peak RSS for the full run. PostgreSQL service CPU/RAM were not exposed by
 this Actions harness and are not inferred from Node metrics.
+## Kết quả UAT-09 từ bộ QA có đáp án
+
+Workbook `tests/Test_case_DT13_QA.xlsx` tại `5d7aabe` ghi TC-LED-004 dùng `sao_ke.csv`, kèm số lượng 8.314 dòng và khoảng 5% nhiễu. Nhánh `tan-tai/seed-data` tại `9bc532c625203db13e8a6a4fc18e2751011bdaa4` có generator với seed 2026, xuất chính xác số dòng nêu trong workbook và cột đáp án `giao_dich_id_khop`. Không tìm thấy bộ BA riêng trong các nhánh đã fetch. Dữ liệu QA này khác benchmark stress bên dưới.
+
+Theo US-13, mẫu số là toàn bộ dòng mẫu, kể cả nhiễu. Tỷ lệ đề xuất đúng là `số dòng có suggested_ledger_id đúng với đáp án / tổng số dòng mẫu`. Precision dùng số đề xuất làm mẫu số. Recall dùng số dòng có cặp trong đáp án làm mẫu số. Đếm dòng tự chốt riêng vì UC-11 mô tả thao tác chốt hoặc bỏ khớp của người dùng.
+
+| Bộ dữ liệu | Dòng | Đề xuất đúng | Đề xuất sai | Cần xử lý thủ công | Precision | Recall | Đúng / mọi dòng | Tự chốt |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Seed QA, 50 hộ, 20.000 giao dịch | 8.314 | 7.919 | 0 | 395 | 100% | 100% | 95,25% | 0 |
+| Stress tổng hợp, cỡ 5.000 dòng | 5.000 | 3.000 | 0 | 2.000 | 100% | 85,71% tính cả mơ hồ | 60% | 0 |
+
+Lần chạy QA dùng tất cả dòng nguồn, giữ nguyên số tiền và nội dung, nhóm theo hộ và chuyển ngày UTC sang `Asia/Ho_Chi_Minh` theo ngày ghi sổ. Runner chỉ đưa ba cột CSV hợp đồng vào `BankService`, rồi chấm riêng bằng cột đáp án. SHA-256 của `sao_ke.csv` là `8454c6ddef24450b3eecf106bb09b576077875c5a3016ef2b03ce2f78ad2dae0`. Tái tạo output bằng `tools/seed/sinh_du_lieu.py` ở commit QA nêu trên. Sau khi build Backend, chạy `node dist/rehearsal/bank-qa-benchmark.js <thu-muc-out>` trong `backend` với `TEST_DATABASE_URL` trỏ database test.
+
+Matcher vẫn đòi một cặp duy nhất theo hộ và số tiền có dấu. Khi sao kê có đúng một `REF:<UUID>` khớp chính xác `ledger_entry.ref_id`, có thể gợi ý trong phạm vi lệch tối đa một ngày. Khi không có tín hiệu này, ngày phải trùng. REF sai hoặc mơ hồ, nhiều ứng viên, nhiều dòng tranh cùng bút toán và bút toán đã khớp đều được kiểm tra. Nội dung chuyển khoản giống nhau và mã `TXN` chưa có nguồn tương ứng trong Ledger không dùng để phá hòa. Regression riêng bao phủ split payment, refund, reversal, phân trang, retry và cách ly hộ.
