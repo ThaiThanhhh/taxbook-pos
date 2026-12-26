@@ -7,6 +7,7 @@ import 'package:dt13_pos/features/onboarding/presentation/business_info_screen.d
 import 'package:dt13_pos/features/onboarding/presentation/industry_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/onboarding_stepper.dart';
 import 'package:dt13_pos/features/onboarding/presentation/setup_done_screen.dart';
+import 'package:dt13_pos/features/settings/data/shop_profile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -118,6 +119,7 @@ Future<void> _pumpM13(
       overrides: [
         ...authTestOverrides(),
         onboardingPrefsProvider.overrideWithValue(prefs),
+        shopProfileStoreProvider.overrideWithValue(MemoryShopProfileStore()),
         if (draft != null)
           businessSetupDraftProvider.overrideWith((_) => draft),
       ],
@@ -371,7 +373,7 @@ void main() {
   // ── M-12: UI ─────────────────────────────────────────────────────────────────
 
   group('f19b_M12_ui', () {
-    testWidgets('all_6_industries_rendered', (tester) async {
+    testWidgets('all five supported industries render while OTHER awaits approval', (tester) async {
       await tester.binding.setSurfaceSize(const Size(400, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -404,7 +406,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      for (final industry in Industry.values) {
+      expect(find.text(Industry.other.label), findsNothing);
+      for (final industry in [
+        Industry.goodsDistribution,
+        Industry.service,
+        Industry.productionTransport,
+        Industry.rentalAgent,
+        Industry.digitalContent,
+      ]) {
         expect(
           find.text(industry.label),
           findsAtLeast(1),

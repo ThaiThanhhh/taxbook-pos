@@ -12,6 +12,7 @@ class ApiClient {
     required AppEnv env,
     required TokenStorage tokenStorage,
     SessionRefresher? refresher,
+    ScopedRefresher? scopedRefresher,
     void Function()? onSessionExpired,
     Dio? dio,
     void Function(String)? httpLog,
@@ -32,6 +33,7 @@ class ApiClient {
         tokenStorage,
         dio: this.dio,
         refresher: refresher,
+        scopedRefresher: scopedRefresher,
         onSessionExpired: onSessionExpired,
       ),
     );

@@ -36,13 +36,14 @@ void main() {
       expect(result.tncnLoiNhuan, 510000000);
     });
 
-    test('uses the correct revenue rate for all 5 sectors', () {
+    test('uses the configured draft revenue rate for all 6 sectors', () {
       const sectors = {
         TaxSector.GOODS_DISTRIBUTION: (20000000, 0.5),
         TaxSector.SERVICE: (100000000, 2.0),
         TaxSector.PRODUCTION_TRANSPORT: (60000000, 1.5),
         TaxSector.RENTAL_AGENT: (100000000, 5.0),
-        TaxSector.DIGITAL_CONTENT: (100000000, 2.0),
+        TaxSector.DIGITAL_CONTENT: (100000000, 5.0),
+        TaxSector.OTHER: (40000000, 1.0),
       };
 
       for (final entry in sectors.entries) {
@@ -84,7 +85,7 @@ void main() {
             category: 'SERVICE',
           ),
         ],
-        hasMore: false,
+        nextCursor: null,
       );
       const expensePage = LedgerPage(
         items: [
@@ -97,7 +98,7 @@ void main() {
             category: 'SERVICE',
           ),
         ],
-        hasMore: false,
+        nextCursor: null,
       );
       final container = ProviderContainer(
         overrides: [
@@ -134,7 +135,7 @@ void main() {
       final year = DateTime.now().year;
       final from = DateTime(year, 1, 1);
       final to = DateTime(year, 12, 31);
-      const page = LedgerPage(items: [], hasMore: true);
+      const page = LedgerPage(items: [], nextCursor: 'test-cursor');
       final container = ProviderContainer(
         overrides: [
           taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),

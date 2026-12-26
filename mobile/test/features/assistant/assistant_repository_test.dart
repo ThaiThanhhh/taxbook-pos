@@ -92,6 +92,31 @@ void main() {
   });
 
   test(
+    'real Auth surfaces AI service errors without returning fallback text',
+    () async {
+      final adapter = _FakeHttpClientAdapter(
+        (_) => _jsonResponse({
+          'error': {'code': 'PROVIDER_UNAVAILABLE'},
+        }, statusCode: HttpStatus.notFound),
+      );
+      final repository = _createRepository(
+        adapter,
+        allowOfflineFallback: false,
+      );
+      await expectLater(
+        repository.askQuestion('Hạn kê khai thuế khi nào?'),
+        throwsA(
+          isA<DioException>().having(
+            (error) => error.response?.statusCode,
+            'HTTP status',
+            HttpStatus.notFound,
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
     'uses rate fallback and refuses unsupported questions locally',
     () async {
       final adapter = _FakeHttpClientAdapter((request) {
@@ -199,7 +224,10 @@ void main() {
   );
 }
 
-AssistantRepository _createRepository(_FakeHttpClientAdapter adapter) {
+AssistantRepository _createRepository(
+  _FakeHttpClientAdapter adapter, {
+  bool allowOfflineFallback = true,
+}) {
   final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api/v1'));
   dio.httpClientAdapter = adapter;
   final api = ApiClient(
@@ -211,7 +239,7 @@ AssistantRepository _createRepository(_FakeHttpClientAdapter adapter) {
     tokenStorage: InMemoryTokenStorage(),
     dio: dio,
   );
-  return AssistantRepository(api);
+  return AssistantRepository(api, allowOfflineFallback: allowOfflineFallback);
 }
 
 Map<String, dynamic> _decodePayload(Object? data) {

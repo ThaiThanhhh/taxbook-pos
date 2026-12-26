@@ -2741,7 +2741,7 @@ class $BankMatchOutboxTable extends BankMatchOutbox
     'op_type',
     aliasedName,
     false,
-    check: () => opType.isIn(const ['match', 'unmatch']),
+    check: () => opType.isIn(['match', 'unmatch']),
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );

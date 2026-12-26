@@ -13,6 +13,7 @@ import type { LedgerService } from '../ledger/ledger.service';
 import type { SalePosting } from '../ledger/sales-ledger.contract';
 import type { SqlClient } from '../../common/database';
 import type { SyncSaleDto } from './dto/sync-sales.dto';
+import { PaymentMethod } from './dto/sync-sales.dto';
 
 describe('SalesLedgerAdapter', () => {
   const sale = {
@@ -122,5 +123,63 @@ describe('SalesLedgerAdapter', () => {
         context,
       ),
     ).rejects.toThrow('Ledger unavailable');
+  });
+
+  it.each([
+    [{ sector_code: 'SERVICE', amount_vnd: 90 }],
+    [{ sector_code: 'SERVICE', amount_vnd: 60 }, { sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 30 }],
+  ].map((sectors) => [sectors]))('prepares one sale-level v2 contract for %j', (sectors) => {
+    const { adapter, recordSale } = setup();
+    const request = {
+      posting_version: 2 as const,
+      payments: [
+        { method: PaymentMethod.CASH, amount_vnd: 40 },
+        { method: PaymentMethod.QR_TRANSFER, amount_vnd: 30 },
+        { method: PaymentMethod.CARD, amount_vnd: 20 },
+      ],
+    };
+    const prepared = adapter.prepareVersionedPosting(context, 'sale-001', request, {
+      order_total_vnd: 90, revenue_by_sector: sectors,
+    });
+    expect(prepared).toEqual({
+      householdId: 'household-001',
+      posting: {
+        posting_version: 2,
+        sale_id: 'sale-001',
+        entry_date: '2026-11-02',
+        total_vnd: 90,
+        revenue_by_sector: [...sectors].sort((a, b) => a.sector_code.localeCompare(b.sector_code)),
+        payments: [request.payments[2], request.payments[0], request.payments[1]],
+      },
+    });
+    expect(adapter.toLedgerSectorPosting(prepared.posting)).toEqual({
+      sale_id: 'sale-001', entry_date: '2026-11-02', amount_vnd: 90,
+      sector_code: prepared.posting.revenue_by_sector[0].sector_code,
+      sector_amounts: prepared.posting.revenue_by_sector, payments: prepared.posting.payments,
+    });
+    expect(recordSale).not.toHaveBeenCalled();
+  });
+
+  it('rejects a malformed projection and prevents v2 from reaching the legacy port', async () => {
+    const { adapter, recordSale } = setup();
+    const v2 = { ...sale, posting_version: 2 as const };
+    expect(() => adapter.prepareVersionedPosting(context, 'sale-001', v2, {
+      order_total_vnd: 90000,
+      revenue_by_sector: [{ sector_code: 'OTHER', amount_vnd: 90000 }],
+    })).toThrow('Unsupported or duplicate posting sector');
+    expect(() => adapter.prepareVersionedPosting(context, 'sale-001', v2, {
+      order_total_vnd: 90000,
+      revenue_by_sector: [{ sector_code: 'SERVICE', amount_vnd: 89999 }],
+    })).toThrow('must match');
+    expect(() => adapter.prepareVersionedPosting(context, 'sale-001', v2, {
+      order_total_vnd: 90000,
+      revenue_by_sector: [
+        { sector_code: 'SERVICE', amount_vnd: 60000 },
+        { sector_code: 'SERVICE', amount_vnd: 30000 },
+      ],
+    })).toThrow('Unsupported or duplicate posting sector');
+    await expect(adapter.recordAcceptedSale(client, 'sale-001', v2, 90000, context))
+      .rejects.toThrow('legacy Ledger adapter');
+    expect(recordSale).not.toHaveBeenCalled();
   });
 });

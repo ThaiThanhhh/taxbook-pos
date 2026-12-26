@@ -91,6 +91,7 @@ export class SalesAccountingContextService {
   async resolve(
     householdId: string,
     _sale: SyncSaleDto,
+    receivedAt = new Date(),
   ): Promise<
     Pick<SaleLedgerContext, 'entryDate' | 'sectorCode'>
   > {
@@ -164,7 +165,7 @@ export class SalesAccountingContextService {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
-    }).formatToParts(new Date());
+    }).formatToParts(receivedAt);
 
     const getPart = (type: string) =>
       parts.find((part) => part.type === type)?.value;

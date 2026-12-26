@@ -1,9 +1,11 @@
+import { InventoryRepository } from '../catalog/inventory.repository';
+import { InvoiceOutboxRepository } from '../invoice/invoice-outbox.repository';
 import {
   BadRequestException,
   ConflictException,
   Injectable,
 } from '@nestjs/common';
-
+import { SalesOfflineRoutingService } from './sales-offline-routing.service';
 import { randomUUID } from 'node:crypto';
 
 import { SalesRepository } from './sales.repository';
@@ -14,20 +16,38 @@ import {
 } from './sales-ledger.adapter';
 
 import type { SyncSaleDto } from './dto/sync-sales.dto';
+import { SalesSnapshotReview, validateSalesContract } from './sales-versioned-contract';
 
 @Injectable()
 export class SalesPostingService {
   constructor(
-    private readonly salesService: SalesService,
-    private readonly salesRepository: SalesRepository,
-    private readonly ledgerAdapter: SalesLedgerAdapter,
-  ) {}
+  private readonly salesService: SalesService,
+  private readonly salesRepository: SalesRepository,
+  private readonly ledgerAdapter: SalesLedgerAdapter,
+  private readonly offlineRouting: SalesOfflineRoutingService,
+  private readonly invoiceOutboxRepository: InvoiceOutboxRepository,
+  private readonly inventoryRepository: InventoryRepository,
+) {}
+// Chỉ nhận diện đúng lỗi khóa kỳ do Ledger trả về.
+private isPeriodLocked(error: unknown): boolean {
+  if (!(error instanceof ConflictException)) {
+    return false;
+  }
 
+  const response = error.getResponse();
+
+  return (
+    typeof response === 'object' &&
+    response !== null &&
+    'code' in response &&
+    response.code === 'PERIOD_LOCKED'
+  );
+}
   // Lưu đơn bán và ghi Ledger trong cùng transaction
   async saveAcceptedSale(
     deviceId: string,
     sale: SyncSaleDto,
-    context: SaleLedgerContext,
+    context: Omit<SaleLedgerContext, 'sectorCode'> & Partial<Pick<SaleLedgerContext, 'sectorCode'>>,
   ) {
     // Kiểm tra thông tin hộ kinh doanh
     if (!context?.householdId?.trim()) {
@@ -55,15 +75,37 @@ export class SalesPostingService {
         totalVnd: amounts.totalVnd,
         discountVnd: amounts.discountVnd,
       },
-      async (client, saleId) => {
-        await this.ledgerAdapter.recordAcceptedSale(
-          client,
-          saleId,
-          sale,
-          amounts.totalVnd,
-          context,
-        );
-      },
+      async (client, saleId, projection) => {
+  if (projection) {
+    const result = await this.ledgerAdapter.recordVersionedSale(client, saleId, sale, context, projection);
+    if (result.duplicate) throw new ConflictException('New sale already has a Ledger posting');
+  } else {
+  if (!context.sectorCode) throw new BadRequestException('Accounting sector is required for legacy sales');
+  await this.ledgerAdapter.recordAcceptedSale(
+    client,
+    saleId,
+    sale,
+    amounts.totalVnd,
+    { ...context, sectorCode: context.sectorCode },
+  );
+  }
+// Giảm tồn kho trong cùng transaction với Sales và Ledger.
+await this.inventoryRepository.recordAcceptedSale(
+  context.householdId,
+  saleId,
+  sale.items,
+  client,
+);
+  // Tạo yêu cầu hóa đơn trong cùng transaction.
+  if (amounts.totalVnd > 0) {
+    await this.invoiceOutboxRepository.enqueue(
+      context.householdId,
+      saleId,
+      client,
+    );
+  }
+},
+      ...(sale.posting_version === 2 ? [context.entryDate] : []),
     );
   }
   // Đồng bộ nhiều đơn và ghi Ledger cho từng đơn hợp lệ
@@ -73,6 +115,7 @@ export class SalesPostingService {
     sales: SyncSaleDto[],
     resolveAccountingContext: (
       sale: SyncSaleDto,
+      receivedAt: Date,
     ) => Promise<
       Pick<SaleLedgerContext, 'entryDate' | 'sectorCode'>
     >,
@@ -112,42 +155,49 @@ export class SalesPostingService {
 
     const results = [];
 
+// Sử dụng cùng thời điểm tiếp nhận cho toàn bộ lô đơn.
+const receivedAt = new Date();
+
     for (const sale of orderedSales) {
       try {
+        validateSalesContract(sale);
         // 1. Kiểm tra số tiền của đơn.
         this.salesService.calculateSaleTotal(sale);
 
         // 2. Kiểm tra đơn cũ trước khi lấy ngày kế toán.
-        const existing =
-          await this.salesRepository.findExistingForSync(
-            householdId,
-            deviceId,
-            sale,
-          );
+  // 2. Phân loại đơn offline và kiểm tra chống trùng.
+  const routing = await this.offlineRouting.decide(
+    householdId,
+    deviceId,
+    sale,
+    receivedAt,
+  );
 
-        if (existing) {
-          results.push({
-            client_op_id: sale.client_op_id,
-            ...existing,
-          });
+  // Đơn đã đồng bộ hoặc cần đối soát
+  // không được tiếp tục ghi Sales và Ledger.
+  if (routing.kind === 'HANDLED') {
+    results.push({
+      client_op_id: sale.client_op_id,
+      ...routing.result,
+    });
 
-          continue;
-        }
-
+    continue;
+  }
         // 3. Chỉ đơn mới cần lấy cấu hình kế toán.
-        const accounting =
-          await resolveAccountingContext(sale);
+        const accounting = sale.posting_version === 2
+          ? { entryDate: routing.assessment.serverDate, sectorCode: undefined }
+          : await resolveAccountingContext(sale, receivedAt);
 
         if (
           !accounting?.entryDate ||
-          !accounting?.sectorCode
+          (sale.posting_version !== 2 && !accounting?.sectorCode)
         ) {
           throw new Error(
             'Thiếu ngày bán hoặc mã ngành từ backend',
           );
         }
 
-        const context: SaleLedgerContext = {
+        const context = {
           householdId,
           entryDate: accounting.entryDate,
           sectorCode: accounting.sectorCode,
@@ -155,11 +205,24 @@ export class SalesPostingService {
 
         // 4. Lưu Sales và Ledger cùng transaction.
         const saved = await this.saveAcceptedSale(
-          deviceId,
-          sale,
-          context,
-        );
+  deviceId,
+  sale,
+  context,
+).catch(async (error: unknown) => {
+  if (error instanceof SalesSnapshotReview) {
+    return this.offlineRouting.saveSnapshotReview(householdId, deviceId, sale, error.reason);
+  }
+  if (!this.isPeriodLocked(error)) {
+    throw error;
+  }
 
+  // Lưu Review sau khi transaction đã rollback.
+  return this.offlineRouting.saveClosedPeriod(
+    householdId,
+    deviceId,
+    sale,
+  );
+});
         results.push({
           client_op_id: sale.client_op_id,
           ...saved,

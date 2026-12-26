@@ -52,18 +52,12 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
   @override
   Widget build(BuildContext context) {
     final profile = ref.watch(businessProfileNotifierProvider).value;
-    final preferredMethod = switch (profile?.taxMethod) {
-      'PROFIT_BASED' => PitMethodApi.PROFIT_15,
-      'PERCENTAGE_OVER_THRESHOLD' => PitMethodApi.RATIO_REVENUE,
-      _ => null,
-    };
     final remotePeriodQuery = (
       from: _selectedPeriod.from,
       to: _selectedPeriod.to,
-      pitMethod: preferredMethod,
     );
     final remotePeriodAsync = ref.watch(
-      remoteTaxPeriodCalculationProvider(remotePeriodQuery),
+      remoteTaxPeriodProvider(remotePeriodQuery),
     );
     final paramsAsync = ref.watch(taxParamsProvider);
     final calculations = {
@@ -130,11 +124,12 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
                 profile,
                 paramsAsync.value ?? TaxParams.offlineFallback,
                 remotePeriodAsync.value,
+                remotePeriodAsync.error,
                 remotePeriodAsync.isLoading,
                 () {
                   ref.invalidate(remoteTaxPeriodsProvider);
                   ref.invalidate(
-                    remoteTaxPeriodCalculationProvider(remotePeriodQuery),
+                    remoteTaxPeriodProvider(remotePeriodQuery),
                   );
                 },
               ),
@@ -150,6 +145,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
     BusinessProfile? profile,
     TaxParams params,
     TaxPeriodResult? remotePeriod,
+    Object? remotePeriodError,
     bool isRemoteRefreshing,
     VoidCallback onRefreshRemotePeriod,
   ) {
@@ -235,6 +231,24 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
       ),
       children: [
         _LegalStatusBar(params: params, remotePeriod: remotePeriod),
+        if (remotePeriodError != null) ...[
+          const SizedBox(height: 12),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Không tải được kỳ thuế từ máy chủ. Số liệu bên dưới vẫn là bản nháp tính trên thiết bị.',
+                ),
+                TextButton.icon(
+                  onPressed: onRefreshRemotePeriod,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Thử tải lại kỳ thuế'),
+                ),
+              ],
+            ),
+          ),
+        ],
         if (remotePeriod != null) ...[
           const SizedBox(height: AppSpacing.padding),
           _ServerTaxPeriodCard(
@@ -420,7 +434,7 @@ class _ServerTaxPeriodCard extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.refresh),
-              label: const Text('Tính lại từ server'),
+              label: const Text('Làm mới kỳ trên máy chủ'),
             ),
           ],
         ],
@@ -644,6 +658,7 @@ String _sectorLabel(TaxSector sector) => switch (sector) {
   TaxSector.PRODUCTION_TRANSPORT => 'Sản xuất, vận tải, ăn uống',
   TaxSector.RENTAL_AGENT => 'Cho thuê tài sản, đại lý',
   TaxSector.DIGITAL_CONTENT => 'Nội dung thông tin số',
+  TaxSector.OTHER => 'Hoạt động kinh doanh khác',
 };
 
 class _OverviewCard extends StatelessWidget {

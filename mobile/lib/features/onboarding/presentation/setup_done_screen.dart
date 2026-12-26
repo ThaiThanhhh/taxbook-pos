@@ -4,10 +4,11 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
-import 'package:dt13_pos/core/utils/app_logger.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:dt13_pos/features/onboarding/data/household_onboarding.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
+import 'package:dt13_pos/features/onboarding/domain/household.dart';
 import 'package:dt13_pos/features/onboarding/presentation/onboarding_stepper.dart';
 import 'package:dt13_pos/features/settings/data/shop_profile.dart';
 import 'package:flutter/material.dart';
@@ -30,50 +31,85 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
   Future<void> _start() async {
     if (_busy) return;
     setState(() => _busy = true);
-
-    final draft = ref.read(businessSetupDraftProvider);
-    final setup =
-        draft.toSetupOrNull() ??
-        BusinessSetup(
-          shopName: draft.shopName.isEmpty ? 'Quán của tôi' : draft.shopName,
-          address: draft.address.isEmpty ? null : draft.address,
-          phone: draft.phone,
-          industry: draft.industry,
-        );
-
+    final login = ref.read(authControllerProvider).value?.loginId;
+    bool active() =>
+        mounted && ref.read(authControllerProvider).value?.loginId == login;
     try {
-      final prefs = ref.read(onboardingPrefsProvider);
-      await prefs.saveSetup(setup);
-      await prefs.markDone();
-      // Hồ sơ quán theo tài khoản: Tùy chỉnh đọc từ đây.
-      final owner = ref.read(
-        authControllerProvider.select((a) => a.value?.user?.fullName ?? ''),
-      );
-      await ref
-          .read(shopProfileProvider.notifier)
-          .save(
-            ShopProfile(
-              shopName: setup.shopName,
-              ownerName: owner,
-              address: setup.address ?? '',
-            ),
-          );
-      // Guard chỉ cho vào /pos khi hộ đã thiết lập; state đổi → tự chuyển màn.
-      await ref.read(authControllerProvider.notifier).completeHouseholdSetup();
-    } catch (e, st) {
-      AppLogger.e('SetupDone: persist failed', error: e, stackTrace: st);
+      final setup = ref.read(businessSetupDraftProvider).toSetupOrNull();
+      final fake = ref.read(fakeAuthActiveProvider);
+      if (setup == null ||
+          (!fake &&
+              (setup.shopName.runes.length > 200 ||
+                  (setup.address?.runes.length ?? 0) > 500 ||
+                  (setup.phone.isNotEmpty &&
+                      !RegExp(r'^0[0-9]{9}$').hasMatch(setup.phone))))) {
+        throw HouseholdFailure.validation;
+      }
+      if (fake) {
+        final prefs = ref.read(onboardingPrefsProvider);
+        final owner =
+            ref.read(authControllerProvider).value?.user?.fullName ?? '';
+        await prefs.saveSetup(setup);
+        if (!active()) return;
+        await prefs.markDone();
+        if (!active()) return;
+        await ref
+            .read(shopProfileProvider.notifier)
+            .save(
+              ShopProfile(
+                shopName: setup.shopName,
+                ownerName: owner,
+                address: setup.address ?? '',
+              ),
+            );
+        if (!active()) return;
+        await ref
+            .read(authControllerProvider.notifier)
+            .completeHouseholdSetup();
+      } else {
+        final operation = ref.read(householdOnboardingProvider);
+        if (operation == null) throw HouseholdFailure.forbidden;
+        await operation.submit(setup, active: active);
+      }
+      if (!mounted || !active()) return;
+      final auth = ref.read(authControllerProvider).value;
+      if (auth?.householdSetupDone != true || auth?.localPinVerified != true) {
+        throw HouseholdFailure.unauthenticated;
+      }
+      context.go(AppRoutes.home);
+    } catch (error) {
+      if (!mounted || !active()) return;
+      final message = switch (error) {
+        HouseholdFailure.validation =>
+          'Kiểm tra tên quán (1–200 ký tự), địa chỉ (tối đa 500 ký tự) và số điện thoại (10 chữ số bắt đầu bằng 0).',
+        HouseholdFailure.unauthenticated || HouseholdFailure.sessionMismatch =>
+          'Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.',
+        HouseholdFailure.forbidden =>
+          'Chỉ chủ hộ mới có thể hoàn tất thiết lập.',
+        HouseholdFailure.notFound => 'Không tìm thấy hộ kinh doanh.',
+        HouseholdFailure.offline => 'Không có kết nối mạng. Vui lòng thử lại.',
+        HouseholdFailure.timeout =>
+          'Chưa xác nhận được kết quả. Vui lòng thử lại.',
+        HouseholdFailure.busy => 'Đang xử lý. Vui lòng chờ.',
+        HouseholdFailure.server => 'Máy chủ đang bận. Vui lòng thử lại.',
+        _ => 'Chưa thể lưu thông tin cửa hàng. Vui lòng thử lại.',
+      };
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-
-    if (!mounted) return;
-    context.go(AppRoutes.home);
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(householdOnboardingProvider);
+    ref.watch(authControllerProvider.select((auth) => auth.value?.loginId));
     final draft = ref.watch(businessSetupDraftProvider);
     final industry = draft.industry;
     final shopName = draft.shopName.trim().isEmpty
-        ? 'Quán của tôi'
+        ? '—'
         : draft.shopName.trim();
     final phone = draft.phone.trim().isEmpty ? '—' : draft.phone.trim();
 
@@ -113,7 +149,7 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                   const _ChecklistSection(),
                   const SizedBox(height: 16),
                   // Success banner
-                  const _SuccessBanner(),
+                  _SuccessBanner(fake: ref.watch(fakeAuthActiveProvider)),
                   const SizedBox(height: 24),
                 ],
               ),
@@ -334,7 +370,8 @@ class _CheckItem extends StatelessWidget {
 // ── Success banner ────────────────────────────────────────────────────────────
 
 class _SuccessBanner extends StatelessWidget {
-  const _SuccessBanner();
+  const _SuccessBanner({required this.fake});
+  final bool fake;
 
   @override
   Widget build(BuildContext context) {
@@ -351,7 +388,7 @@ class _SuccessBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '✅  Thiết lập hoàn tất',
+            fake ? '✅  Thiết lập hoàn tất' : 'Sẵn sàng xác nhận thiết lập',
             style: AppTypography.bodyMedium.copyWith(
               fontSize: 12,
               fontWeight: FontWeight.w700,

@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --no-fund
@@ -48,5 +48,9 @@ jobs:
         run: |
           npm run demo:ledger
           npm run demo:ledger
+        env:
+          TEST_DATABASE_URL: postgresql://dt13:ci-only-password@localhost:5432/ledger_test
+      - name: Benchmark CSV reconciliation and Ledger scales in isolated PostgreSQL schema
+        run: npm run benchmark:ledger
         env:
           TEST_DATABASE_URL: postgresql://dt13:ci-only-password@localhost:5432/ledger_test

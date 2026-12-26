@@ -26,6 +26,10 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) async {
+      await m.createAll();
+      await _ensureLedgerBankMatchOutbox();
+    },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.alterTable(TableMigration(deviceCounters));
@@ -35,17 +39,54 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
         await m.addColumn(orders, orders.invoiceCode);
         await m.addColumn(orders, orders.lookupUrl);
       }
-      if (from < 4) {
-        await m.addColumn(orders, orders.cancelReason);
-        await m.addColumn(orders, orders.cancelNote);
-        await m.addColumn(orders, orders.cancelledAt);
-      }
       if (from < 5) {
-        await m.createTable(bankMatchOutbox);
+        await transaction(() async {
+          // The two v4 variants did not add the same columns.
+          final orderColumns = await _columnNames('orders');
+          if (orderColumns.isNotEmpty) {
+            if (!orderColumns.contains('cancel_reason')) {
+              await m.addColumn(orders, orders.cancelReason);
+            }
+            if (!orderColumns.contains('cancel_note')) {
+              await m.addColumn(orders, orders.cancelNote);
+            }
+            if (!orderColumns.contains('cancelled_at')) {
+              await m.addColumn(orders, orders.cancelledAt);
+            }
+          }
+
+          final queueColumns = await _columnNames('bank_match_outbox');
+          if (queueColumns.contains('line_id')) {
+            await customStatement(
+              'ALTER TABLE bank_match_outbox RENAME TO ledger_bank_match_outbox',
+            );
+          }
+          if (queueColumns.isEmpty || queueColumns.contains('line_id')) {
+            await m.createTable(bankMatchOutbox);
+          }
+        });
       }
     },
-    beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
+    beforeOpen: (_) async {
+      await _ensureLedgerBankMatchOutbox();
+      await customStatement('PRAGMA foreign_keys = ON');
+    },
   );
+
+  Future<Set<String>> _columnNames(String table) async =>
+      (await customSelect('PRAGMA table_info($table)').get())
+          .map((row) => row.read<String>('name')).toSet();
+
+  Future<void> _ensureLedgerBankMatchOutbox() => customStatement('''
+    CREATE TABLE IF NOT EXISTS ledger_bank_match_outbox (
+      idempotency_key TEXT PRIMARY KEY NOT NULL,
+      line_id TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('PENDING', 'CONFLICT')),
+      created_at TEXT NOT NULL,
+      last_error_code TEXT
+    )
+  ''');
 
   /// drift mở DB lười ở truy vấn đầu tiên; gọi sớm để lỗi mở/migration
   /// lộ ra lúc khởi động chứ không phải lúc đang bán hàng.

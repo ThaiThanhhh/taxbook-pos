@@ -85,7 +85,7 @@ void main() {
           category: 'SERVICE',
         ),
       ],
-      hasMore: false,
+      nextCursor: null,
     );
 
     await tester.pumpWidget(
@@ -122,7 +122,7 @@ void main() {
           note: 'Khách đổi ý',
         ),
       ],
-      hasMore: false,
+      nextCursor: null,
     );
 
     await tester.pumpWidget(
@@ -150,7 +150,7 @@ void main() {
           to: testDate,
           book: 'REVENUE',
         ).overrideWith(
-          (ref) async => const LedgerPage(items: [], hasMore: false),
+          (ref) async => const LedgerPage(items: [], nextCursor: null),
         ),
       ),
     );
