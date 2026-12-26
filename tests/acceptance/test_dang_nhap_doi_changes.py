@@ -4,6 +4,7 @@ Chay voi BACKEND_URL cua sandbox va cac bien QA_PHONE, QA_PIN,
 QA_FIREBASE_ID_TOKEN cho ho A. Them hau to _B cho ho B.
 Proof phai duoc sandbox chap nhan va con moi luc xac minh OTP. Co the dung
 verifier trong test process de chay lap lai ma khong gui SMS.
+Moi ho xac minh OTP mot lan; cac test dung lai phien da cap cua ho do.
 Khong ghi thong tin test vao file hay dua len repo.
 """
 import json
@@ -18,6 +19,7 @@ PHONE_A, PIN_A = os.environ.get("QA_PHONE", ""), os.environ.get("QA_PIN", "")
 PHONE_B, PIN_B = os.environ.get("QA_PHONE_B", ""), os.environ.get("QA_PIN_B", "")
 PROOF_A = os.environ.get("QA_FIREBASE_ID_TOKEN", "")
 PROOF_B = os.environ.get("QA_FIREBASE_ID_TOKEN_B", "")
+PHIEN_DA_XAC_MINH = {}
 MA_LOI = {"UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND", "CONFLICT", "PERIOD_LOCKED",
           "VALIDATION_FAILED", "PROVIDER_UNAVAILABLE"}
 
@@ -58,6 +60,8 @@ def dang_nhap(phone, pin):
 def xac_minh_dang_nhap(test, phone, pin, proof):
     if not (phone and pin and proof):
         raise BoQua("thieu tai khoan sandbox hoac Firebase proof")
+    if phone in PHIEN_DA_XAC_MINH:
+        return PHIEN_DA_XAC_MINH[phone]
     status, challenge, _ = dang_nhap(phone, pin)
     test.assertEqual(status, 200)
     test.assertIs(challenge.get("otp_required"), True)
@@ -68,6 +72,7 @@ def xac_minh_dang_nhap(test, phone, pin, proof):
         "challenge_id": challenge["challenge_id"], "firebase_id_token": proof,
     })
     test.assertEqual(status, 200)
+    PHIEN_DA_XAC_MINH[phone] = (session, raw)
     return session, raw
 
 
