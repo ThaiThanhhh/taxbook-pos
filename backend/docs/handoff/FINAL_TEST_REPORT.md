@@ -1,5 +1,19 @@
 # Báo cáo kiểm thử cuối — Ledger & Tax
 
+## Task 5 — nghiệm thu kỹ thuật cuối
+
+| Phạm vi | Kết quả thực tế |
+|---|---|
+| Backend Jest với PostgreSQL đã migrate | 47 suite, 443 PASS, 0 FAIL, 0 SKIP. Lệnh `npm run test:e2e` đã được nối lại với các suite HTTP/integration hiện có và chạy riêng 134 PASS. Hai tập test có giao nhau. |
+| Ledger/Tax/Reports Node tests | 139 PASS và hai ca Reports thiếu schema Sales trong lượt đầu. Hai ca này chạy lại trên DB Sales sạch, 2 PASS. |
+| Migration | 3/3 trên PostgreSQL 17. Schema sạch, chạy lại, kiểm tra checksum/rollback và nâng schema Ledger/Tax cũ giữ nguyên dữ liệu. Chuỗi migration Sales cũng dựng thành công trên DB sạch cho HTTP test. |
+| QA Auth và Sync | 5 PASS với hai hộ và verifier Firebase test. Hai ca `GET /sync/changes` SKIP do route 404. Fixture lần đầu có lỗi 401 ở những lần submit proof liên tiếp; chạy lại mỗi hộ một challenge đã xác minh với verifier sandbox, hoàn tất 5 ca. |
+| Browser Web Demo | Chrome thực hiện 17 màn, bảng checklist 12/12, có tạo/gửi lại/hủy, hoàn toàn phần 130.000 VND với 50.000 tiền mặt và 80.000 chuyển khoản, chi phí/OCR, đối soát CSV, báo cáo và tải PDF/XLSX/CSV. Hai HTTP 422 và 409 là ca từ chối dự kiến. Hoàn tiền trên UI chạy qua Ledger fixture; API Full Refund của Sales được kiểm tra ở suite HTTP. |
+| AI | 137 PASS trên AI đã có trong #92, 1 cảnh báo deprecation. Bằng chứng Task 3 của AI #97 là 204 PASS trên HEAD riêng `f59d97f`. |
+| Dependency audit | Production 0 advisory. Toàn bộ tree còn 20 moderate ở dev/tooling. Lockfile giữ nguyên. |
+
+CI Task 5 chạy lại sau push. Bảng Task 4 phía dưới ghi số liệu benchmark 100.000 bút toán và điều kiện UAT-09 còn mở.
+
 ## Task 4 — Tax, Ledger và QA tích hợp
 
 - Đối chiếu nhánh BA `ngoc-thai/BA-lead` tại `e9ca2dc`. Bộ máy đọc `tax/tax-params.v1.json` và fixture chuẩn hóa `2026.2-draft` của Backend có sáu ngành, bốn khung và cận trên thuộc khung dưới. CSV nguồn có TV-01 đến TV-06. Tài liệu quy tắc mô tả thêm các ca, trong đó có bốn giá trị tại 3 tỷ, 3 tỷ + 1, 50 tỷ và 50 tỷ + 1. Regression HTTP mới dùng bốn ca dẫn xuất qua Ledger và snapshot, kiểm tra cả khung, phương pháp và số VAT/PIT. Giữ nguyên provenance, `DRAFT_UNVERIFIED` và `official=false`.

@@ -5,7 +5,25 @@ Repository: [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos
 PR tích hợp: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)  
 Nhánh: `codex/integration-ledger-tax-reports`
 
-## Phạm vi và cách đọc trạng thái
+## Ma trận bàn giao Task 5
+
+Đối chiếu `CONTRIBUTING.md`, `api/openapi.yaml`, SRS, ADR, backlog, phân công tuần 3–4 và UAT trên nhánh BA `ngoc-thai/BA-lead` tại `e9ca2dc`. Các dòng dưới đây là trạng thái hiện hành. Các mục tiếp theo lưu bằng chứng theo từng checkpoint trước đó.
+
+| Truy vết | Trạng thái | Source, API và bằng chứng |
+|---|---|---|
+| FR-03/05/08–09, BR-01/02/08, UAT-02/05/06 · Sales Posting v2, trả hàng và Ledger | PASS | `modules/sales`, `modules/ledger`, `POST /sync/sales`, Sales cancellation/full-refund, migrations `016`–`025`. PostgreSQL kiểm tra sector snapshot, discount, ngày nghiệp vụ, split payment, retry, rollback, reversal và full refund. Browser thao tác trên Ledger fixture; HTTP suite kiểm tra API Sales và Inventory. |
+| FR-10, UAT-07/08 · Chi phí và OCR | PARTIAL | `POST /expenses`, `POST /expenses/{id}/confirm`, `POST /ai/expense-ocr`. PostgreSQL và Browser đạt ghi chi phí, giữ nháp và xác nhận đúng một lần. Smoke test đã chạy OCR thật ở #97. M-52 và cách ghi nhận phương thức trả tiền còn mở với Mobile/Backend. |
+| FR-11, UAT-09 · CSV và đối soát | PARTIAL | `modules/ledger`, `POST /bank-statements/import`, list/match, cursor và outbox Mobile. Import/retry/confirm/unmatch và cách ly hộ đạt. Benchmark có 60% dòng được đề xuất đúng; chưa nghiệm thu ≥80% trên bộ CSV của BA. |
+| FR-12/13/17–18, BR-03–08, UAT-10/11/12 · Engine thuế, kỳ, xuất nháp và audit | PASS sandbox / BLOCKED UAT-10 | `modules/tax`, `config/tax/fixtures/`, `/tax/periods`, `/tax/demo/*`, `/admin/tax-param-sets`, migrations đề xuất cho pin, audit, snapshot và confirm. Sáu ngành, bốn khung, các mốc 1/3/50 tỷ, YTD, null/0, stale, khóa kỳ và PDF/XLSX/CSV đạt. Bộ tham số vẫn `DRAFT_UNVERIFIED`; cần bảng giảng viên và xác nhận BA cho UAT-10. |
+| FR-14, BR-09, UAT-13 · Cảnh báo và nhắc hạn | PASS sandbox | API `/tax/demo/threshold-alerts` và `/tax/demo/reminders`; Browser xác nhận nhắc 7/3/1, có nguồn, `official=false` và `delivered=false`. Cảnh báo trên thiết bị còn ở phần Mobile QA. |
+| FR-15 · Daily Profit, Top Products, Cashflow | PARTIAL | `modules/reports`, `/reports/daily-profit`, `/reports/top-products`, `/reports/cashflow`. PostgreSQL và Browser Web đối soát tổng; M-61 #102 còn giới hạn parse số và chưa tích hợp. |
+| FR-16, UAT-14 · AI Gateway | PARTIAL | `modules/ai-gateway`, `/ai/ask`, `/ai/expense-ocr`, `/ai/suggestions`. Gateway JWT, forwarding, 5 MiB, timeout và lỗi đã kiểm thử. UAT-14 chạy thành công trong worktree tích hợp với #97. #97 chưa vào #92 và còn lỗi đọc riêng field canonical OpenAPI. |
+| FR-01, NFR-03/04, UAT-15 · Auth, household và Mobile | PARTIAL | `/auth/login`, `/auth/otp/verify`, `/auth/refresh`, `/households/me`, migrations Auth và Household. Hai hộ dùng verifier test, nhận JWT và cách ly Ledger. Flutter CI cùng API client qua sandbox đã đạt; Android/Firebase E2E và review golden còn mở. |
+| FR-04–07, NFR-01/02, UAT-01/03/04/16 · POS, Sync và hóa đơn | PARTIAL tích hợp | Mobile POS và Sales invoice/outbox của nhóm có suite riêng, `POST /sync/sales` đạt. `GET /sync/changes` chỉ có OpenAPI, HTTP trả 404. Kịch bản tải và thời gian trên thiết bị chưa được nghiệm thu trong Task 5. |
+| NFR-05/07 · Hợp đồng, CI, migration và dependency | PASS kỹ thuật | OpenAPI CI, các workflow Backend, QA và Flutter; PostgreSQL chạy schema sạch và nâng cấp Ledger/Tax cũ. Audit production không có advisory tại lần chạy. |
+| Partial Refund production, luật/biểu mẫu chính thức, nhà cung cấp hóa đơn và payout thật | OUT_OF_SCOPE | Demo giới hạn ở sandbox. Không dùng cổng thật, không nộp hồ sơ và không xác nhận pháp lý. |
+
+## Phạm vi và cách đọc trạng thái trước Task 5
 
 Đây là tự nghiệm thu kỹ thuật dựa trên test và thao tác sandbox có bằng chứng. `PASS` chỉ áp dụng cho phạm vi được ghi; không đồng nghĩa với production readiness, pháp lý đã xác minh, hay approval của thành viên khác. `PARTIAL` nghĩa là một phần có test nhưng còn thiếu kiểm chứng tích hợp/UI/nghiệp vụ.
 

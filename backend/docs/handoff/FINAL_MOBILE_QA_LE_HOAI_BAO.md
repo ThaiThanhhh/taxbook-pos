@@ -138,3 +138,9 @@ Chưa thể nghiệm thu toàn bộ Mobile E2E: AVD không khởi động, khôn
 **Workstation:** household integration tests 21/21; Ledger 130 pass/2 skip; Reports 4 pass/1 skip. Migration rehearsal local không chạy vì không cấu hình `TEST_DATABASE_URL`; không có fallback sang `DATABASE_URL`. CI PostgreSQL isolated đã chạy rehearsal thành công.
 
 **Giới hạn:** không có cấu hình Firebase sandbox để chạy OTP client thật; không có Mobile-to-Backend shared sandbox proof. 21 golden là candidate technical baselines, chưa có Figma/source design để ký duyệt pixels. PR #92 vẫn cần review nhóm; không nhận approval thay reviewer.
+## Trạng thái hiện hành — Task 5
+
+- Flutter CI tại `5c92ba6` chạy toàn bộ base và proposal, gồm 21 ảnh Auth golden. Ca live Gateway cần ba biến `TAXBOOK_UAT_*` và được chạy riêng trong Task 3, đạt 1/1 với Flutter API client, NestJS, AI #97 và PostgreSQL. Đây là kiểm thử API client. Android/Firebase E2E vẫn cần emulator hoặc thiết bị và cấu hình Firebase test.
+- QA Auth #104 chạy phone + PIN → challenge → xác minh OTP với verifier test → JWT Backend → Ledger/refresh, trên hai hộ. Cả hai ca pull Sync cần `GET /sync/changes`; route vẫn chưa triển khai ở #92. Mã `fake-access-*` bị Gateway từ chối với 401.
+- M-52 #101 và M-61 #102 vẫn trên PR riêng. #102 chứa #101. M-52 hiển thị phương thức thanh toán nhưng chưa gửi khi lưu chi phí. M-61 cần từ chối số vượt giới hạn trước khi parse. Dashboard, Ledger, Daily Profit, Top Products và màn nhắc hạn có kiểm thử widget/repository; tải tờ khai và luồng snapshot/alert riêng trên Android chưa được nghiệm thu.
+- #103 của Gia Bảo còn xung đột với luồng Firebase/Auth tích hợp ở `app.dart`, login controller, OTP page và hai file register info. Giữ 21 baseline cho lần review giao diện của chủ Mobile.
