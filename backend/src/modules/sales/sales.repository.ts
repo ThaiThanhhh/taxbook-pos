@@ -258,9 +258,9 @@ async createSale(
            total_vnd,
            discount_vnd,
            status,
-           client_created_at${versioned ? ', posting_version, request_fingerprint, posting_entry_date' : ''}
+           client_created_at${versioned ? ', posting_version, request_fingerprint, posting_entry_date, posting_payment_layout' : ''}
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'SYNCED', $8${versioned ? ', 2, $9, $10' : ''})
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'SYNCED', $8${versioned ? ", 2, $9, $10, 'SPLIT'" : ''})
          ON CONFLICT DO NOTHING
          RETURNING id`,
         [

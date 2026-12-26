@@ -90,6 +90,7 @@ jobs:
             migrations/021_sales_cancellation.sql
             migrations/022_invoice_reconciliation.sql
             migrations/023_sales_full_refunds.sql
+            migrations/024_sales_payment_layout.sql
           )
 
           for file in "${files[@]}"; do

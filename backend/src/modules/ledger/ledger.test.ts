@@ -867,15 +867,39 @@ test('Sales posting preserves a multi-sector breakdown and reverses each sector 
       { sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 200 },
       { sector_code: 'SERVICE', amount_vnd: 99 },
     ],
-    payments: [{ method: 'CASH', amount_vnd: 299 }],
+    payments: [{ method: 'CASH', amount_vnd: 99 }, { method: 'QR_TRANSFER', amount_vnd: 100 }, { method: 'CARD', amount_vnd: 100 }],
   };
-  assert.deepEqual(await service.recordSale('multi-sector', posting), { duplicate: false });
+  const attempts = await Promise.all([service.recordSale('multi-sector', posting), service.recordSale('multi-sector', posting)]);
+  assert.equal(attempts.filter(result => !result.duplicate).length, 1);
   assert.deepEqual(await service.recordSale('multi-sector', posting), { duplicate: true });
+  const legacy = { ...posting, sector_amounts: undefined };
+  await assert.rejects(() => service.recordSale('multi-sector', legacy), /different data/);
+  await service.recordSale('legacy-first', legacy);
+  await assert.rejects(() => service.recordSale('legacy-first', posting), /different data/);
   const revenue = (await database.query("SELECT category,amount_vnd::float8 FROM ledger_entry WHERE household_id=$1 AND ref_type LIKE 'SALE_SECTOR:%' ORDER BY category", ['multi-sector'])).rows;
   assert.deepEqual(revenue.map((row: any) => [row.category, row.amount_vnd]), [
     ['GOODS_DISTRIBUTION', 200], ['SERVICE', 99],
   ]);
-  assert.deepEqual(await service.reverseSale('multi-sector', posting.sale_id, 'test reversal'), { duplicate: false });
+  const period = randomUUID();
+  await database.query("INSERT INTO tax_period (id,household_id,label,start_date,end_date) VALUES ($1,'multi-sector','Dec','2026-12-01','2026-12-31')", [period]);
+  const tax = app.get(TaxPeriodService);
+  const snapshot = await tax.prepareSnapshot('multi-sector', period);
+  assert.equal(snapshot.totals.revenue_vnd, 299);
+  assert.equal((await tax.readSnapshot('multi-sector', snapshot.id)).stale, false);
+  const reversals = await Promise.all([
+    service.reverseSale('multi-sector', posting.sale_id, 'test reversal'),
+    service.reverseSale('multi-sector', posting.sale_id, 'test reversal'),
+  ]);
+  assert.equal(reversals.filter(result => !result.duplicate).length, 1);
+  assert.equal((await tax.readSnapshot('multi-sector', snapshot.id)).stale, true);
+  assert.equal((await tax.prepareSnapshot('multi-sector', period)).totals.revenue_vnd, 0);
+  const reversedPayments = await database.query(`SELECT o.type, o.amount_vnd::float8 AS original, r.amount_vnd::float8 AS reversed
+    FROM ledger_entry o JOIN ledger_entry r ON r.household_id=o.household_id AND r.ref_type='SALE_REVERSAL' AND r.ref_id=o.id::text
+    WHERE o.household_id=$1 AND o.ref_id=$2 AND o.type IN ('CASH','BANK') ORDER BY o.type, o.ref_type`, ['multi-sector', posting.sale_id]);
+  assert.deepEqual(reversedPayments.rows, [
+    { type: 'BANK', original: 100, reversed: -100 }, { type: 'BANK', original: 100, reversed: -100 },
+    { type: 'CASH', original: 99, reversed: -99 },
+  ]);
   const totals = await database.query(`SELECT COALESCE(sum(amount_vnd),0)::float8 AS total FROM ledger_entry
     WHERE household_id=$1 AND book='REVENUE' AND
       (id IN (SELECT id FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 AND ref_type LIKE 'SALE_SECTOR:%')

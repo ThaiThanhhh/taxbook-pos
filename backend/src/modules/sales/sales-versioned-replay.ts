@@ -16,13 +16,13 @@ export async function assertVersionedLedgerReplay(
   const fail = () => new ConflictException('Stored version 2 posting is incomplete or inconsistent');
   if (!entryDate) throw fail();
   const { rows: sectors } = await client.query<{
-    sector_code: string; amount: string; lines: number;
+    sector_code: string; amount: string; lines: number; layout: string | null;
   }>(
     `SELECT i.sector_code_snapshot AS sector_code, SUM(i.net_revenue_vnd)::text AS amount,
-            COUNT(*)::int AS lines
+            COUNT(*)::int AS lines, s.posting_payment_layout AS layout
      FROM public.sale_items i JOIN public.sales s ON s.id = i.sale_id
      WHERE s.household_id = $1 AND s.id = $2
-     GROUP BY i.sector_code_snapshot`,
+     GROUP BY i.sector_code_snapshot, s.posting_payment_layout`,
     [householdId, saleId],
   );
   if (sectors.reduce((sum, sector) => sum + sector.lines, 0) !== sale.items.length ||
@@ -46,9 +46,13 @@ export async function assertVersionedLedgerReplay(
     });
   }
   for (const kind of ['CASH', 'BANK']) {
-    const paid = payments.filter((p) => (p.method === 'CASH' ? 'CASH' : 'BANK') === kind)
-      .reduce((sum, p) => sum + p.amount_vnd, 0);
-    if (paid) expected.set(`SALE_PAYMENT/${kind}`, { category: null, amount: String(paid), note: null });
+    const positive = payments.filter((p) => (p.method === 'CASH' ? 'CASH' : 'BANK') === kind && p.amount_vnd > 0);
+    const amounts = sectors[0].layout === 'SPLIT' ? positive.map((p) => p.amount_vnd)
+      : [positive.reduce((sum, p) => sum + p.amount_vnd, 0)].filter((amount) => amount > 0);
+    for (const [index, paid] of amounts.entries()) {
+      const ref = index === 0 ? 'SALE_PAYMENT' : `SALE_PAYMENT:${index + 1}`;
+      expected.set(`${ref}/${kind}`, { category: null, amount: String(paid), note: null });
+    }
   }
   const { rows } = await client.query<{
     ref_type: string; type: string; book: string; day: string;
@@ -56,7 +60,7 @@ export async function assertVersionedLedgerReplay(
   }>(
     `SELECT ref_type, type, book, entry_date::text AS day, category, amount_vnd::text AS amount, note
      FROM public.ledger_entry WHERE household_id = $1 AND ref_id = $2
-       AND (ref_type IN ('SALE', 'SALE_PAYMENT') OR ref_type LIKE 'SALE_SECTOR:%')`,
+       AND (ref_type IN ('SALE', 'SALE_PAYMENT') OR starts_with(ref_type, 'SALE_PAYMENT:') OR ref_type LIKE 'SALE_SECTOR:%')`,
     [householdId, saleId],
   );
   if (rows.length !== expected.size) throw fail();

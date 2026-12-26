@@ -2287,7 +2287,7 @@ it(
       it('posts immutable revisions, groups sectors and verifies mixed-payment replay without double counting', async () => {
         const sale = {
           ...v2(84001, [goods, goods2, service], 1),
-          payments: [{ method: 'CASH', amount_vnd: 99 }, { method: 'QR_TRANSFER', amount_vnd: 200 }],
+          payments: [{ method: 'CASH', amount_vnd: 99 }, { method: 'QR_TRANSFER', amount_vnd: 130 }, { method: 'CARD', amount_vnd: 50 }, { method: 'CARD', amount_vnd: 20 }],
         };
         // Product changed after the offline order was created, before first sync.
         await database!.query(
@@ -2308,7 +2308,7 @@ it(
         );
         const day = persisted.rows[0].day;
         expect(persisted.rows[0]).toMatchObject({
-          posting_version: 2, total_vnd: 299, payments: 2, outbox: 1, stock_movements: 3,
+          posting_version: 2, total_vnd: 299, payments: 4, outbox: 1, stock_movements: 3,
         });
         const snapshots = await database!.query(
           `SELECT sector_code_snapshot AS sector, product_version_snapshot AS version,
@@ -2322,10 +2322,12 @@ it(
         ]);
         const ledger = await database!.query(
           `SELECT type, category, amount_vnd::int AS amount FROM public.ledger_entry
-           WHERE household_id = $1 AND ref_id = $2 ORDER BY type, category`, [home, saleId],
+           WHERE household_id = $1 AND ref_id = $2 ORDER BY type, category, ref_type`, [home, saleId],
         );
         expect(ledger.rows).toEqual([
-          { type: 'BANK', category: null, amount: 200 },
+          { type: 'BANK', category: null, amount: 20 },
+          { type: 'BANK', category: null, amount: 50 },
+          { type: 'BANK', category: null, amount: 130 },
           { type: 'CASH', category: null, amount: 99 },
           { type: 'REVENUE', category: 'GOODS_DISTRIBUTION', amount: 199 },
           { type: 'REVENUE', category: 'SERVICE', amount: 100 },
@@ -2340,14 +2342,14 @@ it(
 
         // Ledger revenue rows still match; corrupting one payment must fail replay.
         await database!.query(
-          "UPDATE public.ledger_entry SET amount_vnd = 201 WHERE household_id = $1 AND ref_id = $2 AND type = 'BANK'",
+          "UPDATE public.ledger_entry SET amount_vnd = 201 WHERE household_id = $1 AND ref_id = $2 AND type = 'BANK' AND ref_type = 'SALE_PAYMENT:3'",
           [home, saleId],
         );
         try {
           expect(await sync(sale)).toMatchObject({ status: 'REJECTED', error: { error: { code: 'CONFLICT' } } });
         } finally {
           await database!.query(
-            "UPDATE public.ledger_entry SET amount_vnd = 200 WHERE household_id = $1 AND ref_id = $2 AND type = 'BANK'",
+            "UPDATE public.ledger_entry SET amount_vnd = 130 WHERE household_id = $1 AND ref_id = $2 AND type = 'BANK' AND ref_type = 'SALE_PAYMENT:3'",
             [home, saleId],
           );
         }
@@ -2367,6 +2369,13 @@ it(
         const tax = new TaxPeriodService(database!, new LedgerSummaryService(database!));
         const snapshot = await tax.prepareSnapshot(home, period);
         expect(await tax.readSnapshot(home, snapshot.id)).toMatchObject({ stale: false, totals: { revenue_vnd: 299 } });
+        process.env.SALES_POSTING_V2 = 'false';
+        try {
+          expect(await sync(sale)).toMatchObject({ status: 'SYNCED', sale_id: saleId, duplicate: true });
+        } finally {
+          process.env.SALES_POSTING_V2 = 'true';
+        }
+
         const key = randomUUID();
         for (const stage of ['Ledger', 'Inventory', 'Outbox']) {
           const failure = stage === 'Ledger'
@@ -2389,7 +2398,7 @@ it(
         const reversed = await database!.query(
           `SELECT r.type, r.category, r.amount_vnd::int AS amount
            FROM ledger_entry r JOIN ledger_entry o ON r.ref_id=o.id::text AND r.household_id=o.household_id
-           WHERE o.household_id=$1 AND o.ref_id=$2 AND r.ref_type='SALE_REVERSAL' ORDER BY r.type, r.category`, [home, saleId],
+           WHERE o.household_id=$1 AND o.ref_id=$2 AND r.ref_type='SALE_REVERSAL' ORDER BY r.type, r.category, o.ref_type`, [home, saleId],
         );
         expect(reversed.rows).toEqual(ledger.rows.map((row) => ({ ...row, amount: -row.amount })));
         expect(await app!.get(InventoryRepository).getBalance(home, goods)).toBe(100);
@@ -2399,6 +2408,29 @@ it(
           stale: true, stale_reasons: ['LEDGER_REVISION_CHANGED'], totals: { revenue_vnd: 299 },
         });
         expect(await tax.prepareSnapshot(home, period)).toMatchObject({ totals: { revenue_vnd: 0 } });
+      });
+
+      it('replays a historical grouped v2 fixture without accepting grouped rows for new sales', async () => {
+        const sale = {
+          ...v2(84100, [goods2, service]),
+          payments: [{ method: 'QR_TRANSFER', amount_vnd: 150 }, { method: 'CARD', amount_vnd: 50 }],
+        };
+        const accepted = await sync(sale);
+        expect(accepted.status).toBe('SYNCED');
+        const args = [home, accepted.sale_id];
+        // Synthesize the pre-024 on-disk layout for this isolated fixture only.
+        await database!.transaction(async (client) => {
+          await client.query("DELETE FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 AND ref_type='SALE_PAYMENT:2'", args);
+          await client.query("UPDATE ledger_entry SET amount_vnd=200 WHERE household_id=$1 AND ref_id=$2 AND ref_type='SALE_PAYMENT'", args);
+        });
+        expect(await sync(sale)).toMatchObject({ status: 'REJECTED' });
+        await database!.transaction(async (client) => {
+          await client.query('ALTER TABLE sales DISABLE TRIGGER sales_posting_identity_immutable');
+          await client.query('UPDATE sales SET posting_payment_layout=NULL WHERE household_id=$1 AND id=$2', args);
+          await client.query('ALTER TABLE sales ENABLE TRIGGER sales_posting_identity_immutable');
+        });
+        expect(await sync(sale)).toMatchObject({ status: 'SYNCED', duplicate: true, sale_id: accepted.sale_id });
+        expect((await cancel(accepted.sale_id, randomUUID(), home)).status).toBe(200);
       });
 
       it('keeps one zero revenue marker for a fully discounted single-sector sale and never invoices it', async () => {
@@ -2502,7 +2534,7 @@ it(
       it('refunds mixed-payment v2 by original sector without restocking when no goods return', async () => {
         const sale = {
           ...v2(84014, [goods, service]),
-          payments: [{ method: 'CASH', amount_vnd: 70 }, { method: 'QR_TRANSFER', amount_vnd: 130 }],
+          payments: [{ method: 'CASH', amount_vnd: 70 }, { method: 'QR_TRANSFER', amount_vnd: 80 }, { method: 'CARD', amount_vnd: 50 }],
         };
         const result = await sync(sale);
         expect(result.status).toBe('SYNCED');
@@ -2527,7 +2559,7 @@ it(
           expect(refund).toMatchObject({
             returned_items: [],
             sector_amounts: [{ sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 100 }, { sector_code: 'SERVICE', amount_vnd: 100 }],
-            payments: [{ method: 'CASH', amount_vnd: 70 }, { method: 'QR_TRANSFER', amount_vnd: 130 }],
+            payments: [{ method: 'CARD', amount_vnd: 50 }, { method: 'CASH', amount_vnd: 70 }, { method: 'QR_TRANSFER', amount_vnd: 80 }],
           });
           expect((await database!.query('SELECT 1 FROM inventory_movements WHERE household_id=$1 AND reference_id=$2',
             [home, refund.refund_id])).rows).toEqual([]);

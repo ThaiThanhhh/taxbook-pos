@@ -29,6 +29,7 @@ Cập nhật: 17/12/2026.
 | 021_sales_cancellation.sql | FR-08: sự kiện hủy theo household và chặn phát hành hóa đơn chưa gửi | Quang Dũng |
 | 022_invoice_reconciliation.sql | Trạng thái chờ đối soát kết quả phát hành và khóa retry thủ công | Quang Dũng |
 | 023_sales_full_refunds.sql | Full Refund sandbox, confirmation evidence và payment allocation | Quang Dũng |
+| 024_sales_payment_layout.sql | Layout bat bien: v2 gop cu va v2 tach theo khoan thanh toan | Quang Dung |
 
 ### Nguyên tắc triển khai
 

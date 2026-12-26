@@ -5,10 +5,13 @@ import { invalid } from '../../common/http';
 import { ExpenseInput, LedgerQuery } from './dto';
 import { assertOpen, cursor, date, hash, idempotent, lockHousehold, money, page, uuid } from './helpers';
 import type { SalePosting, SaleRefundPosting, SalesLedgerPort } from './sales-ledger.contract';
+import { INDUSTRY_GROUPS } from '../tax/tax-parameter-config';
 export type { SalePosting } from './sales-ledger.contract';
 
 const expenseColumns = "id, date::text, amount_vnd::float8, category, vendor, image_url, source, confirmed, confirmed_at";
 const ledgerColumns = 'id, book, entry_date::text, type, amount_vnd::float8, ref_type, ref_id, category, note';
+const allowedSectors: ReadonlySet<string> = new Set(INDUSTRY_GROUPS);
+const salePaymentRefs = "(ref_type='SALE_PAYMENT' OR starts_with(ref_type, 'SALE_PAYMENT:'))";
 interface ExpenseRow {
   id: string; date: string; amount_vnd: number; category: string;
   vendor: string | null; image_url: string | null; source: string;
@@ -103,15 +106,15 @@ export class LedgerService implements SalesLedgerPort {
     if (!input || typeof input.sale_id !== 'string' || !input.sale_id.trim() || input.sale_id.length > 200) invalid('sale_id', 'Expected sale identifier up to 200 characters');
     if (!Array.isArray(input.payments) || !input.payments.length) invalid('payments', 'At least one payment required');
     date(input.entry_date); money(input.amount_vnd);
-    if (!['GOODS_DISTRIBUTION','SERVICE','PRODUCTION_TRANSPORT','RENTAL_AGENT','DIGITAL_CONTENT','OTHER'].includes(input.sector_code)) {
+    if (!allowedSectors.has(input.sector_code)) {
       invalid('sector_code', 'Valid sector required');
     }
     const sectorAmounts = input.sector_amounts ?? [{ sector_code: input.sector_code, amount_vnd: input.amount_vnd }];
-    if (!Array.isArray(sectorAmounts) || sectorAmounts.length < 1 || sectorAmounts.length > 6) invalid('sector_amounts', 'Expected 1–6 sector amounts');
+    if (!Array.isArray(sectorAmounts) || sectorAmounts.length < 1 || sectorAmounts.length > allowedSectors.size) invalid('sector_amounts', 'Expected one amount per selected sector');
     const seenSectors = new Set<string>();
     let sectorTotal = 0;
     for (const item of sectorAmounts) {
-      if (!item || !['GOODS_DISTRIBUTION','SERVICE','PRODUCTION_TRANSPORT','RENTAL_AGENT','DIGITAL_CONTENT','OTHER'].includes(item.sector_code) || seenSectors.has(item.sector_code)) {
+      if (!item || !allowedSectors.has(item.sector_code) || seenSectors.has(item.sector_code)) {
         invalid('sector_amounts', 'Sector codes must be valid and unique');
       }
       seenSectors.add(item.sector_code);
@@ -145,11 +148,17 @@ export class LedgerService implements SalesLedgerPort {
           VALUES ($1,$2,'REVENUE',$3,'REVENUE',$4,$5,$6,$7,$8)`,
         [randomUUID(), household, input.entry_date, sector.amount_vnd, refType, input.sale_id, sector.sector_code, fingerprint]);
       }
-      // Aggregate multiple payments of the same type to avoid duplicate payment entries.
+      // Keep the first ref per book compatible with old readers. Additional v2 payments
+      // use their position in the accepted projection to satisfy the existing unique key.
       for (const type of ['CASH', 'BANK']) {
-        const amount = input.payments.filter(p => (p.method === 'CASH' ? 'CASH' : 'BANK') === type).reduce((sum, p) => sum + p.amount_vnd, 0);
-        if (amount) await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
-          VALUES ($1,$2,$3,$4,$3,$5,'SALE_PAYMENT',$6)`, [randomUUID(), household, type, input.entry_date, amount, input.sale_id]);
+        const payments = input.payments.filter(p => (p.method === 'CASH' ? 'CASH' : 'BANK') === type && p.amount_vnd > 0);
+        const amounts = input.sector_amounts ? payments.map(p => p.amount_vnd) :
+          [payments.reduce((sum, p) => sum + p.amount_vnd, 0)].filter(amount => amount > 0);
+        for (const [index, amount] of amounts.entries()) {
+          const refType = index === 0 ? 'SALE_PAYMENT' : `SALE_PAYMENT:${index + 1}`;
+          await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
+            VALUES ($1,$2,$3,$4,$3,$5,$6,$7)`, [randomUUID(), household, type, input.entry_date, amount, refType, input.sale_id]);
+        }
       }
       return { duplicate: false };
     };
@@ -164,7 +173,7 @@ export class LedgerService implements SalesLedgerPort {
     const work = async (client: SqlClient) => {
       await lockHousehold(client, household);
       const original = await client.query(`SELECT ${ledgerColumns} FROM ledger_entry
-        WHERE household_id=$1 AND ref_id=$2 AND (ref_type IN ('SALE','SALE_PAYMENT') OR ref_type LIKE 'SALE_SECTOR:%') ORDER BY id`, [household, saleId]);
+        WHERE household_id=$1 AND ref_id=$2 AND (ref_type='SALE' OR ref_type LIKE 'SALE_SECTOR:%' OR ${salePaymentRefs}) ORDER BY id`, [household, saleId]);
       if (!original.rows.length) throw new NotFoundException('Posted sale not found');
       const originalIds = original.rows.map(row => String(row.id));
       const previous = await client.query("SELECT id FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE_REVERSAL' AND ref_id=ANY($2::text[]) LIMIT 1", [household, originalIds]);
@@ -185,17 +194,21 @@ export class LedgerService implements SalesLedgerPort {
       }
       let reversedCount = 0;
       for (const row of original.rows) {
-        const refunded = row.book === 'REVENUE'
-          ? (refundedBySector.get(row.category ?? '') ?? 0)
-          : (refundedByPayment.get(row.book) ?? 0);
+        const refunds = row.book === 'REVENUE' ? refundedBySector : refundedByPayment;
+        const key = row.book === 'REVENUE' ? row.category ?? '' : row.book;
+        const outstanding = refunds.get(key) ?? 0;
+        const refunded = Math.min(row.amount_vnd, outstanding);
+        refunds.set(key, outstanding - refunded);
         const remaining = row.amount_vnd - refunded;
-        if (remaining < 0) throw new ConflictException('Refund ledger exceeds original sale balance');
         if (remaining === 0) continue;
         await assertOpen(client, household, row.entry_date);
         await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id,category,note)
           VALUES ($1,$2,$3,$4,$5,$6,'SALE_REVERSAL',$7,$8,$9)`,
         [randomUUID(), household, row.book, row.entry_date, row.type, -remaining, row.id, row.category, reason]);
         reversedCount++;
+      }
+      if ([...refundedBySector.values(), ...refundedByPayment.values()].some(amount => amount !== 0)) {
+        throw new ConflictException('Refund ledger exceeds original sale balance');
       }
       return { duplicate: reversedCount === 0 };
     };
@@ -210,12 +223,11 @@ export class LedgerService implements SalesLedgerPort {
     date(input.entry_date); money(input.amount_vnd);
     if (input.amount_vnd <= 0) invalid('amount_vnd', 'Refund amount must be positive');
     if (typeof input.reason !== 'string' || !input.reason.trim() || input.reason.length > 500) invalid('reason', 'Expected 1–500 characters');
-    const allowedSectors = ['GOODS_DISTRIBUTION','SERVICE','PRODUCTION_TRANSPORT','RENTAL_AGENT','DIGITAL_CONTENT','OTHER'];
-    if (!Array.isArray(input.sector_amounts) || input.sector_amounts.length < 1 || input.sector_amounts.length > 6) invalid('sector_amounts', 'Expected 1–6 sector amounts');
+    if (!Array.isArray(input.sector_amounts) || input.sector_amounts.length < 1 || input.sector_amounts.length > allowedSectors.size) invalid('sector_amounts', 'Expected one amount per selected sector');
     const sectorSeen = new Set<string>();
     let sectorTotal = 0;
     for (const line of input.sector_amounts) {
-      if (!line || !allowedSectors.includes(line.sector_code) || sectorSeen.has(line.sector_code)) invalid('sector_amounts', 'Sector codes must be valid and unique');
+      if (!line || !allowedSectors.has(line.sector_code) || sectorSeen.has(line.sector_code)) invalid('sector_amounts', 'Sector codes must be valid and unique');
       sectorSeen.add(line.sector_code); money(line.amount_vnd);
       if (line.amount_vnd <= 0) invalid('sector_amounts', 'Refund sector amounts must be positive');
       sectorTotal += line.amount_vnd; money(sectorTotal);
@@ -280,7 +292,7 @@ export class LedgerService implements SalesLedgerPort {
       }
 
       const originalPayments = await client.query(`SELECT type, SUM(amount_vnd)::text AS amount_vnd FROM ledger_entry
-        WHERE household_id=$1 AND ref_type='SALE_PAYMENT' AND ref_id=$2 AND type IN ('CASH','BANK') GROUP BY type`, [household, input.sale_id]);
+        WHERE household_id=$1 AND ${salePaymentRefs} AND ref_id=$2 AND type IN ('CASH','BANK') GROUP BY type`, [household, input.sale_id]);
       const paidByType = new Map<string, number>(originalPayments.rows.map(row => [String(row.type), Number(row.amount_vnd)]));
       for (const payment of normalized.payments) {
         const type = payment.method === 'CASH' ? 'CASH' : 'BANK';

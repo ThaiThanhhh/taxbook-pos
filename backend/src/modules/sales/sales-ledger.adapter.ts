@@ -66,6 +66,7 @@ export class SalesLedgerAdapter {
       revenue += money(amount_vnd);
       return { sector_code, amount_vnd };
     }).sort((a, b) => a.sector_code < b.sector_code ? -1 : a.sector_code > b.sector_code ? 1 : 0);
+    // Ledger assigns per-book references in this canonical order; do not aggregate v2 payments here.
     const payments = canonicalSalePayments(sale.payments).map(({ method, amount_vnd }) => {
       if (!Object.values(PaymentMethod).includes(method)) {
         throw new BadRequestException('Unsupported posting payment method');

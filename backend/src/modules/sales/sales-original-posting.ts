@@ -24,7 +24,7 @@ export async function verifyOriginalSalePosting(
   const { rows: originals } = await client.query<OriginalEntry>(
     `SELECT id, book, type, category, entry_date::text AS day, amount_vnd::text AS amount, ref_type, note
       FROM public.ledger_entry WHERE household_id=$1 AND ref_id=$2
-      AND (ref_type IN ('SALE','SALE_PAYMENT') OR ref_type LIKE 'SALE_SECTOR:%')`, args,
+      AND (ref_type IN ('SALE','SALE_PAYMENT') OR starts_with(ref_type, 'SALE_PAYMENT:') OR ref_type LIKE 'SALE_SECTOR:%')`, args,
   );
   const { rows: payments } = await client.query<{
     method: SyncSaleDto['payments'][number]['method']; amount: string; reference: string | null;
@@ -33,14 +33,16 @@ export async function verifyOriginalSalePosting(
   const cash = payments.filter((row) => row.method === 'CASH').reduce((sum, row) => sum + BigInt(row.amount), 0n);
   const bank = payments.filter((row) => row.method !== 'CASH').reduce((sum, row) => sum + BigInt(row.amount), 0n);
   const paid = new Map([['CASH', cash], ['BANK', bank]]);
-  if (!revenue.length || revenue.reduce((sum, row) => sum + BigInt(row.amount), 0n) !== BigInt(sale.total) ||
-      cash + bank !== BigInt(sale.total) || !payments.length ||
+  if (!payments.length || cash + bank !== BigInt(sale.total)) {
+    throw new ConflictException('Original payment total does not match sale');
+  }
+  if (sale.posting_version !== 2 && (!revenue.length || revenue.reduce((sum, row) => sum + BigInt(row.amount), 0n) !== BigInt(sale.total) ||
       originals.some((row) => row.book !== row.type || row.day !== revenue[0].day || BigInt(row.amount) < 0n ||
         (row.type === 'REVENUE' ? row.ref_type === 'SALE_PAYMENT' || !row.category :
           row.ref_type !== 'SALE_PAYMENT' || BigInt(row.amount) === 0n || paid.get(row.type) !== BigInt(row.amount))) ||
       originals.length !== revenue.length + [...paid.values()].filter((amount) => amount > 0n).length ||
       new Set(originals.map((row) => `${row.ref_type}/${row.type}`)).size !== originals.length ||
-      (sale.posting_version !== 2 && (revenue.length !== 1 || revenue[0].ref_type !== 'SALE'))) {
+      (revenue.length !== 1 || revenue[0].ref_type !== 'SALE'))) {
     throw new ConflictException('Original sale postings are incomplete or inconsistent');
   }
   if (sale.posting_version === 2) {
