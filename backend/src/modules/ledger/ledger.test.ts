@@ -549,6 +549,50 @@ test('CSV retries preserve identical rows and ambiguous statement rows require m
   assert.equal((await request(`/bank-statements/${lines[0].id}/match`, { method: 'POST', household: 'house-b', key: randomUUID(), body: input })).status, 404);
 });
 
+test('CSV suggestions use explicit references without guessing from descriptions or adjacent dates', async () => {
+  const household = 'csv-reference-evidence';
+  const day = '2026-10-20';
+  const ledger = app.get(LedgerService);
+  const post = (sale_id: string, amount: number, cash = 0) => ledger.recordSale(household, {
+    sale_id, entry_date: day, amount_vnd: amount + cash, sector_code: 'SERVICE',
+    payments: [...(cash ? [{ method: 'CASH' as const, amount_vnd: cash }] : []),
+      { method: 'QR_TRANSFER', amount_vnd: amount }],
+  });
+  const split = randomUUID(); const equal = randomUUID(); const refund = randomUUID(); const cancelled = randomUUID();
+  await post(split, 900, 300);
+  await post(equal, 900);
+  await ledger.refundSale(household, { refund_id: refund, sale_id: split, entry_date: day, amount_vnd: 250,
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 250 }],
+    payments: [{ method: 'QR_TRANSFER', amount_vnd: 250 }], reason: 'CSV refund regression' });
+  await post(cancelled, 500);
+  await ledger.reverseSale(household, cancelled, 'CSV reversal regression');
+  const entries = (await request('/ledger?type=BANK', { household })).body.items;
+  const payment = (ref: string, amount: number) => entries.find((entry: any) => entry.ref_id === ref && entry.amount_vnd === amount).id;
+  const reversal = entries.find((entry: any) => entry.ref_type === 'SALE_REVERSAL');
+  for (const [ref, amount] of [[randomUUID(), 620], [randomUUID(), 630], [randomUUID(), 640]] as const) await post(ref, amount);
+  const duplicate = randomUUID();
+  await ledger.recordSale(household, { sale_id: duplicate, entry_date: day, amount_vnd: 1_600, sector_code: 'SERVICE',
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 1_600 }],
+    payments: [{ method: 'CARD', amount_vnd: 800 }, { method: 'QR_TRANSFER', amount_vnd: 800 }] });
+  const cases = [
+    [day, 900, `CK cua hang REF:${split.toUpperCase()}`, payment(split, 900)],
+    [day, 900, `CK cua hang REF:${equal}`, payment(equal, 900)],
+    ['2026-10-21', -250, `Hoan tien REF:${refund}`, payment(refund, -250)],
+    [day, -500, `Dao giao dich REF:${reversal.ref_id}`, reversal.id],
+    ['2026-10-21', 620, 'CK cua hang TXN:78469', null],
+    [day, 630, `CK cua hang REF:${randomUUID()}`, null],
+    [day, 640, 'CK cua hang REF:broken', null],
+    [day, 800, `Hai but toan cung tham chieu REF:${duplicate}`, null],
+  ] as const;
+  const csv = ['txn_date,amount_vnd,description', ...cases.map(row => row.slice(0, 3).join(','))].join('\n');
+  assert.deepEqual((await uploadCsv(csv, household)).body, { imported: cases.length, auto_matched: 0, unmatched: cases.length });
+  assert.equal((await uploadCsv(csv, household)).body.imported, 0);
+  const result = await request('/bank-statements/matches', { household });
+  assert.equal(result.status, 200);
+  assert.deepEqual(new Map(result.body.items.map((line: any) => [line.description, line.suggested_ledger_id])),
+    new Map(cases.map(([, , description, expected]) => [description, expected])));
+});
+
 test('10, 50 and 100 concurrent identical CSV imports persist one statement batch', async () => {
   const csv = 'txn_date,amount_vnd,description\n2026-10-20,90000,concurrent-import';
   for (const requestCount of [10, 50, 100]) {

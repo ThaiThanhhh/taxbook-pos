@@ -6,6 +6,12 @@ import { invalid } from '../../common/http';
 import { BankMatchInput, BankQuery } from './dto';
 import { assertOpen, cursor, date, idempotent, lockHousehold, money, page, uuid } from './helpers';
 
+const refMarker = '(?:^|[^[:alnum:]_])REF[[:space:]]*:';
+const refToken = '[[:space:]]*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?=$|[^[:alnum:]_-])';
+const referenceField = (alias: 'b' | 'other') => `CASE WHEN ${alias}.description ~* $6 THEN
+  CASE WHEN regexp_count(${alias}.description, $6, 1, 'i') = 1
+    THEN COALESCE(lower(substring(${alias}.description FROM $7)), '') ELSE '' END END`;
+
 export function parseBankCsv(csv: string) {
   if (Buffer.byteLength(csv, 'utf8') > 1024 * 1024) invalid('file', 'Maximum CSV size is 1 MiB');
   let rows: Record<string, string>[];
@@ -54,18 +60,29 @@ export class BankService {
     // A competing statement row can be on another page or in another import.
     const result = await this.database.query(`SELECT b.id,b.txn_date::text,b.amount_vnd::float8,b.description,b.matched_ledger_id,
       CASE WHEN b.matched_ledger_id IS NULL THEN 'UNMATCHED' ELSE 'MATCHED' END AS status,
-      CASE WHEN b.matched_ledger_id IS NULL AND NOT EXISTS (
-        SELECT 1 FROM bank_statement_line competing
-        WHERE competing.household_id=b.household_id AND competing.txn_date=b.txn_date
-        AND competing.amount_vnd=b.amount_vnd AND competing.id<>b.id AND competing.matched_ledger_id IS NULL
-      ) THEN (SELECT CASE WHEN count(*)=1 THEN min(l.id::text) END FROM ledger_entry l
-       WHERE l.household_id=b.household_id AND l.type='BANK' AND l.entry_date=b.txn_date
-       AND l.amount_vnd=b.amount_vnd AND NOT EXISTS
-       (SELECT 1 FROM bank_statement_line used WHERE used.household_id=b.household_id AND used.matched_ledger_id=l.id)) END AS suggested_ledger_id
-      FROM bank_statement_line b WHERE b.household_id=$1
+      CASE WHEN b.matched_ledger_id IS NULL THEN (
+        SELECT CASE WHEN count(*)=1 AND bool_and(NOT EXISTS (
+          SELECT 1 FROM bank_statement_line other
+          CROSS JOIN LATERAL (SELECT ${referenceField('other')} AS ref) competing
+          WHERE other.household_id=l.household_id AND other.amount_vnd=l.amount_vnd
+            AND other.txn_date BETWEEN l.entry_date-1 AND l.entry_date+1
+            AND other.id<>b.id AND other.matched_ledger_id IS NULL
+            AND ((competing.ref IS NULL AND other.txn_date=l.entry_date) OR NULLIF(competing.ref,'')=l.ref_id)
+        )) THEN min(l.id::text) END
+        FROM ledger_entry l
+        WHERE l.household_id=b.household_id AND l.type='BANK' AND l.amount_vnd=b.amount_vnd
+          AND l.entry_date BETWEEN b.txn_date-1 AND b.txn_date+1
+          AND ((statement.ref IS NULL AND l.entry_date=b.txn_date) OR NULLIF(statement.ref,'')=l.ref_id)
+          AND NOT EXISTS (SELECT 1 FROM bank_statement_line used
+            WHERE used.household_id=b.household_id AND used.matched_ledger_id=l.id)
+      ) END AS suggested_ledger_id
+      FROM bank_statement_line b
+      CROSS JOIN LATERAL (SELECT ${referenceField('b')} AS ref) statement
+      WHERE b.household_id=$1
       AND ($2::text IS NULL OR ($2='MATCHED')=(b.matched_ledger_id IS NOT NULL))
       AND ($3::date IS NULL OR (b.txn_date,b.id)>($3::date,$4::uuid)) ORDER BY b.txn_date,b.id LIMIT $5`,
-    [household, query.status ?? null, after?.[0] ?? null, after?.[1] ?? null, query.limit + 1]);
+    [household, query.status ?? null, after?.[0] ?? null, after?.[1] ?? null, query.limit + 1,
+      refMarker, '(?i)' + refMarker + refToken]);
     return page(result.rows as {id: string; txn_date: string}[], query.limit, 'txn_date', scope);
   }
 
