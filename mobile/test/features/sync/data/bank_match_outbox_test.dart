@@ -132,6 +132,40 @@ void main() {
     },
   );
 
+  test('v6 preserves the existing main v5 Sync queue rows', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) {
+          raw.execute(
+            'CREATE TABLE orders (cancel_reason TEXT, cancel_note TEXT, cancelled_at TEXT)',
+          );
+          raw.execute('''
+            CREATE TABLE bank_match_outbox (
+              id INTEGER PRIMARY KEY, idempotency_key TEXT NOT NULL,
+              state TEXT NOT NULL, created_at TEXT NOT NULL
+            )
+          ''');
+          raw.execute(
+            "INSERT INTO bank_match_outbox VALUES (3, 'sync-key', 'pending', '2026-12-20')",
+          );
+          raw.execute('PRAGMA user_version = 5');
+        },
+      ),
+    );
+    addTearDown(db.close);
+    await db.open();
+    final action = await db
+        .customSelect('SELECT * FROM bank_match_outbox')
+        .getSingle();
+    expect(action.read<int>('id'), 3);
+    expect(action.read<String>('idempotency_key'), 'sync-key');
+    expect(action.read<String>('state'), 'pending');
+    expect(
+      await db.customSelect('SELECT * FROM ledger_bank_match_outbox').get(),
+      isEmpty,
+    );
+  });
+
   group('schema v6 · bảng bank_match_outbox', () {
     test('migrate từ user_version 4 tạo bảng với đúng cột', () async {
       final legacy = AppDatabase(
