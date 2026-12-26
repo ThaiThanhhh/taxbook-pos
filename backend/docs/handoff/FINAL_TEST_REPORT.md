@@ -1,5 +1,16 @@
 # Báo cáo kiểm thử cuối — Ledger & Tax
 
+## Task 4 — Tax, Ledger và QA tích hợp
+
+- Đối chiếu nhánh BA `ngoc-thai/BA-lead` tại `e9ca2dc`. Bộ máy đọc `tax/tax-params.v1.json` và fixture chuẩn hóa `2026.2-draft` của Backend có sáu ngành, bốn khung và cận trên thuộc khung dưới. CSV nguồn có TV-01 đến TV-06. Tài liệu quy tắc mô tả thêm các ca, trong đó có bốn giá trị tại 3 tỷ, 3 tỷ + 1, 50 tỷ và 50 tỷ + 1. Regression HTTP mới dùng bốn ca dẫn xuất qua Ledger và snapshot, kiểm tra cả khung, phương pháp và số VAT/PIT. Giữ nguyên provenance, `DRAFT_UNVERIFIED` và `official=false`.
+- Suite Ledger/Tax/Reports đầu tiên đạt 139 PASS, 0 FAIL, 2 SKIP. Hai ca Reports PostgreSQL cần database Sales đã migrate. Cả hai được chạy lại và đạt trên sandbox Sales sạch. Suite Sales, Invoice, Catalog và Auth đạt 428/428 trên sandbox đó. Ledger/Tax kiểm tra YTD, null/0, khóa kỳ, snapshot stale, các định dạng PDF/XLSX/CSV, nhắc hạn và cảnh báo thử nghiệm.
+- PR #100 của Tấn Tài được cherry-pick với tác giả gốc. `pytest tests/tax` đạt 13 PASS và 1 XFAIL. Ca XFAIL so sánh tập ngành của Mobile, oracle QA cũ và Backend legacy v0. Oracle độc lập hiện có ba ngành. Fixture và engine v2 được kiểm tra riêng trên sáu ngành.
+- PR #104 của Tấn Tài được cherry-pick với tác giả gốc. Năm test Auth đạt với hai hộ thử nghiệm, verifier Firebase trong test process và JWT do Backend ký. Hai test Sync SKIP vì `GET /sync/changes` trả 404. `POST /sync/sales` là route riêng và được kiểm tra trong suite Sales. QA Sync sẽ cần chạy lại khi route đọc thay đổi được triển khai.
+- US-13 ghi “Tự khớp ≥80% dòng mẫu”. Với cách đọc trực tiếp, mẫu số là toàn bộ dòng hợp lệ trong bộ mẫu UAT, tử số là các dòng được hệ thống ghép đúng. Benchmark ghi riêng tỷ lệ đề xuất trên mọi dòng, precision, recall trên cặp duy nhất, recall tính cả ambiguous và tỷ lệ bỏ qua ambiguous. Cần BA chốt bộ CSV chính thức và việc tính đề xuất đúng trước khi người dùng xác nhận. Các chỉ số kỹ thuật trên dữ liệu tổng hợp chưa xác nhận UAT-09.
+- Benchmark PostgreSQL 17 chạy lại với CSV 100, 500, 1.000 và 5.000 dòng. Tất cả đạt precision 100%, recall cặp duy nhất 100%, recall tính cả ambiguous 85,71%, coverage toàn bộ dòng 60%, bỏ qua ambiguous 100% và không có đề xuất sai. Ở 100.000 bút toán, p50/p95 của phân trang là 94,94/102,32 ms, tổng hợp 110,64/153,77 ms và snapshot 102,67/298 ms trên máy Windows sandbox.
+
+## Bằng chứng trước Task 4
+
 Ngày: 2026-12-23  
 PR: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)  
 Code HEAD có CI dưới đây: `75386abe2e9754daf438d9e48208f64f2a14d05e`
