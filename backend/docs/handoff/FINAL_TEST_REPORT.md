@@ -1,5 +1,9 @@
 # Báo cáo kiểm thử cuối — Ledger & Tax
 
+## Cập nhật pull Sync
+
+`GET /sync/changes` đạt 2/2 ca Sync của #104 trên PostgreSQL sandbox. Toàn bộ script #104 đạt 7 PASS, 0 FAIL, 0 SKIP với hai hộ và verifier Firebase trong test process. Regression HTTP của Backend kiểm tra cách ly hộ, xác thực, kiểm tra `since`, sản phẩm ngừng hoạt động và dùng lại `server_time` có độ chính xác microsecond. `tax_param_set` dùng quy tắc công bố của `/tax/params`. Với sandbox, cấu hình `TAX_DEMO_ENABLED=true`, `TAX_DEMO_READ_VERSION` và seed đúng phiên bản để thử với dữ liệu `DRAFT_UNVERIFIED`. Route trả 503 nếu chưa có bộ tham số được phép đọc. UAT-09 tiếp tục chờ CSV và đáp án BA.
+
 ## Task 5 — nghiệm thu kỹ thuật cuối
 
 | Phạm vi | Kết quả thực tế |
