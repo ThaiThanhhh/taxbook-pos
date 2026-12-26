@@ -1,16 +1,26 @@
 from __future__ import annotations
 
+import asyncio
 import json
-from datetime import date
+import time
+from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 import httpx
 
-from app.core.config import get_settings
+from app.core.config import get_settings, today
 from app.core.errors import AIError, provider_unavailable
 
 MOCK_FILE = Path(__file__).resolve().parent.parent / "data" / "mock_backend.json"
+
+MAX_REPORT_DAYS = 92      # quá số ngày này thì không gọi daily-profit từng ngày (tránh vượt timeout Gateway)
+REPORT_WORKERS = 8        # số lần gọi daily-profit chạy song song
+QUERY_BUDGET_S = 10.0     # tổng thời gian đọc backend cho một câu hỏi (Gateway chỉ đợi 15 giây)
+
+
+class RangeTooLong(Exception):
+    """Khoảng ngày dài hơn MAX_REPORT_DAYS; backend chưa có API tổng hợp theo khoảng."""
 
 
 class LedgerDataSource(Protocol):
@@ -34,10 +44,45 @@ class BackendClient:
         self._base = s.backend_api_url
         self._timeout = s.backend_timeout_s
         self._headers = {"Accept": "application/json", "Authorization": authorization}
+        self._deadline = time.monotonic() + QUERY_BUDGET_S  # mỗi câu hỏi tạo một client → một deadline chung
 
     def _get(self, path: str, params: dict | None = None) -> Any | None:
+        return self._get_all(path, [params])[0]
+
+    def _get_all(self, path: str, params_list: list[dict | None]) -> list[Any | None]:
+        """Gọi song song, trả kết quả đúng thứ tự. Khi hàm này kết thúc (kể cả khi lỗi) thì không còn request nào chạy."""
+        loop = asyncio.new_event_loop()  # không dùng asyncio.run vì nó đợi cả luồng phân giải tên miền, có thể quá deadline
         try:
-            resp = httpx.get(f"{self._base}{path}", params=params, headers=self._headers, timeout=self._timeout)
+            return loop.run_until_complete(self._gather(path, params_list))
+        finally:
+            loop.run_until_complete(loop.shutdown_asyncgens())
+            loop.close()
+
+    async def _gather(self, path: str, params_list: list[dict | None]) -> list[Any | None]:
+        left = self._remaining()
+        slots = asyncio.Semaphore(REPORT_WORKERS)
+        async with httpx.AsyncClient() as client:
+            tasks = [asyncio.create_task(self._fetch(client, slots, path, p)) for p in params_list]
+            try:
+                return await asyncio.wait_for(asyncio.gather(*tasks), left)
+            except asyncio.TimeoutError:
+                raise _too_slow()
+            finally:  # hết giờ hoặc một request lỗi → hủy hẳn các request còn lại và đợi chúng đóng kết nối
+                for t in tasks:
+                    t.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+
+    def _remaining(self) -> float:
+        left = self._deadline - time.monotonic()
+        if left <= 0:
+            raise _too_slow()
+        return left
+
+    async def _fetch(self, client: httpx.AsyncClient, slots: asyncio.Semaphore, path: str, params: dict | None) -> Any | None:
+        try:
+            async with slots:
+                resp = await client.get(f"{self._base}{path}", params=params, headers=self._headers,
+                                        timeout=min(self._timeout, self._remaining()))
         except httpx.HTTPError:
             raise provider_unavailable("Chưa kết nối được máy chủ sổ sách, vui lòng thử lại hoặc xem báo cáo thủ công.")
         if resp.status_code == 401:
@@ -58,27 +103,149 @@ class BackendClient:
         return {"from": start.isoformat(), "to": end.isoformat()}
 
     def profit_report(self, start: date, end: date) -> dict | None:
-        return _map_profit(self._get("/reports/daily-profit", self._range(start, end)))
+        # Backend chỉ trả lãi theo từng ngày (?date=): gọi song song từng ngày rồi cộng lại.
+        days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+        if len(days) > MAX_REPORT_DAYS:
+            raise RangeTooLong()
+
+        rows = self._get_all("/reports/daily-profit", [{"date": d.isoformat()} for d in days])
+        # Thiếu một ngày hoặc một trường thì báo lỗi, không cộng tiếp (tránh trả tổng thiếu)
+        rev = sum(_money(r, "revenue_vnd") for r in rows)
+        exp = sum(_money(r, "expense_vnd") for r in rows)
+        return _map_profit({"revenue_vnd": rev, "expense_vnd": exp})
 
     def top_products(self, start: date, end: date, limit: int = 3) -> list[dict]:
         raw = self._get("/reports/top-products", {**self._range(start, end), "limit": limit})
-        return _map_top(raw)[:limit]
+        return [{"product_name": _text(i, "name"), "quantity": _money(i, "qty"), "revenue_vnd": _money(i, "revenue_vnd")}
+                for i in _items(raw)][:limit]
 
     def cashflow(self, start: date, end: date) -> dict | None:
-        return _map_cashflow(self._get("/reports/cashflow", self._range(start, end)))
+        raw = self._get("/reports/cashflow", self._range(start, end))
+        items = _items(raw)
+        cin = sum(_money(i, "inflow_vnd") for i in items)
+        cout = sum(_money(i, "outflow_vnd") for i in items)
+        if not cin and not cout:
+            return None
+        # Backend không tách tiền mặt / chuyển khoản, chỉ có tổng
+        return {"total": {"in_vnd": cin, "out_vnd": cout, "net_vnd": cin - cout}}
 
     def tax_periods(self) -> list[dict]:
-        raw = self._get("/tax/periods")
-        items = raw.get("items", raw) if isinstance(raw, dict) else raw
-        return list(items or [])
+        items, cursor, seen = [], None, set()
+        for _ in range(20):  # chặn vòng lặp vô hạn
+            raw = self._get("/tax/periods", {"cursor": cursor} if cursor else None)
+            if raw is None:
+                break
+            items += _items(raw)
+            cursor = _text(raw, "next_cursor", required=False)
+            if not cursor or cursor in seen:  # backend trả lại cursor cũ → dừng, không đọc trùng trang
+                break
+            seen.add(cursor)
+        return list({p["id"]: p for p in _map_periods(items)}.values())
 
     def tax_params(self) -> dict | None:
-        return self._get("/tax/params")
+        return _map_params(self._get("/tax/params", {"as_of": today().isoformat()}))
 
     def reminders(self) -> list[dict]:
         raw = self._get("/reminders")
-        items = raw.get("items", raw) if isinstance(raw, dict) else raw
-        return list(items or [])
+        if raw is not None:
+            return [{**r, "id": _text(r, "id"), "type": r.get("kind") or r.get("type"), "title": _text(r, "title"),
+                     "due_date": _day(r, "due_date")} for r in _items(raw)]
+        # /reminders chưa có ở backend → dùng tạm /tax/demo/reminders
+        demo = self._get("/tax/demo/reminders")
+        return [
+            {"id": _text(r, "id"),
+             "type": "TAX_FILING",
+             "title": f"Hạn kê khai thuế kỳ {_text(r, 'period_label')}",
+             "filing_period": _text(r, "filing_period", required=False),
+             "period_label": r["period_label"],
+             "due_date": _day(r, "due_on"),
+             "status": _text(r, "status", required=False) or "OPEN",
+             "official": r.get("official") is True}
+            for r in (_items(demo) if demo is not None else [])
+        ]
+
+
+def _too_slow() -> AIError:
+    return provider_unavailable("Máy chủ sổ sách trả lời quá lâu, vui lòng thử lại hoặc hỏi khoảng ngắn hơn.")
+
+
+def _bad_data() -> AIError:
+    return provider_unavailable("Máy chủ sổ sách trả thiếu số liệu, vui lòng thử lại sau.")
+
+
+# Đọc trường bắt buộc: thiếu, null hoặc sai kiểu là lỗi nguồn (503), không đoán và không để lỗi 500.
+def _items(raw: Any) -> list[dict]:
+    items = raw.get("items") if isinstance(raw, dict) else None
+    if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+        raise _bad_data()
+    return items
+
+
+def _read(row: Any, field: str, valid: Callable[[Any], bool], required: bool) -> Any:
+    value = row.get(field) if isinstance(row, dict) else None
+    if value is None and not required:
+        return None
+    if not valid(value):
+        raise _bad_data()
+    return value
+
+
+def _money(row: Any, field: str, required: bool = True) -> int | None:
+    return _read(row, field, lambda v: type(v) is int, required)  # số 0 vẫn hợp lệ
+
+
+def _text(row: Any, field: str, required: bool = True) -> str | None:
+    return _read(row, field, lambda v: isinstance(v, str) and v.strip() != "", required)
+
+
+def _rate(row: Any, field: str) -> float | None:
+    return _read(row, field, lambda v: type(v) in (int, float), required=False)
+
+
+def _day(row: Any, field: str) -> str:
+    value = _text(row, field)
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        raise _bad_data()
+
+
+def _map_periods(items: list[dict]) -> list[dict]:
+    """Đổi tên trường cho khớp trợ lý. Số tiền giữ nguyên của backend (kể cả 0), thiếu thì để None.
+    Không tự cộng doanh thu các kỳ thành ytd_revenue_vnd vì không chắc đã đủ từ đầu năm."""
+    return [{"id": _text(p, "id"),
+             "label": _text(p, "label"),
+             "start_date": _day(p, "start_date"),
+             "end_date": _day(p, "end_date"),
+             "status": _text(p, "status"),
+             "vat_vnd": _money(p, "vat_vnd", required=False),
+             "pit_vnd": _money(p, "pit_vnd", required=False),
+             "ytd_revenue_vnd": _money(p, "ytd_revenue_vnd", required=False),
+             "pit_method": _text(p, "pit_method", required=False) or _text(p, "method", required=False) or "",
+             "param_status": _text(p, "param_status", required=False) or "DRAFT_UNVERIFIED"}
+            for p in items]
+
+
+def _map_params(raw: Any) -> dict | None:
+    if raw is None:
+        return None
+    # v1: threshold_vnd, rates{vat, pit_revenue}; v2 (tax-parameter.schema.v2.ts): annual_exemption_threshold_vnd,
+    # industry_groups{vat_rate, pit_ratio}
+    out = {"version": _text(raw, "version"),
+           "status": _text(raw, "status", required=False) or "DRAFT_UNVERIFIED",
+           "annual_threshold_vnd": _money(raw, "threshold_vnd", required=False)}
+    if out["annual_threshold_vnd"] is None:
+        out["annual_threshold_vnd"] = _money(raw, "annual_exemption_threshold_vnd", required=False)
+    for group, vat, pit in (("rates", "vat", "pit_revenue"), ("industry_groups", "vat_rate", "pit_ratio")):
+        sectors = _read(raw, group, lambda v: isinstance(v, dict) and all(isinstance(g, dict) for g in v.values()), False)
+        if sectors:
+            out["sectors"] = [{"code": code, "vat_rate": _rate(g, vat), "pit_rate": _rate(g, pit)}
+                              for code, g in sectors.items()]
+            break
+    for field in ("warn_ratio", "einvoice_register_days"):  # tùy chọn, có thì dùng
+        if (value := _rate(raw, field)) is not None:
+            out[field] = value
+    return out
 
 
 def _map_profit(raw: Any) -> dict | None:
@@ -93,20 +260,10 @@ def _map_profit(raw: Any) -> dict | None:
         "revenue_vnd": rev,
         "expense_vnd": exp,
         "profit_vnd": int(raw.get("profit_vnd", rev - exp)),
-        "sale_count": int(raw.get("sale_count", 0)),
+        "sale_count": int(raw["sale_count"]) if raw.get("sale_count") is not None else None,
         "pending_expense_count": int(raw.get("pending_expense_count", 0)),
         "unsynced_sale_count": int(raw.get("unsynced_sale_count", 0)),
     }
-
-
-def _map_top(raw: Any) -> list[dict]:
-    items = raw.get("items", []) if isinstance(raw, dict) else (raw or [])
-    return [
-        {"product_name": i.get("product_name") or i.get("name", "?"),
-         "quantity": int(i.get("quantity", 0)),
-         "revenue_vnd": int(i.get("revenue_vnd", 0))}
-        for i in items
-    ]
 
 
 def _map_cashflow(raw: Any) -> dict | None:
