@@ -54,7 +54,7 @@ tiền giữa tiền mặt/chuyển khoản. Màn thuế đọc danh mục ngàn
 `tax/tax-params.v1.json` qua backend sau khi schema v2 được xác thực. Kết quả tính/confirm
 trong demo vẫn dùng parameter fixture, chỉ để trình bày luồng sandbox; không phải phép tính
 chính thức theo file BA, luôn `official=false`.
-Hủy giao dịch tạo reversal toàn phần. Demo sandbox cũng có thao tác **Hoàn tiền một phần** qua Ledger adapter: nhập số tiền hoàn, hệ thống phân bổ CASH trước rồi QR transfer, ghi điều chỉnh âm theo ngành/phương thức và giữ nguyên dòng bán gốc. Đây là kiểm thử Ledger fixture; API refund từ Sales/Payment chưa có trong hợp đồng backend được tích hợp, nên demo không mô phỏng API Sales đã phát hành.
+Hủy giao dịch tạo reversal toàn phần. Chọn **Hoàn tiền thử nghiệm** và nhập toàn bộ số tiền còn lại để hoàn toàn phần, hoặc nhập số nhỏ hơn để thử hoàn một phần qua Ledger adapter. Demo phân bổ CASH trước rồi QR transfer, ghi điều chỉnh âm theo ngành/phương thức và giữ dòng bán gốc. Backend tích hợp có API Full Refund của Sales ở chế độ payout sandbox; màn Web Demo dùng giao dịch fixture và đi qua Ledger adapter. Hoàn một phần chỉ dùng trong sandbox.
 
 - [3 phút](docs/DEMO-SCRIPT-3MIN.md) · [5 phút](docs/DEMO-SCRIPT-5MIN.md) · [10 phút](docs/DEMO-SCRIPT-10MIN.md)
 - [Câu hỏi mentor](docs/MENTOR-QA.md) · [Phạm vi và PR](docs/FUNCTIONAL-SCOPE.md)

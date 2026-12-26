@@ -27,7 +27,7 @@ const views = {
 };
 
 const labels = {
-  sale: 'Tạo giao dịch mẫu', duplicate: 'Thử gửi trùng giao dịch', rollback: 'Thử rollback', refund: 'Hoàn tiền một phần', cancel: 'Hủy giao dịch',
+  sale: 'Tạo giao dịch mẫu', duplicate: 'Thử gửi trùng giao dịch', rollback: 'Thử rollback', refund: 'Hoàn tiền thử nghiệm', cancel: 'Hủy giao dịch',
   summary: 'Tổng hợp Ledger', expense: 'Thêm chi phí', ocr: 'Tạo bản nháp OCR', confirm: 'Xác nhận OCR', import: 'Nhập CSV',
   upload: 'Tải CSV đã chọn', unmatch: 'Bỏ đối soát', match: 'Xác nhận đối soát', snapshot: 'Tạo snapshot', reload: 'Đọc lại bằng kết nối mới', edit: 'Thay đổi dữ liệu',
   check: 'Kiểm tra snapshot', isolation: 'Kiểm tra cách ly dữ liệu', concurrent: 'Thử ghi đồng thời',
