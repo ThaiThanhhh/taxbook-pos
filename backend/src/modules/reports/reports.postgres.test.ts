@@ -137,6 +137,8 @@ after(async () => {
     await database.query('DELETE FROM ledger_entry WHERE household_id=$1', [
       household,
     ]);
+    await database.query('DELETE FROM expense WHERE household_id=$1', [household]);
+    await database.query('DELETE FROM ledger_idempotency WHERE household_id=$1', [household]);
     await database.query(
       'DELETE FROM ledger_sale_refund WHERE household_id=$1',
       [household],
@@ -194,6 +196,53 @@ test(
     ]);
   },
 );
+
+test('manual expense payments reach Cashflow once while Daily Profit reads only expense entries', { skip }, async () => {
+  const day = '2026-12-28';
+  const returnedOn = '2026-12-29';
+  const create = async (amount: number, key: string, payment_method?: 'CASH' | 'BANK_TRANSFER') => {
+    const response = await fetch(`${base}/expenses`, { method: 'POST', headers: {
+      authorization: `Bearer ${token()}`, 'content-type': 'application/json', 'Idempotency-Key': key,
+    }, body: JSON.stringify({ date: day, amount_vnd: amount, category: 'supplies', payment_method }) });
+    return { status: response.status, body: await response.json() as any };
+  };
+  const cashKey = randomUUID();
+  const cash = await create(100, cashKey, 'CASH');
+  const transfer = await create(200, randomUUID(), 'BANK_TRANSFER');
+  const unsettled = await create(300, randomUUID());
+  assert.deepEqual([cash.status, transfer.status, unsettled.status], [201, 201, 201]);
+  assert.equal(cash.body.payment_method, 'CASH');
+  assert.equal(transfer.body.payment_method, 'BANK_TRANSFER');
+  assert.equal(Object.hasOwn(unsettled.body, 'payment_method'), false);
+  assert.deepEqual(await create(100, cashKey, 'CASH'), cash);
+  assert.equal((await create(100, cashKey, 'BANK_TRANSFER')).status, 409);
+
+  const flowPath = `/reports/cashflow?from=${day}&to=${returnedOn}`;
+  const profitPath = `/reports/daily-profit?date=${day}`;
+  assert.deepEqual(await get(profitPath), { status: 200, body: { date: day, revenue_vnd: 0, expense_vnd: 600, profit_vnd: -600 } });
+  assert.deepEqual(await get(flowPath), { status: 200, body: { items: [{ date: day, inflow_vnd: 0, outflow_vnd: 300 }] } });
+  assert.deepEqual(await get(flowPath, household + '-other'), { status: 200, body: { items: [] } });
+  const { rows } = await database.query(`SELECT type, amount_vnd::int, ref_type, ref_id FROM ledger_entry
+    WHERE household_id=$1 AND entry_date=$2 ORDER BY type, amount_vnd`, [household, day]);
+  assert.deepEqual(rows, [
+    { type: 'BANK', amount_vnd: -200, ref_type: 'EXPENSE_PAYMENT', ref_id: transfer.body.id },
+    { type: 'CASH', amount_vnd: -100, ref_type: 'EXPENSE_PAYMENT', ref_id: cash.body.id },
+    { type: 'EXPENSE', amount_vnd: 100, ref_type: 'EXPENSE', ref_id: cash.body.id },
+    { type: 'EXPENSE', amount_vnd: 200, ref_type: 'EXPENSE', ref_id: transfer.body.id },
+    { type: 'EXPENSE', amount_vnd: 300, ref_type: 'EXPENSE', ref_id: unsettled.body.id },
+  ]);
+  // Signed fixture entries demonstrate Reports behavior without defining a cancellation API.
+  await database.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
+    VALUES ($1,$2,'EXPENSE',$3,'EXPENSE',-200,'REPORT_TEST_EXPENSE_REVERSAL',$4)`, [randomUUID(), household, day, transfer.body.id]);
+  assert.equal((await get(profitPath)).body.expense_vnd, 400);
+  assert.deepEqual((await get(flowPath)).body.items, [{ date: day, inflow_vnd: 0, outflow_vnd: 300 }]);
+  await database.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
+    VALUES ($1,$2,'BANK',$3,'BANK',200,'REPORT_TEST_EXPENSE_RETURN',$4)`, [randomUUID(), household, returnedOn, transfer.body.id]);
+  assert.deepEqual((await get(flowPath)).body.items, [
+    { date: day, inflow_vnd: 0, outflow_vnd: 300 },
+    { date: returnedOn, inflow_vnd: 200, outflow_vnd: 0 },
+  ]);
+});
 
 test(
   'cashflow counts payment refunds and reversals once and excludes unsettled expense',

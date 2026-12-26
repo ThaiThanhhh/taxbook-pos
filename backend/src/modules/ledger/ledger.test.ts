@@ -430,6 +430,21 @@ test('OCR draft stays outside ledger until confirmation; repeated confirmation i
   assert.equal((await request('/ledger')).body.items.filter((row: any) => row.ref_id === id).length, 1);
 });
 
+test('manual expense payment respects locked periods and rejects OCR guesses and invalid methods', async () => {
+  const household = 'locked-paid-expense';
+  await lockPeriod(household, '2026-10-01', '2026-10-31');
+  const post = (body: object) => request('/expenses', { method: 'POST', household, key: randomUUID(), body });
+  for (const payment_method of ['CASH', 'BANK_TRANSFER'] as const) {
+    const locked = await post({ ...expense, payment_method });
+    assert.equal(locked.status, 409);
+    assert.equal(locked.body.error.code, 'PERIOD_LOCKED');
+  }
+  for (const input of [{ payment_method: 'UNPAID' }, { payment_method: null }, { payment_method: 'CASH', source: 'OCR' }]) {
+    assert.equal((await post({ ...expense, ...input })).status, 422);
+  }
+  assert.deepEqual((await request('/ledger', { household })).body.items, []);
+});
+
 test('rejects unsafe money, impossible dates, unknown fields and missing idempotency keys', async () => {
   for (const change of [{ amount_vnd: -1 }, { amount_vnd: 1.5 }, { amount_vnd: Number.MAX_SAFE_INTEGER + 1 }, { date: '2026-02-30' }, { household_id: 'house-b' }]) {
     const response = await request('/expenses', { method: 'POST', key: randomUUID(), body: { ...expense, ...change } });
@@ -1114,6 +1129,32 @@ test('database write failure rolls back expense, posting and idempotency so retr
   }
   assert.equal((await request('/expenses', { household, key, method: 'POST', body: expense })).status, 201);
   assert.equal((await request('/ledger', { household })).body.items.length, 1);
+});
+
+test('payment posting failure rolls back an otherwise valid expense and its idempotency key', async () => {
+  const household = 'failed-expense-settlement';
+  const key = randomUUID();
+  const post = () => request('/expenses', { household, key, method: 'POST', body: { ...expense, payment_method: 'BANK_TRANSFER' } });
+  const originalTransaction = database.transaction.bind(database);
+  const transaction = mock.method(database, 'transaction', async (work: (client: SqlClient) => Promise<unknown>) =>
+    originalTransaction(client => work({ query: async (sql, values) => {
+      if (sql.includes('INSERT INTO ledger_entry') && sql.includes("'EXPENSE_PAYMENT'")) {
+        // Fail in PostgreSQL after the expense entry has already been inserted.
+        return client.query('SELECT 1 / 0');
+      }
+      return client.query(sql, values);
+    } })));
+  const log = mock.method(console, 'error', () => {});
+  try { assert.equal((await post()).status, 500); }
+  finally { transaction.mock.restore(); log.mock.restore(); }
+  assert.deepEqual((await request('/ledger', { household })).body.items, []);
+  for (const table of ['expense', 'ledger_idempotency']) {
+    assert.equal((await database.query(`SELECT count(*)::int AS count FROM ${table} WHERE household_id=$1`, [household])).rows[0].count, 0);
+  }
+  const retried = await post();
+  assert.equal(retried.status, 201);
+  assert.equal(retried.body.payment_method, 'BANK_TRANSFER');
+  assert.equal((await request('/ledger', { household })).body.items.length, 2);
 });
 
 test('failed rollback discards the connection and preserves the original database error', async () => {
