@@ -15,6 +15,8 @@ export type InvoiceOutboxStatus =
   | 'PROCESSING'
   | 'RETRY'
   | 'ISSUED'
+  | 'SUPPRESSED'
+  | 'RECONCILIATION_REQUIRED'
   | 'FAILED';
 
 export interface InvoiceOutboxRecord {
@@ -34,6 +36,18 @@ export interface InvoiceOutboxRecord {
 
 @Injectable()
 export class InvoiceOutboxRepository {
+  async suppressUnsent(householdId: string, saleId: string, client: SqlClient): Promise<void> {
+    const result = await client.query(
+      `UPDATE public.invoice_outbox SET status='SUPPRESSED', next_retry_at=NULL, updated_at=NOW()
+       WHERE household_id=$1 AND sale_id=$2 AND status='PENDING' AND attempts=0
+       RETURNING id`,
+      [householdId, saleId],
+    );
+    if (result.rows.length !== 1) {
+      throw new ConflictException('Invoice already submitted or requires reconciliation');
+    }
+  }
+
   constructor(
     private readonly database: Database,
   ) {}
@@ -196,6 +210,7 @@ export class InvoiceOutboxRepository {
     jobId: string,
     attempt: number,
     reason: string,
+    disposition: 'TRANSIENT' | 'PERMANENT' | 'UNKNOWN' = 'TRANSIENT',
   ): Promise<InvoiceOutboxRecord | null> {
     if (
       !jobId?.trim() ||
@@ -213,16 +228,18 @@ export class InvoiceOutboxRepository {
         `UPDATE invoice_outbox
          SET
            status = CASE
-             WHEN attempts >= 5 THEN 'FAILED'
+             WHEN $4 = 'UNKNOWN' THEN 'RECONCILIATION_REQUIRED'
+             WHEN $4 = 'PERMANENT' OR attempts >= 5 THEN 'FAILED'
              ELSE 'RETRY'
            END,
            next_retry_at = CASE
-             WHEN attempts >= 5 THEN NULL
+             WHEN $4 <> 'TRANSIENT' OR attempts >= 5 THEN NULL
              ELSE NOW() +
                (LEAST(300, attempts * 30) *
                 INTERVAL '1 second')
            END,
            lease_until = NULL,
+           retry_safe = ($4 = 'TRANSIENT' AND attempts < 5),
            last_error = $3,
            updated_at = NOW()
          WHERE id = $1
@@ -234,6 +251,7 @@ export class InvoiceOutboxRepository {
           jobId,
           attempt,
           reason.trim().slice(0, 500),
+          disposition,
         ],
       );
 

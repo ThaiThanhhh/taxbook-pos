@@ -28,3 +28,5 @@ export class RefreshTokenDto {
   @MaxLength(4096)
   refresh_token!: string;
 }
+
+export class LogoutDto extends RefreshTokenDto {}

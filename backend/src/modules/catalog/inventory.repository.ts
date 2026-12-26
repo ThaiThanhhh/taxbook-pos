@@ -11,7 +11,7 @@ import {
   type SqlClient,
 } from '../../common/database';
 
-type MovementType = 'STOCK_IN' | 'SALE_OUT';
+type MovementType = 'STOCK_IN' | 'SALE_OUT' | 'SALE_RETURN';
 
 interface MovementRow {
   id: string;
@@ -141,6 +141,29 @@ export class InventoryRepository {
     );
   }
 
+  async returnCanceledSale(householdId: string, saleId: string, client: SqlClient) {
+    const movements = await client.query<{ product_id: string; quantity: string }>(
+      `SELECT product_id, (-quantity_delta)::text AS quantity FROM public.inventory_movements
+       WHERE household_id = $1 AND reference_id = $2 AND movement_type = 'SALE_OUT'
+       ORDER BY product_id`,
+      [householdId, saleId],
+    );
+    for (const row of movements.rows) {
+      await this.changeStock(householdId, row.product_id, Number(row.quantity), saleId, 'SALE_RETURN', client);
+    }
+  }
+
+  async returnRefundedItems(
+    householdId: string,
+    refundId: string,
+    returned: readonly { product_id: string; qty: number }[],
+    client: SqlClient,
+  ) {
+    for (const item of returned) {
+      await this.changeStock(householdId, item.product_id, item.qty, refundId, 'SALE_RETURN', client);
+    }
+  }
+
   // ========================================
   // 3. XU LY GIAO DICH TON KHO
   // ========================================
@@ -225,7 +248,7 @@ export class InventoryRepository {
         return this.toMovement(saved, true);
       }
 
-      if (!product.rows[0].is_active) {
+      if (movementType !== 'SALE_RETURN' && !product.rows[0].is_active) {
         throw new ConflictException(
           'Sản phẩm đã ngừng kinh doanh',
         );

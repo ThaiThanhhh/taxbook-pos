@@ -406,4 +406,3 @@ test('BA v2 draft: household revenue across all six activities is conserved and 
   assert.equal(result.activity_lines.reduce((sum, line) => sum + line.revenue_ytd_vnd, 0), 1_200_000_000);
   assert.equal(result.activity_lines.length, 6);
 });
-

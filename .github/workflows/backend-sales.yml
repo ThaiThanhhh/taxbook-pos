@@ -81,6 +81,16 @@ jobs:
             migrations/012_auth.sql
             migrations/013_auth_firebase.sql
             migrations/014_auth_registration_households.sql
+            migrations/015_sales_accounting_config_backfill.sql
+            migrations/016_catalog_product_revisions.sql
+            migrations/017_sales_versioned_snapshots.sql
+            migrations/018_catalog_product_history_delete_guard.sql
+            migrations/019_ledger_tax_sandbox_compatibility.sql
+            migrations/020_sales_v2_posting_date_and_review.sql
+            migrations/021_sales_cancellation.sql
+            migrations/022_invoice_reconciliation.sql
+            migrations/023_sales_full_refunds.sql
+            migrations/024_sales_payment_layout.sql
           )
 
           for file in "${files[@]}"; do
@@ -132,6 +142,7 @@ jobs:
           node test/sql/auth-challenge-repository-check.cjs
           node test/sql/auth-session-repository-check.cjs
           node test/sql/auth-session-concurrency-check.cjs
+           node test/sql/auth-logout-concurrency-check.cjs
           node test/sql/auth-service-check.cjs
           node test/sql/auth-http-check.cjs
           node test/sql/auth-registration-repository-check.cjs

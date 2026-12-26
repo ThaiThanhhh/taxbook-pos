@@ -77,6 +77,24 @@ describe('Product Service', () => {
     );
   });
 
+  it('Cho phép UUID v7 ổn định do client cung cấp', async () => {
+    const { service, create } = setup();
+    const id = '019ab000-0000-7000-8000-000000000001';
+    await service.create(householdId, { ...validProduct, id });
+    expect(create).toHaveBeenCalledWith(
+      householdId,
+      expect.objectContaining({ id }),
+      undefined,
+    );
+  });
+
+  it('Từ chối ID không phải UUID', async () => {
+    const { service, create } = setup();
+    await expect(service.create(householdId, { ...validProduct, id: 'local-1' }))
+      .rejects.toThrow(UnprocessableEntityException);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('Từ chối giá âm trước khi gọi Repository', async () => {
     const { service, create } = setup();
 

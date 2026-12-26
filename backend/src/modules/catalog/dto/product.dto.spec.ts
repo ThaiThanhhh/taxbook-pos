@@ -36,7 +36,7 @@ describe('Product DTO', () => {
   });
 
   it.each(Object.values(ProductSectorCode))(
-    'chấp nhận mã ngành BA %s',
+    'chấp nhận mã ngành Catalog đã hỗ trợ %s',
     async (sector_code) => {
       const dto = plainToInstance(CreateProductDto, { ...validProduct, sector_code });
       expect(await validate(dto)).toHaveLength(0);

@@ -38,7 +38,6 @@ export class OnboardingDto {
     'PRODUCTION_TRANSPORT',
     'RENTAL_AGENT',
     'DIGITAL_CONTENT',
-    'OTHER',
   ])
   sector_code!: string;
 }

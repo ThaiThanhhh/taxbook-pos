@@ -16,6 +16,7 @@ import {
 } from './sales-ledger.adapter';
 
 import type { SyncSaleDto } from './dto/sync-sales.dto';
+import { SalesSnapshotReview, validateSalesContract } from './sales-versioned-contract';
 
 @Injectable()
 export class SalesPostingService {
@@ -46,7 +47,7 @@ private isPeriodLocked(error: unknown): boolean {
   async saveAcceptedSale(
     deviceId: string,
     sale: SyncSaleDto,
-    context: SaleLedgerContext,
+    context: Omit<SaleLedgerContext, 'sectorCode'> & Partial<Pick<SaleLedgerContext, 'sectorCode'>>,
   ) {
     // Kiểm tra thông tin hộ kinh doanh
     if (!context?.householdId?.trim()) {
@@ -74,14 +75,20 @@ private isPeriodLocked(error: unknown): boolean {
         totalVnd: amounts.totalVnd,
         discountVnd: amounts.discountVnd,
       },
-      async (client, saleId) => {
+      async (client, saleId, projection) => {
+  if (projection) {
+    const result = await this.ledgerAdapter.recordVersionedSale(client, saleId, sale, context, projection);
+    if (result.duplicate) throw new ConflictException('New sale already has a Ledger posting');
+  } else {
+  if (!context.sectorCode) throw new BadRequestException('Accounting sector is required for legacy sales');
   await this.ledgerAdapter.recordAcceptedSale(
     client,
     saleId,
     sale,
     amounts.totalVnd,
-    context,
+    { ...context, sectorCode: context.sectorCode },
   );
+  }
 // Giảm tồn kho trong cùng transaction với Sales và Ledger.
 await this.inventoryRepository.recordAcceptedSale(
   context.householdId,
@@ -98,6 +105,7 @@ await this.inventoryRepository.recordAcceptedSale(
     );
   }
 },
+      ...(sale.posting_version === 2 ? [context.entryDate] : []),
     );
   }
   // Đồng bộ nhiều đơn và ghi Ledger cho từng đơn hợp lệ
@@ -107,8 +115,9 @@ await this.inventoryRepository.recordAcceptedSale(
     sales: SyncSaleDto[],
     resolveAccountingContext: (
       sale: SyncSaleDto,
+      receivedAt: Date,
     ) => Promise<
-      Pick<SaleLedgerContext, 'entryDate' | 'sectorCode' | 'sectorAmounts'>
+      Pick<SaleLedgerContext, 'entryDate' | 'sectorCode'>
     >,
   ) {
     if (!householdId?.trim()) {
@@ -151,6 +160,7 @@ const receivedAt = new Date();
 
     for (const sale of orderedSales) {
       try {
+        validateSalesContract(sale);
         // 1. Kiểm tra số tiền của đơn.
         this.salesService.calculateSaleTotal(sale);
 
@@ -174,23 +184,23 @@ const receivedAt = new Date();
     continue;
   }
         // 3. Chỉ đơn mới cần lấy cấu hình kế toán.
-        const accounting =
-          await resolveAccountingContext(sale);
+        const accounting = sale.posting_version === 2
+          ? { entryDate: routing.assessment.serverDate, sectorCode: undefined }
+          : await resolveAccountingContext(sale, receivedAt);
 
         if (
           !accounting?.entryDate ||
-          !accounting?.sectorCode
+          (sale.posting_version !== 2 && !accounting?.sectorCode)
         ) {
           throw new Error(
             'Thiếu ngày bán hoặc mã ngành từ backend',
           );
         }
 
-        const context: SaleLedgerContext = {
+        const context = {
           householdId,
           entryDate: accounting.entryDate,
           sectorCode: accounting.sectorCode,
-          sectorAmounts: accounting.sectorAmounts,
         };
 
         // 4. Lưu Sales và Ledger cùng transaction.
@@ -199,6 +209,9 @@ const receivedAt = new Date();
   sale,
   context,
 ).catch(async (error: unknown) => {
+  if (error instanceof SalesSnapshotReview) {
+    return this.offlineRouting.saveSnapshotReview(householdId, deviceId, sale, error.reason);
+  }
   if (!this.isPeriodLocked(error)) {
     throw error;
   }
