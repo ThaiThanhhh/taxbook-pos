@@ -120,6 +120,7 @@ jobs:
             src/modules/invoice \
             src/modules/catalog \
             src/modules/auth \
+            src/modules/sync \
             --json --outputFile=sales-test-results.json
 
           node -e "const r=require('./sales-test-results.json');if(r.numPendingTests>0)throw new Error('Unexpected skipped tests');"
