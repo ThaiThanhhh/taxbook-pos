@@ -181,10 +181,10 @@ def test_backend_mode_requires_token(monkeypatch):
 def test_backend_unreachable_is_provider_unavailable(monkeypatch):
     monkeypatch.setenv("AI_DATA_SOURCE", "backend")
 
-    def boom(*a, **k):
+    async def boom(*a, **k):
         raise httpx.ConnectError("down")
 
-    monkeypatch.setattr(httpx, "get", boom)
+    monkeypatch.setattr(httpx.AsyncClient, "get", boom)
     res = client.post("/ai/ask", json={"question": "Hôm nay lãi bao nhiêu?"},
                       headers={"Authorization": "Bearer t"})
     assert res.status_code == 503
@@ -195,11 +195,11 @@ def test_backend_forbidden_is_passed_through(monkeypatch):
     monkeypatch.setenv("AI_DATA_SOURCE", "backend")
     seen = {}
 
-    def fake_get(url, params=None, headers=None, timeout=None):
+    async def fake_get(self, url, params=None, headers=None, timeout=None):
         seen["auth"] = headers.get("Authorization")
         return httpx.Response(403, json={"code": "FORBIDDEN"})
 
-    monkeypatch.setattr(httpx, "get", fake_get)
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
     res = client.post("/ai/ask", json={"question": "Hôm nay lãi bao nhiêu?"},
                       headers={"Authorization": "Bearer staff-token"})
     assert res.status_code == 403
@@ -209,11 +209,11 @@ def test_backend_forbidden_is_passed_through(monkeypatch):
 def test_backend_report_is_used(monkeypatch):
     monkeypatch.setenv("AI_DATA_SOURCE", "backend")
 
-    def fake_get(url, params=None, headers=None, timeout=None):
+    async def fake_get(self, url, params=None, headers=None, timeout=None):
         assert url.endswith("/reports/daily-profit")
         return httpx.Response(200, json={"revenue_vnd": 5000000, "expense_vnd": 2000000, "sale_count": 40})
 
-    monkeypatch.setattr(httpx, "get", fake_get)
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
     data = client.post("/ai/ask", json={"question": "Hôm nay lãi bao nhiêu?"},
                        headers={"Authorization": "Bearer t"}).json()
     assert "lãi 3.000.000 ₫" in data["answer"]
