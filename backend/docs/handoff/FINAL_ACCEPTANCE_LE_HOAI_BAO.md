@@ -5,6 +5,19 @@ Repository: [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos
 PR tích hợp: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)  
 Nhánh: `codex/integration-ledger-tax-reports`
 
+## Quyết định bàn giao sau checkpoint `2297aa7`
+
+| Trạng thái | Phạm vi |
+| --- | --- |
+| PERSONAL_SCOPE_COMPLETE | Backend Ledger, Tax sandbox, Reports, Gateway, pull Sync và hợp đồng M-52/M-61 đã đủ bằng chứng kỹ thuật theo phân công hiện hành. M-52 chỉ tạo biến động tiền khi có phương thức thanh toán được xác nhận. |
+| READY_FOR_REVIEW | #92 đủ điều kiện đưa nhóm review kỹ thuật sau khi CI của HEAD mới xanh. Draft do chủ PR quyết định. Dũng review Sales/Ledger/Sync, Ngọc Thái review OpenAPI và provenance, Tấn Tài review test, chủ Mobile review Auth golden. |
+| WAITING_EXTERNAL | UAT-09 đạt 95,25% đề xuất đúng trên 8.314 dòng QA, với 0 dòng tự chốt. BA cần chốt bước được tính. UAT-10 cần bảng giảng viên và xác nhận của BA. |
+| PROJECT_INTEGRATION_PENDING | #97 cần đọc trường Tax canonical và giữ nhãn draft. #101 cần gửi phương thức thanh toán. #102 cần chặn số ngoài giới hạn. #103 cần giải quyết conflict khi ghép với Auth tích hợp. Android/Firebase trên thiết bị và chấp thuận golden còn mở. |
+
+Các PR đã có trong lịch sử #92 gồm #73, #75, #76, #77, #82 và #84–#91. #58 và #94 đã có trong tích hợp. #100/#104 được cherry-pick với tác giả QA. Nội dung Web Demo #83 đã có; #78 chồng lấn với #82. Đối chiếu patch/diff trước khi xử lý các PR cũ để tránh tích hợp lại.
+
+Thứ tự đề xuất là review #92 theo hợp đồng Backend và CI hiện hành, rồi cho các nhánh đồng đội cập nhật trên nền Backend đã được nhóm chấp thuận. Xử lý quan hệ #101/#102 trước khi merge vì #102 đang chứa commit #101. Kiểm tra lại #97 với contract Tax và #103 với Auth sau khi cập nhật base. Nghiệm thu thiết bị ở nhánh tích hợp sau khi các PR phụ thuộc đã sẵn sàng.
+
 ## Ma trận bàn giao Task 5
 
 Đối chiếu `CONTRIBUTING.md`, `api/openapi.yaml`, SRS, ADR, backlog, phân công tuần 3–4 và UAT trên nhánh BA `ngoc-thai/BA-lead` tại `e9ca2dc`. Các dòng dưới đây là trạng thái hiện hành. Các mục tiếp theo lưu bằng chứng theo từng checkpoint trước đó.

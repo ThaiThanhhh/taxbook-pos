@@ -1,5 +1,12 @@
 # Báo cáo kiểm thử cuối — Ledger & Tax
 
+## Xác minh bàn giao sau `2297aa7`
+
+- Bộ HTTP integration với PostgreSQL sandbox đạt 137/137, gồm Auth, Gateway và test mới cho pull Sync chồng thời gian với tám thao tác tạo sản phẩm. Hai lần pull liên tiếp thu đủ ID của hộ, mỗi ID xuất hiện một lần, loại dữ liệu hộ khác và nhận thay đổi ngừng hoạt động ở lần pull tiếp theo. Kết quả #104 trước đó là 7/7 với verifier test.
+- Flutter API client chạy với source Mobile giống HEAD #92. `LoginApi` gửi PIN, nhận challenge và gửi Firebase proof qua verifier trong NestJS sandbox. JWT do Backend cấp được dùng đọc Ledger, tạo chi phí chuyển khoản và xác minh Cashflow ghi đúng 200 VND thực chi. Ca live đạt 1/1. Android/Firebase trên thiết bị vẫn chưa được kiểm tra, không có SMS thật.
+- Ledger/Tax PostgreSQL 138/138 và Reports PostgreSQL 3/3 từ thay đổi M-52. Gateway integration kiểm tra Authorization, 5 MiB, timeout và mã lỗi. Bằng chứng UAT-14 và OCR thật ở Task 3 vẫn gắn với worktree dùng AI #97. #97 và #102 giữ nguyên HEAD và review hiện hành.
+- Audit production hiện có 0 advisory. Audit dev/tooling hiện có 20 moderate. Thử `npm audit fix --package-lock-only --ignore-scripts` trên bản sao còn 10 moderate và làm thay đổi hơn 11.000 dòng lockfile. Không đưa thay đổi diện rộng đó vào #92.
+
 ## Cập nhật pull Sync
 
 `GET /sync/changes` đạt 2/2 ca Sync của #104 trên PostgreSQL sandbox. Toàn bộ script #104 đạt 7 PASS, 0 FAIL, 0 SKIP với hai hộ và verifier Firebase trong test process. Regression HTTP của Backend kiểm tra cách ly hộ, xác thực, kiểm tra `since`, sản phẩm ngừng hoạt động và dùng lại `server_time` có độ chính xác microsecond. `tax_param_set` dùng quy tắc công bố của `/tax/params`. Với sandbox, cấu hình `TAX_DEMO_ENABLED=true`, `TAX_DEMO_READ_VERSION` và seed đúng phiên bản để thử với dữ liệu `DRAFT_UNVERIFIED`. Route trả 503 nếu chưa có bộ tham số được phép đọc. UAT-09 tiếp tục chờ CSV và đáp án BA.
