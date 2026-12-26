@@ -15,6 +15,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { AiGatewayModule } from './modules/ai-gateway/ai-gateway.module';
 import { HouseholdController } from './modules/households/household.controller';
 import { HouseholdService } from './modules/households/household.service';
+import { SyncChangesModule } from './modules/sync/sync-changes.controller';
 @Module({
   imports: [
     LedgerModule,
@@ -25,6 +26,7 @@ import { HouseholdService } from './modules/households/household.service';
     ReportsModule,
     AuthModule,
     AiGatewayModule,
+    SyncChangesModule,
   ],
   controllers: [AppController, HouseholdController],
   providers: [AppService, HouseholdService],

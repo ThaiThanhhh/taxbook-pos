@@ -477,6 +477,10 @@ paths:
     get:
       tags: [Sync]
       summary: Keo thay doi (danh muc, tham so thue) ve may
+      description: >-
+        Returns the caller household's products updated strictly after since and through server_time,
+        including inactive products. Reuse server_time verbatim for the next pull. The tax parameter
+        set follows the same publication rules as GET /tax/params and may be a configured sandbox draft.
       operationId: pullChanges
       parameters:
         - name: since
@@ -494,6 +498,9 @@ paths:
                 $ref: '#/components/schemas/ChangesResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503': { $ref: '#/components/responses/ProviderUnavailable' }
   /sales/{sale_id}:
     get:
       tags: [Sales]
@@ -2615,7 +2622,9 @@ components:
           items:
             $ref: '#/components/schemas/Product'
         tax_param_set:
-          $ref: '#/components/schemas/TaxParamSet'
+          anyOf:
+            - $ref: '#/components/schemas/TaxParamSet'
+            - $ref: '#/components/schemas/TaxParameterDraftInput'
         server_time:
           type: string
           format: date-time

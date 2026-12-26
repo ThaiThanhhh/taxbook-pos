@@ -1,12 +1,10 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, HttpCode, Module, NotFoundException, Param, Post, Query, ServiceUnavailableException, StreamableFile, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, HttpCode, Module, NotFoundException, Param, Post, Query, StreamableFile, UseGuards } from '@nestjs/common';
 import { DraftSnapshotReader } from './draft-snapshot-reader';
 import { TaxPeriodService } from './tax-period.service';
 import { LedgerModule } from '../ledger/ledger.module';
 import { CurrentUser, LedgerAuthGuard } from '../../common/http';
 import type { Principal } from '../../common/http';
 import { IsDateString, IsOptional, Matches } from 'class-validator';
-import { resolve } from 'node:path';
-import { loadParams, selectParams } from './tax-params';
 import { assertTaxDemoEnvironment, TaxDemoService } from './tax-demo';
 import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoConfiguredReminderDto, TaxDemoConfiguredThresholdAlertsDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoReminderScheduleDto, TaxDemoThresholdAlertsDto, TaxDemoThresholdDto, TaxParameterAdminDto, TaxPeriodCalculateDto, TaxPeriodCreateDto, TaxPeriodPinParameterDto } from './tax-demo.dto';
 import { TaxParameterAdminService } from './tax-parameter-admin.service';
@@ -123,14 +121,7 @@ export class TaxController {
   @Get('params')
   async params(@Query() query: TaxParamsQuery) {
     const asOf = query.as_of ?? new Date().toISOString().slice(0, 10);
-    let stored;
-    try { stored = await this.parameterAdmin.effective(asOf); }
-    catch (error) { console.error(error); throw new ServiceUnavailableException('Approved tax configuration is invalid'); }
-    if (stored) return stored.raw;
-    let params;
-    try { params = await loadParams(resolve(process.env.TAX_CONFIG_DIR ?? '../config/tax')); }
-    catch (error) { console.error(error); throw new ServiceUnavailableException('Tax configuration unavailable'); }
-    const selected = selectParams(params, asOf) ?? await this.parameterAdmin.effectiveDemo(asOf);
+    const selected = await this.parameterAdmin.readableParams(asOf);
     if (!selected) throw new NotFoundException('No approved tax parameters effective on this date');
     return selected;
   }
@@ -271,5 +262,5 @@ export class TaxParameterAdminController {
   }
 }
 
-@Module({ imports: [LedgerModule], controllers: [TaxController, TaxParameterAdminController], providers: [LedgerAuthGuard, TaxPeriodService, DraftSnapshotReader, TaxDemoService, TaxParameterAdminService], exports: [TaxPeriodService] })
+@Module({ imports: [LedgerModule], controllers: [TaxController, TaxParameterAdminController], providers: [LedgerAuthGuard, TaxPeriodService, DraftSnapshotReader, TaxDemoService, TaxParameterAdminService], exports: [TaxPeriodService, TaxParameterAdminService] })
 export class TaxModule {}
