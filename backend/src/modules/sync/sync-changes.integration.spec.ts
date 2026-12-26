@@ -28,6 +28,15 @@ describeWithDatabase('GET /sync/changes on PostgreSQL', () => {
   });
   const since = (value: string) => `?since=${encodeURIComponent(value)}`;
   const fields = { unit: 'piece', price_vnd: 123_000, sector_code: 'OTHER' };
+  const write = async (household: string, body: object, productId?: string) => {
+    const response = await fetch(`${base}/products${productId ? `/${productId}` : ''}`, {
+      method: productId ? 'PUT' : 'POST',
+      headers: { authorization: `Bearer ${token(household)}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(productId ? 200 : 201);
+    return response.json();
+  };
 
   beforeAll(async () => {
     const url = new URL(process.env.DATABASE_URL!);
@@ -71,15 +80,6 @@ describeWithDatabase('GET /sync/changes on PostgreSQL', () => {
   });
 
   test('returns only caller changes, including deactivation, with a reusable precise watermark', async () => {
-    const write = async (household: string, body: object, productId?: string) => {
-      const response = await fetch(`${base}/products${productId ? `/${productId}` : ''}`, {
-        method: productId ? 'PUT' : 'POST',
-        headers: { authorization: `Bearer ${token(household)}`, 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      expect(response.status).toBe(productId ? 200 : 201);
-      return response.json();
-    };
     const productA = await write(householdA, { ...fields, name: 'A only' });
     const productB = await write(householdB, { ...fields, name: 'B only' });
     const start = since('2026-01-01T07:00:00+07:00');
@@ -100,5 +100,28 @@ describeWithDatabase('GET /sync/changes on PostgreSQL', () => {
     const payload = await delta.json();
     expect(payload.products).toEqual([expect.objectContaining({ ...updated, is_active: false, version: 2 })]);
     expect((await (await pull(since(payload.server_time), token(householdA))).json()).products).toEqual([]);
+  });
+
+  test('overlapping writes and pulls expose each latest product version without skipping the watermark', async () => {
+    const initial = await pull(since('2026-01-01T00:00:00Z'), token(householdA));
+    const { server_time } = await initial.json();
+    const sameHouseWrites = Array.from({ length: 8 }, (_, index) => write(householdA, { ...fields, name: `Race ${index}` }));
+    const [during, foreign, written] = await Promise.all([
+      pull(since(server_time), token(householdA)),
+      write(householdB, { ...fields, name: 'Foreign concurrent write' }),
+      Promise.all(sameHouseWrites),
+    ]);
+    expect(during.status).toBe(200);
+    const first = await during.json();
+    const after = await pull(since(first.server_time), token(householdA));
+    expect(after.status).toBe(200);
+    const second = await after.json();
+    const observed = [...first.products, ...second.products].map(product => product.id);
+    expect(observed.sort()).toEqual(written.map(product => product.id).sort());
+    expect(observed).not.toContain(foreign.id);
+    const updated = await write(householdA, { ...fields, name: written[0].name, version: 1, is_active: false }, written[0].id);
+    const last = await pull(since(second.server_time), token(householdA));
+    expect(last.status).toBe(200);
+    expect((await last.json()).products).toEqual([updated]);
   });
 });
