@@ -88,7 +88,7 @@ class _ReportsHubScreenState extends ConsumerState<ReportsHubScreen> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: const Text('Báo cáo kinh doanh'),
+        title: const Text('Báo cáo'),
         actions: [
           IconButton(
             icon: const Icon(Icons.calendar_today),
@@ -118,7 +118,6 @@ class _ReportsHubScreenState extends ConsumerState<ReportsHubScreen> {
           onShiftDate: _shiftDate,
           onSelectDate: () => unawaited(_selectDate()),
           onRetry: () => ref.invalidate(dailyProfitProvider(_selectedDate)),
-          onExport: (data) => _showExport(context, data),
           header: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

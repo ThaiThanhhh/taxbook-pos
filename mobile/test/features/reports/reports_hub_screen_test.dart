@@ -62,7 +62,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Báo cáo kinh doanh'), findsOneWidget);
+      expect(find.text('Báo cáo'), findsOneWidget);
       expect(find.text('Báo cáo dòng tiền'), findsOneWidget);
       expect(find.text('Báo cáo ngày'), findsOneWidget);
       expect(find.text('Ngày: 07/12/2026'), findsOneWidget);
@@ -80,7 +80,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pumpAndSettle();
 
-      expect(find.text('Báo cáo kinh doanh'), findsOneWidget);
+      expect(find.text('Báo cáo'), findsOneWidget);
     },
   );
 }

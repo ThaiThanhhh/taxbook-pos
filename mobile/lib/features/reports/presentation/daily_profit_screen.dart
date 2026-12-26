@@ -111,7 +111,6 @@ class _DailyProfitScreenState extends ConsumerState<DailyProfitScreen> {
           onShiftDate: _shiftDate,
           onSelectDate: () => unawaited(_selectDate()),
           onRetry: () => ref.invalidate(dailyProfitProvider(_selectedDate)),
-          onExport: (data) => _showExport(context, data),
         ),
       ),
     );

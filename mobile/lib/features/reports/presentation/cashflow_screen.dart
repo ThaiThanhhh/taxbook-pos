@@ -235,7 +235,7 @@ class _CashflowScreenState extends ConsumerState<CashflowScreen> {
                       AppSpacing.padding,
                       MediaQuery.paddingOf(context).bottom + 24,
                     ),
-                    itemCount: sortedDays.length + 3,
+                    itemCount: sortedDays.length + 2,
                     separatorBuilder: (_, index) =>
                         SizedBox(height: index == 1 ? 8 : 12),
                     itemBuilder: (context, index) {
@@ -252,16 +252,6 @@ class _CashflowScreenState extends ConsumerState<CashflowScreen> {
                           child: Text(
                             'Chi tiết theo ngày (${sortedDays.length} ngày)',
                             style: AppTypography.titleSmall,
-                          ),
-                        );
-                      }
-                      if (index == sortedDays.length + 2) {
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: OutlinedButton.icon(
-                            onPressed: () => _showExport(context, sortedDays),
-                            icon: const Icon(Icons.ios_share),
-                            label: const Text('Xuất báo cáo (Text / CSV)'),
                           ),
                         );
                       }

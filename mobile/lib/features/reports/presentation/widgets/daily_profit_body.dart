@@ -18,7 +18,6 @@ class DailyProfitBody extends StatelessWidget {
     required this.onShiftDate,
     required this.onSelectDate,
     required this.onRetry,
-    required this.onExport,
     this.header,
     super.key,
   });
@@ -28,7 +27,6 @@ class DailyProfitBody extends StatelessWidget {
   final ValueChanged<int> onShiftDate;
   final VoidCallback onSelectDate;
   final VoidCallback onRetry;
-  final ValueChanged<DailyProfit> onExport;
   final Widget? header;
 
   @override
@@ -152,12 +150,6 @@ class DailyProfitBody extends StatelessWidget {
                           ? AppColors.error
                           : AppColors.primary,
                       emphasized: true,
-                    ),
-                    const SizedBox(height: 20),
-                    OutlinedButton.icon(
-                      onPressed: () => onExport(profit),
-                      icon: const Icon(Icons.ios_share),
-                      label: const Text('Xuất báo cáo (Text / CSV)'),
                     ),
                   ],
                 ),
