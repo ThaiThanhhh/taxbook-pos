@@ -73,7 +73,8 @@ export class SalesSyncReviewRepository {
     const sale = review.sale_payload;
     if (review.status !== 'PENDING_REVIEW' || review.posting_version !== 2 ||
         review.request_fingerprint !== expectedFingerprint ||
-        salesRequestFingerprint(sale) !== expectedFingerprint ||
+        (salesRequestFingerprint(sale) !== expectedFingerprint &&
+          salesRequestFingerprint(sale, true) !== expectedFingerprint) ||
         review.client_op_id !== sale.client_op_id.toLowerCase() ||
         review.local_seq !== sale.local_seq) {
       throw new ConflictException('Review is no longer a matching pending version 2 request');
@@ -159,8 +160,9 @@ export class SalesSyncReviewRepository {
       );
 
 
-      const projection = fingerprint ? await prepareVersionedRevenue(client, householdId, sale) : null;
-      const reviewReason = fingerprint
+      const projection = fingerprint && reason === 'SECTOR_POSTING_UNSUPPORTED'
+        ? await prepareVersionedRevenue(client, householdId, sale) : null;
+      const reviewReason = fingerprint && reason === 'SECTOR_POSTING_UNSUPPORTED'
         ? projection ? 'SECTOR_POSTING_UNSUPPORTED' : 'SECTOR_SNAPSHOT_UNVERIFIED'
         : reason;
 
@@ -217,7 +219,7 @@ export class SalesSyncReviewRepository {
            local_seq,
            status,
            reason,
-           (request_fingerprint IS NOT DISTINCT FROM $6::text
+           ((request_fingerprint IS NOT DISTINCT FROM $6::text OR request_fingerprint = $7::text)
             AND ($6::text IS NOT NULL OR sale_payload = $5::jsonb)) AS payload_matches
          FROM public.sales_sync_review
          WHERE household_id = $1
@@ -232,6 +234,7 @@ export class SalesSyncReviewRepository {
           sale.local_seq,
           payload,
           fingerprint,
+          salesRequestFingerprint(sale, true),
         ],
       );
 
@@ -316,7 +319,7 @@ export class SalesSyncReviewRepository {
            local_seq,
            status,
            reason,
-           (request_fingerprint IS NOT DISTINCT FROM $6::text
+           ((request_fingerprint IS NOT DISTINCT FROM $6::text OR request_fingerprint = $7::text)
             AND ($6::text IS NOT NULL OR sale_payload = $5::jsonb)) AS payload_matches
          FROM public.sales_sync_review
          WHERE household_id = $1
@@ -331,6 +334,7 @@ export class SalesSyncReviewRepository {
           sale.local_seq,
           reviewPayload(sale),
           fingerprint,
+          salesRequestFingerprint(sale, true),
         ],
       );
 

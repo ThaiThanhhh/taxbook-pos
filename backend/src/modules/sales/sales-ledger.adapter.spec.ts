@@ -149,13 +149,13 @@ describe('SalesLedgerAdapter', () => {
         entry_date: '2026-11-02',
         total_vnd: 90,
         revenue_by_sector: [...sectors].sort((a, b) => a.sector_code.localeCompare(b.sector_code)),
-        payments: request.payments,
+        payments: [request.payments[2], request.payments[0], request.payments[1]],
       },
     });
     expect(adapter.toLedgerSectorPosting(prepared.posting)).toEqual({
       sale_id: 'sale-001', entry_date: '2026-11-02', amount_vnd: 90,
       sector_code: prepared.posting.revenue_by_sector[0].sector_code,
-      sector_amounts: prepared.posting.revenue_by_sector, payments: request.payments,
+      sector_amounts: prepared.posting.revenue_by_sector, payments: prepared.posting.payments,
     });
     expect(recordSale).not.toHaveBeenCalled();
   });

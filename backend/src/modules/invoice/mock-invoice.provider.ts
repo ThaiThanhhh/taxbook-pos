@@ -2,19 +2,14 @@
 import {
   BadRequestException,
   Injectable,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 
-export interface MockInvoiceRequest {
-  invoice_id: string;
-  sale_id: string;
-  amount_vnd: number;
-}
+import { InvoiceNotIssuedTransient, type InvoiceIssueRequest, type SandboxInvoiceProvider } from './invoice-provider';
 
 @Injectable()
-export class MockInvoiceProvider {
-  async issue(input: MockInvoiceRequest) {
+export class MockInvoiceProvider implements SandboxInvoiceProvider {
+  async issue(input: InvoiceIssueRequest) {
     if (
       !input ||
       typeof input.invoice_id !== 'string' ||
@@ -31,7 +26,7 @@ export class MockInvoiceProvider {
 
     // Mặc định từ chối, chỉ bật thành công khi demo.
     if (process.env.INVOICE_MOCK_MODE !== 'SUCCESS') {
-      throw new ServiceUnavailableException(
+      throw new InvoiceNotIssuedTransient(
         'Mock invoice provider unavailable',
       );
     }

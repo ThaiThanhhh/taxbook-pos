@@ -1,7 +1,6 @@
-import type { SqlClient } from '../../common/database';
 import type { SalePosting } from '../ledger/sales-ledger.contract';
 
-/** Proposed by Sales. Ledger has not implemented or registered this port. */
+/** Sales projection translated to Ledger's existing recordSale contract. */
 export interface VersionedSalePosting {
   posting_version: 2;
   sale_id: string;
@@ -11,11 +10,13 @@ export interface VersionedSalePosting {
   payments: SalePosting['payments'];
 }
 
-export interface ProposedSalesLedgerV2Port {
-  /** One sale-level operation. The same Sales transaction is mandatory. */
-  recordSaleV2(
-    householdId: string,
-    posting: VersionedSalePosting,
-    transaction: SqlClient,
-  ): Promise<{ duplicate: boolean }>;
+export function toLedgerSectorPosting(prepared: VersionedSalePosting): SalePosting {
+  return {
+    sale_id: prepared.sale_id,
+    entry_date: prepared.entry_date,
+    amount_vnd: prepared.total_vnd,
+    sector_code: prepared.revenue_by_sector[0].sector_code,
+    sector_amounts: prepared.revenue_by_sector,
+    payments: prepared.payments,
+  };
 }

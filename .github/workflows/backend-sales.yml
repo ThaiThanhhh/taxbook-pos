@@ -86,6 +86,10 @@ jobs:
             migrations/017_sales_versioned_snapshots.sql
             migrations/018_catalog_product_history_delete_guard.sql
             migrations/019_ledger_tax_sandbox_compatibility.sql
+            migrations/020_sales_v2_posting_date_and_review.sql
+            migrations/021_sales_cancellation.sql
+            migrations/022_invoice_reconciliation.sql
+            migrations/023_sales_full_refunds.sql
           )
 
           for file in "${files[@]}"; do

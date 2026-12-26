@@ -4,6 +4,28 @@ import type { SqlClient } from '../../common/database';
 import type { SyncSaleDto } from './dto/sync-sales.dto';
 import { allocateSalesRevenue } from './revenue-allocation';
 
+const supportedSectors = new Set(['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT']);
+
+export const versionedPostingEnabled = () =>
+  process.env.NODE_ENV === 'test' && process.env.SALES_POSTING_V2 === 'true';
+export const isVersionedPostingSector = (sector: string) => supportedSectors.has(sector);
+
+export class SalesSnapshotReview extends Error {
+  constructor(readonly reason: 'SECTOR_POSTING_UNSUPPORTED' | 'SECTOR_SNAPSHOT_UNVERIFIED') {
+    super(reason);
+  }
+}
+
+export function canonicalSalePayments(payments: SyncSaleDto['payments']) {
+  const key = (payment: SyncSaleDto['payments'][number]) =>
+    JSON.stringify([payment.method, payment.amount_vnd, payment.reference ?? null]);
+  return [...payments].sort((a, b) => {
+    const left = key(a);
+    const right = key(b);
+    return left < right ? -1 : left > right ? 1 : 0;
+  });
+}
+
 export function validateSalesContract(sale: SyncSaleDto): void {
   const version = sale.posting_version;
   if (version !== undefined && version !== 1 && version !== 2) {
@@ -21,9 +43,9 @@ export function validateSalesContract(sale: SyncSaleDto): void {
   }
 }
 
-export function salesRequestFingerprint(sale: SyncSaleDto): string | null {
+export function salesRequestFingerprint(sale: SyncSaleDto, originalPaymentOrder = false): string | null {
   if (sale.posting_version !== 2) return null;
-  // Explicit field order and defaults. Array order and timestamp precision are retained.
+  // Keep line order for the allocation tie-break. Payment order is not material.
   const canonical = {
     posting_version: 2,
     client_op_id: sale.client_op_id.toLowerCase(),
@@ -33,11 +55,13 @@ export function salesRequestFingerprint(sale: SyncSaleDto): string | null {
     discount_vnd: sale.discount_vnd ?? 0,
     items: sale.items.map(({ product_id, product_version, qty, unit_price_vnd }) =>
       [product_id, product_version, qty, unit_price_vnd]),
-    payments: sale.payments.map(({ method, amount_vnd, reference }) =>
+    payments: (originalPaymentOrder ? sale.payments : canonicalSalePayments(sale.payments)).map(({ method, amount_vnd, reference }) =>
       [method, amount_vnd, reference ?? null]),
   };
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
+
+export type VersionedRevenueAllocation = NonNullable<Awaited<ReturnType<typeof prepareVersionedRevenue>>>;
 
 export function assertAcceptedSaleContract(
   storedFingerprint: string | null | undefined,

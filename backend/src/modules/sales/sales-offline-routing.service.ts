@@ -6,6 +6,7 @@ import { SalesAccountingContextService } from './sales-accounting-context.servic
 import { assessSaleTime } from './sales-offline-time.policy';
 
 import type { SyncSaleDto } from './dto/sync-sales.dto';
+import { versionedPostingEnabled } from './sales-versioned-contract';
 
 @Injectable()
 export class SalesOfflineRoutingService {
@@ -51,7 +52,7 @@ export class SalesOfflineRoutingService {
       };
     }
 
-    if (sale.posting_version === 2) {
+    if (sale.posting_version === 2 && !versionedPostingEnabled()) {
       const review = await this.reviewRepository.savePending(
         householdId, deviceId, sale, 'SECTOR_POSTING_UNSUPPORTED',
       );
@@ -107,5 +108,14 @@ export class SalesOfflineRoutingService {
       sale,
       'CLOSED_PERIOD',
     );
+  }
+
+  saveSnapshotReview(
+    householdId: string,
+    deviceId: string,
+    sale: SyncSaleDto,
+    reason: 'SECTOR_POSTING_UNSUPPORTED' | 'SECTOR_SNAPSHOT_UNVERIFIED',
+  ) {
+    return this.reviewRepository.savePending(householdId, deviceId, sale, reason);
   }
 }

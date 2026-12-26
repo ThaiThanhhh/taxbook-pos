@@ -10,7 +10,12 @@ import {
   type SqlClient,
 } from '../../common/database';
 import type { SyncSaleDto } from './dto/sync-sales.dto';
-import { assertAcceptedSaleContract, validateSalesContract } from './sales-versioned-contract';
+import {
+  assertAcceptedSaleContract, canonicalSalePayments, isVersionedPostingSector,
+  prepareVersionedRevenue, SalesSnapshotReview, salesRequestFingerprint,
+  validateSalesContract, versionedPostingEnabled, type VersionedRevenueAllocation,
+} from './sales-versioned-contract';
+import { assertVersionedLedgerReplay } from './sales-versioned-replay';
 
 interface SaleAmounts {
   totalVnd: number;
@@ -64,8 +69,9 @@ export class SalesRepository {
       local_seq: number;
       status: string;
       request_fingerprint: string | null;
+      posting_entry_date: string | null;
     }>(
-      `SELECT id, device_id, local_seq, status, request_fingerprint
+      `SELECT id, device_id, local_seq, status, request_fingerprint, posting_entry_date::text
        FROM public.sales
        WHERE household_id = $1
          AND client_op_id = $2
@@ -89,6 +95,9 @@ export class SalesRepository {
     }
 
     assertAcceptedSaleContract(existing.request_fingerprint, sale);
+    if (sale.posting_version === 2) {
+      await assertVersionedLedgerReplay(this.database, householdId, existing.id, existing.posting_entry_date, sale);
+    }
 
     return {
       sale_id: existing.id,
@@ -215,11 +224,14 @@ async createSale(
   onAccepted?: (
     client: SqlClient,
     saleId: string,
+    projection?: VersionedRevenueAllocation,
   ) => Promise<void>,
+  versionedEntryDate?: string,
 ) {
 
     validateSalesContract(sale);
-    if (sale.posting_version === 2) {
+    const versioned = sale.posting_version === 2;
+    if (versioned && (!versionedPostingEnabled() || !versionedEntryDate || !onAccepted)) {
       throw new ConflictException('Version 2 sales cannot be posted at this checkpoint');
     }
     return this.database.transaction(async (client) => {
@@ -246,9 +258,9 @@ async createSale(
            total_vnd,
            discount_vnd,
            status,
-           client_created_at
+           client_created_at${versioned ? ', posting_version, request_fingerprint, posting_entry_date' : ''}
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'SYNCED', $8)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'SYNCED', $8${versioned ? ', 2, $9, $10' : ''})
          ON CONFLICT DO NOTHING
          RETURNING id`,
         [
@@ -260,6 +272,7 @@ async createSale(
           amounts.totalVnd.toString(),
           amounts.discountVnd.toString(),
           sale.client_created_at,
+          ...(versioned ? [salesRequestFingerprint(sale), versionedEntryDate] : []),
         ],
       );
 
@@ -272,8 +285,9 @@ async createSale(
           local_seq: number;
           status: string;
           request_fingerprint: string | null;
+          posting_entry_date: string | null;
         }>(
-          `SELECT id, device_id, local_seq, status, request_fingerprint
+          `SELECT id, device_id, local_seq, status, request_fingerprint, posting_entry_date::text
            FROM sales
            WHERE client_op_id = $1
              AND household_id = $2`,
@@ -293,6 +307,11 @@ async createSale(
           }
 
           assertAcceptedSaleContract(previousSale.request_fingerprint, sale);
+          if (versioned) {
+            await assertVersionedLedgerReplay(
+              client, householdId, previousSale.id, previousSale.posting_entry_date, sale,
+            );
+          }
           return {
             sale_id: previousSale.id,
             status: previousSale.status,
@@ -306,10 +325,20 @@ async createSale(
       }
 
       const saleId = inserted.rows[0].id;
+      let projection: VersionedRevenueAllocation | undefined;
+      if (versioned) {
+        const prepared = await prepareVersionedRevenue(client, householdId, sale);
+        if (!prepared) throw new SalesSnapshotReview('SECTOR_SNAPSHOT_UNVERIFIED');
+        if (prepared.revenue_by_sector.some(({ sector_code }) => !isVersionedPostingSector(sector_code))) {
+          throw new SalesSnapshotReview('SECTOR_POSTING_UNSUPPORTED');
+        }
+        projection = prepared;
+      }
 
       // 3. Lưu các sản phẩm trong đơn
       for (let index = 0; index < sale.items.length; index++) {
         const item = sale.items[index];
+        const snapshot = projection?.lines[index];
 
         await client.query(
           `INSERT INTO sale_items (
@@ -317,21 +346,25 @@ async createSale(
              line_no,
              product_id,
              qty,
-             unit_price_vnd
+             unit_price_vnd${snapshot ? ', sector_code_snapshot, product_version_snapshot, allocated_discount_vnd, net_revenue_vnd' : ''}
            )
-           VALUES ($1, $2, $3, $4, $5)`,
+           VALUES ($1, $2, $3, $4, $5${snapshot ? ', $6, $7, $8, $9' : ''})`,
           [
             saleId,
             index + 1,
             item.product_id,
             item.qty,
             item.unit_price_vnd.toString(),
+            ...(snapshot ? [
+              snapshot.sector_code_snapshot, snapshot.product_version_snapshot,
+              snapshot.allocated_discount_vnd, snapshot.net_revenue_vnd,
+            ] : []),
           ],
         );
       }
 
       // 4. Lưu các khoản thanh toán
-      for (const payment of sale.payments) {
+      for (const payment of versioned ? canonicalSalePayments(sale.payments) : sale.payments) {
         await client.query(
           `INSERT INTO payments (
              sale_id,
@@ -353,7 +386,8 @@ async createSale(
 // 5. Gọi xử lý bổ sung trong cùng transaction
 // Sau này sẽ dùng để ghi nhận doanh thu Ledger.
 if (onAccepted) {
-  await onAccepted(client, saleId);
+  if (projection) await onAccepted(client, saleId, projection);
+  else await onAccepted(client, saleId);
 }
 
 // 6. Hoàn tất giao dịch

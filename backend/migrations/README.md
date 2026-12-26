@@ -25,6 +25,10 @@ Cập nhật: 17/12/2026.
 | 017_sales_versioned_snapshots.sql | Snapshot ngành và contract đồng bộ đơn phiên bản 2 | Quang Dũng |
 | 018_catalog_product_history_delete_guard.sql | Chặn xóa sản phẩm đã có lịch sử bán hàng | Quang Dũng |
 | 019_ledger_tax_sandbox_compatibility.sql | Bổ sung cấu trúc Ledger và Tax cho sandbox cũ | Tích hợp QDung và Hoài Bảo |
+| 020_sales_v2_posting_date_and_review.sql | Ngày ghi sổ bất biến và lý do đối soát cho posting v2 | Quang Dũng |
+| 021_sales_cancellation.sql | FR-08: sự kiện hủy theo household và chặn phát hành hóa đơn chưa gửi | Quang Dũng |
+| 022_invoice_reconciliation.sql | Trạng thái chờ đối soát kết quả phát hành và khóa retry thủ công | Quang Dũng |
+| 023_sales_full_refunds.sql | Full Refund sandbox, confirmation evidence và payment allocation | Quang Dũng |
 
 ### Nguyên tắc triển khai
 

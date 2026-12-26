@@ -8,11 +8,8 @@ import type { SqlClient } from '../../common/database';
 import { LedgerService } from '../ledger/ledger.service';
 import type { SalePosting } from '../ledger/sales-ledger.contract';
 import { PaymentMethod, type SyncSaleDto } from './dto/sync-sales.dto';
-import type { VersionedSalePosting } from './sales-ledger-v2.contract';
-
-const versionedPostingSectors = new Set<string>([
-  'GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT',
-]);
+import { toLedgerSectorPosting, type VersionedSalePosting } from './sales-ledger-v2.contract';
+import { canonicalSalePayments, isVersionedPostingSector, type VersionedRevenueAllocation } from './sales-versioned-contract';
 
 // Mã ngành mà Ledger hiện hỗ trợ
 export type SectorCode =
@@ -62,14 +59,14 @@ export class SalesLedgerAdapter {
     let revenue = 0n;
     let paid = 0n;
     const revenueBySector = projection.revenue_by_sector.map(({ sector_code, amount_vnd }) => {
-      if (!versionedPostingSectors.has(sector_code) || seen.has(sector_code)) {
+      if (!isVersionedPostingSector(sector_code) || seen.has(sector_code)) {
         throw new BadRequestException('Unsupported or duplicate posting sector');
       }
       seen.add(sector_code);
       revenue += money(amount_vnd);
       return { sector_code, amount_vnd };
     }).sort((a, b) => a.sector_code < b.sector_code ? -1 : a.sector_code > b.sector_code ? 1 : 0);
-    const payments = sale.payments.map(({ method, amount_vnd }) => {
+    const payments = canonicalSalePayments(sale.payments).map(({ method, amount_vnd }) => {
       if (!Object.values(PaymentMethod).includes(method)) {
         throw new BadRequestException('Unsupported posting payment method');
       }
@@ -97,16 +94,20 @@ export class SalesLedgerAdapter {
    * This does not post and must not be used by the legacy write path.
    */
   toLedgerSectorPosting(prepared: VersionedSalePosting): SalePosting {
-    const [primary] = prepared.revenue_by_sector;
-    if (!primary) throw new BadRequestException('Sector revenue is required');
-    return {
-      sale_id: prepared.sale_id,
-      entry_date: prepared.entry_date,
-      amount_vnd: prepared.total_vnd,
-      sector_code: primary.sector_code,
-      sector_amounts: prepared.revenue_by_sector.map((sector) => ({ ...sector })),
-      payments: prepared.payments.map((payment) => ({ ...payment })),
-    };
+    return toLedgerSectorPosting(prepared);
+  }
+
+  recordVersionedSale(
+    client: SqlClient,
+    saleId: string,
+    sale: SyncSaleDto,
+    context: Pick<SaleLedgerContext, 'householdId' | 'entryDate'>,
+    projection: VersionedRevenueAllocation,
+  ) {
+    const prepared = this.prepareVersionedPosting(context, saleId, sale, projection);
+    return this.ledgerService.recordSale(
+      prepared.householdId, this.toLedgerSectorPosting(prepared.posting), client,
+    );
   }
 
   async recordAcceptedSale(

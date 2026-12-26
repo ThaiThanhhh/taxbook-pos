@@ -39,6 +39,7 @@ export class SaleItemInputDto {
 
   @IsInt()
   @Min(1)
+  @Max(2147483647)
   qty!: number;
 
   @IsInt()
@@ -73,6 +74,7 @@ export class SyncSaleDto {
 
   @IsInt()
   @Min(1)
+  @Max(2147483647)
   local_seq!: number;
 
   @IsISO8601({ strict: true })

@@ -424,6 +424,10 @@ paths:
       description: |
         Server xu ly tuan tu theo (device_id, local_seq). Gui lai cung client_op_id
         khong tao don moi, tra duplicate=true. Mot don loi khong chan cac don sau.
+        Tong thanh toan phai bang tong don sau giam gia. SYNCED xac nhan da ghi don
+        va but toan thanh toan. Day khong phai xac nhan chuyen khoan tu ngan hang.
+        Don moi cung ngay duoc ghi theo ngay may chu nhan batch trong mui gio cua ho.
+        client_created_at duoc luu rieng. Don khac ngay hoac ky da khoa can doi soat.
       operationId: syncSales
       requestBody:
         required: true
@@ -463,6 +467,8 @@ paths:
                       series: HKD26
                       number: '0000123'
                 server_time: '2026-11-02T07:30:00Z'
+        '400':
+          description: Payload batch hoac truong DTO khong hop le
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '422':
@@ -508,10 +514,17 @@ paths:
     post:
       tags: [Sales]
       summary: Huy don bang giao dich huy (khong xoa don goc)
+      description: >-
+        Huy toan phan don SYNCED, dao but toan theo ngay goc va hoan luong da tru kho.
+        Khong chuyen tien, khong xac nhan da hoan tien, khong huy hoa don da gui.
+        Chi chan Outbox chua tung gui; don da hoan tien hoac hoa don da gui/phat hanh bi tu choi.
       operationId: cancelSale
       parameters:
         - $ref: '#/components/parameters/SaleId'
-        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
@@ -522,6 +535,7 @@ paths:
               properties:
                 reason:
                   type: string
+                  minLength: 1
                   maxLength: 500
       responses:
         '200':
@@ -532,27 +546,154 @@ paths:
                 $ref: '#/components/schemas/Sale'
         '404':
           $ref: '#/components/responses/NotFound'
+        '400':
+          description: Khoa idempotency hoac ly do huy khong hop le
         '409':
-          $ref: '#/components/responses/PeriodLocked'
+          description: Ky da khoa, khoa trung khac noi dung, don khong du dieu kien hoac can doi soat hoa don
+  /sales/{sale_id}/refunds:
+    parameters:
+      - $ref: '#/components/parameters/SaleId'
+    post:
+      tags: [Sales]
+      operationId: createSandboxFullRefund
+      summary: Hoan toan phan don ban trong sandbox
+      description: >-
+        Chi sandbox local, OWNER hoac ADMIN. So tien phai khop toan bo so da thu.
+        Backend xac nhan mo phong theo phuong thuc goc, khong chuyen tien that.
+        Hang tra khai bao theo dong ban; bo trong thi khong hoan kho.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FullRefundRequest' }
+      responses:
+        '201':
+          description: Da hoan trong sandbox, retry cung khoa tra lai cung ban ghi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FullRefund' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Ky khoa, key xung dot, don hoac hoa don khong du dieu kien
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503':
+          description: Xac nhan payout sandbox chua san sang
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    get:
+      tags: [Sales]
+      operationId: listSandboxFullRefunds
+      summary: Danh sach refund sandbox cua don ban
+      responses:
+        '200':
+          description: Danh sach refund sandbox
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/FullRefund' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /sales/{sale_id}/refunds/{refund_id}:
+    get:
+      tags: [Sales]
+      operationId: getSandboxFullRefund
+      summary: Chi tiet refund sandbox
+      parameters:
+        - $ref: '#/components/parameters/SaleId'
+        - name: refund_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Refund sandbox
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FullRefund' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { description: Refund ID khong hop le }
   /invoices:
     get:
       tags: [Invoices]
       summary: Danh sach hoa don, loc theo trang thai
+      description: >-
+        Mac dinh tra items/next_cursor. Client Mobile cu co the gui page/per_page de nhan data/meta.
+        Chi liet ke ban ghi da luu; trang thai hang doi xem theo sale_id.
       operationId: listInvoices
       parameters:
         - name: status
           in: query
           schema:
-            $ref: '#/components/schemas/InvoiceStatus'
+            type: string
+            enum: [ISSUED, SENT, REJECTED, CANCELED, pending, issued, error]
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200 }
       responses:
         '200':
           description: Trang hoa don
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/InvoicePage'
+                oneOf:
+                  - $ref: '#/components/schemas/InvoicePage'
+                  - type: object
+                    required: [data, meta]
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Invoice'
+                      meta:
+                        type: object
+                        required: [page, total]
+                        properties:
+                          page: { type: integer }
+                          total: { type: integer }
+  /invoices/by-sale/{sale_id}:
+    get:
+      tags: [Invoices]
+      summary: Trang thai phat hanh va hoa don cua don ban
+      operationId: getInvoiceBySale
+      parameters:
+        - $ref: '#/components/parameters/SaleId'
+      responses:
+        '200':
+          description: Trang thai hang doi; invoice null cho den khi co ban ghi hoa don
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/InvoiceIssuance'
+                  - type: object
+                    properties:
+                      invoice:
+                        type: object
+                        allOf:
+                          - $ref: '#/components/schemas/Invoice'
+                        nullable: true
+        '404':
+          $ref: '#/components/responses/NotFound'
   /invoices/{invoice_id}:
     get:
       tags: [Invoices]
@@ -572,7 +713,10 @@ paths:
   /invoices/{invoice_id}/retry:
     post:
       tags: [Invoices]
-      summary: Gui lai hoa don loi
+      summary: Day som mot retry da duoc lap lich
+      description: >-
+        Chi retry khi provider da xac nhan chua phat hanh. Moi yeu cau chi duoc day som mot lan;
+        khong reset attempts, khong retry trang thai can doi soat. Neu khong co header, retry van idempotent theo invoice_id.
       operationId: retryInvoice
       parameters:
         - $ref: '#/components/parameters/InvoiceId'
@@ -583,9 +727,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Invoice'
+                $ref: '#/components/schemas/InvoiceIssuance'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: Khong co retry da xac minh an toan hoac da duoc day som bang khoa khac
         '503':
           $ref: '#/components/responses/ProviderUnavailable'
   /ledger:
@@ -2313,6 +2459,7 @@ components:
         qty:
           type: integer
           minimum: 1
+          maximum: 2147483647
         unit_price_vnd:
           $ref: '#/components/schemas/Money'
     SyncSaleInput:
@@ -2323,13 +2470,14 @@ components:
           type: integer
           enum: [1, 2]
           default: 1
-          description: Version 2 verifies product revisions and goes to review while version 2 posting is disabled.
+          description: Version 2 uses verified product revisions and posts only in the explicitly enabled sandbox. Missing or unsupported revisions and blocked accounting dates go to review.
         client_op_id:
           type: string
           format: uuid
         local_seq:
           type: integer
           minimum: 1
+          maximum: 2147483647
         client_created_at:
           type: string
           format: date-time
@@ -2361,7 +2509,60 @@ components:
             $ref: '#/components/schemas/SyncSaleInput'
     SaleStatus:
       type: string
-      enum: [PENDING_SYNC, SYNCED, INVOICED, CANCELED]
+      enum: [PENDING_SYNC, SYNCED, INVOICED, CANCELED, REFUNDED]
+    RefundReturnedItem:
+      type: object
+      additionalProperties: false
+      required: [line_no, qty]
+      properties:
+        line_no: { type: integer, minimum: 1 }
+        qty: { type: integer, minimum: 1, maximum: 2147483647 }
+    FullRefundRequest:
+      type: object
+      additionalProperties: false
+      required: [amount_vnd, reason]
+      properties:
+        amount_vnd: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        returned_items:
+          type: array
+          items: { $ref: '#/components/schemas/RefundReturnedItem' }
+    FullRefund:
+      type: object
+      required: [refund_id, sale_id, status, amount_vnd, entry_date, reason, sector_amounts, payments, returned_items, confirmation]
+      properties:
+        refund_id: { type: string, format: uuid }
+        sale_id: { type: string }
+        status: { type: string, enum: [REFUNDED] }
+        amount_vnd: { $ref: '#/components/schemas/Money' }
+        entry_date: { type: string, format: date }
+        reason: { type: string }
+        returned_items:
+          type: array
+          items: { $ref: '#/components/schemas/RefundReturnedItem' }
+        sector_amounts:
+          type: array
+          items:
+            type: object
+            required: [sector_code, amount_vnd]
+            properties:
+              sector_code: { type: string }
+              amount_vnd: { $ref: '#/components/schemas/Money' }
+        payments:
+          type: array
+          items:
+            type: object
+            required: [method, amount_vnd]
+            properties:
+              method: { type: string, enum: [CASH, QR_TRANSFER, CARD] }
+              amount_vnd: { $ref: '#/components/schemas/Money' }
+        confirmation:
+          type: object
+          required: [kind, reference, confirmed_at]
+          properties:
+            kind: { type: string, enum: [SANDBOX] }
+            reference: { type: string }
+            confirmed_at: { type: string, format: date-time }
     SyncSaleResult:
       type: object
       required: [client_op_id, status, duplicate]
@@ -2464,6 +2665,17 @@ components:
     InvoiceStatus:
       type: string
       enum: [ISSUED, SENT, REJECTED, CANCELED]
+    InvoiceIssuance:
+      type: object
+      required: [sale_id, invoice_id, issuance_status, attempts, next_retry_at]
+      properties:
+        sale_id: { type: string }
+        invoice_id: { type: string, nullable: true }
+        issuance_status:
+          type: string
+          enum: [NOT_REQUESTED, PENDING, PROCESSING, RETRY, ISSUED, FAILED, SUPPRESSED, RECONCILIATION_REQUIRED, SENT, REJECTED, CANCELED]
+        attempts: { type: integer, minimum: 0 }
+        next_retry_at: { type: string, format: date-time, nullable: true }
     Invoice:
       type: object
       required: [id, sale_id, series, number, status]
@@ -2480,9 +2692,26 @@ components:
           $ref: '#/components/schemas/InvoiceStatus'
         provider_ref:
           type: string
+          nullable: true
+        issuance_mode:
+          type: string
+          enum: [SANDBOX, UNVERIFIED]
+        total_vnd:
+          $ref: '#/components/schemas/Money'
         issued_at:
           type: string
           format: date-time
+          nullable: true
+        items:
+          type: array
+          items:
+            type: object
+            required: [product_id, quantity, line_total_vnd]
+            properties:
+              product_id: { type: string }
+              quantity: { type: integer, minimum: 1 }
+              line_total_vnd:
+                $ref: '#/components/schemas/Money'
         attempts:
           type: integer
         last_error:
