@@ -3,6 +3,8 @@ import { IsDateString, IsIn, IsInt, IsString, Matches, Max, MaxLength, Min, MinL
 
 const Optional = () => ValidateIf((_object, value) => value !== undefined);
 
+const expensePaymentMethods = ['CASH', 'BANK_TRANSFER'] as const;
+
 export class ExpenseInput {
   @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) date!: string;
   @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER) amount_vnd!: number;
@@ -10,6 +12,7 @@ export class ExpenseInput {
   @Optional() @IsString() @MaxLength(200) vendor?: string;
   @Optional() @IsString() @MaxLength(2000) image_url?: string;
   @Optional() @IsIn(['MANUAL', 'OCR']) source?: 'MANUAL' | 'OCR';
+  @Optional() @IsIn(expensePaymentMethods) payment_method?: typeof expensePaymentMethods[number];
 }
 
 export class PageQuery {
