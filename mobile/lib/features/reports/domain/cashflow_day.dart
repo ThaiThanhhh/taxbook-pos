@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 /// Khớp schema CashflowDay trong api/openapi.yaml (`GET /reports/cashflow`).
-/// Tiền là int VND. [netVnd] = [inflowVnd] - [outflowVnd] (có thể âm).
+/// Tiền là số nguyên không âm (VND). [netVnd] = [inflowVnd] - [outflowVnd] (có thể âm).
 @immutable
 class CashflowDay {
   const CashflowDay({
@@ -11,23 +11,58 @@ class CashflowDay {
   });
 
   factory CashflowDay.fromJson(Map<String, dynamic> json) {
-    final date = json['date'];
-    final inflow = json['inflow_vnd'];
-    final outflow = json['outflow_vnd'];
-    if (date is! String || date.isEmpty) {
-      throw const FormatException('Trường "date" không hợp lệ.');
+    final validDate = _parseValidIsoDate(json['date']);
+    final inflow = _parseNonNegativeMoney(json['inflow_vnd'], 'inflow_vnd');
+    final outflow = _parseNonNegativeMoney(json['outflow_vnd'], 'outflow_vnd');
+    return CashflowDay(date: validDate, inflowVnd: inflow, outflowVnd: outflow);
+  }
+
+  static final RegExp _isoDatePattern = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$');
+
+  static String _parseValidIsoDate(Object? value) {
+    if (value is! String) {
+      throw const FormatException(
+        'Trường "date" phải có định dạng YYYY-MM-DD hợp lệ.',
+      );
     }
-    if (inflow is! num) {
-      throw const FormatException('Trường "inflow_vnd" không phải số.');
+    final trimmed = value.trim();
+    if (_tryParseStrictIsoDate(trimmed) == null) {
+      throw const FormatException(
+        'Trường "date" phải có định dạng YYYY-MM-DD hợp lệ.',
+      );
     }
-    if (outflow is! num) {
-      throw const FormatException('Trường "outflow_vnd" không phải số.');
+    return trimmed;
+  }
+
+  static DateTime? _tryParseStrictIsoDate(String value) {
+    final match = _isoDatePattern.firstMatch(value);
+    if (match == null) return null;
+    final year = int.tryParse(match.group(1)!);
+    final month = int.tryParse(match.group(2)!);
+    final day = int.tryParse(match.group(3)!);
+    if (year == null || month == null || day == null) return null;
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    final parsed = DateTime(year, month, day);
+    if (parsed.year != year || parsed.month != month || parsed.day != day) {
+      return null;
     }
-    return CashflowDay(
-      date: date,
-      inflowVnd: inflow.toInt(),
-      outflowVnd: outflow.toInt(),
-    );
+    return parsed;
+  }
+
+  static int _parseNonNegativeMoney(Object? value, String field) {
+    if (value is int) {
+      if (value < 0) {
+        throw FormatException('Trường "$field" không được âm.');
+      }
+      return value;
+    }
+    if (value is double) {
+      if (!value.isFinite || value != value.truncateToDouble() || value < 0) {
+        throw FormatException('Trường "$field" phải là số nguyên không âm.');
+      }
+      return value.toInt();
+    }
+    throw FormatException('Trường "$field" phải là số nguyên không âm.');
   }
 
   final String date;
@@ -38,7 +73,7 @@ class CashflowDay {
 
   bool get isNegative => netVnd < 0;
 
-  DateTime? get parsedDate => DateTime.tryParse(date);
+  DateTime? get parsedDate => _tryParseStrictIsoDate(date);
 
   @override
   bool operator ==(Object other) {

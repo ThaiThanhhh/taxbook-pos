@@ -125,11 +125,9 @@ class _CashflowScreenState extends ConsumerState<CashflowScreen> {
   }
 
   static List<CashflowDay> _prepareDisplayDays(List<CashflowDay> days) {
-    final activeDays = days
-        .where((day) => day.inflowVnd != 0 || day.outflowVnd != 0)
-        .toList();
-    activeDays.sort((a, b) => b.date.compareTo(a.date));
-    return activeDays;
+    final sorted = List<CashflowDay>.from(days)
+      ..sort((a, b) => b.date.compareTo(a.date));
+    return sorted;
   }
 
   @override
@@ -308,8 +306,8 @@ class _CashflowSummaryCard extends StatelessWidget {
     final totalFlow = totalInflow.abs() + totalOutflow.abs();
     final inflowPct = totalFlow > 0
         ? ((totalInflow.abs() / totalFlow) * 100).round().clamp(0, 100)
-        : 50;
-    final outflowPct = 100 - inflowPct;
+        : 0;
+    final outflowPct = totalFlow > 0 ? 100 - inflowPct : 0;
     final isNegative = totalNet < 0;
     final isBalanced = totalNet == 0;
     final statusLabel = isNegative
@@ -387,20 +385,22 @@ class _CashflowSummaryCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
             child: SizedBox(
               height: 10,
-              child: Row(
-                children: [
-                  if (inflowPct > 0)
-                    Expanded(
-                      flex: inflowPct,
-                      child: Container(color: AppColors.success),
+              child: totalFlow == 0
+                  ? Container(color: AppColors.background)
+                  : Row(
+                      children: [
+                        if (inflowPct > 0)
+                          Expanded(
+                            flex: inflowPct,
+                            child: Container(color: AppColors.success),
+                          ),
+                        if (outflowPct > 0)
+                          Expanded(
+                            flex: outflowPct,
+                            child: Container(color: AppColors.error),
+                          ),
+                      ],
                     ),
-                  if (outflowPct > 0)
-                    Expanded(
-                      flex: outflowPct,
-                      child: Container(color: AppColors.error),
-                    ),
-                ],
-              ),
             ),
           ),
           const SizedBox(height: 8),

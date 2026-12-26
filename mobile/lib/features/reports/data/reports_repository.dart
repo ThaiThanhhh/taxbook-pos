@@ -88,9 +88,12 @@ class ReportsRepository {
       if (items is! List<dynamic>) {
         throw const FormatException('Danh sách dòng tiền không hợp lệ');
       }
-      return items
-          .map((e) => CashflowDay.fromJson(e as Map<String, dynamic>))
-          .toList();
+      return items.map((e) {
+        if (e is! Map<String, dynamic>) {
+          throw const FormatException('Phần tử dòng tiền không hợp lệ');
+        }
+        return CashflowDay.fromJson(e);
+      }).toList();
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) {
         throw const CashflowEndpointUnavailableException();

@@ -96,7 +96,7 @@ void main() {
   });
 
   testWidgets(
-    'Loại bỏ đồng bộ ngày 0/0 trên cả giao diện và bản xuất trên AppBar',
+    'Giữ đầy đủ dòng 0/0 khi API đã trả trên cả giao diện và nút xuất trên AppBar',
     (tester) async {
       const days = [
         CashflowDay(date: '2026-12-18', inflowVnd: 0, outflowVnd: 0),
@@ -113,29 +113,54 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Chi tiết theo ngày (1 ngày)'), findsOneWidget);
+      expect(find.text('Chi tiết theo ngày (2 ngày)'), findsOneWidget);
       expect(find.text('20/12/2026'), findsOneWidget);
-      expect(find.text('18/12/2026'), findsNothing);
+      expect(find.text('18/12/2026'), findsOneWidget);
 
       await tester.tap(find.widgetWithIcon(IconButton, Icons.ios_share));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('20/12/2026'), findsWidgets);
-      expect(find.textContaining('18/12/2026'), findsNothing);
+      expect(find.textContaining('18/12/2026'), findsWidgets);
     },
   );
 
-  testWidgets('Hiển thị EmptyState và khóa nút xuất khi mọi ngày đều 0/0', (
+  testWidgets(
+    'Khi API chỉ trả ngày 0/0 vẫn giữ hiển thị với nhãn cân bằng và tỷ lệ 0%',
+    (tester) async {
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          cashflowProvider(from: from, to: to).overrideWith(
+            (ref) async => const [
+              CashflowDay(date: '2026-12-20', inflowVnd: 0, outflowVnd: 0),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EmptyState), findsNothing);
+      expect(find.text('Dòng tiền cân bằng'), findsOneWidget);
+      expect(find.text('Vào: 0%'), findsOneWidget);
+      expect(find.text('Ra: 0%'), findsOneWidget);
+      expect(find.text('20/12/2026'), findsOneWidget);
+
+      final shareButton = tester.widget<IconButton>(
+        find.widgetWithIcon(IconButton, Icons.ios_share),
+      );
+      expect(shareButton.onPressed, isNotNull);
+    },
+  );
+
+  testWidgets('Hiển thị EmptyState và khóa nút xuất khi API trả mảng rỗng', (
     tester,
   ) async {
     await tester.pumpWidget(
       createWidgetUnderTest(
-        cashflowProvider(from: from, to: to).overrideWith(
-          (ref) async => const [
-            CashflowDay(date: '2026-12-19', inflowVnd: 0, outflowVnd: 0),
-            CashflowDay(date: '2026-12-20', inflowVnd: 0, outflowVnd: 0),
-          ],
-        ),
+        cashflowProvider(
+          from: from,
+          to: to,
+        ).overrideWith((ref) async => const <CashflowDay>[]),
       ),
     );
     await tester.pumpAndSettle();
