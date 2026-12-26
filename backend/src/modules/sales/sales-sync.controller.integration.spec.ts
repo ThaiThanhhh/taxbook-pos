@@ -20,6 +20,7 @@ import { Database } from '../../common/database';
 import { LedgerAuthGuard } from '../../common/http';
 
 import { LedgerService } from '../ledger/ledger.service';
+import { ReportsService } from '../reports/reports.service';
 
 import { SalesSyncController } from './sales-sync.controller';
 import { SalesService } from './sales.service';
@@ -1307,6 +1308,61 @@ it(
   },
   20000,
 );
+    it('posts a discounted multi-sector sale and each split payment once', async () => {
+      if (!database || !app) throw new Error('Backend chưa khởi tạo');
+      const serviceProductId = randomUUID();
+      await database.transaction(async client => {
+        await client.query(`INSERT INTO products (id,household_id,name,unit,price_vnd,sector_code)
+          VALUES ($1,$2,'Sales posting service test','Cai',30000,'SERVICE')`, [serviceProductId, acceptedHouseholdId]);
+        await new InventoryRepository(database!).stockIn(acceptedHouseholdId, serviceProductId, 10, randomUUID(), client);
+      });
+      const now = new Date();
+      const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now);
+      const reports = new ReportsService(database);
+      const before = await reports.dailyProfit(acceptedHouseholdId, day);
+      const cashBefore = (await reports.cashflow(acceptedHouseholdId, day, day)).items[0];
+      const sale = {
+        ...makeSale(100, now.toISOString(), acceptedProductId),
+        items: [{ product_id: acceptedProductId, qty: 1, unit_price_vnd: 45000 },
+          { product_id: serviceProductId, qty: 1, unit_price_vnd: 30000 }],
+        discount_vnd: 1,
+        payments: [{ method: 'CASH', amount_vnd: 25000 }, { method: 'QR_TRANSFER', amount_vnd: 25000 },
+          { method: 'CARD', amount_vnd: 24999 }],
+      };
+      const response = await post([sale], acceptedHouseholdId);
+      expect(response.status).toBe(200);
+      const { results: [accepted] } = await response.json();
+      expect(accepted).toMatchObject({ status: 'SYNCED', duplicate: false });
+      const retry = await post([sale], acceptedHouseholdId);
+      expect((await retry.json()).results[0]).toMatchObject({ sale_id: accepted.sale_id, duplicate: true });
+      const originals = await database.query(`SELECT type,category,amount_vnd::int AS amount
+        FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 ORDER BY type, category, amount`, [acceptedHouseholdId, accepted.sale_id]);
+      expect(originals.rows).toEqual([
+        { type: 'BANK', category: null, amount: 24999 }, { type: 'BANK', category: null, amount: 25000 },
+        { type: 'CASH', category: null, amount: 25000 },
+        { type: 'REVENUE', category: 'GOODS_DISTRIBUTION', amount: 45000 }, { type: 'REVENUE', category: 'SERVICE', amount: 29999 },
+      ]);
+      expect(await reports.dailyProfit(acceptedHouseholdId, day)).toMatchObject({
+        revenue_vnd: before.revenue_vnd + 74999, expense_vnd: before.expense_vnd, profit_vnd: before.profit_vnd + 74999,
+      });
+      expect((await reports.cashflow(acceptedHouseholdId, day, day)).items[0].inflow_vnd).toBe((cashBefore?.inflow_vnd ?? 0) + 74999);
+      const top = await reports.topProducts(acceptedHouseholdId, day, day, 50);
+      expect(top.items).toEqual(expect.arrayContaining([expect.objectContaining({ product_id: serviceProductId, qty: 1 })]));
+      expect((await reports.topProducts(householdId, day, day, 50)).items.some(item => item.product_id === serviceProductId)).toBe(false);
+
+      // Changing the current catalog sector must not change the reversal sector.
+      await database.query("UPDATE products SET sector_code='OTHER' WHERE id=$1 AND household_id=$2", [serviceProductId, acceptedHouseholdId]);
+      const ledger = app.get(LedgerService);
+      expect(await ledger.reverseSale(acceptedHouseholdId, accepted.sale_id, 'Sales integration test')).toEqual({ duplicate: false });
+      expect(await ledger.reverseSale(acceptedHouseholdId, accepted.sale_id, 'Sales integration retry')).toEqual({ duplicate: true });
+      const reversed = await database.query(`SELECT r.category, r.amount_vnd::int AS amount
+        FROM ledger_entry o JOIN ledger_entry r ON r.household_id=o.household_id AND r.ref_type='SALE_REVERSAL' AND r.ref_id=o.id::text
+        WHERE o.household_id=$1 AND o.ref_id=$2 AND r.type='REVENUE' ORDER BY r.category`, [acceptedHouseholdId, accepted.sale_id]);
+      expect(reversed.rows).toEqual([{ category: 'GOODS_DISTRIBUTION', amount: -45000 }, { category: 'SERVICE', amount: -29999 }]);
+      expect(await reports.dailyProfit(acceptedHouseholdId, day)).toEqual(before);
+      expect((await reports.cashflow(acceptedHouseholdId, day, day)).items[0].outflow_vnd).toBe((cashBefore?.outflow_vnd ?? 0) + 74999);
+    }, 20000);
+
     afterAll(async () => {
       try {
         if (database && fixtureCreated) {
