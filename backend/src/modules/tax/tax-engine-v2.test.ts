@@ -6,6 +6,7 @@ import { parse } from 'csv-parse/sync';
 import { parseTaxParameter, V2TaxParameter } from './tax-parameter-config';
 import { adaptBaTaxParameterV2 } from './tax-parameter-ba-v2';
 import { calculateDraftTaxV2, ExpenseEvent, RevenueEvent } from './tax-engine-v2';
+import { buildDraftFilingReminderPlan } from './tax-filing-calendar';
 
 async function parameter(): Promise<V2TaxParameter> {
   const raw = JSON.parse(await readFile(resolve('../config/tax/fixtures/tax-params.2026.2-draft.fixture.json'), 'utf8'));
@@ -50,6 +51,7 @@ test('UAT-10 checks VAT and each applicable PIT method against all 17 BA CSV vec
   const params = await baParameter();
   const csv = await readFile(resolve('tests/fixtures/ba-tax-test-vectors.csv'), 'utf8');
   const vectors = parse(csv, { bom: true, from_line: 2 }) as string[][];
+  const filingByBracket = { B0: 'YEAR', B1: 'QUARTER', B2: 'QUARTER', B3: 'MONTH' };
   assert.deepEqual(vectors.map(row => row[0]), Array.from({ length: 17 }, (_, i) => `TV-${String(i + 1).padStart(2, '0')}`));
   for (const [id, , sector, revenue, cost, bracket, vat, ratio, income] of vectors) {
     await t.test(id, () => {
@@ -80,6 +82,10 @@ test('UAT-10 checks VAT and each applicable PIT method against all 17 BA CSV vec
         assert.equal(result.vat_due_vnd, Number(vat), pit_method);
         assert.equal(result.pit_due_vnd, Number(expected), pit_method);
         assert.equal(result.official, false);
+        const filing = buildDraftFilingReminderPlan({ annualRevenueVnd: result.revenue_ytd_vnd,
+          periodEnd: id === 'TV-16' ? '2026-09-30' : '2026-12-31', pitMethod: pit_method });
+        assert.equal(filing.filing[0].filing_period, filingByBracket[bracket as keyof typeof filingByBracket]);
+        assert.equal(filing.official, false);
       }
     });
   }

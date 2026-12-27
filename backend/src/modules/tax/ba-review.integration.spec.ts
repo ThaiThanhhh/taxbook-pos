@@ -98,4 +98,3 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
     expect((await call('/reminders', null)).status).toBe(401);
   });
 });
-
