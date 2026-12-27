@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: DT13 - API "Ban la co so" cho ho kinh doanh
-  version: 0.1.0
+  version: 0.2.2
   description: |
     Hop dong API cho ung dung ban hang offline-first, hoa don dien tu (sandbox),
     so sach, tinh thue theo tham so va tro ly AI co dan nguon.
@@ -19,6 +19,7 @@ servers:
     description: Staging (thay bang dia chi that)
 tags:
   - name: Auth
+  - name: Households
   - name: Products
   - name: Sync
   - name: Sales
@@ -1023,6 +1024,146 @@ paths:
                     items: { $ref: '#/components/schemas/TaxPeriodAuditEvent' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /tax/demo/params:
+    get:
+      tags: [Tax]
+      operationId: listLegacySandboxTaxParameters
+      summary: List legacy sandbox parameters as ADMIN
+      responses:
+        '200':
+          description: Unverified sandbox parameters
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, version, payload, official]
+                      properties:
+                        id: { type: string, format: uuid }
+                        version: { type: string }
+                        payload: { type: object }
+                        official: { type: boolean, enum: [false] }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { description: Sandbox is disabled }
+    post:
+      tags: [Tax]
+      operationId: createLegacySandboxTaxParameters
+      summary: Create a legacy parameter draft as ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LegacyTaxDemoParameter' }
+      responses:
+        '201':
+          description: Sandbox parameter created with official=false
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/LegacyTaxDemoParameter'
+                  - type: object
+                    required: [id, status, official]
+                    properties:
+                      id: { type: string, format: uuid }
+                      status: { type: string, enum: [DRAFT_UNVERIFIED] }
+                      official: { type: boolean, enum: [false] }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { description: Invalid parameters }
+        '503': { description: Sandbox is disabled }
+  /tax/demo/calculate:
+    post:
+      tags: [Tax]
+      summary: Demonstrative tax amounts using explicit bases and FLOOR
+      operationId: calculateLegacySandboxTax
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LegacyTaxDemoCalculationRequest' }
+      responses:
+        '201':
+          description: Demonstrative tax amounts using explicit bases and FLOOR
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [official]
+                properties:
+                  official: { type: boolean, enum: [false] }
+        '422': { description: Invalid preview inputs }
+        '503': { description: Sandbox is disabled }
+  /tax/demo/confirm-preview:
+    post:
+      tags: [Tax]
+      summary: Unpersisted sandbox confirmation preview
+      operationId: previewLegacySandboxTaxConfirmation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LegacyTaxDemoCalculationRequest' }
+      responses:
+        '201':
+          description: Unpersisted sandbox confirmation preview
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [official]
+                properties:
+                  official: { type: boolean, enum: [false] }
+        '422': { description: Invalid preview inputs }
+        '503': { description: Sandbox is disabled }
+  /tax/demo/threshold-preview:
+    post:
+      tags: [Tax]
+      summary: Unpersisted threshold comparison
+      operationId: previewLegacySandboxTaxThreshold
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LegacyTaxThresholdPreviewRequest' }
+      responses:
+        '201':
+          description: Unpersisted threshold comparison
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [official]
+                properties:
+                  official: { type: boolean, enum: [false] }
+        '422': { description: Invalid preview inputs }
+        '503': { description: Sandbox is disabled }
+  /tax/demo/reminder-preview:
+    post:
+      tags: [Tax]
+      summary: Unpersisted comparison of calendar dates
+      operationId: previewLegacySandboxTaxReminder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LegacyTaxReminderPreviewRequest' }
+      responses:
+        '201':
+          description: Unpersisted comparison of calendar dates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [official]
+                properties:
+                  official: { type: boolean, enum: [false] }
+        '422': { description: Invalid preview inputs }
+        '503': { description: Sandbox is disabled }
   /tax/demo/confirm:
     post:
       tags: [Tax]
@@ -1050,7 +1191,7 @@ paths:
                 parameter_id: { type: string, format: uuid }
                 bases:
                   type: array
-                  maxItems: 4
+                  maxItems: 6
                   items:
                     type: object
                     additionalProperties: false
@@ -1118,38 +1259,54 @@ paths:
   /tax/demo/periods/{period_id}/calculate:
     post:
       tags: [Tax]
-      summary: Tinh ban nhap luy ke dua tren snapshot Ledger con freshness
+      summary: Calculate the sandbox draft for a tax period
       description: |-
-        DEMO only. It reads a pinned DRAFT_UNVERIFIED schema v2 parameter and
-        requires the supplied current-period revenue events to equal the saved
-        Ledger snapshot. The result is never persisted or official.
+        OWNER and ADMIN may send pit_method alone with an Idempotency-Key.
+        This previews posted Ledger inputs for the caller's household and
+        uses the published sandbox parameter pinned to the period.
+        The separate snapshot request is retained for ADMIN fixtures.
       operationId: calculateTaxPeriodDraft
       parameters:
         - $ref: '#/components/parameters/PeriodId'
+        - name: Idempotency-Key
+          in: header
+          description: Required for the Ledger-backed request.
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/TaxPeriodDraftCalculationRequest' }
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/TaxPeriodMethodRequest'
+                - $ref: '#/components/schemas/TaxPeriodDraftCalculationRequest'
       responses:
         '200':
-          description: Fresh draft preview only
+          description: Preview scoped to the period, with a snapshot or Ledger revision
           content:
             application/json:
               schema:
                 type: object
-                required: [period_id, snapshot_id, parameter_id, status, official, stale, calculation]
+                required: [period_id, parameter_id, status, official, stale, calculation]
                 properties:
                   period_id: { type: string, format: uuid }
                   snapshot_id: { type: string, format: uuid }
+                  source_revision: { type: string }
                   parameter_id: { type: string, format: uuid }
                   status: { type: string, enum: [DRAFT_PREVIEW] }
                   official: { type: boolean, enum: [false] }
                   stale: { type: boolean, enum: [false] }
-                  calculation: { type: object }
+                  calculation: { $ref: '#/components/schemas/TaxDraftCalculation' }
+        '400': { description: Missing key or mixed request forms }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409':
+          description: PERIOD_LOCKED, PARAMETER_MISMATCH, SNAPSHOT_STALE, TAX_POLICY_UNAPPROVED, TAX_INPUT_UNAVAILABLE or idempotency conflict
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '422': { description: Invalid request or method for the revenue bracket }
         '503': { description: Local sandbox demo is disabled or unavailable }
   /tax/demo/periods/{period_id}/confirm:
     post:
@@ -1186,7 +1343,7 @@ paths:
                   status: { type: string, enum: [DEMO_CONFIRMED] }
                   confirmed: { type: boolean, enum: [true] }
                   official: { type: boolean, enum: [false] }
-                  calculation: { type: object }
+                  calculation: { $ref: '#/components/schemas/TaxDraftCalculation' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -1644,10 +1801,24 @@ paths:
     post:
       tags: [Tax]
       summary: Tinh thue cho ky (tinh lai duoc khi con DRAFT)
+      description: Official execution is disabled until an approved tax policy and official engine are available. Use the sandbox endpoint for a draft.
       operationId: calculateTaxPeriod
       parameters:
         - $ref: '#/components/parameters/PeriodId'
+        - $ref: '#/components/parameters/TaxParameterIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaxPeriodMethodRequest' }
       responses:
+        '200':
+          description: Tax period result when official execution is enabled.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaxPeriod' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -1659,10 +1830,24 @@ paths:
     post:
       tags: [Tax]
       summary: Chot ky thue (khong sua so lieu sau khi chot)
+      description: Official execution is disabled until an approved tax policy and official engine are available. Use the sandbox endpoint for a draft.
       operationId: confirmTaxPeriod
       parameters:
         - $ref: '#/components/parameters/PeriodId'
+        - $ref: '#/components/parameters/TaxParameterIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaxPeriodMethodRequest' }
       responses:
+        '200':
+          description: Tax period result when official execution is enabled.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaxPeriod' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -1792,6 +1977,7 @@ paths:
     get:
       tags: [Reports]
       summary: Nhac han ke khai va nop thue
+      description: OWNER and ADMIN can read the published sandbox reminders for their household. A deadline appears once even when several lead times exist. No notifications are sent.
       operationId: listReminders
       responses:
         '200':
@@ -1806,6 +1992,8 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Reminder'
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /ai/ask:
     post:
       tags: [AI]
@@ -3079,6 +3267,117 @@ components:
               code: { type: string }
               vat_rate: { type: number, nullable: true }
               pit_rate: { type: number }
+    LegacyTaxDemoParameter:
+      type: object
+      required: [version, effective_from, threshold_vnd, vat_base, pit_methods, rates, filing_period, legal_basis]
+      properties:
+        version: { type: string }
+        effective_from: { type: string, format: date }
+        effective_to: { type: string, format: date, nullable: true }
+        threshold_vnd: { $ref: '#/components/schemas/Money' }
+        vat_base: { type: string, enum: [FULL_REVENUE, EXCESS_OVER_THRESHOLD] }
+        pit_methods:
+          type: array
+          items: { type: string, enum: [RATIO_REVENUE, PROFIT_15] }
+        rates:
+          type: object
+          additionalProperties:
+            type: object
+            required: [vat, pit_revenue]
+            properties:
+              vat: { type: number, minimum: 0, maximum: 1 }
+              pit_revenue: { type: number, minimum: 0, maximum: 1 }
+        filing_period: { type: string }
+        legal_basis:
+          type: array
+          items: { type: string }
+    LegacyTaxDemoCalculationRequest:
+      type: object
+      required: [params, bases]
+      properties:
+        params: { $ref: '#/components/schemas/LegacyTaxDemoParameter' }
+        bases:
+          type: array
+          maxItems: 6
+          items:
+            type: object
+            required: [sector_code, vat_base_vnd, pit_base_vnd]
+            properties:
+              sector_code: { $ref: '#/components/schemas/TaxIndustryGroup' }
+              vat_base_vnd: { $ref: '#/components/schemas/Money' }
+              pit_base_vnd: { $ref: '#/components/schemas/Money' }
+    LegacyTaxThresholdPreviewRequest:
+      type: object
+      required: [revenue_vnd, threshold_vnd]
+      properties:
+        revenue_vnd: { $ref: '#/components/schemas/Money' }
+        threshold_vnd: { type: integer, minimum: 1, maximum: 9007199254740991 }
+    LegacyTaxReminderPreviewRequest:
+      type: object
+      required: [today, due_on]
+      properties:
+        today: { type: string, format: date }
+        due_on: { type: string, format: date }
+    TaxPeriodMethodRequest:
+      type: object
+      additionalProperties: false
+      required: [pit_method]
+      properties:
+        pit_method: { type: string, enum: [RATIO, INCOME] }
+    TaxSectorCalculation:
+      type: object
+      required: [industry_group, period_revenue_vnd, revenue_ytd_vnd, eligible_expense_ytd_vnd, allocated_threshold_vnd, vat_ytd_vnd, pit_base_ytd_vnd, pit_ytd_vnd]
+      properties:
+        industry_group: { $ref: '#/components/schemas/TaxIndustryGroup' }
+        period_revenue_vnd: { type: integer }
+        revenue_ytd_vnd: { type: integer }
+        eligible_expense_ytd_vnd: { $ref: '#/components/schemas/Money' }
+        allocated_threshold_vnd: { $ref: '#/components/schemas/Money' }
+        vat_ytd_vnd: { type: integer, nullable: true }
+        pit_base_ytd_vnd:
+          type: integer
+          nullable: true
+          description: Null when income PIT is computed for the household.
+        pit_ytd_vnd:
+          type: integer
+          nullable: true
+          description: Null for INCOME, whose household PIT is not allocated to sectors.
+        loss_ytd_vnd: { $ref: '#/components/schemas/Money' }
+        loss_carryforward_vnd: { $ref: '#/components/schemas/Money' }
+    TaxDraftCalculation:
+      type: object
+      required: [parameter_version, status, official, bracket_code, pit_method, revenue_ytd_vnd, eligible_expense_ytd_vnd, vat_ytd_vnd, pit_ytd_vnd, previously_declared_vat_vnd, previously_declared_pit_vnd, vat_due_vnd, pit_due_vnd, activity_lines]
+      properties:
+        parameter_version: { type: string }
+        status: { type: string, enum: [DRAFT_UNVERIFIED] }
+        official: { type: boolean, enum: [false] }
+        bracket_code: { type: string, enum: [B0, B1, B2, B3] }
+        pit_method: { type: string, enum: [NONE, RATIO, INCOME] }
+        revenue_ytd_vnd: { type: integer }
+        eligible_expense_ytd_vnd: { $ref: '#/components/schemas/Money' }
+        vat_ytd_vnd: { type: integer, nullable: true }
+        pit_ytd_vnd: { type: integer }
+        previously_declared_vat_vnd: { $ref: '#/components/schemas/Money' }
+        previously_declared_pit_vnd: { $ref: '#/components/schemas/Money' }
+        vat_due_vnd: { type: integer, nullable: true }
+        pit_due_vnd: { type: integer }
+        activity_lines:
+          type: array
+          items: { $ref: '#/components/schemas/TaxSectorCalculation' }
+        vat_unspecified_groups:
+          type: array
+          items: { $ref: '#/components/schemas/TaxIndustryGroup' }
+        excluded_expense_ids:
+          type: array
+          items:
+            type: object
+            required: [id, reason]
+            properties:
+              id: { type: string }
+              reason: { type: string }
+        assumptions:
+          type: array
+          items: { type: string }
     TaxPeriod:
       type: object
       description: Optional monetary fields are omitted when unknown or uncalculated. Zero indicates an explicit value.
@@ -3111,6 +3410,9 @@ components:
         pit_method:
           type: string
           enum: [NONE, RATIO, INCOME]
+        activity_lines:
+          type: array
+          items: { $ref: '#/components/schemas/TaxSectorCalculation' }
         param_status:
           type: string
           enum: [DRAFT_UNVERIFIED]
@@ -3148,7 +3450,8 @@ components:
           $ref: '#/components/schemas/Money'
     CashflowDay:
       type: object
-      required: [date, inflow_vnd, outflow_vnd]
+      required: [date, inflow_vnd, outflow_vnd, cash_inflow_vnd, cash_outflow_vnd, bank_inflow_vnd, bank_outflow_vnd]
+      description: Existing totals include card and legacy unclassified amounts. The BANK breakdown includes only identifiable bank transfers.
       properties:
         date:
           type: string
@@ -3157,6 +3460,10 @@ components:
           $ref: '#/components/schemas/Money'
         outflow_vnd:
           $ref: '#/components/schemas/Money'
+        cash_inflow_vnd: { $ref: '#/components/schemas/Money' }
+        cash_outflow_vnd: { $ref: '#/components/schemas/Money' }
+        bank_inflow_vnd: { $ref: '#/components/schemas/Money' }
+        bank_outflow_vnd: { $ref: '#/components/schemas/Money' }
     Reminder:
       type: object
       required: [id, title, due_date]
@@ -3171,6 +3478,11 @@ components:
         kind:
           type: string
           enum: [TAX_FILING, TAX_PAYMENT, INVOICE_ERROR, OTHER]
+        status: { type: string, enum: [OPEN, COMPLETED] }
+        filing_period: { type: string, enum: [MONTH, QUARTER, YEAR] }
+        period_label: { type: string }
+        official: { type: boolean }
+        delivered: { type: boolean }
     AskRequest:
       type: object
       required: [question]
