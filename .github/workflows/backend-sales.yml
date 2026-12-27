@@ -96,6 +96,7 @@ jobs:
             migrations/proposals/tax-draft-snapshot.sql
             migrations/proposals/snapshot-list-index.sql
             migrations/proposals/tax-demo-confirmation.sql
+            migrations/027_tax_declaration_inputs.sql
           )
 
           for file in "${files[@]}"; do

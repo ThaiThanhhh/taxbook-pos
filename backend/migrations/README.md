@@ -32,6 +32,7 @@ Cập nhật: 17/12/2026.
 | 024_sales_payment_layout.sql | Layout bat bien: v2 gop cu va v2 tach theo khoan thanh toan | Quang Dung |
 | 025_sales_ba_sector_codes.sql | Đồng bộ sáu mã ngành BA cho Catalog, revision và snapshot trong sandbox | Hoài Bảo |
 | 026_sales_accounting_six_sectors.sql | Mở rộng constraint và bổ sung cấu hình kế toán còn thiếu cho hộ đã onboarding trong sandbox | Hoài Bảo |
+| 027_tax_declaration_inputs.sql | Bổ sung chứng từ chi phí và audit, kỳ khai lịch sử theo hộ, và chặn bút toán trùng phạm vi kỳ khai nhập tay | Hoài Bảo |
 
 ### Nguyên tắc triển khai
 
