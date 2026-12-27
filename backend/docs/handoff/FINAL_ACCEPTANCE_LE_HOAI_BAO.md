@@ -1,11 +1,42 @@
 # Nghiệm thu kỹ thuật Ledger & Tax — Lê Hoài Bảo
 
-Ngày cập nhật: 2026-12-23\
-Repository: [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)\
-PR tích hợp: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)\
+Ngày cập nhật: 2026-12-23
+Repository: [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)
+PR tích hợp: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)
 Nhánh: `codex/integration-ledger-tax-reports`
 
-## Phạm vi và cách đọc trạng thái
+## Quyết định bàn giao sau checkpoint `2297aa7`
+
+| Trạng thái | Phạm vi |
+| --- | --- |
+| PERSONAL_SCOPE_COMPLETE | Backend Ledger, Tax sandbox, Reports, Gateway, pull Sync và hợp đồng M-52/M-61 đã đủ bằng chứng kỹ thuật theo phân công hiện hành. M-52 chỉ tạo biến động tiền khi có phương thức thanh toán được xác nhận. |
+| READY_FOR_REVIEW | #92 đủ điều kiện đưa nhóm review kỹ thuật sau khi CI của HEAD mới xanh. Draft do chủ PR quyết định. Dũng review Sales/Ledger/Sync, Ngọc Thái review OpenAPI và provenance, Tấn Tài review test, chủ Mobile review Auth golden. |
+| WAITING_EXTERNAL | UAT-09 đạt 95,25% đề xuất đúng trên 8.314 dòng QA, với 0 dòng tự chốt. BA cần chốt bước được tính. UAT-10 cần bảng giảng viên và xác nhận của BA. |
+| PROJECT_INTEGRATION_PENDING | #97 cần đọc trường Tax canonical và giữ nhãn draft. #101 cần gửi phương thức thanh toán. #102 cần chặn số ngoài giới hạn. #103 cần giải quyết conflict khi ghép với Auth tích hợp. Android/Firebase trên thiết bị và chấp thuận golden còn mở. |
+
+Các PR đã có trong lịch sử #92 gồm #73, #75, #76, #77, #82 và #84–#91. #58 và #94 đã có trong tích hợp. #100/#104 được cherry-pick với tác giả QA. Nội dung Web Demo #83 đã có; #78 chồng lấn với #82. Đối chiếu patch/diff trước khi xử lý các PR cũ để tránh tích hợp lại.
+
+Thứ tự đề xuất là review #92 theo hợp đồng Backend và CI hiện hành, rồi cho các nhánh đồng đội cập nhật trên nền Backend đã được nhóm chấp thuận. Xử lý quan hệ #101/#102 trước khi merge vì #102 đang chứa commit #101. Kiểm tra lại #97 với contract Tax và #103 với Auth sau khi cập nhật base. Nghiệm thu thiết bị ở nhánh tích hợp sau khi các PR phụ thuộc đã sẵn sàng.
+
+## Ma trận bàn giao Task 5
+
+Đối chiếu `CONTRIBUTING.md`, `api/openapi.yaml`, SRS, ADR, backlog, phân công tuần 3–4 và UAT trên nhánh BA `ngoc-thai/BA-lead` tại `e9ca2dc`. Các dòng dưới đây là trạng thái hiện hành. Các mục tiếp theo lưu bằng chứng theo từng checkpoint trước đó.
+
+| Truy vết | Trạng thái | Source, API và bằng chứng |
+|---|---|---|
+| FR-03/05/08–09, BR-01/02/08, UAT-02/05/06 · Sales Posting v2, trả hàng và Ledger | PASS | `modules/sales`, `modules/ledger`, `POST /sync/sales`, Sales cancellation/full-refund, migrations `016`–`025`. PostgreSQL kiểm tra sector snapshot, discount, ngày nghiệp vụ, split payment, retry, rollback, reversal và full refund. Browser thao tác trên Ledger fixture; HTTP suite kiểm tra API Sales và Inventory. |
+| FR-10, UAT-07/08 · Chi phí và OCR | PARTIAL | `POST /expenses`, `POST /expenses/{id}/confirm`, `POST /ai/expense-ocr`. PostgreSQL và Browser đạt ghi chi phí, giữ nháp và xác nhận đúng một lần. Smoke test đã chạy OCR thật ở #97. M-52 và cách ghi nhận phương thức trả tiền còn mở với Mobile/Backend. |
+| FR-11, UAT-09 · CSV và đối soát | PASS kỹ thuật trên bộ QA / PARTIAL nghiệm thu | TC-LED-004 chỉ định `sao_ke.csv`. Tái tạo đúng 8.314 dòng và đáp án từ nhánh QA, chạy PostgreSQL cho 50 hộ. Đề xuất đúng 7.919/8.314 (95,25%), precision/recall 100%, 0 đề xuất sai và 395 dòng cần xử lý thủ công. Import không tự chốt. Cần BA xác nhận chỉ tiêu 80% được tính ở bước đề xuất hay bước tự chốt. Bộ stress riêng giữ tỷ lệ 60%. |
+| FR-12/13/17–18, BR-03–08, UAT-10/11/12 · Engine thuế, kỳ, xuất nháp và audit | PASS sandbox / BLOCKED UAT-10 | `modules/tax`, `config/tax/fixtures/`, `/tax/periods`, `/tax/demo/*`, `/admin/tax-param-sets`, migrations đề xuất cho pin, audit, snapshot và confirm. Sáu ngành, bốn khung, các mốc 1/3/50 tỷ, YTD, null/0, stale, khóa kỳ và PDF/XLSX/CSV đạt. Bộ tham số vẫn `DRAFT_UNVERIFIED`; cần bảng giảng viên và xác nhận BA cho UAT-10. |
+| FR-14, BR-09, UAT-13 · Cảnh báo và nhắc hạn | PASS sandbox | API `/tax/demo/threshold-alerts` và `/tax/demo/reminders`; Browser xác nhận nhắc 7/3/1, có nguồn, `official=false` và `delivered=false`. Cảnh báo trên thiết bị còn ở phần Mobile QA. |
+| FR-15 · Daily Profit, Top Products, Cashflow | PARTIAL | `modules/reports`, `/reports/daily-profit`, `/reports/top-products`, `/reports/cashflow`. PostgreSQL và Browser Web đối soát tổng; M-61 #102 còn giới hạn parse số và chưa tích hợp. |
+| FR-16, UAT-14 · AI Gateway | PARTIAL | `modules/ai-gateway`, `/ai/ask`, `/ai/expense-ocr`, `/ai/suggestions`. Gateway JWT, forwarding, 5 MiB, timeout và lỗi đã kiểm thử. UAT-14 chạy thành công trong worktree tích hợp với #97. #97 chưa vào #92 và còn lỗi đọc riêng field canonical OpenAPI. |
+| FR-01, NFR-03/04, UAT-15 · Auth, household và Mobile | PARTIAL | `/auth/login`, `/auth/otp/verify`, `/auth/refresh`, `/households/me`, migrations Auth và Household. Hai hộ dùng verifier test, nhận JWT và cách ly Ledger. Flutter CI cùng API client qua sandbox đã đạt; Android/Firebase E2E và review golden còn mở. |
+| FR-04–07, NFR-01/02, UAT-01/03/04/16 · POS, Sync và hóa đơn | PARTIAL tích hợp | `POST /sync/sales` đạt. `GET /sync/changes` đã được triển khai trên #92 và đạt hai ca QA #104 trên PostgreSQL. Pull chỉ đọc danh mục của hộ trong JWT, gồm sản phẩm vừa ngừng hoạt động, cùng bộ tham số thuế được phép công bố. Kịch bản tải và thời gian trên thiết bị chưa được nghiệm thu trong Task 5. |
+| NFR-05/07 · Hợp đồng, CI, migration và dependency | PASS kỹ thuật | OpenAPI CI, các workflow Backend, QA và Flutter; PostgreSQL chạy schema sạch và nâng cấp Ledger/Tax cũ. Audit production không có advisory tại lần chạy. |
+| Partial Refund production, luật/biểu mẫu chính thức, nhà cung cấp hóa đơn và payout thật | OUT_OF_SCOPE | Demo giới hạn ở sandbox. Không dùng cổng thật, không nộp hồ sơ và không xác nhận pháp lý. |
+
+## Phạm vi và cách đọc trạng thái trước Task 5
 
 Đây là tự nghiệm thu kỹ thuật dựa trên test và thao tác sandbox có bằng chứng. `PASS` chỉ áp dụng cho phạm vi được ghi; không đồng nghĩa với production readiness, pháp lý đã xác minh, hay approval của thành viên khác. `PARTIAL` nghĩa là một phần có test nhưng còn thiếu kiểm chứng tích hợp/UI/nghiệp vụ.
 

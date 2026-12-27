@@ -8,7 +8,6 @@ import type { SalePosting, SaleRefundPosting, SalesLedgerPort } from './sales-le
 import { INDUSTRY_GROUPS } from '../tax/tax-parameter-config';
 export type { SalePosting } from './sales-ledger.contract';
 
-const expenseColumns = "id, date::text, amount_vnd::float8, category, vendor, image_url, source, confirmed, confirmed_at";
 const ledgerColumns = 'id, book, entry_date::text, type, amount_vnd::float8, ref_type, ref_id, category, note';
 const allowedSectors: ReadonlySet<string> = new Set(INDUSTRY_GROUPS);
 const salePaymentRefs = "(ref_type='SALE_PAYMENT' OR starts_with(ref_type, 'SALE_PAYMENT:'))";
@@ -16,6 +15,7 @@ interface ExpenseRow {
   id: string; date: string; amount_vnd: number; category: string;
   vendor: string | null; image_url: string | null; source: string;
   confirmed: boolean; confirmed_at: Date | null;
+  payment_method: ExpenseInput['payment_method'] | null;
 }
 
 @Injectable()
@@ -54,6 +54,9 @@ export class LedgerService implements SalesLedgerPort {
     date(input.date); money(input.amount_vnd);
     if (!input.category.trim() || input.amount_vnd <= 0) invalid('expense', 'Category and positive amount required');
     const normalized = { ...input, source: input.source ?? 'MANUAL' };
+    if (normalized.source !== 'MANUAL' && input.payment_method !== undefined) {
+      invalid('payment_method', 'Only a manual expense can record payment');
+    }
     return this.database.transaction(async client => {
       await lockHousehold(client, household);
       return idempotent(client, household, 'expense:create', key, normalized, async () => {
@@ -65,6 +68,12 @@ export class LedgerService implements SalesLedgerPort {
         [id, household, input.date, input.amount_vnd, input.category, input.vendor ?? null, input.image_url ?? null,
           normalized.source, confirmed, confirmed ? new Date() : null]);
         if (confirmed) await this.postExpense(client, household, id, input);
+        if (input.payment_method) {
+          const book = input.payment_method === 'CASH' ? 'CASH' : 'BANK';
+          await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id,category)
+            VALUES ($1,$2,$3,$4,$3,$5,'EXPENSE_PAYMENT',$6,$7)`,
+          [randomUUID(), household, book, input.date, -input.amount_vnd, id, input.category]);
+        }
         return this.getExpense(client, household, id);
       });
     });
@@ -87,10 +96,16 @@ export class LedgerService implements SalesLedgerPort {
   }
 
   private async getExpense(client: SqlClient, household: string, id: string) {
-    const result = await client.query<ExpenseRow>(`SELECT ${expenseColumns} FROM expense WHERE household_id=$1 AND id=$2`, [household, id]);
+    const result = await client.query<ExpenseRow>(`SELECT e.id,e.date::text,e.amount_vnd::float8,e.category,e.vendor,
+      e.image_url,e.source,e.confirmed,e.confirmed_at,
+      (SELECT CASE p.type WHEN 'CASH' THEN 'CASH' WHEN 'BANK' THEN 'BANK_TRANSFER' END
+       FROM ledger_entry p WHERE p.household_id=e.household_id AND p.ref_type='EXPENSE_PAYMENT' AND p.ref_id=e.id::text
+       AND p.type IN ('CASH','BANK')) AS payment_method
+      FROM expense e WHERE e.household_id=$1 AND e.id=$2`, [household, id]);
     if (!result.rows.length) throw new NotFoundException('Expense not found');
-    const row = result.rows[0];
+    const { payment_method, ...row } = result.rows[0];
     return { ...row, confirmed_at: row.confirmed_at ? new Date(row.confirmed_at).toISOString() : null,
+      ...(payment_method ? { payment_method } : {}),
       ocr_status: row.source === 'OCR' ? 'DRAFT' : 'NONE' };
   }
 

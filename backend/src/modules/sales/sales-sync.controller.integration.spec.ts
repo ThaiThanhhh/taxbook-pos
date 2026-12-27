@@ -538,6 +538,7 @@ expect(outbox.rows[0]?.total).toBe(0);
       const migration020 = await readFile('migrations/020_sales_v2_posting_date_and_review.sql', 'utf8');
       await database!.query(migration020);
       await database!.query(migration020);
+      await database!.query(await readFile('migrations/025_sales_ba_sector_codes.sql', 'utf8'));
       const rollback = new Error('Rollback snapshot test fixture');
       await expect(database!.transaction(async (client) => {
         const sale = await client.query<{ id: string }>(
@@ -1838,6 +1839,37 @@ it(
       });
     });
 
+    it('refunds an earlier Ledger multi-sector sale without a Sales posting version', async () => {
+      const { saleId } = await refundFixture(82209);
+      const household = acceptedHouseholdId;
+      await database!.transaction(async (client) => {
+        const { rows: [original] } = await client.query<{ day: string }>(
+          `SELECT entry_date::text AS day FROM ledger_entry
+           WHERE household_id=$1 AND ref_id=$2 AND ref_type='SALE'`, [household, saleId],
+        );
+        await client.query('DELETE FROM ledger_entry WHERE household_id=$1 AND ref_id=$2', [household, saleId]);
+        await app!.get(LedgerService).recordSale(household, {
+          sale_id: saleId, entry_date: original.day, amount_vnd: 135000,
+          sector_code: 'GOODS_DISTRIBUTION',
+          sector_amounts: [
+            { sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 100000 },
+            { sector_code: 'SERVICE', amount_vnd: 35000 },
+          ],
+          payments: [{ method: 'CASH', amount_vnd: 135000 }],
+        }, client);
+      });
+      await withRefundSandbox(async () => {
+        const response = await refundRequest(saleId, { amount_vnd: 135000, reason: 'Historical split-sector sale' });
+        expect(response.status).toBe(201);
+        expect(await response.json()).toMatchObject({
+          sector_amounts: [
+            { sector_code: 'GOODS_DISTRIBUTION', amount_vnd: 100000 },
+            { sector_code: 'SERVICE', amount_vnd: 35000 },
+          ],
+        });
+      });
+    });
+
     it('serializes cancellation and refund and leaves only one financial adjustment', async () => {
       const { saleId } = await refundFixture(82201);
       await withRefundSandbox(async () => {
@@ -2238,7 +2270,10 @@ it(
       const goods = randomUUID();
       const goods2 = randomUUID();
       const service = randomUUID();
-      const unsupported = randomUUID();
+      const other = randomUUID();
+      const production = randomUUID();
+      const rental = randomUUID();
+      const digital = randomUUID();
       const initialFlag = process.env.SALES_POSTING_V2;
 
       beforeAll(async () => {
@@ -2249,7 +2284,8 @@ it(
         );
         for (const [id, sector] of [
           [goods, 'GOODS_DISTRIBUTION'], [goods2, 'GOODS_DISTRIBUTION'],
-          [service, 'SERVICE'], [unsupported, 'OTHER'],
+          [service, 'SERVICE'], [other, 'OTHER'],
+          [production, 'PRODUCTION_TRANSPORT'], [rental, 'RENTAL_AGENT'], [digital, 'DIGITAL_CONTENT'],
         ]) {
           await database!.query(
             `INSERT INTO public.products (id, household_id, name, unit, price_vnd, sector_code)
@@ -2485,12 +2521,11 @@ it(
           .toEqual([{ status: 'SYNCED' }]);
       });
 
-      it('keeps missing, foreign and unsupported revisions in review without booking them', async () => {
+      it('keeps missing and foreign revisions in review without booking them', async () => {
         for (const [sale, reason] of [
           [{ ...v2(84003, [goods]), items: [{ ...v2(84003, [goods]).items[0], product_version: 99 }] },
             'SECTOR_SNAPSHOT_UNVERIFIED'],
           [v2(84004, [acceptedProductId]), 'SECTOR_SNAPSHOT_UNVERIFIED'],
-          [v2(84005, [unsupported]), 'SECTOR_POSTING_UNSUPPORTED'],
           [{ ...v2(84006, [goods]), client_created_at: '2000-01-01T00:00:00Z' }, 'CROSS_DAY'],
         ] as const) {
           const review = await sync(sale);
@@ -2552,6 +2587,7 @@ it(
         const reports = app!.get(ReportsService);
         const profit = await reports.dailyProfit(home, original.day);
         const cashflow = (await reports.cashflow(home, original.day, original.day)).items[0];
+        const topBefore = await reports.topProducts(home, original.day, original.day, 50);
         await withRefundSandbox(async () => {
           const response = await refundRequest(result.sale_id, { amount_vnd: 200, reason: 'No goods returned' }, randomUUID(), home);
           expect(response.status).toBe(201);
@@ -2574,11 +2610,43 @@ it(
           ]);
         });
         expect(await app!.get(InventoryRepository).getBalance(home, goods)).toBe(stock);
+        const topAfter = await reports.topProducts(home, original.day, original.day, 50);
+        for (const productId of [goods, service]) {
+          const beforeRefund = topBefore.items.find(item => item.product_id === productId)!;
+          const afterRefund = topAfter.items.find(item => item.product_id === productId);
+          expect(afterRefund?.qty ?? 0).toBe(beforeRefund.qty - 1);
+          expect(afterRefund?.revenue_vnd ?? 0).toBe(beforeRefund.revenue_vnd - 100);
+        }
         expect((await reports.dailyProfit(home, original.day)).revenue_vnd).toBe(profit.revenue_vnd - 200);
+        expect((await reports.dailyProfit(home, original.day)).profit_vnd).toBe(profit.profit_vnd - 200);
         expect((await reports.cashflow(home, original.day, original.day)).items[0])
           .toMatchObject({ inflow_vnd: cashflow.inflow_vnd, outflow_vnd: cashflow.outflow_vnd + 200 });
         expect(await tax.readSnapshot(home, before.id)).toMatchObject({ stale: true, stale_reasons: ['LEDGER_REVISION_CHANGED'] });
         expect(await tax.prepareSnapshot(home, period)).toMatchObject({ totals: { revenue_vnd: before.totals.revenue_vnd - 200 } });
+      });
+
+      it('posts immutable snapshots and revenue for all six BA sectors including OTHER', async () => {
+        const sale = v2(84005, [goods, service, production, rental, digital, other], 1);
+        const accepted = await sync(sale);
+        expect(accepted).toMatchObject({ status: 'SYNCED', duplicate: false });
+        const sectors = await database!.query(
+          `SELECT category, amount_vnd::int AS amount FROM ledger_entry
+           WHERE household_id=$1 AND ref_id=$2 AND type='REVENUE' ORDER BY category`, [home, accepted.sale_id],
+        );
+        expect(sectors.rows).toEqual([
+          { category: 'DIGITAL_CONTENT', amount: 100 },
+          { category: 'GOODS_DISTRIBUTION', amount: 99 },
+          { category: 'OTHER', amount: 100 },
+          { category: 'PRODUCTION_TRANSPORT', amount: 100 },
+          { category: 'RENTAL_AGENT', amount: 100 },
+          { category: 'SERVICE', amount: 100 },
+        ]);
+        const snapshots = await database!.query(
+          `SELECT sector_code_snapshot AS category, net_revenue_vnd::int AS amount FROM sale_items
+           WHERE sale_id=$1 ORDER BY sector_code_snapshot`, [accepted.sale_id],
+        );
+        expect(snapshots.rows).toEqual(sectors.rows);
+        expect(await sync(sale)).toMatchObject({ sale_id: accepted.sale_id, duplicate: true });
       });
 
       it('routes a v2 sale in a locked tax period to review without a financial posting', async () => {

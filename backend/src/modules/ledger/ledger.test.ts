@@ -350,6 +350,57 @@ test('Tax v2 draft lifecycle recalculates fresh Ledger input, refuses stale snap
   }
 });
 
+test('derived QA cases retain exact VAT and PIT at 3b and 50b through Ledger, snapshot and Tax HTTP', async () => {
+  const oldEnabled = process.env.TAX_DEMO_ENABLED;
+  const oldUrl = process.env.DATABASE_URL;
+  process.env.TAX_DEMO_ENABLED = 'true';
+  process.env.DATABASE_URL = 'postgresql://127.0.0.1/taxbook_sales_test';
+  try {
+    const fixture = JSON.parse(await readFile(resolve('../config/tax/fixtures/tax-params.2026.2-draft.fixture.json'), 'utf8'));
+    const parameter = await request('/admin/tax-param-sets', { method: 'POST', key: randomUUID(), role: 'ADMIN',
+      body: { ...fixture, version: `qa-boundary-${randomUUID()}` } });
+    assert.equal(parameter.status, 201);
+    const cases = [
+      { revenue: 3_000_000_000, bracket: 'B1', method: 'RATIO', vat: 150_000_000, pit: 40_000_000 },
+      { revenue: 3_000_000_001, bracket: 'B2', method: 'INCOME', vat: 150_000_000, pit: 510_000_000 },
+      { revenue: 50_000_000_000, bracket: 'B2', method: 'INCOME', vat: 2_500_000_000, pit: 8_500_000_000 },
+      { revenue: 50_000_000_001, bracket: 'B3', method: 'INCOME', vat: 2_500_000_000, pit: 10_000_000_000 },
+    ];
+    for (const { revenue, bracket, method, vat, pit } of cases) {
+      const household = `qa-tax-boundary-${revenue}`;
+      const admin = { role: 'ADMIN', household, method: 'POST' };
+      const period = await request('/tax/periods', { ...admin, key: randomUUID(),
+        body: { label: '2026-FY', start_date: '2026-01-01', end_date: '2026-12-31' } });
+      assert.equal(period.status, 201);
+      const path = `/tax/demo/periods/${period.body.id}`;
+      const pin = await request(`/tax/periods/${period.body.id}/parameter`, { ...admin,
+        body: { parameter_id: parameter.body.id } });
+      assert.equal(pin.status, 200);
+      const saleId = randomUUID();
+      await app.get(LedgerService).recordSale(household, { sale_id: saleId, entry_date: '2026-10-01',
+        amount_vnd: revenue, sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: revenue }] });
+      const snapshot = await request(`${path}/snapshot`, admin);
+      assert.equal(snapshot.status, 200);
+      assert.equal(snapshot.body.totals.revenue_vnd, revenue);
+      const preview = await request(`${path}/calculate`, { ...admin, body: {
+        snapshot_id: snapshot.body.id, parameter_id: parameter.body.id,
+        calculation_input: { as_of: '2026-12-31', pit_method: method,
+          ytd_revenue_by_activity: {}, ytd_eligible_expense_by_activity: {}, period_expenses: [],
+          period_revenue_events: [{ id: saleId, kind: 'SALE', activity_code: 'SERVICE', amount_vnd: revenue }],
+          previously_declared_vat_vnd: 0, previously_declared_pit_vnd: 0 },
+      } });
+      assert.equal(preview.status, 200, JSON.stringify(preview.body));
+      assert.equal(preview.body.official, false);
+      const result = preview.body.calculation;
+      assert.deepEqual([result.revenue_ytd_vnd, result.bracket_code, result.pit_method, result.vat_due_vnd, result.pit_due_vnd],
+        [revenue, bracket, method, vat, pit]);
+    }
+  } finally {
+    if (oldEnabled === undefined) delete process.env.TAX_DEMO_ENABLED; else process.env.TAX_DEMO_ENABLED = oldEnabled;
+    if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
+  }
+});
+
 test('manual expense posts once; idempotent retries return the same response', async () => {
   const key = randomUUID();
   const first = await request('/expenses', { method: 'POST', key, body: expense });
@@ -377,6 +428,21 @@ test('OCR draft stays outside ledger until confirmation; repeated confirmation i
   assert.equal(confirmed.body.confirmed, true);
   await request(`/expenses/${id}/confirm`, { method: 'POST', key: randomUUID() });
   assert.equal((await request('/ledger')).body.items.filter((row: any) => row.ref_id === id).length, 1);
+});
+
+test('manual expense payment respects locked periods and rejects OCR guesses and invalid methods', async () => {
+  const household = 'locked-paid-expense';
+  await lockPeriod(household, '2026-10-01', '2026-10-31');
+  const post = (body: object) => request('/expenses', { method: 'POST', household, key: randomUUID(), body });
+  for (const payment_method of ['CASH', 'BANK_TRANSFER'] as const) {
+    const locked = await post({ ...expense, payment_method });
+    assert.equal(locked.status, 409);
+    assert.equal(locked.body.error.code, 'PERIOD_LOCKED');
+  }
+  for (const input of [{ payment_method: 'UNPAID' }, { payment_method: null }, { payment_method: 'CASH', source: 'OCR' }]) {
+    assert.equal((await post({ ...expense, ...input })).status, 422);
+  }
+  assert.deepEqual((await request('/ledger', { household })).body.items, []);
 });
 
 test('rejects unsafe money, impossible dates, unknown fields and missing idempotency keys', async () => {
@@ -466,26 +532,80 @@ test('CSV parser preserves identical rows, handles BOM and quotes, rejects a bad
   assert.throws(() => parseBankCsv('a,b,c\n2026-10-20,90000,x'));
 });
 
-test('CSV import retries do not duplicate rows; matching requires user confirmation', async () => {
+test('CSV retries preserve identical rows and ambiguous statement rows require manual selection', async () => {
   const csv = 'txn_date,amount_vnd,description\n2026-10-20,90000,paid\n2026-10-20,90000,paid';
-  const upload = async () => {
-    const form = new FormData(); form.append('file', new Blob([csv]), 'bank.csv');
-    const response = await fetch(`${base}/bank-statements/import`, { method: 'POST', headers: { authorization: `Bearer ${token('house-bank')}` }, body: form });
-    assert.equal(response.status, 201);
-    return response.json() as Promise<any>;
-  };
-  assert.deepEqual(await upload(), { imported: 2, auto_matched: 0, unmatched: 2 });
-  assert.equal((await upload()).imported, 0);
-  const lines = (await request('/bank-statements/matches', { household: 'house-bank' })).body.items;
+  const household = 'bank-competing-lines';
+  const other = 'bank-single-line';
+  for (const scope of [household, other]) {
+    await app.get(LedgerService).recordSale(scope, { sale_id: 'csv-payment', entry_date: '2026-10-20', amount_vnd: 90000,
+      sector_code: 'SERVICE', payments: [{ method: 'QR_TRANSFER', amount_vnd: 90000 }] });
+  }
+  const imported = await uploadCsv(csv, household);
+  assert.equal(imported.status, 201);
+  assert.deepEqual(imported.body, { imported: 2, auto_matched: 0, unmatched: 2 });
+  assert.equal((await uploadCsv(csv, household)).body.imported, 0);
+  assert.equal((await uploadCsv('txn_date,amount_vnd,description\n2026-10-20,90000,paid', other)).status, 201);
+  const path = '/bank-statements/matches';
+  const first = (await request(`${path}?limit=1`, { household })).body;
+  assert.ok(first.next_cursor);
+  const second = (await request(`${path}?limit=1&cursor=${encodeURIComponent(first.next_cursor)}`, { household })).body;
+  const lines = [...first.items, ...second.items];
   assert.equal(lines.length, 2);
-  assert.equal(lines[0].status, 'UNMATCHED');
-  const input = { action: 'CONFIRM', ledger_id: lines[0].suggested_ledger_id };
-  assert.ok(input.ledger_id);
-  const matched = await request(`/bank-statements/${lines[0].id}/match`, { method: 'POST', household: 'house-bank', key: randomUUID(), body: input });
+  assert.ok(lines.every(line => line.status === 'UNMATCHED' && line.suggested_ledger_id === null));
+  const [bankEntry] = (await request('/ledger?type=BANK', { household })).body.items;
+  const [otherEntry] = (await request('/ledger?type=BANK', { household: other })).body.items;
+  assert.equal((await request(path, { household: other })).body.items[0].suggested_ledger_id, otherEntry.id);
+  const input = { action: 'CONFIRM', ledger_id: bankEntry.id };
+  const matched = await request(`/bank-statements/${lines[0].id}/match`, { method: 'POST', household, key: randomUUID(), body: input });
   assert.equal(matched.status, 200);
   assert.equal(matched.body.status, 'MATCHED');
-  assert.equal((await request(`/bank-statements/${lines[1].id}/match`, { method: 'POST', household: 'house-bank', key: randomUUID(), body: input })).status, 409);
+  assert.ok((await request(path, { household })).body.items.every((line: any) => line.suggested_ledger_id === null));
+  assert.equal((await request(`/bank-statements/${lines[1].id}/match`, { method: 'POST', household, key: randomUUID(), body: input })).status, 409);
   assert.equal((await request(`/bank-statements/${lines[0].id}/match`, { method: 'POST', household: 'house-b', key: randomUUID(), body: input })).status, 404);
+});
+
+test('CSV suggestions use explicit references without guessing from descriptions or adjacent dates', async () => {
+  const household = 'csv-reference-evidence';
+  const day = '2026-10-20';
+  const ledger = app.get(LedgerService);
+  const post = (sale_id: string, amount: number, cash = 0) => ledger.recordSale(household, {
+    sale_id, entry_date: day, amount_vnd: amount + cash, sector_code: 'SERVICE',
+    payments: [...(cash ? [{ method: 'CASH' as const, amount_vnd: cash }] : []),
+      { method: 'QR_TRANSFER', amount_vnd: amount }],
+  });
+  const split = randomUUID(); const equal = randomUUID(); const refund = randomUUID(); const cancelled = randomUUID();
+  await post(split, 900, 300);
+  await post(equal, 900);
+  await ledger.refundSale(household, { refund_id: refund, sale_id: split, entry_date: day, amount_vnd: 250,
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 250 }],
+    payments: [{ method: 'QR_TRANSFER', amount_vnd: 250 }], reason: 'CSV refund regression' });
+  await post(cancelled, 500);
+  await ledger.reverseSale(household, cancelled, 'CSV reversal regression');
+  const entries = (await request('/ledger?type=BANK', { household })).body.items;
+  const payment = (ref: string, amount: number) => entries.find((entry: any) => entry.ref_id === ref && entry.amount_vnd === amount).id;
+  const reversal = entries.find((entry: any) => entry.ref_type === 'SALE_REVERSAL');
+  for (const [ref, amount] of [[randomUUID(), 620], [randomUUID(), 630], [randomUUID(), 640]] as const) await post(ref, amount);
+  const duplicate = randomUUID();
+  await ledger.recordSale(household, { sale_id: duplicate, entry_date: day, amount_vnd: 1_600, sector_code: 'SERVICE',
+    sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 1_600 }],
+    payments: [{ method: 'CARD', amount_vnd: 800 }, { method: 'QR_TRANSFER', amount_vnd: 800 }] });
+  const cases = [
+    [day, 900, `CK cua hang REF:${split.toUpperCase()}`, payment(split, 900)],
+    [day, 900, `CK cua hang REF:${equal}`, payment(equal, 900)],
+    ['2026-10-21', -250, `Hoan tien REF:${refund}`, payment(refund, -250)],
+    [day, -500, `Dao giao dich REF:${reversal.ref_id}`, reversal.id],
+    ['2026-10-21', 620, 'CK cua hang TXN:78469', null],
+    [day, 630, `CK cua hang REF:${randomUUID()}`, null],
+    [day, 640, 'CK cua hang REF:broken', null],
+    [day, 800, `Hai but toan cung tham chieu REF:${duplicate}`, null],
+  ] as const;
+  const csv = ['txn_date,amount_vnd,description', ...cases.map(row => row.slice(0, 3).join(','))].join('\n');
+  assert.deepEqual((await uploadCsv(csv, household)).body, { imported: cases.length, auto_matched: 0, unmatched: cases.length });
+  assert.equal((await uploadCsv(csv, household)).body.imported, 0);
+  const result = await request('/bank-statements/matches', { household });
+  assert.equal(result.status, 200);
+  assert.deepEqual(new Map(result.body.items.map((line: any) => [line.description, line.suggested_ledger_id])),
+    new Map(cases.map(([, , description, expected]) => [description, expected])));
 });
 
 test('10, 50 and 100 concurrent identical CSV imports persist one statement batch', async () => {
@@ -939,8 +1059,7 @@ test('concurrent bank matches allow only one line per ledger entry', async () =>
     sector_code: 'SERVICE', payments: [{ method: 'QR_TRANSFER', amount_vnd: 10 }] });
   await uploadCsv('txn_date,amount_vnd,description\n2026-10-31,10,a\n2026-10-31,10,b', household);
   const lines = (await request('/bank-statements/matches', { household })).body.items;
-  const ledgerId = lines[0].suggested_ledger_id;
-  assert.ok(ledgerId);
+  const [{ id: ledgerId }] = (await request('/ledger?type=BANK', { household })).body.items;
   const results = await Promise.all(lines.map((line: any) => request(`/bank-statements/${line.id}/match`, {
     household, method: 'POST', key: randomUUID(), body: { action: 'CONFIRM', ledger_id: ledgerId },
   })));
@@ -958,8 +1077,7 @@ test('10, 50 and 100 concurrent bank matches cannot claim one ledger entry more 
     assert.equal((await uploadCsv(`txn_date,amount_vnd,description\n${rows.join('\n')}`, household)).body.imported, requestCount);
     const lines = (await request('/bank-statements/matches?limit=200', { household })).body.items;
     assert.equal(lines.length, requestCount);
-    const ledgerId = lines[0].suggested_ledger_id;
-    assert.ok(ledgerId);
+    const [{ id: ledgerId }] = (await request('/ledger?type=BANK', { household })).body.items;
     const results = await Promise.all(lines.map((line: any) => request(`/bank-statements/${line.id}/match`, {
       household, method: 'POST', key: randomUUID(), body: { action: 'CONFIRM', ledger_id: ledgerId },
     })));
@@ -1011,6 +1129,32 @@ test('database write failure rolls back expense, posting and idempotency so retr
   }
   assert.equal((await request('/expenses', { household, key, method: 'POST', body: expense })).status, 201);
   assert.equal((await request('/ledger', { household })).body.items.length, 1);
+});
+
+test('payment posting failure rolls back an otherwise valid expense and its idempotency key', async () => {
+  const household = 'failed-expense-settlement';
+  const key = randomUUID();
+  const post = () => request('/expenses', { household, key, method: 'POST', body: { ...expense, payment_method: 'BANK_TRANSFER' } });
+  const originalTransaction = database.transaction.bind(database);
+  const transaction = mock.method(database, 'transaction', async (work: (client: SqlClient) => Promise<unknown>) =>
+    originalTransaction(client => work({ query: async (sql, values) => {
+      if (sql.includes('INSERT INTO ledger_entry') && sql.includes("'EXPENSE_PAYMENT'")) {
+        // Fail in PostgreSQL after the expense entry has already been inserted.
+        return client.query('SELECT 1 / 0');
+      }
+      return client.query(sql, values);
+    } })));
+  const log = mock.method(console, 'error', () => {});
+  try { assert.equal((await post()).status, 500); }
+  finally { transaction.mock.restore(); log.mock.restore(); }
+  assert.deepEqual((await request('/ledger', { household })).body.items, []);
+  for (const table of ['expense', 'ledger_idempotency']) {
+    assert.equal((await database.query(`SELECT count(*)::int AS count FROM ${table} WHERE household_id=$1`, [household])).rows[0].count, 0);
+  }
+  const retried = await post();
+  assert.equal(retried.status, 201);
+  assert.equal(retried.body.payment_method, 'BANK_TRANSFER');
+  assert.equal((await request('/ledger', { household })).body.items.length, 2);
 });
 
 test('failed rollback discards the connection and preserves the original database error', async () => {

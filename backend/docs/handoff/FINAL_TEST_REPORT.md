@@ -1,7 +1,43 @@
 # Báo cáo kiểm thử cuối — Ledger & Tax
 
-Ngày: 2026-12-23\
-PR: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)\
+## Xác minh bàn giao sau `2297aa7`
+
+- Bộ HTTP integration với PostgreSQL sandbox đạt 137/137, gồm Auth, Gateway và test mới cho pull Sync chồng thời gian với tám thao tác tạo sản phẩm. Hai lần pull liên tiếp thu đủ ID của hộ, mỗi ID xuất hiện một lần, loại dữ liệu hộ khác và nhận thay đổi ngừng hoạt động ở lần pull tiếp theo. Kết quả #104 trước đó là 7/7 với verifier test.
+- Flutter API client chạy với source Mobile giống HEAD #92. `LoginApi` gửi PIN, nhận challenge và gửi Firebase proof qua verifier trong NestJS sandbox. JWT do Backend cấp được dùng đọc Ledger, tạo chi phí chuyển khoản và xác minh Cashflow ghi đúng 200 VND thực chi. Ca live đạt 1/1. Android/Firebase trên thiết bị vẫn chưa được kiểm tra, không có SMS thật.
+- Ledger/Tax PostgreSQL 138/138 và Reports PostgreSQL 3/3 từ thay đổi M-52. Gateway integration kiểm tra Authorization, 5 MiB, timeout và mã lỗi. Bằng chứng UAT-14 và OCR thật ở Task 3 vẫn gắn với worktree dùng AI #97. #97 và #102 giữ nguyên HEAD và review hiện hành.
+- Audit production hiện có 0 advisory. Audit dev/tooling hiện có 20 moderate. Thử `npm audit fix --package-lock-only --ignore-scripts` trên bản sao còn 10 moderate và làm thay đổi hơn 11.000 dòng lockfile. Không đưa thay đổi diện rộng đó vào #92.
+
+## Cập nhật pull Sync
+
+`GET /sync/changes` đạt 2/2 ca Sync của #104 trên PostgreSQL sandbox. Toàn bộ script #104 đạt 7 PASS, 0 FAIL, 0 SKIP với hai hộ và verifier Firebase trong test process. Regression HTTP của Backend kiểm tra cách ly hộ, xác thực, kiểm tra `since`, sản phẩm ngừng hoạt động và dùng lại `server_time` có độ chính xác microsecond. `tax_param_set` dùng quy tắc công bố của `/tax/params`. Với sandbox, cấu hình `TAX_DEMO_ENABLED=true`, `TAX_DEMO_READ_VERSION` và seed đúng phiên bản để thử với dữ liệu `DRAFT_UNVERIFIED`. Route trả 503 nếu chưa có bộ tham số được phép đọc. UAT-09 tiếp tục chờ CSV và đáp án BA.
+
+## Task 5 — nghiệm thu kỹ thuật cuối
+
+| Phạm vi | Kết quả thực tế |
+|---|---|
+| Backend Jest với PostgreSQL đã migrate | 47 suite, 443 PASS, 0 FAIL, 0 SKIP. Lệnh `npm run test:e2e` đã được nối lại với các suite HTTP/integration hiện có và chạy riêng 134 PASS. Hai tập test có giao nhau. |
+| Ledger/Tax/Reports Node tests | 139 PASS và hai ca Reports thiếu schema Sales trong lượt đầu. Hai ca này chạy lại trên DB Sales sạch, 2 PASS. |
+| Migration | 3/3 trên PostgreSQL 17. Schema sạch, chạy lại, kiểm tra checksum/rollback và nâng schema Ledger/Tax cũ giữ nguyên dữ liệu. Chuỗi migration Sales cũng dựng thành công trên DB sạch cho HTTP test. |
+| QA Auth và Sync | 5 PASS với hai hộ và verifier Firebase test. Hai ca `GET /sync/changes` SKIP do route 404. Fixture lần đầu có lỗi 401 ở những lần submit proof liên tiếp; chạy lại mỗi hộ một challenge đã xác minh với verifier sandbox, hoàn tất 5 ca. |
+| Browser Web Demo | Chrome thực hiện 17 màn, bảng checklist 12/12, có tạo/gửi lại/hủy, hoàn toàn phần 130.000 VND với 50.000 tiền mặt và 80.000 chuyển khoản, chi phí/OCR, đối soát CSV, báo cáo và tải PDF/XLSX/CSV. Hai HTTP 422 và 409 là ca từ chối dự kiến. Hoàn tiền trên UI chạy qua Ledger fixture; API Full Refund của Sales được kiểm tra ở suite HTTP. |
+| AI | 137 PASS trên AI đã có trong #92, 1 cảnh báo deprecation. Bằng chứng Task 3 của AI #97 là 204 PASS trên HEAD riêng `f59d97f`. |
+| Dependency audit | Production 0 advisory. Toàn bộ tree còn 20 moderate ở dev/tooling. Lockfile giữ nguyên. |
+
+CI Task 5 chạy lại sau push. Bảng Task 4 phía dưới ghi số liệu benchmark 100.000 bút toán và điều kiện UAT-09 còn mở.
+
+## Task 4 — Tax, Ledger và QA tích hợp
+
+- Đối chiếu nhánh BA `ngoc-thai/BA-lead` tại `e9ca2dc`. Bộ máy đọc `tax/tax-params.v1.json` và fixture chuẩn hóa `2026.2-draft` của Backend có sáu ngành, bốn khung và cận trên thuộc khung dưới. CSV nguồn có TV-01 đến TV-06. Tài liệu quy tắc mô tả thêm các ca, trong đó có bốn giá trị tại 3 tỷ, 3 tỷ + 1, 50 tỷ và 50 tỷ + 1. Regression HTTP mới dùng bốn ca dẫn xuất qua Ledger và snapshot, kiểm tra cả khung, phương pháp và số VAT/PIT. Giữ nguyên provenance, `DRAFT_UNVERIFIED` và `official=false`.
+- Suite Ledger/Tax/Reports đầu tiên đạt 139 PASS, 0 FAIL, 2 SKIP. Hai ca Reports PostgreSQL cần database Sales đã migrate. Cả hai được chạy lại và đạt trên sandbox Sales sạch. Suite Sales, Invoice, Catalog và Auth đạt 428/428 trên sandbox đó. Ledger/Tax kiểm tra YTD, null/0, khóa kỳ, snapshot stale, các định dạng PDF/XLSX/CSV, nhắc hạn và cảnh báo thử nghiệm.
+- PR #100 của Tấn Tài được cherry-pick với tác giả gốc. `pytest tests/tax` đạt 13 PASS và 1 XFAIL. Ca XFAIL so sánh tập ngành của Mobile, oracle QA cũ và Backend legacy v0. Oracle độc lập hiện có ba ngành. Fixture và engine v2 được kiểm tra riêng trên sáu ngành.
+- PR #104 của Tấn Tài được cherry-pick với tác giả gốc. Năm test Auth đạt với hai hộ thử nghiệm, verifier Firebase trong test process và JWT do Backend ký. Hai test Sync SKIP vì `GET /sync/changes` trả 404. `POST /sync/sales` là route riêng và được kiểm tra trong suite Sales. QA Sync sẽ cần chạy lại khi route đọc thay đổi được triển khai.
+- US-13 ghi “Tự khớp ≥80% dòng mẫu”. Với cách đọc trực tiếp, mẫu số là toàn bộ dòng hợp lệ trong bộ mẫu UAT, tử số là các dòng được hệ thống ghép đúng. Benchmark ghi riêng tỷ lệ đề xuất trên mọi dòng, precision, recall trên cặp duy nhất, recall tính cả ambiguous và tỷ lệ bỏ qua ambiguous. Cần BA chốt bộ CSV chính thức và việc tính đề xuất đúng trước khi người dùng xác nhận. Các chỉ số kỹ thuật trên dữ liệu tổng hợp chưa xác nhận UAT-09.
+- Benchmark PostgreSQL 17 chạy lại với CSV 100, 500, 1.000 và 5.000 dòng. Tất cả đạt precision 100%, recall cặp duy nhất 100%, recall tính cả ambiguous 85,71%, coverage toàn bộ dòng 60%, bỏ qua ambiguous 100% và không có đề xuất sai. Ở 100.000 bút toán, p50/p95 của phân trang là 94,94/102,32 ms, tổng hợp 110,64/153,77 ms và snapshot 102,67/298 ms trên máy Windows sandbox.
+
+## Bằng chứng trước Task 4
+
+Ngày: 2026-12-23
+PR: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)
 Code HEAD có CI dưới đây: `75386abe2e9754daf438d9e48208f64f2a14d05e`
 
 ## GitHub Actions

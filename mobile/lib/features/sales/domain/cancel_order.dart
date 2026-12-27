@@ -49,4 +49,3 @@ abstract interface class CancelOrderRepository {
     String? note,
   });
 }
-

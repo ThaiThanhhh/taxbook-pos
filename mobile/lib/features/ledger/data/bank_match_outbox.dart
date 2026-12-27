@@ -26,15 +26,19 @@ class BankMatchOutbox {
     required String createdAt,
   }) async {
     await _db.transaction(() async {
-      final existing = await _db.customSelect(
-        'SELECT line_id, payload_json FROM ledger_bank_match_outbox '
-        'WHERE idempotency_key = ?',
-        variables: [Variable<String>(idempotencyKey)],
-      ).getSingleOrNull();
+      final existing = await _db
+          .customSelect(
+            'SELECT line_id, payload_json FROM ledger_bank_match_outbox '
+            'WHERE idempotency_key = ?',
+            variables: [Variable<String>(idempotencyKey)],
+          )
+          .getSingleOrNull();
       if (existing != null) {
         if (existing.read<String>('line_id') != lineId ||
             existing.read<String>('payload_json') != payloadJson) {
-          throw StateError('Idempotency key was reused for another bank action.');
+          throw StateError(
+            'Idempotency key was reused for another bank action.',
+          );
         }
         return;
       }
@@ -48,11 +52,13 @@ class BankMatchOutbox {
   }
 
   Future<List<BankMatchAction>> takePending({int limit = 50}) async {
-    final rows = await _db.customSelect(
-      "SELECT idempotency_key, line_id, payload_json FROM ledger_bank_match_outbox "
-      "WHERE state = 'PENDING' ORDER BY created_at, idempotency_key LIMIT ?",
-      variables: [Variable<int>(limit)],
-    ).get();
+    final rows = await _db
+        .customSelect(
+          "SELECT idempotency_key, line_id, payload_json FROM ledger_bank_match_outbox "
+          "WHERE state = 'PENDING' ORDER BY created_at, idempotency_key LIMIT ?",
+          variables: [Variable<int>(limit)],
+        )
+        .get();
     return rows
         .map(
           (row) => BankMatchAction(
@@ -69,17 +75,21 @@ class BankMatchOutbox {
     [idempotencyKey],
   );
 
-  Future<void> markConflict(String idempotencyKey, String errorCode) =>
-      _db.customStatement(
-        "UPDATE ledger_bank_match_outbox SET state = 'CONFLICT', last_error_code = ? "
-        'WHERE idempotency_key = ?',
-        [errorCode, idempotencyKey],
-      );
+  Future<void> markConflict(
+    String idempotencyKey,
+    String errorCode,
+  ) => _db.customStatement(
+    "UPDATE ledger_bank_match_outbox SET state = 'CONFLICT', last_error_code = ? "
+    'WHERE idempotency_key = ?',
+    [errorCode, idempotencyKey],
+  );
 
   Future<int> pendingCount() async {
-    final row = await _db.customSelect(
-      "SELECT COUNT(*) AS count FROM ledger_bank_match_outbox WHERE state = 'PENDING'",
-    ).getSingle();
+    final row = await _db
+        .customSelect(
+          "SELECT COUNT(*) AS count FROM ledger_bank_match_outbox WHERE state = 'PENDING'",
+        )
+        .getSingle();
     return row.read<int>('count');
   }
 }

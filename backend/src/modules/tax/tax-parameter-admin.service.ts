@@ -1,11 +1,13 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
 import { Database } from '../../common/database';
 import type { Principal } from '../../common/http';
 import { assertTaxDemoEnvironment, taxDemoReadVersion } from './tax-demo';
 import { parseTaxParameter, selectApprovedTaxParameter } from './tax-parameter-config';
 import type { TaxParameterConfig } from './tax-parameter-config';
 import { date, idempotent, uuid } from '../ledger/helpers';
+import { loadParams, selectParams } from './tax-params';
 
 @Injectable()
 export class TaxParameterAdminService {
@@ -77,6 +79,17 @@ export class TaxParameterAdminService {
       return parseTaxParameter({ ...payload, id: row.id, approved_by: row.approved_by, status: 'APPROVED' });
     });
     return selectApprovedTaxParameter(parameters, asOf);
+  }
+
+  async readableParams(asOf: string) {
+    let stored;
+    try { stored = await this.effective(asOf); }
+    catch (error) { console.error(error); throw new ServiceUnavailableException('Approved tax configuration is invalid'); }
+    if (stored) return stored.raw;
+    let params;
+    try { params = await loadParams(resolve(process.env.TAX_CONFIG_DIR ?? '../config/tax')); }
+    catch (error) { console.error(error); throw new ServiceUnavailableException('Tax configuration unavailable'); }
+    return selectParams(params, asOf) ?? await this.effectiveDemo(asOf);
   }
 
   async getDraftForCalculation(principal: Principal, id: string): Promise<TaxParameterConfig> {

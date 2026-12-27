@@ -7,7 +7,6 @@ import { sign } from 'jsonwebtoken';
 import { createApp } from '../../app';
 import { Database } from '../../common/database';
 
-const testSigningKey = randomBytes(32).toString('hex');
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const trace = { error: { code: 'VALIDATION_FAILED', message: 'Upstream payload', details: [], trace_id: 'upstream-trace' } };
 const received: Array<{ url: string; authorization?: string; contentType?: string; body: Buffer }> = [];
@@ -33,7 +32,7 @@ let upstreamUrl: string;
 let base: string;
 
 function authorization(household_id: string) {
-  return 'Bearer ' + sign({ household_id, role: 'OWNER' }, testSigningKey, {
+  return 'Bearer ' + sign({ household_id, role: 'OWNER' }, process.env.JWT_SECRET!, {
     algorithm: 'HS256', issuer: 'taxbook-pos', audience: 'taxbook-pos-api', expiresIn: '2m',
   });
 }
@@ -60,9 +59,11 @@ function ocr(body: FormData) {
 beforeAll(async () => {
   await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve));
   upstreamUrl = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
+  process.env.JWT_SECRET = randomBytes(32).toString('hex');
   Object.assign(process.env, {
-    JWT_SECRET: testSigningKey,
-    JWT_ISSUER: 'taxbook-pos', JWT_AUDIENCE: 'taxbook-pos-api', AI_SERVICE_URL: upstreamUrl,
+    JWT_ISSUER: 'taxbook-pos',
+    JWT_AUDIENCE: 'taxbook-pos-api',
+    AI_SERVICE_URL: upstreamUrl,
   });
   app = await createApp(new Database());
   await app.listen(0, '127.0.0.1');

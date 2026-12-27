@@ -7,7 +7,7 @@ import 'package:dt13_pos/core/ports/outbox_summary.dart';
 
 part 'app_database.g.dart';
 
-/// Implementation drift (SQLite) của [LocalDatabase], schema v5.
+/// Implementation drift (SQLite) của [LocalDatabase], schema v6.
 ///
 /// Executor truyền từ ngoài vào: test dùng `NativeDatabase.memory()`,
 /// app sẽ dùng `NativeDatabase(File(...))` khi nối provider (ngoài F01).
@@ -29,17 +29,17 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase implements LocalDatabase {
   AppDatabase(super.executor);
 
-  /// v1: F01. v2: F08. v3: F17. v4: F20. v5: bank_match_outbox.
+  /// v1: F01. v2: F08. v3: F17. v4: F20 hoặc Ledger Queue. v5: Sync Queue. v6: giữ cả hai hàng đợi.
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
-      await _ensureLedgerBankMatchOutbox();
+      await _createBankMatchOutbox();
     },
-    onUpgrade: (m, from, to) async {
+    onUpgrade: (m, from, to) => transaction(() async {
       if (from < 2) {
         await m.alterTable(TableMigration(deviceCounters));
       }
@@ -48,45 +48,44 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
         await m.addColumn(orders, orders.invoiceCode);
         await m.addColumn(orders, orders.lookupUrl);
       }
-      if (from < 5) {
-        await transaction(() async {
-          // The two v4 variants did not add the same columns.
-          final orderColumns = await _columnNames('orders');
-          if (orderColumns.isNotEmpty) {
-            if (!orderColumns.contains('cancel_reason')) {
-              await m.addColumn(orders, orders.cancelReason);
-            }
-            if (!orderColumns.contains('cancel_note')) {
-              await m.addColumn(orders, orders.cancelNote);
-            }
-            if (!orderColumns.contains('cancelled_at')) {
-              await m.addColumn(orders, orders.cancelledAt);
-            }
+      if (from < 6) {
+        final orderColumns = await _columns('orders');
+        for (final column in [
+          orders.cancelReason,
+          orders.cancelNote,
+          orders.cancelledAt,
+        ]) {
+          if (!orderColumns.contains(column.$name)) {
+            await m.addColumn(orders, column);
           }
+        }
 
-          final queueColumns = await _columnNames('bank_match_outbox');
-          if (queueColumns.contains('line_id')) {
-            await customStatement(
-              'ALTER TABLE bank_match_outbox RENAME TO ledger_bank_match_outbox',
-            );
-          }
-          if (queueColumns.isEmpty || queueColumns.contains('line_id')) {
-            await m.createTable(bankMatchOutbox);
-          }
-        });
+        final bankColumns = await _columns('bank_match_outbox');
+        if (bankColumns.contains('line_id')) {
+          // V4 của Ledger dùng cùng tên bảng với Sync Queue của main.
+          await customStatement(
+            'ALTER TABLE bank_match_outbox RENAME TO ledger_bank_match_outbox',
+          );
+        }
+        if (bankColumns.isEmpty || bankColumns.contains('line_id')) {
+          await m.createTable(bankMatchOutbox);
+        }
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_bmo_state_created_at '
+          'ON bank_match_outbox (state, created_at)',
+        );
+        await _createBankMatchOutbox();
       }
-    },
-    beforeOpen: (_) async {
-      await _ensureLedgerBankMatchOutbox();
-      await customStatement('PRAGMA foreign_keys = ON');
-    },
+    }),
+    beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
 
-  Future<Set<String>> _columnNames(String table) async => (await customSelect(
-    'PRAGMA table_info($table)',
-  ).get()).map((row) => row.read<String>('name')).toSet();
+  Future<Set<String>> _columns(String table) async {
+    final rows = await customSelect('PRAGMA table_info($table)').get();
+    return rows.map((row) => row.read<String>('name')).toSet();
+  }
 
-  Future<void> _ensureLedgerBankMatchOutbox() => customStatement('''
+  Future<void> _createBankMatchOutbox() => customStatement('''
     CREATE TABLE IF NOT EXISTS ledger_bank_match_outbox (
       idempotency_key TEXT PRIMARY KEY NOT NULL,
       line_id TEXT NOT NULL,
@@ -165,7 +164,7 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
 
   /// F12 – đếm outbox cho banner; phát lại mỗi khi bảng `outbox` đổi.
   /// Chỉ đọc, một câu SELECT, không đụng `orders`.
-  Stream<OutboxSummary> watchOutboxSummary({String? salesPattern}) {
+  Stream<OutboxSummary> watchOutboxSummary() {
     final waitingStates = [
       OutboxState.pending,
       OutboxState.sending,
@@ -178,11 +177,10 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
       'AS waiting, '
       'COALESCE(SUM(CASE WHEN state = ? THEN 1 ELSE 0 END), 0) '
       'AS needs_review '
-      'FROM outbox WHERE payload_json ${salesPattern == null ? 'NOT LIKE' : 'LIKE'} ?',
+      'FROM outbox',
       variables: [
         for (final s in waitingStates) Variable<String>(s.dbValue),
         Variable<String>(OutboxState.failedPermanent.dbValue),
-        Variable(salesPattern ?? '{"sandbox_sales_scope":"%'),
       ],
       readsFrom: {outbox},
     ).watchSingle().map(
@@ -197,7 +195,7 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
   ///
   /// State ∈ {pending, sending, failed_retryable, failed_permanent}, sắp theo
   /// `outbox.id` ASC (local_seq). Join `orders` để lấy mã phiếu, tổng, giờ tạo.
-  Stream<List<OutboxQueueEntry>> watchOutboxQueue({String? salesPattern}) {
+  Stream<List<OutboxQueueEntry>> watchOutboxQueue() {
     const states = [
       OutboxState.pending,
       OutboxState.sending,
@@ -216,13 +214,9 @@ SELECT x.id AS local_seq,
 FROM outbox AS x
 INNER JOIN orders AS o ON o.idempotency_key = x.idempotency_key
 WHERE x.state IN ($placeholders)
-  AND x.payload_json ${salesPattern == null ? 'NOT LIKE' : 'LIKE'} ?
 ORDER BY x.id ASC
 ''',
-      variables: [
-        for (final s in states) Variable<String>(s.dbValue),
-        Variable(salesPattern ?? '{"sandbox_sales_scope":"%'),
-      ],
+      variables: [for (final s in states) Variable<String>(s.dbValue)],
       readsFrom: {outbox, orders},
     ).watch().map(
       (rows) => [

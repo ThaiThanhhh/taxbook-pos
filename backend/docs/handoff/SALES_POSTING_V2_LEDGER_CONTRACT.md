@@ -48,15 +48,14 @@ Ledger ghi hai dòng doanh thu, một `CASH` và hai `BANK`. Posting có `sector
 - Hủy gọi `reverseSale` với cùng transaction Sales. Ledger đọc các dòng gốc, giữ ngày, ngành và sổ, thêm bút toán âm tham chiếu ID từng dòng gốc. Retry hủy không thêm dòng. Kỳ đã chốt trả `PERIOD_LOCKED`. Sales cần cập nhật trạng thái hủy trong transaction để Top Products loại đơn đã hủy.
 - API partial refund không nằm trong lần bàn giao này. Các bút toán sandbox cũ vẫn được tính khi Ledger đảo số dư.
 
-## Điều kiện nối và bật
+## Tích hợp PR #58 và điều kiện bật
 
-Đầu nhánh Dũng đã đối chiếu là [`e57ab35`](https://github.com/ThaiThanhhh/taxbook-pos/commit/e57ab353d290c7543600efb937d6d5315270c565), trùng HEAD PR #58. Source này chưa có Product Revision, snapshot mã ngành trên `sale_items`, request fingerprint lúc retry và route hủy Sales nối Ledger. Context đa ngành hiện tại trên PR #92 đọc catalog tại lúc tiếp nhận, trước khi lưu đơn. Dũng cần cung cấp SHA có các thành phần mới và ghép adapter với snapshot trước khi nghiệm thu v2. Chỉ bật trong môi trường test sau khi xác nhận migration và luồng retry/hủy với Dũng.
+Backend Sales, Catalog và Invoice của Dũng được ghép từ [PR #58 tại a7b0e16](https://github.com/ThaiThanhhh/taxbook-pos/commit/a7b0e169fb6aa70b32c0de4e26d788a5e9b6d102). Bản ghép giữ Mobile của PR #92. Migration 023 tạo storage Full Refund và migration 024 đánh dấu layout thanh toán v2. Migration 025 mở rộng các ràng buộc Catalog, Product Revision và snapshot dòng bán cho sáu ngành BA, gồm OTHER. Các migration Sales mới vẫn dùng database sandbox riêng.
 
-| Hạng mục | Trạng thái |
-| --- | --- |
-| Ledger đa ngành, split-payment, khóa theo hộ và reversal | Có regression trong `ledger.test.ts` |
-| API Sales đi qua adapter, báo cáo và rollback | PASS 9/9 trong `sales-sync.controller.integration.spec.ts` với PostgreSQL localhost `taxbook_sales_test`, fixture tách theo hộ ngẫu nhiên |
-| Product Revision, fingerprint request và đổi flag trong Sales | PARTIAL. Cần SHA chứa implementation của Dũng |
-| Hủy từ API Sales và Top Products sau khi hủy | PARTIAL. Ledger đảo được, Sales route/state đang chờ |
+- Sales v2 chỉ chạy với `NODE_ENV=test`, `SALES_POSTING_V2=true` và cấu hình Sales sandbox. Payload gửi `posting_version: 2` cùng `product_version` trên từng dòng. Sales lưu fingerprint và snapshot trước khi ghi Ledger qua adapter.
+- Full Refund dùng API do Sales sở hữu. Thử trên `taxbook_sales_test` với `SALES_REFUND_SANDBOX=true` và `SALES_REFUND_MOCK_PAYOUT=CONFIRMED`. Xác nhận payout là fixture, không chuyển tiền thật.
+- Sales gọi `refundSale(household, posting: SaleRefundPosting, transaction?: SqlClient): Promise<{ duplicate: boolean }>` bằng ID refund ổn định, tổng tiền hoàn, từng ngành và từng phương thức gốc. Ledger giữ bút toán âm theo ngành và gộp payout vào sổ CASH/BANK. Sales lưu breakdown từng phương thức, cập nhật trạng thái và tồn kho trong cùng transaction.
+- Full Refund loại đơn khỏi Top Products. Daily Profit và Cashflow phản ánh bút toán âm vào ngày hoàn. Tax Snapshot đọc Ledger và phát hiện revision thay đổi. Không cấp approval thuế hoặc mở API partial refund.
+- Ledger offline giữ payload và idempotency key trong `ledger_bank_match_outbox`, đọc lại sau khi mở database và phân biệt retry với conflict. Queue Sync của Mobile tiếp tục dùng `bank_match_outbox`.
 
-Kiểm thử ghép PR #58 trong worktree riêng. Xung đột `mobile/lib/app.dart` được giữ theo PR #92 trong worktree chỉ để chạy Backend. [PR #92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92) · [Bút toán thanh toán và reversal](https://github.com/ThaiThanhhh/taxbook-pos/commit/8de458b) · [Regression tích hợp](https://github.com/ThaiThanhhh/taxbook-pos/commit/e998040)
+[PR #92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)

@@ -325,6 +325,18 @@ async page => {
   await page.getByText('Mỗi nút tạo schema PostgreSQL mới riêng. PASS chỉ xác nhận schema đó, không xác nhận phiên demo đang mở.').waitFor();
   await view('sales');
   await page.getByLabel('Cửa hàng mô phỏng').selectOption('grocery');
+  await page.getByLabel('Tổng giao dịch VNĐ').fill('130000');
+  await page.getByLabel('Tiền mặt VNĐ').fill('50000');
+  await page.getByLabel('Chuyển khoản VNĐ').fill('80000');
+  const fullRefundSale = await act('sale');
+  await page.getByLabel('Giao dịch đã tạo').selectOption(fullRefundSale.result.sale_id);
+  await page.getByLabel('Số tiền hoàn VNĐ').fill('130000');
+  const fullRefund = await act('refund');
+  ensure(fullRefund.result.refunded_vnd === 130000 &&
+    fullRefund.result.totals.revenue_vnd === clean.state.totals.revenue_vnd, 'Full refund did not restore net revenue');
+  const payout = fullRefund.state.ledger.filter(row => row.ref_type === 'SALE_REFUND_PAYMENT' && row.ref_id === fullRefund.result.refund_id);
+  ensure(payout.some(row => row.type === 'CASH' && row.amount_vnd === -50000) &&
+    payout.some(row => row.type === 'BANK' && row.amount_vnd === -80000), 'Full refund did not reverse both payment amounts');
   const sectorPaymentCases = [
     ['GOODS_DISTRIBUTION', 10000, 0], ['SERVICE', 0, 10000], ['PRODUCTION_TRANSPORT', 4000, 6000],
     ['RENTAL_AGENT', 5000, 5000], ['DIGITAL_CONTENT', 0, 10000], ['OTHER', 10000, 0],
@@ -403,6 +415,7 @@ async page => {
     sixSectors: 'all six sector codes posted to PostgreSQL with cash-only, transfer-only and split-payment cases',
     householdIsolation: 'new household created, selected, empty, and switched without inheriting demo-a ledger',
     lockedPeriod: '409 PERIOD_LOCKED, no Ledger change', taxDemo: 'confirm/alerts/reminders/PDF/XLSX/CSV PASS',
+    fullRefund: '130000 VND through Ledger demo, split payout 50000 CASH / 80000 BANK',
     expectedRejections, expectedLockedRejections, errors: unexpectedErrors, issues: unexpectedIssues, totals: all.result.totals,
     revisions: [all.result.source_revision, all.result.current_revision] };
 }

@@ -277,16 +277,6 @@ BEGIN
                 '23514'
             ),
             (
-                '20: Legacy OTHER sector rejected',
-                format(
-                    'UPDATE public.households
-                     SET sector_code = ''OTHER''
-                     WHERE household_id = %L',
-                    household_a
-                ),
-                '23514'
-            ),
-            (
                 '21: Unknown sector rejected',
                 format(
                     'UPDATE public.households
@@ -439,6 +429,13 @@ BEGIN
                 RAISE NOTICE 'PASS %', test_case.label;
         END;
     END LOOP;
+
+    UPDATE public.households SET sector_code = 'OTHER' WHERE household_id = household_a;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'FAIL: household with OTHER sector was not updated';
+    END IF;
+    passed := passed + 1;
+    RAISE NOTICE 'PASS 20: OTHER sector accepted';
 
     IF passed <> 33 THEN
         RAISE EXCEPTION 'Expected 33 tests, got %', passed;

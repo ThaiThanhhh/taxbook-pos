@@ -248,7 +248,7 @@ async function openSession() {
         const posted = await db.transaction(client => ledger.refundSale(A, {
           refund_id: refundId, sale_id: id, entry_date: sale.entry_date, amount_vnd: refundAmount,
           sector_amounts: [{ sector_code: sale.sector_code, amount_vnd: refundAmount }],
-          payments, reason: 'Demo partial refund',
+          payments, reason: refundAmount === remainingSale ? 'Demo full refund' : 'Demo partial refund',
         }, client));
         sale.refunded_vnd = refundedTotal + refundAmount;
         const totals = await summary.range(A, range);

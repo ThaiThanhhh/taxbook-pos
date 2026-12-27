@@ -165,7 +165,7 @@ describe('SalesLedgerAdapter', () => {
     const v2 = { ...sale, posting_version: 2 as const };
     expect(() => adapter.prepareVersionedPosting(context, 'sale-001', v2, {
       order_total_vnd: 90000,
-      revenue_by_sector: [{ sector_code: 'OTHER', amount_vnd: 90000 }],
+      revenue_by_sector: [{ sector_code: 'UNKNOWN', amount_vnd: 90000 }],
     })).toThrow('Unsupported or duplicate posting sector');
     expect(() => adapter.prepareVersionedPosting(context, 'sale-001', v2, {
       order_total_vnd: 90000,

@@ -71,6 +71,7 @@ before(async () => {
   ]) {
     await db.exec(await readFile('migrations/' + name + '.sql', 'utf8'));
   }
+  await db.exec(await readFile('migrations/proposals/household-other-sector.sql', 'utf8'));
   for (const [id, household, phone] of [
     [owner, 'one', '0900000001'],
     [other, 'two', '0900000002'],
@@ -204,11 +205,12 @@ test('rolls back a failure after UPDATE', async () => {
     0,
   );
 });
-test('keeps OTHER pending ADR-021 approval', async () => {
-  await put(
+test('keeps OTHER available on household onboarding', async () => {
+  const { body: saved } = await put(
     { ...body, sector_code: 'OTHER' },
     token('five', 'OWNER', third),
-  ).expect(422);
+  ).expect(200);
+  assert.equal(saved.sector_code, 'OTHER');
 });
 test('normalizes blanks and serializes competing completions', async () => {
   const jwt = token('two', 'OWNER', other);

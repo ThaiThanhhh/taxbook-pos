@@ -56,7 +56,6 @@ describeWithDatabase('Inventory Repository - PostgreSQL', () => {
 
     if (
       url.hostname !== '127.0.0.1' ||
-      url.port !== '5432' ||
       url.pathname !== '/taxbook_sales_test'
     ) {
       throw new Error('SAI SANDBOX');

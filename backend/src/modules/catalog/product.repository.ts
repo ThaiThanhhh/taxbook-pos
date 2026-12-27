@@ -135,6 +135,27 @@ export class ProductRepository {
     };
   }
 
+  private async lockChanges(client: SqlClient, householdId: string): Promise<void> {
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', ['catalog-changes', householdId]);
+  }
+
+  async changesSince(householdId: string, since: string) {
+    return this.database.transaction(async client => {
+      await this.assertSandbox(client);
+      // Wait for in-flight writes before choosing the boundary. Leave the current
+      // microsecond open so a write immediately after this pull cannot be skipped.
+      await this.lockChanges(client, householdId);
+      const { rows: [clock] } = await client.query<{ server_time: string }>(`
+        SELECT to_char((clock_timestamp() - interval '1 microsecond') AT TIME ZONE 'UTC',
+          'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS server_time`);
+      const { rows } = await client.query<ProductRow>(`
+        SELECT ${PRODUCT_COLUMNS} FROM public.products
+        WHERE household_id = $1 AND updated_at > $2::timestamptz AND updated_at <= $3::timestamptz
+        ORDER BY updated_at, id`, [householdId, since, clock.server_time]);
+      return { products: rows.map(row => this.toProduct(row)), server_time: clock.server_time };
+    });
+  }
+
   // Tạo dấu vân tay ổn định cho request.
   private fingerprint(dto: CreateProductDto): string {
     const payload = {
@@ -208,6 +229,7 @@ export class ProductRepository {
       return await this.database.transaction(
         async (client) => {
           await this.assertSandbox(client);
+          await this.lockChanges(client, householdId);
 
           if (key !== undefined) {
             // Khóa request để chống tạo trùng
@@ -278,9 +300,10 @@ export class ProductRepository {
                  name,
                  unit,
                  price_vnd,
-                 sector_code
+                 sector_code,
+                 updated_at
                )
-               VALUES (COALESCE($1, gen_random_uuid()::text), $2, $3, $4, $5, $6, $7, $8)
+               VALUES (COALESCE($1, gen_random_uuid()::text), $2, $3, $4, $5, $6, $7, $8, clock_timestamp())
                RETURNING ${PRODUCT_COLUMNS}`,
               [
                 dto.id ?? null,
@@ -337,6 +360,7 @@ export class ProductRepository {
       return await this.database.transaction(
         async (client) => {
           await this.assertSandbox(client);
+          await this.lockChanges(client, householdId);
 
           const existing = await client.query<{
             version: number;

@@ -12,7 +12,6 @@ import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
 import 'package:dt13_pos/features/auth/presentation/phone/phone_page.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/auth/presentation/welcome/welcome_page.dart';
-import 'package:dt13_pos/features/onboarding/data/household_providers.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:dt13_pos/features/sales/data/product_catalog_provider.dart';
@@ -95,7 +94,6 @@ void main() {
           ..._salesOverrides(),
           appEnvProvider.overrideWithValue(_testEnv),
           sessionStoreProvider.overrideWithValue(storage),
-          householdRepositoryProvider.overrideWithValue(null),
           splashMinDurationProvider.overrideWithValue(Duration.zero),
           clockProvider.overrideWithValue(FakeClock(t0)),
         ],
@@ -112,9 +110,7 @@ void main() {
       expect(find.byType(PhonePage), findsNothing);
       expect(storage.readCalls, 1);
 
-      storage.read_.complete(session().copyWith(
-        householdId: 'smoke-household', role: 'OWNER', householdConfirmed: true,
-      ));
+      storage.read_.complete(session());
       await tester.pumpAndSettle();
       expect(router.state.uri.path, AppRoutes.home);
       expect(find.byType(PhonePage), findsNothing);
