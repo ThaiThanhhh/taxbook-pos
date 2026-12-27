@@ -3,6 +3,7 @@
 # Cach chay (backend dang bat tren database taxbook_sales_test, token cua ho da khai bao ma nganh):
 #   $env:BACKEND_TOKEN = (npm.cmd run token:demo --silent -- ho-a).Trim()     # chay trong thu muc backend
 #   python tests/load/test_tai_100_don_http.py
+import os as _os
 import json
 import os
 import sys
@@ -29,8 +30,8 @@ def tao_don(so_luong):
         ds.append({
             "client_op_id": str(uuid.uuid4()),
             "local_seq": seq,
-            "client_created_at": "2026-11-19T05:12:44Z",
-            "items": [{"product_id": "p-001", "qty": 1, "unit_price_vnd": gia}],
+            "client_created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "items": [{"product_id": _os.environ.get("QA_PRODUCT_ID", "p-001"), "qty": 1, "unit_price_vnd": gia}],
             "payments": [{"method": "CASH", "amount_vnd": gia}],
         })
     return ds

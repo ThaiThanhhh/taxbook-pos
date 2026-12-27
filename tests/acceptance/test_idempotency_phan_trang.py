@@ -4,6 +4,7 @@ Chay (backend dang bat + 2 token ho A / ho B):
   python tests/acceptance/test_idempotency_phan_trang.py
 Khong co backend/token -> SKIP.
 """
+import os as _os
 import json
 import os
 import unittest
@@ -109,8 +110,8 @@ class NghiemThuMobileBackend(unittest.TestCase):
         so = so_tien_duy_nhat()
         don = {"device_id": "qa-bank", "sales": [{
             "client_op_id": str(uuid.uuid4()), "local_seq": 1,
-            "client_created_at": "2026-11-19T05:12:44Z",
-            "items": [{"product_id": "p-001", "qty": 1, "unit_price_vnd": so}],
+            "client_created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "items": [{"product_id": _os.environ.get("QA_PRODUCT_ID", "p-001"), "qty": 1, "unit_price_vnd": so}],
             "payments": [{"method": "QR_TRANSFER", "amount_vnd": so}]}]}
         s0, _ = goi("POST", "/sync/sales", TOKEN_A, don)
         if s0 not in (200, 201, 202):
