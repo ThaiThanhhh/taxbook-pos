@@ -33,11 +33,12 @@ const _suggestedCategories = <String>[
 ];
 
 enum ExpensePaymentMethod {
-  cash('Tiền mặt'),
-  bankTransfer('Chuyển khoản');
+  cash('Tiền mặt', 'CASH'),
+  bankTransfer('Chuyển khoản', 'BANK_TRANSFER');
 
-  const ExpensePaymentMethod(this.label);
+  const ExpensePaymentMethod(this.label, this.apiValue);
   final String label;
+  final String apiValue;
 }
 
 /// M-52 · Nhập chi phí tay (POST /expenses với source = MANUAL).
@@ -134,8 +135,9 @@ class _ManualExpenseScreenState extends ConsumerState<ManualExpenseScreen> {
     required int amountVnd,
     required String category,
     required String vendor,
+    required String paymentMethod,
   }) {
-    final fingerprint = '$dateStr|$amountVnd|$category|$vendor';
+    final fingerprint = '$dateStr|$amountVnd|$category|$vendor|$paymentMethod';
     if (_payloadFingerprint != fingerprint || _idempotencyKey == null) {
       _payloadFingerprint = fingerprint;
       _idempotencyKey = _uuid.v4();
@@ -152,11 +154,13 @@ class _ManualExpenseScreenState extends ConsumerState<ManualExpenseScreen> {
     final category = _effectiveCategory;
     final vendor = _vendorController.text.trim();
     final dateStr = _apiDate.format(_selectedDate);
+    final paymentMethod = _paymentMethod.apiValue;
     final key = _resolveIdempotencyKey(
       dateStr: dateStr,
       amountVnd: amountVnd,
       category: category,
       vendor: vendor,
+      paymentMethod: paymentMethod,
     );
 
     setState(() {
@@ -172,6 +176,7 @@ class _ManualExpenseScreenState extends ConsumerState<ManualExpenseScreen> {
             amountVnd: amountVnd,
             category: category,
             vendor: vendor.isEmpty ? null : vendor,
+            paymentMethod: paymentMethod,
             idempotencyKey: key,
           );
       if (!mounted) return;
@@ -399,6 +404,7 @@ class _ManualExpenseScreenState extends ConsumerState<ManualExpenseScreen> {
                                   onTap: () => setState(() {
                                     _paymentMethod =
                                         ExpensePaymentMethod.values[i];
+                                    _submitError = null;
                                   }),
                                 ),
                               ),

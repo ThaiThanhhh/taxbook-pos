@@ -43,6 +43,10 @@ class LedgerRepository {
   static const int pageSize = 50;
   static const Duration _requestTimeout = Duration(seconds: 3);
   static final DateFormat _apiDate = DateFormat('yyyy-MM-dd');
+  static const Set<String> _supportedManualPaymentMethods = {
+    'CASH',
+    'BANK_TRANSFER',
+  };
 
   Future<LedgerPage> getLedgerPage({
     String? book,
@@ -122,6 +126,7 @@ class LedgerRepository {
     required int amountVnd,
     required String category,
     String? vendor,
+    String? paymentMethod,
     String? idempotencyKey,
   }) async {
     if (amountVnd <= 0) {
@@ -147,6 +152,16 @@ class LedgerRepository {
     final trimmedVendor = vendor?.trim();
     if (trimmedVendor != null && trimmedVendor.isNotEmpty) {
       payload['vendor'] = trimmedVendor;
+    }
+    final trimmedPaymentMethod = paymentMethod?.trim();
+    if (trimmedPaymentMethod != null && trimmedPaymentMethod.isNotEmpty) {
+      if (!_supportedManualPaymentMethods.contains(trimmedPaymentMethod)) {
+        throw const LedgerException(
+          'Phương thức thanh toán không hợp lệ (chỉ hỗ trợ CASH hoặc BANK_TRANSFER).',
+          kind: LedgerErrorKind.validationFailed,
+        );
+      }
+      payload['payment_method'] = trimmedPaymentMethod;
     }
 
     final key = _resolveIdempotencyKey(idempotencyKey);

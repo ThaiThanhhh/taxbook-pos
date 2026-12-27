@@ -159,6 +159,7 @@ void main() {
         'amount_vnd': 150000,
         'category': 'Mua bao bì',
         'source': 'MANUAL',
+        'payment_method': 'CASH',
       });
     },
   );
@@ -273,6 +274,71 @@ void main() {
         'category': 'Điện / Nước',
         'vendor': 'EVN HCMC',
         'source': 'MANUAL',
+        'payment_method': 'CASH',
+      });
+      expect(find.text('Báo cáo kinh doanh'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'gửi payment_method BANK_TRANSFER và đổi Idempotency-Key khi đổi phương thức thanh toán giữa hai lần thử',
+    (tester) async {
+      var attempt = 0;
+      final (repo, adapter) = _buildRepo((options) {
+        attempt++;
+        if (attempt == 1) {
+          throw DioException(
+            requestOptions: options,
+            type: DioExceptionType.connectionError,
+          );
+        }
+        return _json({'id': 'exp-bank-1', 'confirmed': true}, status: 201);
+      });
+
+      await tester.pumpWidget(
+        _buildApp(repository: repo, initialDate: DateTime(2026, 12, 24)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mở nhập chi phí tay'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Số tiền *'),
+        '5000000',
+      );
+      await tester.pumpAndSettle();
+
+      final submitBtn = find.text('Lưu chi phí');
+      await tester.tap(submitBtn);
+      await tester.pumpAndSettle();
+
+      expect(adapter.requests, hasLength(1));
+      expect(adapter.requests[0].data, {
+        'date': '2026-12-24',
+        'amount_vnd': 5000000,
+        'category': 'Nhập hàng',
+        'source': 'MANUAL',
+        'payment_method': 'CASH',
+      });
+
+      await tester.ensureVisible(find.text('Chuyển khoản'));
+      await tester.tap(find.text('Chuyển khoản'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(submitBtn);
+      await tester.pumpAndSettle();
+
+      expect(adapter.requests, hasLength(2));
+      expect(
+        adapter.requests[1].headers['Idempotency-Key'],
+        isNot(adapter.requests[0].headers['Idempotency-Key']),
+      );
+      expect(adapter.requests[1].data, {
+        'date': '2026-12-24',
+        'amount_vnd': 5000000,
+        'category': 'Nhập hàng',
+        'source': 'MANUAL',
+        'payment_method': 'BANK_TRANSFER',
       });
       expect(find.text('Báo cáo kinh doanh'), findsOneWidget);
     },

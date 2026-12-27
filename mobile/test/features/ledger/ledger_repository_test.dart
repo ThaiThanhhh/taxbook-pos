@@ -352,7 +352,7 @@ void main() {
   });
 
   test(
-    'createManualExpense gửi POST /expenses với source MANUAL, vendor và Idempotency-Key',
+    'createManualExpense gửi POST /expenses với source MANUAL, vendor, payment_method và Idempotency-Key',
     () async {
       final (repo, adapter) = _build(
         (_) => _json({'id': 'exp-manual-1', 'confirmed': true}, status: 201),
@@ -363,6 +363,7 @@ void main() {
         amountVnd: 450000,
         category: 'Nhập hàng',
         vendor: 'Đại lý Minh Tâm',
+        paymentMethod: 'BANK_TRANSFER',
         idempotencyKey: 'manual-key-1',
       );
 
@@ -377,7 +378,48 @@ void main() {
         'category': 'Nhập hàng',
         'vendor': 'Đại lý Minh Tâm',
         'source': 'MANUAL',
+        'payment_method': 'BANK_TRANSFER',
       });
+    },
+  );
+
+  test(
+    'createManualExpense chấp nhận payment_method CASH và từ chối giá trị ngoài hợp đồng',
+    () async {
+      final (repo, adapter) = _build(
+        (_) => _json({'id': 'exp-cash-1', 'confirmed': true}, status: 201),
+      );
+
+      await repo.createManualExpense(
+        date: DateTime(2026, 12, 24),
+        amountVnd: 150000,
+        category: 'Nhập hàng',
+        paymentMethod: 'CASH',
+      );
+
+      expect(adapter.lastRequest!.data, {
+        'date': '2026-12-24',
+        'amount_vnd': 150000,
+        'category': 'Nhập hàng',
+        'source': 'MANUAL',
+        'payment_method': 'CASH',
+      });
+
+      await expectLater(
+        repo.createManualExpense(
+          date: DateTime(2026, 12, 24),
+          amountVnd: 150000,
+          category: 'Nhập hàng',
+          paymentMethod: 'CARD',
+        ),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.validationFailed,
+          ),
+        ),
+      );
     },
   );
 
