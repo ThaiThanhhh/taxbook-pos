@@ -433,3 +433,81 @@ def test_chua_co_ytd_van_co_nhan(monkeypatch):
     fake_backend(monkeypatch, {"/tax/params": SANDBOX_PARAMS, "/tax/periods": {"items": [], "next_cursor": None}})
     answer = ask(THRESHOLD_Q).json()["answer"]
     assert "Chưa có số doanh thu từ đầu năm" in answer and "(sandbox)" in answer
+
+
+# 12. Kỳ thuế chồng nhau (backend cho tạo cả kỳ năm, quý, tháng): lấy đúng kỳ được hỏi
+YEAR = period("Y", "2026", "2026-01-01", "2026-12-31", 0, vat=None, pit=None)
+JAN = period("M1", "2026-01", "2026-01-01", "2026-01-31", 0, vat=101, pit=0)
+Q4 = period("Q4", "2026-Q4", "2026-10-01", "2026-12-31", 0, vat=404, pit=0)
+DEC = period("M12", "2026-12", "2026-12-01", "2026-12-31", 0, vat=1212, pit=0)
+DEC_EMPTY = {**DEC, "vat_vnd": None, "pit_vnd": None}
+NEXT_Q1 = period("N1", "2027-Q1", "2027-01-01", "2027-03-31", 0, vat=2027, pit=0)
+
+
+@pytest.mark.parametrize("periods, question, expected", [
+    ([YEAR, JAN, Q4, DEC], "Thuế tạm tính kỳ này là bao nhiêu?", "Kỳ 2026-12 (đang mở): thuế tạm tính 1.212 ₫"),
+    ([YEAR, JAN, Q4, DEC], "Thuế tháng 12 bao nhiêu?", "Kỳ 2026-12 (đang mở): thuế tạm tính 1.212 ₫"),
+    ([YEAR, JAN, Q4, DEC], "Thuế quý 4 bao nhiêu?", "Kỳ 2026-Q4 (đang mở): thuế tạm tính 404 ₫"),
+    ([YEAR, JAN, Q4, DEC], "Thuế năm nay bao nhiêu?", "Kỳ 2026 chưa được tính thuế"),
+    ([JAN, Q4, DEC], "Thuế năm nay bao nhiêu?", "Chưa có kỳ thuế cho năm 2026"),       # không lấy tháng 1 thay cho cả năm
+    ([JAN, DEC], "Thuế quý 4 bao nhiêu?", "Chưa có kỳ thuế cho quý 4/2026"),            # không lấy một tháng thay cho cả quý
+    ([YEAR, Q4, DEC_EMPTY], "Thuế tạm tính kỳ này là bao nhiêu?", "Kỳ 2026-Q4 (đang mở): thuế tạm tính 404 ₫"),
+    ([YEAR, Q4, DEC_EMPTY], "Thuế tháng 12 bao nhiêu?", "Kỳ 2026-12 chưa được tính thuế"),
+    ([JAN, NEXT_Q1], "Thuế tạm tính kỳ này là bao nhiêu?", "Kỳ 2026-01 (đang mở): thuế tạm tính 101 ₫"),  # kỳ chưa bắt đầu thì bỏ qua
+    ([NEXT_Q1], "Thuế tạm tính kỳ này là bao nhiêu?", "Chưa có kỳ thuế nào")])
+@pytest.mark.parametrize("order", [1, -1])  # không phụ thuộc thứ tự backend trả về
+def test_ky_thue_chong_nhau(monkeypatch, periods, question, expected, order):
+    monkeypatch.setenv("AI_TODAY", "2026-12-20")
+    fake_backend(monkeypatch, {"/tax/periods": {"items": periods[::order], "next_cursor": None}, "/tax/params": SANDBOX_PARAMS})
+    assert ask(question).json()["answer"].startswith(expected)
+
+
+def test_ky_gan_bo_tham_so_khac_thi_khong_dung_nguong_hien_tai(monkeypatch):
+    p = {**period("TP-11", "Tháng 11/2026", "2026-11-01", "2026-11-30", 0), "ytd_revenue_vnd": 700, "param_set_id": "bo-cu"}
+    params = {**SANDBOX_PARAMS, "official": True, "status": "APPROVED"}
+    fake_backend(monkeypatch, {"/tax/periods": {"items": [p], "next_cursor": None}, "/tax/params": params})
+    body = ask("Thuế kỳ này bao nhiêu?").json()
+    assert "ngưỡng" not in body["answer"] and "DRAFT_UNVERIFIED" in body["answer"]
+    assert {s["type"] for s in body["sources"]} == {"TAX_PERIOD"}
+    p["param_set_id"] = params["id"]
+    body = ask("Thuế kỳ này bao nhiêu?").json()
+    assert "chưa vượt ngưỡng 1.000.000.000 ₫" in body["answer"] and "DRAFT_UNVERIFIED" not in body["answer"]
+    assert next(s for s in body["sources"] if s["type"] == "TAX_PARAMS")["fields"] == ["annual_threshold_vnd", "sectors"]
+
+
+@pytest.mark.parametrize("method, text", [("RATIO", "(theo tỷ lệ trên phần doanh thu vượt ngưỡng)"), ("INCOME", "(theo lợi nhuận)")])
+def test_cach_tinh_tncn_theo_openapi(monkeypatch, method, text):
+    p = {**period("TP-11", "Tháng 11/2026", "2026-11-01", "2026-11-30", 0, vat=5, pit=6), "pit_method": method}
+    fake_backend(monkeypatch, {"/tax/periods": {"items": [p], "next_cursor": None}, "/tax/params": SANDBOX_PARAMS})
+    assert text in ask("Thuế kỳ này bao nhiêu?").json()["answer"]
+
+
+# 13. Backend tạo một nhắc hạn cho mỗi mốc báo trước: cùng một hạn chỉ hiện một lần, hạn cũ không che hạn sắp tới
+def demo_deadline(label, due):
+    return [{"id": f"{label}-{days}", "filing_period": "QUARTER", "period_label": label, "due_on": due, "remind_on": due,
+             "days_before": days, "status": "OPEN", "official": False, "delivered": False} for days in (7, 3, 1)]
+
+
+Q2_DUE, Q3_DUE = demo_deadline("2026-Q2", "2026-07-31"), demo_deadline("2026-Q3", "2026-11-02")
+Q4_DUE, NEXT_Q1_DUE = demo_deadline("2026-Q4", "2027-02-01"), demo_deadline("2027-Q1", "2027-05-04")
+
+
+@pytest.mark.parametrize("items, ids, more", [
+    (Q3_DUE + Q4_DUE, ["2026-Q3-7", "2026-Q4-7"], None),
+    (Q2_DUE + Q3_DUE + Q4_DUE, ["2026-Q3-7", "2026-Q4-7"], "Còn 1 hạn khác đã quá ngày"),
+    (Q4_DUE + NEXT_Q1_DUE, ["2026-Q4-7", "2027-Q1-7"], None),
+    (Q2_DUE + Q3_DUE, ["2026-Q2-7", "2026-Q3-7"], None)])
+def test_nhac_han_khong_lap_va_khong_che_han_sap_toi(monkeypatch, items, ids, more):
+    monkeypatch.setenv("AI_TODAY", "2026-12-20")
+    fake_backend(monkeypatch, {"/tax/demo/reminders": {"items": items}})
+    body = ask("Hạn nộp thuế là khi nào?").json()
+    assert [s["id"] for s in body["sources"]] == ids
+    assert body["answer"].count("Hạn kê khai thuế kỳ") == 2
+    assert (more in body["answer"]) if more else ("hạn khác" not in body["answer"])
+
+
+def test_nhac_han_chua_ro_chinh_thuc_thi_co_nhan_nhap(monkeypatch):  # app không đọc tax_unverified, chỉ hiện answer
+    item = {"id": "x1", "title": "Hạn nộp thuế tháng 11", "due_date": "2026-12-21", "kind": "TAX_PAYMENT"}
+    fake_backend(monkeypatch, {"/reminders": {"items": [item]}})
+    body = ask("Hạn nộp thuế là khi nào?").json()
+    assert body["tax_unverified"] is True and "DRAFT_UNVERIFIED" in body["answer"]
