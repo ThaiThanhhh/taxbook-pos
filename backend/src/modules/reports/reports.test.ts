@@ -79,6 +79,7 @@ before(async () => {
     "CREATE TABLE ledger_entry (id uuid PRIMARY KEY, household_id text NOT NULL, entry_date date NOT NULL, type text NOT NULL, amount_vnd bigint NOT NULL, ref_type text, ref_id text, category text);" +
       "CREATE TABLE ledger_sale_refund (household_id text, refund_id text, payments jsonb);" +
       "CREATE TABLE sales (id text PRIMARY KEY, household_id text NOT NULL, status text NOT NULL, client_created_at timestamptz NOT NULL, discount_vnd bigint NOT NULL);" +
+      "CREATE TABLE payments (sale_id text, method text, amount_vnd bigint);" +
       "CREATE TABLE sale_items (id text PRIMARY KEY, sale_id text NOT NULL, line_no integer NOT NULL, product_id text NOT NULL, qty integer NOT NULL, line_total_vnd bigint NOT NULL);" +
       "CREATE TABLE products (id text NOT NULL, household_id text NOT NULL, name text NOT NULL, PRIMARY KEY (household_id,id));",
   );
@@ -133,7 +134,7 @@ test('daily profit and cashflow use only authorized household Ledger rows', asyn
 
   const cashflow = await get('/reports/cashflow?from=2026-12-20&to=2026-12-20');
   assert.deepEqual(cashflow.body.items, [
-    { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 200, cash_inflow_vnd: 1000, cash_outflow_vnd: 100, bank_inflow_vnd: 0, bank_outflow_vnd: 0 },
+    { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 200, cash_inflow_vnd: 1000, cash_outflow_vnd: 100, bank_inflow_vnd: 0, bank_outflow_vnd: 0, other_inflow_vnd: 0, other_outflow_vnd: 100 },
   ]);
   const otherHouse = await get(
     '/reports/daily-profit?date=2026-12-20',

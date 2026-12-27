@@ -1566,8 +1566,12 @@ it(
 );
     it('posts one legacy revenue and one payment per book during concurrent retries', async () => {
       const { firstId, inventory } = await createInventoryFixtures(10, 10);
+      const now = new Date();
+      const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now);
+      const reports = app!.get(ReportsService);
+      const before = (await reports.cashflow(acceptedHouseholdId, day, day)).items[0];
       const sale = {
-        ...makeSale(81003, new Date().toISOString(), firstId),
+        ...makeSale(81003, now.toISOString(), firstId),
         payments: [
           { method: 'CASH', amount_vnd: 40000 },
           { method: 'QR_TRANSFER', amount_vnd: 30000 },
@@ -1599,6 +1603,12 @@ it(
         { type: 'CASH', amount_vnd: 40000, ref_type: 'SALE_PAYMENT' },
         { type: 'REVENUE', amount_vnd: 90000, ref_type: 'SALE' },
       ]);
+      expect((await reports.cashflow(acceptedHouseholdId, day, day)).items[0]).toMatchObject({
+        inflow_vnd: (before?.inflow_vnd ?? 0) + 90000,
+        cash_inflow_vnd: (before?.cash_inflow_vnd ?? 0) + 40000,
+        bank_inflow_vnd: (before?.bank_inflow_vnd ?? 0) + 30000,
+        other_inflow_vnd: (before?.other_inflow_vnd ?? 0) + 20000,
+      });
       const effects = await database!.query(
         `SELECT s.total_vnd::int AS total_vnd, s.posting_version,
            (SELECT count(*)::int FROM public.payments WHERE sale_id = s.id) AS payments,
@@ -2178,6 +2188,8 @@ it(
         cash_outflow_vnd: before.items[0]?.cash_outflow_vnd ?? 0,
         bank_inflow_vnd: (before.items[0]?.bank_inflow_vnd ?? 0) + (mode === 'bank only' ? 134999 : 89999),
         bank_outflow_vnd: before.items[0]?.bank_outflow_vnd ?? 0,
+        other_inflow_vnd: before.items[0]?.other_inflow_vnd ?? 0,
+        other_outflow_vnd: before.items[0]?.other_outflow_vnd ?? 0,
       }]);
       const retries = await Promise.all([post([sale], acceptedHouseholdId), post([sale], acceptedHouseholdId)]);
       for (const retry of retries) {
@@ -2373,7 +2385,7 @@ it(
           { type: 'REVENUE', category: 'SERVICE', amount: 100 },
         ]);
         expect(await app!.get(ReportsService).cashflow(home, day, day))
-          .toEqual({ items: [{ date: day, inflow_vnd: 299, outflow_vnd: 0, cash_inflow_vnd: 99, cash_outflow_vnd: 0, bank_inflow_vnd: 130, bank_outflow_vnd: 0 }] });
+          .toEqual({ items: [{ date: day, inflow_vnd: 299, outflow_vnd: 0, cash_inflow_vnd: 99, cash_outflow_vnd: 0, bank_inflow_vnd: 130, bank_outflow_vnd: 0, other_inflow_vnd: 70, other_outflow_vnd: 0 }] });
         expect(await sync({ ...sale, tmp_number: 'changed' })).toMatchObject({ status: 'REJECTED' });
         expect(await sync({
           ...sale, posting_version: 1,
@@ -2428,7 +2440,7 @@ it(
             expect((await cancel(saleId, key, home)).status).toBe(500);
             expect(await app!.get(InventoryRepository).getBalance(home, goods)).toBe(99);
             expect(await app!.get(ReportsService).cashflow(home, day, day))
-              .toEqual({ items: [{ date: day, inflow_vnd: 299, outflow_vnd: 0, cash_inflow_vnd: 99, cash_outflow_vnd: 0, bank_inflow_vnd: 130, bank_outflow_vnd: 0 }] });
+              .toEqual({ items: [{ date: day, inflow_vnd: 299, outflow_vnd: 0, cash_inflow_vnd: 99, cash_outflow_vnd: 0, bank_inflow_vnd: 130, bank_outflow_vnd: 0, other_inflow_vnd: 70, other_outflow_vnd: 0 }] });
           } finally {
             failure.mockRestore();
           }
@@ -2443,7 +2455,7 @@ it(
         expect(reversed.rows).toEqual(ledger.rows.map((row) => ({ ...row, amount: -row.amount })));
         expect(await app!.get(InventoryRepository).getBalance(home, goods)).toBe(100);
         expect(await app!.get(ReportsService).cashflow(home, day, day))
-          .toEqual({ items: [{ date: day, inflow_vnd: 299, outflow_vnd: 299, cash_inflow_vnd: 99, cash_outflow_vnd: 99, bank_inflow_vnd: 130, bank_outflow_vnd: 130 }] });
+          .toEqual({ items: [{ date: day, inflow_vnd: 299, outflow_vnd: 299, cash_inflow_vnd: 99, cash_outflow_vnd: 99, bank_inflow_vnd: 130, bank_outflow_vnd: 130, other_inflow_vnd: 70, other_outflow_vnd: 70 }] });
         expect(await tax.readSnapshot(home, snapshot.id)).toMatchObject({
           stale: true, stale_reasons: ['LEDGER_REVISION_CHANGED'], totals: { revenue_vnd: 299 },
         });

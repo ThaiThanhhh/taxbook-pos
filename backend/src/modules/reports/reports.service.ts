@@ -167,6 +167,12 @@ export class ReportsService {
           WHEN e.ref_type='EXPENSE_PAYMENT' THEN e.amount_vnd
           WHEN (e.ref_type='SALE_PAYMENT' OR starts_with(e.ref_type,'SALE_PAYMENT:') OR e.ref_type='SALE_REVERSAL')
             AND e.category='QR_TRANSFER' THEN e.amount_vnd
+          WHEN e.ref_type='SALE_PAYMENT' AND e.category IS NULL THEN COALESCE((
+            SELECT SUM(p.amount_vnd) FILTER (WHERE p.method='QR_TRANSFER')
+            FROM sales s JOIN payments p ON p.sale_id=s.id
+            WHERE s.household_id=e.household_id AND s.id=e.ref_id AND p.method IN ('QR_TRANSFER','CARD')
+            HAVING SUM(p.amount_vnd)=e.amount_vnd
+          ),0)
           WHEN e.ref_type='SALE_REFUND_PAYMENT' THEN COALESCE((
             SELECT -SUM((payment->>'amount_vnd')::bigint)
             FROM ledger_sale_refund r CROSS JOIN LATERAL jsonb_array_elements(r.payments) payment
@@ -193,6 +199,8 @@ export class ReportsService {
         cash_outflow_vnd: safeInteger(row.cash_outflow_vnd, 'cash_outflow_vnd'),
         bank_inflow_vnd: safeInteger(row.bank_inflow_vnd, 'bank_inflow_vnd'),
         bank_outflow_vnd: safeInteger(row.bank_outflow_vnd, 'bank_outflow_vnd'),
+        other_inflow_vnd: safeInteger(String(BigInt(row.inflow_vnd) - BigInt(row.cash_inflow_vnd) - BigInt(row.bank_inflow_vnd)), 'other_inflow_vnd'),
+        other_outflow_vnd: safeInteger(String(BigInt(row.outflow_vnd) - BigInt(row.cash_outflow_vnd) - BigInt(row.bank_outflow_vnd)), 'other_outflow_vnd'),
       })),
     };
   }
