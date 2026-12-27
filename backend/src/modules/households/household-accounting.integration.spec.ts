@@ -44,9 +44,9 @@ postgres('Household sales accounting on PostgreSQL', () => {
 
   afterAll(async () => { if (app) await app.close(); else await database?.onModuleDestroy(); });
 
-  async function request(path: string, status: number, options: { token?: string; method?: string; body?: object; key?: string } = {}) {
+  async function request(path: string, status: number, options: { bearer?: string; method?: string; body?: object; key?: string } = {}) {
     const response = await fetch(base + path, { method: options.method, headers: {
-      ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
+      ...(options.bearer ? { authorization: `Bearer ${options.bearer}` } : {}),
       ...(options.key ? { 'idempotency-key': options.key } : {}),
       ...(options.body ? { 'content-type': 'application/json' } : {}),
     }, body: options.body ? JSON.stringify(options.body) : undefined });
@@ -61,19 +61,21 @@ postgres('Household sales accounting on PostgreSQL', () => {
       ORDER BY n LIMIT 1`);
     const { phone } = available;
     const { challenge_id } = await request('/auth/register/start', 200, { method: 'POST', body: { phone } });
-    const proof = ['eyJhbGciOiJSUzI1NiJ9', Buffer.from(challenge_id).toString('base64url'), 'dGVzdC1zaWduYXR1cmU'].join('.');
-    identities.set(proof, { phone, challenge: challenge_id });
+    const firebase_id_token = ['eyJhbGciOiJSUzI1NiJ9', Buffer.from(challenge_id).toString('base64url'), 'dGVzdC1zaWduYXR1cmU'].join('.');
+    identities.set(firebase_id_token, { phone, challenge: challenge_id });
     await database.query(`UPDATE auth_registration_challenges SET created_at=statement_timestamp()-interval '10 seconds',
       expires_at=statement_timestamp()+interval '290 seconds' WHERE id=$1`, [challenge_id]);
-    return request('/auth/register', 201, { method: 'POST', body: { phone, challenge_id, firebase_id_token: proof,
+    return request('/auth/register', 201, { method: 'POST', body: { phone, challenge_id, firebase_id_token,
       full_name: 'Sector QA fixture', pin: '126483', accepted_terms_at: new Date().toISOString() } });
   }
 
   test('registers and onboards all six sectors, then posts and reads Sales v2 by household', async () => {
-    let previousToken: string | undefined;
+    let previousBearer: string | undefined;
     for (const [index, sector] of INDUSTRY_GROUPS.entries()) {
-      const { household_id: household, access_token: token } = await register();
-      const onboarding = { method: 'PUT', token, body: { shop_name: sector, sector_code: sector } };
+      const registered = await register();
+      const household = registered.household_id;
+      const bearer = registered.access_token;
+      const onboarding = { method: 'PUT', bearer, body: { shop_name: sector, sector_code: sector } };
       const setup = await request('/households/me/onboarding', 200, onboarding);
       expect(await request('/households/me/onboarding', 200, onboarding)).toEqual(setup);
       const config = await database.query('SELECT sector_code,time_zone FROM sales_accounting_config WHERE household_id=$1', [household]);
@@ -83,8 +85,8 @@ postgres('Household sales accounting on PostgreSQL', () => {
         items: [], payments: [{ method: PaymentMethod.CASH, amount_vnd: 1 }],
       })).toMatchObject({ sectorCode: sector });
       const fields = { name: sector, unit: 'item', price_vnd: 101 + index, sector_code: sector };
-      const product = await request('/products', 201, { method: 'POST', token, body: fields });
-      const sync = { method: 'POST', token, body: { device_id: randomUUID(), sales: [{ posting_version: 2,
+      const product = await request('/products', 201, { method: 'POST', bearer, body: fields });
+      const sync = { method: 'POST', bearer, body: { device_id: randomUUID(), sales: [{ posting_version: 2,
         client_op_id: randomUUID(), local_seq: 1, client_created_at: new Date().toISOString(),
         items: [{ product_id: product.id, product_version: 1, qty: 1, unit_price_vnd: fields.price_vnd }],
         payments: [{ method: 'CASH', amount_vnd: fields.price_vnd }] }] } };
@@ -94,23 +96,23 @@ postgres('Household sales accounting on PostgreSQL', () => {
       const outbox = await database.query('SELECT invoice_id,amount_vnd::int FROM invoice_outbox WHERE household_id=$1 AND sale_id=$2',
         [household, result.sale_id]);
       expect(outbox.rows).toEqual([{ invoice_id: expect.any(String), amount_vnd: fields.price_vnd }]);
-      const ledger = (await request('/ledger?type=REVENUE', 200, { token })).items;
+      const ledger = (await request('/ledger?type=REVENUE', 200, { bearer })).items;
       expect(ledger).toHaveLength(1);
       expect(ledger[0]).toMatchObject({ amount_vnd: fields.price_vnd, category: sector });
       const day = ledger[0].entry_date;
-      expect(await request(`/reports/daily-profit?date=${day}`, 200, { token })).toMatchObject({ revenue_vnd: fields.price_vnd });
+      expect(await request(`/reports/daily-profit?date=${day}`, 200, { bearer })).toMatchObject({ revenue_vnd: fields.price_vnd });
       const period = randomUUID();
       await database.query('INSERT INTO tax_period (id,household_id,label,start_date,end_date) VALUES ($1,$2,$3,$4,$4)', [period, household, sector, day]);
-      expect(await request(`/tax/periods/${period}`, 200, { token })).toMatchObject({ ytd_revenue_vnd: fields.price_vnd });
-      if (previousToken) await request(`/tax/periods/${period}`, 404, { token: previousToken });
-      previousToken = token;
+      expect(await request(`/tax/periods/${period}`, 200, { bearer })).toMatchObject({ ytd_revenue_vnd: fields.price_vnd });
+      if (previousBearer) await request(`/tax/periods/${period}`, 404, { bearer: previousBearer });
+      previousBearer = bearer;
 
-      const { server_time } = await request('/sync/changes?since=2026-01-01T00:00:00Z', 200, { token });
-      await request(`/products/${product.id}`, 404, { method: 'DELETE', token });
+      const { server_time } = await request('/sync/changes?since=2026-01-01T00:00:00Z', 200, { bearer });
+      await request(`/products/${product.id}`, 404, { method: 'DELETE', bearer });
       await expect(database.query('DELETE FROM products WHERE household_id=$1 AND id=$2', [household, product.id]))
         .rejects.toMatchObject({ constraint: 'products_sales_history_restrict' });
-      await request(`/products/${product.id}`, 200, { method: 'PUT', token, body: { ...fields, version: 1, is_active: false } });
-      expect((await request(`/sync/changes?since=${encodeURIComponent(server_time)}`, 200, { token })).products)
+      await request(`/products/${product.id}`, 200, { method: 'PUT', bearer, body: { ...fields, version: 1, is_active: false } });
+      expect((await request(`/sync/changes?since=${encodeURIComponent(server_time)}`, 200, { bearer })).products)
         .toEqual([expect.objectContaining({ id: product.id, version: 2, is_active: false })]);
       expect((await database.query(`SELECT sector_code_snapshot, product_version_snapshot FROM sale_items
         WHERE product_id=$1`, [product.id])).rows).toEqual([{ sector_code_snapshot: sector, product_version_snapshot: 1 }]);
@@ -123,19 +125,20 @@ postgres('Household sales accounting on PostgreSQL', () => {
 
   test('rolls back onboarding when accounting rejects a write and rejects a different household identity', async () => {
     const registered = await register();
-    const { household_id: household, access_token: token } = registered;
-    const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    const household = registered.household_id;
+    const bearer = registered.access_token;
+    const claims = JSON.parse(Buffer.from(bearer.split('.')[1], 'base64url').toString());
     const forgedScope = sign({ sub: claims.sub, role: 'OWNER', household_id: randomUUID() }, secret, {
       issuer: process.env.JWT_ISSUER ?? 'taxbook-pos', audience: process.env.JWT_AUDIENCE ?? 'taxbook-pos-api', expiresIn: '1m',
     });
-    const input = { method: 'PUT', token, body: { shop_name: 'Rollback', sector_code: 'DIGITAL_CONTENT' } };
-    await request('/households/me/onboarding', 404, { ...input, token: forgedScope });
+    const input = { method: 'PUT', bearer, body: { shop_name: 'Rollback', sector_code: 'DIGITAL_CONTENT' } };
+    await request('/households/me/onboarding', 404, { ...input, bearer: forgedScope });
     const constraint = `qa_${randomUUID().replaceAll('-', '')}`;
     expect(household).toMatch(/^[a-zA-Z0-9_-]+$/);
     await database.query(`ALTER TABLE sales_accounting_config ADD CONSTRAINT ${constraint} CHECK (household_id <> '${household}')`);
     try {
       await request('/households/me/onboarding', 500, input);
-      expect(await request('/households/me', 200, { token })).toMatchObject({ household_setup_done: false });
+      expect(await request('/households/me', 200, { bearer })).toMatchObject({ household_setup_done: false });
     } finally { await database.query(`ALTER TABLE sales_accounting_config DROP CONSTRAINT ${constraint}`); }
     expect(await request('/households/me/onboarding', 200, input)).toMatchObject({ sector_code: 'DIGITAL_CONTENT' });
   });
