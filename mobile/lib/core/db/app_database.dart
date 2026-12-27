@@ -16,7 +16,16 @@ part 'app_database.g.dart';
 /// trong một [transaction] và không gọi mạng bên trong. Cột enum được chặn
 /// hai lớp: hàm ghi ném [InvalidDbValueException], CHECK constraint chặn cả
 /// chỗ ghi thẳng qua `into(...)`.
-@DriftDatabase(tables: [Products, Orders, OrderItems, Outbox, DeviceCounters, BankMatchOutbox])
+@DriftDatabase(
+  tables: [
+    Products,
+    Orders,
+    OrderItems,
+    Outbox,
+    DeviceCounters,
+    BankMatchOutbox,
+  ],
+)
 class AppDatabase extends _$AppDatabase implements LocalDatabase {
   AppDatabase(super.executor);
 
@@ -73,9 +82,9 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
     },
   );
 
-  Future<Set<String>> _columnNames(String table) async =>
-      (await customSelect('PRAGMA table_info($table)').get())
-          .map((row) => row.read<String>('name')).toSet();
+  Future<Set<String>> _columnNames(String table) async => (await customSelect(
+    'PRAGMA table_info($table)',
+  ).get()).map((row) => row.read<String>('name')).toSet();
 
   Future<void> _ensureLedgerBankMatchOutbox() => customStatement('''
     CREATE TABLE IF NOT EXISTS ledger_bank_match_outbox (
@@ -101,19 +110,15 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
     required String cancelledAt,
   }) async {
     final changed =
-        await (update(orders)
-              ..where(
-                (o) =>
-                    o.id.equals(orderId) &
-                    o.cancelledAt.isNull(),
-              ))
-            .write(
-              OrdersCompanion(
-                cancelReason: Value(cancelReason),
-                cancelNote: Value(cancelNote),
-                cancelledAt: Value(cancelledAt),
-              ),
-            );
+        await (update(
+          orders,
+        )..where((o) => o.id.equals(orderId) & o.cancelledAt.isNull())).write(
+          OrdersCompanion(
+            cancelReason: Value(cancelReason),
+            cancelNote: Value(cancelNote),
+            cancelledAt: Value(cancelledAt),
+          ),
+        );
     return changed == 1;
   }
 
@@ -153,14 +158,14 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
       );
     }
     // Luôn ghi pending, bỏ qua giá trị state caller truyền vào.
-    return into(bankMatchOutbox).insert(
-      row.copyWith(state: Value(OutboxState.pending.dbValue)),
-    );
+    return into(
+      bankMatchOutbox,
+    ).insert(row.copyWith(state: Value(OutboxState.pending.dbValue)));
   }
 
   /// F12 – đếm outbox cho banner; phát lại mỗi khi bảng `outbox` đổi.
   /// Chỉ đọc, một câu SELECT, không đụng `orders`.
-  Stream<OutboxSummary> watchOutboxSummary() {
+  Stream<OutboxSummary> watchOutboxSummary({String? salesPattern}) {
     final waitingStates = [
       OutboxState.pending,
       OutboxState.sending,
@@ -173,10 +178,11 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
       'AS waiting, '
       'COALESCE(SUM(CASE WHEN state = ? THEN 1 ELSE 0 END), 0) '
       'AS needs_review '
-      'FROM outbox',
+      'FROM outbox WHERE payload_json ${salesPattern == null ? 'NOT LIKE' : 'LIKE'} ?',
       variables: [
         for (final s in waitingStates) Variable<String>(s.dbValue),
         Variable<String>(OutboxState.failedPermanent.dbValue),
+        Variable(salesPattern ?? '{"sandbox_sales_scope":"%'),
       ],
       readsFrom: {outbox},
     ).watchSingle().map(
@@ -191,7 +197,7 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
   ///
   /// State ∈ {pending, sending, failed_retryable, failed_permanent}, sắp theo
   /// `outbox.id` ASC (local_seq). Join `orders` để lấy mã phiếu, tổng, giờ tạo.
-  Stream<List<OutboxQueueEntry>> watchOutboxQueue() {
+  Stream<List<OutboxQueueEntry>> watchOutboxQueue({String? salesPattern}) {
     const states = [
       OutboxState.pending,
       OutboxState.sending,
@@ -210,9 +216,13 @@ SELECT x.id AS local_seq,
 FROM outbox AS x
 INNER JOIN orders AS o ON o.idempotency_key = x.idempotency_key
 WHERE x.state IN ($placeholders)
+  AND x.payload_json ${salesPattern == null ? 'NOT LIKE' : 'LIKE'} ?
 ORDER BY x.id ASC
 ''',
-      variables: [for (final s in states) Variable<String>(s.dbValue)],
+      variables: [
+        for (final s in states) Variable<String>(s.dbValue),
+        Variable(salesPattern ?? '{"sandbox_sales_scope":"%'),
+      ],
       readsFrom: {outbox, orders},
     ).watch().map(
       (rows) => [
@@ -222,7 +232,9 @@ ORDER BY x.id ASC
             orderId: row.read<String>('order_id'),
             tempNumber: row.read<String>('temp_number'),
             totalVnd: row.read<int>('total_vnd'),
-            createdAtUtc: DateTime.parse(row.read<String>('created_at')).toUtc(),
+            createdAtUtc: DateTime.parse(
+              row.read<String>('created_at'),
+            ).toUtc(),
             state: OutboxState.fromDb(row.read<String>('state')),
           ),
       ],

@@ -13,6 +13,9 @@ import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/features/sales/data/product_form_store.dart';
+import 'package:dt13_pos/features/sales/data/sandbox_catalog_writes.dart';
+import 'package:dt13_pos/features/sales/data/sandbox_catalog_writes_provider.dart';
+import 'package:dt13_pos/features/sales/data/sandbox_product_form_store.dart';
 import 'package:dt13_pos/features/sales/domain/product_form_state.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_products_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/sync_banner.dart';
@@ -83,6 +86,7 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
     super.initState();
     _store =
         widget.store ??
+        ref.read(sandboxProductFormStoreProvider) ??
         RepositoryProductFormStore.open(
           database: ref.read(appDatabaseProvider),
           clock: ref.read(clockProvider),
@@ -93,8 +97,24 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
     _priceController = TextEditingController();
     if (_isEdit) {
       unawaited(_load());
+    } else if (_store is SandboxProductFormStore) {
+      unawaited(_resumeCreate());
     } else {
       _phase = _Phase.ready;
+    }
+  }
+
+  Future<void> _resumeCreate() async {
+    try {
+      final pending = await (_store as SandboxProductFormStore).pendingCreate();
+      if (!mounted) return;
+      if (pending != null) {
+        _createdId = pending.id;
+        _apply(pending);
+      }
+      setState(() => _phase = _Phase.ready);
+    } catch (_) {
+      if (mounted) setState(() => _phase = _Phase.error);
     }
   }
 
@@ -206,6 +226,11 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
     final barcode = _barcode.text.trim();
     setState(() => _saving = true);
     try {
+      if (widget.store == null &&
+          ref.read(sandboxCatalogWriteEnabledProvider) &&
+          _store is! SandboxProductFormStore) {
+        throw const CatalogWriteNeedsReview();
+      }
       if (barcode.isNotEmpty) {
         final owner = await _store.otherBarcodeOwner(barcode, exceptId: id);
         if (!mounted) return;
@@ -217,16 +242,20 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
           return;
         }
       }
-      await _store.save(
-        ProductFormRecord(
-          id: id,
-          name: _name.text.trim(),
-          unitPriceVnd: _price!,
-          unitLabel: _unit,
-          isActive: _active,
-          barcode: barcode.isEmpty ? null : barcode,
-        ),
+      final record = ProductFormRecord(
+        id: id,
+        name: _name.text.trim(),
+        unitPriceVnd: _price!,
+        unitLabel: _unit,
+        isActive: _active,
+        barcode: barcode.isEmpty ? null : barcode,
       );
+      final store = _store;
+      if (!_isEdit && store is SandboxProductFormStore) {
+        await store.createProduct(record);
+      } else {
+        await store.save(record);
+      }
     } on ProductBarcodeConflict catch (error) {
       if (!mounted) return;
       setState(() {
@@ -242,14 +271,32 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
       );
       if (!mounted) return;
       setState(() => _saving = false);
-      _snack(ProductFormPage.saveFailedMessage);
+      if (_store is SandboxProductFormStore &&
+          _isEdit &&
+          error is CatalogWriteNeedsReview) {
+        await _load();
+        if (mounted)
+          _snack(
+            'Chưa xác nhận cập nhật. Kiểm tra dữ liệu máy chủ trước khi lưu lại.',
+          );
+      } else {
+        _snack(
+          _store is SandboxProductFormStore
+              ? 'Chưa xác nhận lưu sản phẩm. Giữ nguyên thông tin rồi thử lại.'
+              : ProductFormPage.saveFailedMessage,
+        );
+      }
       return;
     }
     if (!mounted) return;
     _rememberSaved(barcode);
     ref.invalidate(salesProductsProvider);
     setState(() => _saving = false);
-    _snack(ProductFormPage.savedMessage);
+    _snack(
+      _store is SandboxProductFormStore
+          ? 'Máy chủ đã xác nhận.'
+          : ProductFormPage.savedMessage,
+    );
     if (Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
 
@@ -305,12 +352,25 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
     if (ok != true || !mounted) return;
     setState(() => _saving = true);
     try {
+      if (widget.store == null &&
+          ref.read(sandboxCatalogWriteEnabledProvider) &&
+          _store is! SandboxProductFormStore) {
+        throw const CatalogWriteNeedsReview();
+      }
       await _store.hide(id);
     } catch (error, stackTrace) {
-      AppLogger.e('Không ẩn được sản phẩm', error: error, stackTrace: stackTrace);
+      AppLogger.e(
+        'Không ẩn được sản phẩm',
+        error: error,
+        stackTrace: stackTrace,
+      );
       if (!mounted) return;
       setState(() => _saving = false);
-      _snack(ProductFormPage.hideFailedMessage);
+      if (_store is SandboxProductFormStore &&
+          error is CatalogWriteNeedsReview) {
+        await _load();
+      }
+      if (mounted) _snack(ProductFormPage.hideFailedMessage);
       return;
     }
     if (!mounted) return;
@@ -331,6 +391,7 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.store == null) ref.watch(sandboxProductFormStoreProvider);
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -357,7 +418,11 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
       ),
       _Phase.error => ErrorState(
         message: ProductFormPage.errorMessage,
-        onRetry: () => unawaited(_load()),
+        onRetry: () => unawaited(
+          !_isEdit && _store is SandboxProductFormStore
+              ? _resumeCreate()
+              : _load(),
+        ),
       ),
       _Phase.ready => _form(),
     };

@@ -3,10 +3,12 @@ import 'package:dt13_pos/core/network/network_providers.dart';
 import 'package:dt13_pos/features/invoice/data/fake_invoice_repository.dart';
 import 'package:dt13_pos/features/invoice/data/invoice_repository_dio.dart';
 import 'package:dt13_pos/features/invoice/domain/invoice.dart';
+import 'package:dt13_pos/features/sync/data/sandbox_sales_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Backend hóa đơn chưa xong → fake khi `useFakeSync`; Dio khi tắt cờ.
 final invoiceRepositoryProvider = Provider<InvoiceRepository>((ref) {
+  if (sandboxSalesRequested) ref.watch(sandboxSalesSessionProvider);
   final env = ref.watch(appEnvProvider);
   if (env.useFakeSync) return FakeInvoiceRepository();
   return InvoiceRepositoryDio(ref.watch(apiClientProvider));
@@ -41,17 +43,17 @@ final class InvoiceList extends AsyncNotifier<List<Invoice>> {
   final InvoiceFilter filter;
 
   @override
-  Future<List<Invoice>> build() => _fetch();
+  Future<List<Invoice>> build() => _fetch(ref.watch(invoiceRepositoryProvider));
 
   Future<void> refresh() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(_fetch);
+    state = await AsyncValue.guard(
+      () => _fetch(ref.read(invoiceRepositoryProvider)),
+    );
   }
 
-  Future<List<Invoice>> _fetch() async {
-    final page = await ref
-        .read(invoiceRepositoryProvider)
-        .listInvoices(status: filter.status);
+  Future<List<Invoice>> _fetch(InvoiceRepository repository) async {
+    final page = await repository.listInvoices(status: filter.status);
     return page.data;
   }
 }

@@ -1,6 +1,8 @@
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
+import 'package:dt13_pos/core/utils/sync_request_hub.dart';
+import 'package:dt13_pos/features/sales/data/sandbox_catalog_writes_provider.dart';
 import 'package:dt13_pos/features/sales/domain/product.dart';
 import 'package:dt13_pos/features/sales/presentation/day_stock_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/product_illustration.dart';
@@ -39,12 +41,12 @@ class _MorningStockScreenState extends ConsumerState<MorningStockScreen> {
     super.dispose();
   }
 
-  void _ensureControllers(List<Product> products) {
+  void _ensureControllers(List<Product> products, {required bool sandbox}) {
     for (final p in products) {
       _controllers.putIfAbsent(p.id, () {
         final remaining = p.stockRemaining;
         return TextEditingController(
-          text: remaining == null ? '' : '$remaining',
+          text: sandbox || remaining == null ? '' : '$remaining',
         );
       });
     }
@@ -53,25 +55,62 @@ class _MorningStockScreenState extends ConsumerState<MorningStockScreen> {
   Future<void> _save(List<Product> products) async {
     if (_saving) return;
     setState(() => _saving = true);
+    final sandbox = ref.read(sandboxCatalogWriteEnabledProvider);
     try {
       final openings = <String, int>{};
       for (final p in products) {
         final raw = _controllers[p.id]?.text.trim() ?? '';
         if (raw.isEmpty) continue;
         final qty = int.tryParse(raw);
+        if (sandbox && (qty == null || qty <= 0)) {
+          throw const FormatException('Stock-in quantity must be positive');
+        }
         if (qty == null || qty < 0) continue;
         openings[p.id] = qty;
       }
-      final dayKey = ref.read(todayDayKeyProvider);
-      await ref
-          .read(dayStockStoreProvider)
-          .setOpenings(dayKey: dayKey, openings: openings);
+      if (sandbox) {
+        final writes = ref.read(sandboxCatalogWritesProvider);
+        if (writes == null || openings.isEmpty)
+          throw StateError('No stock-in request');
+        for (final item in openings.entries) {
+          try {
+            await writes.receive(item.key, item.value);
+            if (!mounted) return;
+            _controllers[item.key]?.clear();
+            ref.read(syncRequestHubProvider).requestSync();
+          } finally {
+            if (mounted) ref.invalidate(sandboxStockProvider(item.key));
+          }
+        }
+      } else {
+        final dayKey = ref.read(todayDayKeyProvider);
+        await ref
+            .read(dayStockStoreProvider)
+            .setOpenings(dayKey: dayKey, openings: openings);
+      }
       ref.invalidate(salesProductsProvider);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(MorningStockScreen.savedMessage)),
+        SnackBar(
+          content: Text(
+            sandbox
+                ? 'Máy chủ đã xác nhận nhập kho.'
+                : MorningStockScreen.savedMessage,
+          ),
+        ),
       );
       Navigator.of(context).maybePop();
+    } catch (_) {
+      if (!sandbox) rethrow;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Chưa xác nhận hết các khoản nhập. Thử lại với cùng số lượng.',
+            ),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -80,12 +119,13 @@ class _MorningStockScreenState extends ConsumerState<MorningStockScreen> {
   @override
   Widget build(BuildContext context) {
     final products = ref.watch(salesProductsProvider);
+    final sandbox = ref.watch(sandboxCatalogWriteEnabledProvider);
 
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(
         title: Text(
-          MorningStockScreen.title,
+          sandbox ? 'Nhập kho sandbox' : MorningStockScreen.title,
           style: AppTypography.titleSmall.copyWith(
             fontSize: 19,
             fontWeight: FontWeight.w700,
@@ -114,9 +154,9 @@ class _MorningStockScreenState extends ConsumerState<MorningStockScreen> {
           }
           if (!_seeded) {
             _seeded = true;
-            _ensureControllers(list);
+            _ensureControllers(list, sandbox: sandbox);
           } else {
-            _ensureControllers(list);
+            _ensureControllers(list, sandbox: sandbox);
           }
 
           return Column(
@@ -124,7 +164,9 @@ class _MorningStockScreenState extends ConsumerState<MorningStockScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
                 child: Text(
-                  MorningStockScreen.hint,
+                  sandbox
+                      ? 'Nhập số lượng tăng thêm, không phải số dư cuối.'
+                      : MorningStockScreen.hint,
                   style: AppTypography.bodyMedium.copyWith(
                     fontSize: 12.5,
                     color: AppColors.muted,
@@ -141,6 +183,7 @@ class _MorningStockScreenState extends ConsumerState<MorningStockScreen> {
                     return _StockRow(
                       product: product,
                       controller: _controllers[product.id]!,
+                      sandbox: sandbox,
                     );
                   },
                 ),
@@ -173,7 +216,11 @@ class _MorningStockScreenState extends ConsumerState<MorningStockScreen> {
                                 color: AppColors.onActionOrange,
                               ),
                             )
-                          : const Text(MorningStockScreen.saveLabel),
+                          : Text(
+                              sandbox
+                                  ? 'Xác nhận nhập kho'
+                                  : MorningStockScreen.saveLabel,
+                            ),
                     ),
                   ),
                 ),
@@ -186,14 +233,26 @@ class _MorningStockScreenState extends ConsumerState<MorningStockScreen> {
   }
 }
 
-class _StockRow extends StatelessWidget {
-  const _StockRow({required this.product, required this.controller});
+class _StockRow extends ConsumerWidget {
+  const _StockRow({
+    required this.product,
+    required this.controller,
+    required this.sandbox,
+  });
 
   final Product product;
   final TextEditingController controller;
+  final bool sandbox;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = sandbox
+        ? ref.watch(sandboxStockProvider(product.id)).value
+        : null;
+    final label = state == null
+        ? (sandbox ? 'Chưa đọc được tồn máy chủ' : product.unitLabel)
+        : '${state.balance.tracked ? 'Tồn: ${state.balance.quantity}' : 'Chưa theo dõi tồn'}'
+              '${state.pending == null ? '' : ' · Chờ xác nhận: ${state.pending}'}';
     final art = ProductIllustration.forProduct(
       id: product.id,
       name: product.name,
@@ -234,7 +293,7 @@ class _StockRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    product.unitLabel,
+                    label,
                     style: AppTypography.labelSmall.copyWith(
                       fontSize: 11,
                       color: AppColors.muted,

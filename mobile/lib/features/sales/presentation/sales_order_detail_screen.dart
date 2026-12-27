@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dt13_pos/core/db/db_values.dart';
+import 'package:dt13_pos/features/sync/data/sandbox_sales_providers.dart';
 import 'package:dt13_pos/core/network/network_status_provider.dart';
 import 'package:dt13_pos/core/ports/order_detail_dao.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
@@ -14,6 +15,7 @@ import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/core/widgets/outline_button.dart';
 import 'package:dt13_pos/features/sales/data/cancel_order_provider.dart';
+import 'package:dt13_pos/features/invoice/presentation/sandbox_invoice_status_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/cancel_order_dialog.dart';
 import 'package:dt13_pos/features/sales/presentation/order_detail_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/sync_banner.dart';
@@ -120,6 +122,7 @@ class _SalesOrderDetailScreenState
                         online: ref.watch(networkOnlineProvider).value ?? false,
                         onRetry: _queueRetry,
                         showCancel:
+                            !sandboxSalesRequested &&
                             !cancelledLocally &&
                             value.invoiceStatus == null &&
                             !value.order.isCancelled,
@@ -157,7 +160,7 @@ class _DetailBody extends StatelessWidget {
     final state = order.outboxState;
     final canRetry =
         state == OutboxState.failedRetryable ||
-        state == OutboxState.failedPermanent;
+        (!sandboxSalesRequested && state == OutboxState.failedPermanent);
     final payment = switch (detail.paymentMethod) {
       PaymentMethod.cash => 'Tiền mặt',
       PaymentMethod.bankQr => 'Chuyển khoản',
@@ -269,6 +272,10 @@ class _DetailBody extends StatelessWidget {
     OutboxState.done => 'Đã gửi',
     OutboxState.failedRetryable =>
       'Chưa gửi được. Máy sẽ tự gửi lại khi có mạng.',
+    OutboxState.failedPermanent when sandboxSalesRequested =>
+      errorCode?.startsWith('PENDING_REVIEW:') == true
+          ? 'Đơn chờ đối soát (${errorCode!.split(':').last}). Chưa ghi nhận doanh thu.'
+          : 'Máy chủ từ chối đơn (${errorCode ?? 'REJECTED'}).',
     OutboxState.failedPermanent =>
       'Không gửi được. Bấm Gửi lại hoặc xem mã lỗi.'
           '${errorCode == null || errorCode.isEmpty ? '' : ' ($errorCode)'}',
@@ -278,10 +285,8 @@ class _DetailBody extends StatelessWidget {
 
 /// Khối hóa đơn trên chi tiết đơn. Chỉ hiện dữ liệu đã lưu.
 ///
-/// PR: chờ P2 thêm contract. `openapi.yaml` có `/invoices` và
-/// `/invoices/{invoice_id}`, nhưng không có path hỏi hóa đơn của đơn đang
-/// nằm trên máy. Không gọi path tự đặt, không bịa mã cơ quan thuế.
-class _InvoiceBlock extends StatelessWidget {
+/// Sandbox resolves the accepted server ID; local/fake orders never query it.
+class _InvoiceBlock extends ConsumerWidget {
   const _InvoiceBlock({required this.detail, required this.online});
 
   static const String missingLabel =
@@ -292,7 +297,50 @@ class _InvoiceBlock extends StatelessWidget {
   final bool online;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (sandboxSalesRequested && detail.order.outboxState == OutboxState.done) {
+      final provider = sandboxOrderInvoiceProvider(detail.order.id);
+      final state = ref.watch(provider);
+      return AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Hóa đơn sandbox', style: AppTypography.titleSmall),
+            state.when(
+              loading: () => const Text('Đang đọc trạng thái máy chủ.'),
+              error: (_, _) => OutlineButton(
+                label: 'Chưa đọc được hóa đơn. Thử lại',
+                onPressed: () => ref.invalidate(provider),
+              ),
+              data: (invoice) {
+                final id = invoice?.invoiceId;
+                if (id != null) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(invoice!.code!),
+                      MoneyText(invoice.totalVnd!),
+                      OutlineButton(
+                        label: 'Xem hóa đơn sandbox',
+                        onPressed: () =>
+                            context.push(AppRoutes.invoiceDetailLocation(id)),
+                      ),
+                    ],
+                  );
+                }
+                return Text(switch (invoice?.status) {
+                  'PENDING' || 'PROCESSING' || 'RETRY' => 'Đang chờ phát hành.',
+                  'FAILED' => 'Phát hành thất bại.',
+                  'SUPPRESSED' => 'Yêu cầu phát hành đã dừng.',
+                  'RECONCILIATION_REQUIRED' => 'Kết quả chưa rõ, cần đối soát.',
+                  _ => 'Chưa có yêu cầu phát hành.',
+                });
+              },
+            ),
+          ],
+        ),
+      );
+    }
     final code = detail.invoiceCode;
     final url = detail.lookupUrl;
     final visibleCode = code != null && code.isNotEmpty ? code : null;
@@ -396,20 +444,23 @@ class _CancelBlock extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.cancel_outlined, size: 18, color: AppColors.error),
+              const Icon(
+                Icons.cancel_outlined,
+                size: 18,
+                color: AppColors.error,
+              ),
               const SizedBox(width: 6),
               Text(
                 'Đơn đã hủy',
-                style: AppTypography.titleSmall.copyWith(color: AppColors.error),
+                style: AppTypography.titleSmall.copyWith(
+                  color: AppColors.error,
+                ),
               ),
             ],
           ),
           if (reason != null) ...[
             const SizedBox(height: 4),
-            Text(
-              'Lý do: ${reason.label}',
-              style: AppTypography.bodyLarge,
-            ),
+            Text('Lý do: ${reason.label}', style: AppTypography.bodyLarge),
           ],
           if (note != null && note.isNotEmpty) ...[
             const SizedBox(height: 2),

@@ -12,6 +12,8 @@ import 'package:dt13_pos/features/sales/data/save_order_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/cart_notifier.dart';
 import 'package:dt13_pos/features/sales/presentation/day_stock_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/sales_products_provider.dart';
+import 'package:dt13_pos/features/sync/data/sandbox_sales_providers.dart';
+import 'package:dt13_pos/features/sync/data/sandbox_sales_queue.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -77,28 +79,34 @@ class _CartBarState extends ConsumerState<CartBar> {
             paymentMethod: method,
           );
       // Trừ tồn hôm nay (nếu đã nhập đầu ngày). Không chặn lưu đơn khi lỗi tồn.
-      try {
-        final qty = <String, int>{};
-        for (final line in lines) {
-          qty.update(
-            line.productId,
-            (v) => v + line.quantity,
-            ifAbsent: () => line.quantity,
+      if (!sandboxSalesRequested)
+        try {
+          final qty = <String, int>{};
+          for (final line in lines) {
+            qty.update(
+              line.productId,
+              (v) => v + line.quantity,
+              ifAbsent: () => line.quantity,
+            );
+          }
+          await ref
+              .read(dayStockStoreProvider)
+              .consume(dayKey: ref.read(todayDayKeyProvider), quantities: qty);
+          ref.invalidate(salesProductsProvider);
+        } catch (stockError, stockStack) {
+          AppLogger.e(
+            'Không trừ được tồn sau bán',
+            error: stockError,
+            stackTrace: stockStack,
           );
         }
-        await ref
-            .read(dayStockStoreProvider)
-            .consume(dayKey: ref.read(todayDayKeyProvider), quantities: qty);
-        ref.invalidate(salesProductsProvider);
-      } catch (stockError, stockStack) {
-        AppLogger.e(
-          'Không trừ được tồn sau bán',
-          error: stockError,
-          stackTrace: stockStack,
-        );
-      }
       if (mounted) ref.read(cartProvider.notifier).clear();
-      message = CartBar.savedMessage(saved.tempNumber);
+      message = sandboxSalesRequested
+          ? 'Đã lưu đơn ${saved.tempNumber}, chờ máy chủ xác nhận.'
+          : CartBar.savedMessage(saved.tempNumber);
+    } on SalesDependencyMissing {
+      message =
+          'Sản phẩm chưa được máy chủ xác nhận hoặc phiên sandbox chưa sẵn sàng.';
     } catch (error, stackTrace) {
       AppLogger.e('Không lưu được đơn', error: error, stackTrace: stackTrace);
       message = CartBar.failedMessage;
