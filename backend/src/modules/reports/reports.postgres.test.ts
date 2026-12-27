@@ -257,6 +257,7 @@ test(
       entry_date: day,
       amount_vnd: 1000,
       sector_code: sector,
+      sector_amounts: [{ sector_code: sector, amount_vnd: 1000 }],
       payments: [
         { method: 'CASH', amount_vnd: 500 },
         { method: 'QR_TRANSFER', amount_vnd: 400 },
