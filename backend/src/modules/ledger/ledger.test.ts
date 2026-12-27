@@ -95,6 +95,7 @@ before(async () => {
   await database.transaction(client => client.query(migration));
   await database.transaction(async client => client.query(await readFile(resolve('migrations/proposals/snapshot-list-index.sql'),'utf8')));
   await database.transaction(async client => client.query(await readFile(resolve('migrations/proposals/tax-demo-confirmation.sql'),'utf8')));
+  await database.transaction(async client => client.query(await readFile(resolve('migrations/027_tax_declaration_inputs.sql'),'utf8')));
   await database.transaction(async client => client.query(await readFile(resolve('migrations/proposals/tax-api-audit.sql'),'utf8')));
   app = await createApp(database);
   await app.listen(0, '127.0.0.1');
@@ -1369,7 +1370,7 @@ test('sandbox tax confirmation API checks freshness, stores one demo result and 
     const sheet = Buffer.from(unzipSync(new Uint8Array(xlsx))['xl/worksheets/sheet1.xml']).toString();
     assert.match(sheet, /BẢN NHÁP \/ DRAFT/);
     assert.equal((await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token('another-house', 'ADMIN')}` } })).status, 404);
-    assert.equal((await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token(household, 'OWNER')}` } })).status, 403);
+    assert.equal((await fetch(`${base}/tax/demo/periods/${periodId}/return-draft`, { headers: { authorization: `Bearer ${token(household, 'OWNER')}` } })).status, 200);
     const alerts = await request('/tax/demo/threshold-alerts', { method: 'POST', household, role: 'ADMIN',
       body: { parameter_id: parameterId, tax_year: 2026, threshold_vnd: 100, threshold_ratios_percent: [80, 100] } });
     assert.equal(alerts.status, 201); assert.equal(alerts.body.items.length, 2);

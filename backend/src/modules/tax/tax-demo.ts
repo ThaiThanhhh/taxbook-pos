@@ -289,7 +289,7 @@ export class TaxDemoService {
 
   async readReturnDraft(principal: Principal, periodId: string): Promise<TaxDemoReturnData> {
     assertTaxDemoEnvironment();
-    if (principal.role !== 'ADMIN') throw new ForbiddenException();
+    if (!['OWNER','ACCOUNTANT','ADMIN'].includes(principal.role)) throw new ForbiddenException();
     uuid(periodId, 'period_id');
     const result = await this.database.query<{
       household_id: string; period_id: string; start_date: string; end_date: string;
@@ -304,7 +304,7 @@ export class TaxDemoService {
     if (!result.rows.length) throw new NotFoundException('Confirmed demo draft not found');
     const row = result.rows[0];
     const response = typeof row.response === 'string' ? JSON.parse(row.response) : row.response;
-    const savedResponse = response as { calculation: Record<string, unknown>; draft_input?: TaxDemoReturnData['draft_input'] };
+    const savedResponse = response as { calculation: Record<string, unknown>; draft_input?: TaxDemoReturnData['draft_input']; source?: TaxDemoReturnData['source'] };
     const rawCalculation = savedResponse.calculation;
     const calculation = 'parameter_version' in rawCalculation || 'vat_due_vnd' in rawCalculation || 'pit_due_vnd' in rawCalculation ? {
       ...rawCalculation,
@@ -315,7 +315,7 @@ export class TaxDemoService {
       household_id: row.household_id, period_id: row.period_id, start_date: row.start_date, end_date: row.end_date,
       revenue_vnd: Number(row.revenue_vnd), expense_vnd: Number(row.expense_vnd), entry_count: Number(row.entry_count),
       snapshot_id: row.snapshot_id, parameter_id: row.parameter_id, draft_input: savedResponse.draft_input,
-      parameter_version: row.parameter_version, source_revision: row.source_revision, confirmed_at: row.created_at,
+      parameter_version: row.parameter_version, source_revision: row.source_revision, confirmed_at: row.created_at, source: savedResponse.source,
       calculation: calculation as TaxDemoReturnData['calculation'],
     };
   }

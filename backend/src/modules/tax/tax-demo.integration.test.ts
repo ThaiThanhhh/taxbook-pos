@@ -81,7 +81,7 @@ test('sandbox confirm persists once, exact replay is stable, and a different pay
   assert.equal(exportData.period_id, ids.period);
   assert.equal(exportData.revenue_vnd, 0);
   await assert.rejects(() => service.readReturnDraft({ ...principal, household_id: 'other-house' }, ids.period), /Confirmed demo draft not found/);
-  await assert.rejects(() => service.readReturnDraft({ ...principal, role: 'OWNER' }, ids.period), /Forbidden/);
+  assert.deepEqual(await service.readReturnDraft({ ...principal, role: 'OWNER' }, ids.period), exportData);
   assert.equal((await database.query('SELECT count(*)::int AS n FROM tax_demo_confirmation')).rows[0].n, 1);
   const audit = await database.query<{ action: string; details: { snapshot_id: string } }>(
     "SELECT action,details FROM tax_period_audit WHERE period_id=$1 AND action='DEMO_TAX_CONFIRMED'", [ids.period]);

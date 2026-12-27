@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { jest } from '@jest/globals';
 import { readFile } from 'node:fs/promises';
 import type { INestApplication } from '@nestjs/common';
 import { sign } from 'jsonwebtoken';
 import { createApp } from '../../app';
 import { Database } from '../../common/database';
 import { LedgerService } from '../ledger/ledger.service';
+import { SalesOfflineRoutingService } from '../sales/sales-offline-routing.service';
 import { TaxDemoService } from './tax-demo';
 
 const postgres = process.env.DATABASE_URL ? describe : describe.skip;
@@ -39,14 +41,16 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
   afterAll(async () => { if (app) await app.close(); else await db?.onModuleDestroy(); });
 
   async function call(path: string, role: string | null, home = household, body?: object, key = randomUUID()) {
-    const token = role && sign({ household_id: home, role }, secret, {
-      algorithm: 'HS256', issuer: 'taxbook-pos', audience: 'taxbook-pos-api', expiresIn: '5m',
+    const token = role && sign({ household_id: home, role }, role === 'BAD' ? 'other-key' : secret, {
+      algorithm: 'HS256', issuer: 'taxbook-pos', audience: 'taxbook-pos-api', expiresIn: role === 'EXPIRED' ? -5 : '5m',
+      subject: `qa-${role}-${home}`,
     });
     const response = await fetch(base + path, { method: body ? 'POST' : 'GET', headers: {
       ...(token ? { authorization: 'Bearer ' + token } : {}),
       ...(body ? { 'content-type': 'application/json', 'idempotency-key': key } : {}),
     }, body: body ? JSON.stringify(body) : undefined });
-    return { status: response.status, body: await response.json() };
+    const mime = response.headers.get('content-type') ?? '';
+    return { status: response.status, body: mime.includes('application/json') ? await response.json() : Buffer.from(await response.arrayBuffer()) };
   }
 
   test('OWNER preview calculates from the household Ledger, rejects client totals and tracks revision on retry', async () => {
@@ -96,5 +100,161 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
     })]);
     expect((await call('/reminders', 'OWNER', 'other-ba-household')).body).toEqual({ items: [] });
     expect((await call('/reminders', null)).status).toBe(401);
+  });
+
+  const method = { pit_method: 'RATIO' };
+  async function quarter(home: string, number: number) {
+    const start = `2026-${String(number * 3 - 2).padStart(2, '0')}-01`;
+    const end = new Date(Date.UTC(2026, number * 3, 0)).toISOString().slice(0, 10);
+    const result = await call('/tax/periods', 'ACCOUNTANT', home, { label: `2026-Q${number}`, start_date: start, end_date: end });
+    expect(result.status).toBe(201);
+    return result.body.id as string;
+  }
+  const route = (id: string, op: 'calculate' | 'confirm') => `/tax/demo/periods/${id}/${op}`;
+
+  test('TV-17 posts Sales through HTTP, freezes Q3 and deducts only its declared amount in Q4', async () => {
+    const home = 'tv17-' + randomUUID();
+    const q3 = await quarter(home, 3);
+    const q4 = await quarter(home, 4);
+    await db.query(`INSERT INTO sales_accounting_config (household_id,sector_code,time_zone)
+      VALUES ($1,'GOODS_DISTRIBUTION','Asia/Ho_Chi_Minh')`, [home]);
+    process.env.SALES_POSTING_V2 = 'true';
+    const fields = [{ sector_code: 'GOODS_DISTRIBUTION', price_vnd: 300_000_000 },
+      { sector_code: 'SERVICE', price_vnd: 100_000_000 }];
+    const products = await Promise.all(fields.map(async field => {
+      const response = await call('/products', 'OWNER', home, { ...field, name: field.sector_code, unit: 'item' });
+      expect(response.status).toBe(201);
+      return { ...field, id: response.body.id };
+    }));
+    const post = async (month: string) => {
+      const routing = app.get(SalesOfflineRoutingService);
+      const decide = routing.decide.bind(routing);
+      // Advance the receipt clock between quarters while keeping real HTTP,
+      // posting, time assessment and PostgreSQL transactions.
+      const clock = jest.spyOn(routing, 'decide').mockImplementation((h, d, sale) =>
+        decide(h, d, sale, new Date(`2026-${month}-15T04:01:00Z`)));
+      try {
+        const response = await call('/sync/sales', 'OWNER', home, { device_id: randomUUID(), sales: [{
+        posting_version: 2, client_op_id: randomUUID(), local_seq: 1, client_created_at: `2026-${month}-15T04:00:00Z`,
+        items: products.map(product => ({ product_id: product.id, product_version: 1, qty: 1, unit_price_vnd: product.price_vnd })),
+        payments: [{ method: 'CASH', amount_vnd: 400_000_000 }],
+      }] });
+        expect(response).toMatchObject({ status: 200, body: { results: [expect.objectContaining({ status: 'SYNCED' })] } });
+      } finally {
+        clock.mockRestore();
+      }
+    };
+    await post('01'); await post('04'); await post('07');
+    const preview3 = await call(route(q3, 'calculate'), 'ACCOUNTANT', home, method);
+    expect(preview3).toMatchObject({ status: 200, body: { official: false, calculation: {
+      vat_due_vnd: 24_000_000, pit_due_vnd: 1_750_000,
+      activity_lines: expect.arrayContaining([
+        expect.objectContaining({ industry_group: 'GOODS_DISTRIBUTION', revenue_ytd_vnd: 900_000_000 }),
+        expect.objectContaining({ industry_group: 'SERVICE', revenue_ytd_vnd: 300_000_000 }),
+      ]),
+    } } });
+    expect(await call(route(q4, 'calculate'), 'OWNER', home, method)).toMatchObject({ status: 409,
+      body: { error: { code: 'TAX_INPUT_UNAVAILABLE', details: [{ period_label: '2026-Q3' }] } } });
+    for (const role of [null, 'BAD', 'EXPIRED', 'STAFF']) {
+      expect((await call(route(q3, 'confirm'), role, home, method)).status).toBe(role === 'STAFF' ? 403 : 401);
+    }
+    expect((await call(route(q3, 'confirm'), 'ACCOUNTANT', 'other-' + home, method)).status).toBe(404);
+    const draft = await call(`/tax/periods/${q3}/return-draft?format=pdf&pit_method=RATIO`, 'ACCOUNTANT', home);
+    expect(draft.status).toBe(200);
+    expect(draft.body.subarray(0, 4).toString()).toBe('%PDF');
+    const closeKey = randomUUID();
+    expect(await call(route(q3, 'confirm'), 'ACCOUNTANT', home, { ...method, source_revision: '0' })).toMatchObject({
+      status: 409, body: { error: { code: 'SNAPSHOT_STALE' } },
+    });
+    const closeBody = { ...method, source_revision: preview3.body.source_revision };
+    const [close, replay] = await Promise.all(['ACCOUNTANT','ACCOUNTANT'].map(role => call(route(q3, 'confirm'), role, home, closeBody, closeKey)));
+    expect(close).toMatchObject({ status: 200, body: { status: 'DEMO_CONFIRMED', confirmed_by: `qa-ACCOUNTANT-${home}`, official: false } });
+    expect(replay).toEqual(close);
+    await post('10');
+    expect(await call(route(q3, 'confirm'), 'ACCOUNTANT', home, closeBody, closeKey)).toEqual(close);
+    const frozen = await call(`/tax/periods/${q3}`, 'OWNER', home);
+    expect(frozen).toMatchObject({ status: 200, body: { confirmation_status: 'DEMO_CONFIRMED', official: false,
+      ytd_revenue_vnd: 1_200_000_000, vat_vnd: 24_000_000, pit_vnd: 1_750_000 } });
+    expect((await call(route(q3, 'calculate'), 'OWNER', home, method)).status).toBe(409);
+    expect(await call(route(q4, 'calculate'), 'OWNER', home, method)).toMatchObject({ status: 200, body: { calculation: {
+      previously_declared_vat_vnd: 24_000_000, previously_declared_pit_vnd: 1_750_000, vat_due_vnd: 8_000_000, pit_due_vnd: 3_500_000,
+    } } });
+    const xlsx = await call(`/tax/periods/${q3}/return-draft?format=xlsx`, 'OWNER', home);
+    expect(xlsx.status).toBe(200);
+    expect(xlsx.body.subarray(0, 2).toString()).toBe('PK');
+    expect((await call(`/tax/periods/${q3}/return-draft`, 'ACCOUNTANT', 'other-' + home)).status).toBe(404);
+  });
+
+  test('imports historical declarations once, secures overlap and retains negative tax due', async () => {
+    const home = 'history-' + randomUUID();
+    const id = await quarter(home, 4);
+    const url = '/tax/demo/prior-declarations';
+    const input = { tax_year: 2026, period_number: 3, filing_period: 'QUARTER',
+      revenue_by_sector: { GOODS_DISTRIBUTION: 1_200_000_000 }, eligible_expense_vnd: 0,
+      vat_declared_vnd: 25_000_000, pit_declared_vnd: 2_000_000, declaration_reference: 'sandbox-fixture' };
+    const key = randomUUID();
+    const [saved, repeated] = await Promise.all(['OWNER','OWNER'].map(role => call(url, role, home, input, key)));
+    expect(saved).toMatchObject({ status: 201, body: { period_label: '2026-Q3', official: false } });
+    expect(repeated).toEqual(saved);
+    expect((await call(url, 'OWNER', home, input)).status).toBe(409);
+    expect((await call(url, 'OWNER', home, { ...input, filing_period: 'MONTH', period_number: 8 })).status).toBe(409);
+    expect((await call(url, 'ACCOUNTANT', home, { ...input, period_number: 2, pit_declared_vnd: undefined })).status).toBe(422);
+    const other = 'other-' + home;
+    expect((await call(url, 'ACCOUNTANT', other, { ...input, vat_declared_vnd: 0, pit_declared_vnd: 0 })).status).toBe(201);
+    expect(await call(route(id, 'calculate'), 'OWNER', home, method)).toMatchObject({ status: 200, body: { calculation: {
+      revenue_ytd_vnd: 1_200_000_000, previously_declared_vat_vnd: 25_000_000, vat_due_vnd: -13_000_000, pit_due_vnd: -1_000_000,
+    } } });
+    expect((await call(`/tax/periods/${id}`, 'OWNER', home)).body).toMatchObject({ ytd_revenue_vnd: 1_200_000_000 });
+    expect((await call(route(id, 'calculate'), 'OWNER', other, method)).status).toBe(404);
+  });
+
+  test('M-52 and OCR retain supporting evidence and INCOME previews and confirms excluded expenses', async () => {
+    const home = 'expense-' + randomUUID();
+    const id = await quarter(home, 4);
+    const income = { pit_method: 'INCOME' };
+    const expense = { date: '2026-10-15', amount_vnd: 6_000_000, category: 'QA' };
+    const details = { business_related: true, document_type: 'INVOICE', document_number: 'QA-001', expense_kind: 'ORDINARY' };
+    await app.get(LedgerService).recordSale(home, { sale_id: randomUUID(), entry_date: expense.date, amount_vnd: 1_200_000_000,
+      sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 1_200_000_000 }] });
+    expect(await call(route(id, 'calculate'), 'OWNER', home, income)).toMatchObject({ status: 200,
+      body: { expense_review: { warnings: ['NO_RECORDED_EXPENSES'] } } });
+    expect((await call('/expenses', 'ACCOUNTANT', home, { ...expense, payment_method: 'BANK_TRANSFER', tax_details: details })).status).toBe(201);
+    expect((await call('/expenses', 'OWNER', home, { ...expense, payment_method: 'CASH', tax_details: details })).status).toBe(201);
+    expect((await call('/expenses', 'OWNER', home, expense)).status).toBe(201);
+    for (const tax_details of [{ ...details, business_related: false }, { ...details, document_type: 'NONE' },
+      ...['OWNER_MEMBER_SALARY','FINE','PERSONAL'].map(expense_kind => ({ ...details, expense_kind }))]) {
+      expect((await call('/expenses', 'OWNER', home, { ...expense, amount_vnd: 100, payment_method: 'BANK_TRANSFER', tax_details })).status).toBe(201);
+    }
+    const ocr = await call('/expenses', 'OWNER', home, { ...expense, source: 'OCR', image_url: 'sandbox-proof.png' });
+    const ocrPath = `/expenses/${ocr.body.id}/confirm`;
+    const ocrBody = { payment_method: 'BANK_TRANSFER', tax_details: details };
+    const ocrKey = randomUUID();
+    const confirmation = await call(ocrPath, 'ACCOUNTANT', home, ocrBody, ocrKey);
+    expect(confirmation).toMatchObject({ status: 200, body: { confirmed: true, tax_declared_by: `qa-ACCOUNTANT-${home}` } });
+    expect(await call(ocrPath, 'ACCOUNTANT', home, ocrBody, ocrKey)).toEqual(confirmation);
+    expect(await call(route(id, 'calculate'), 'OWNER', home, income)).toMatchObject({ status: 200, body: {
+      calculation: { eligible_expense_ytd_vnd: 12_000_000 },
+      expense_review: { needs_information_count: 1, excluded_expense_total_vnd: 12_000_500, excluded_expenses: expect.arrayContaining(
+        ['CASH_AT_OR_ABOVE_NON_CASH_THRESHOLD','NEEDS_INFORMATION','NOT_BUSINESS_RELATED','MISSING_DOCUMENTATION',
+          'OWNER_MEMBER_SALARY','FINE','PERSONAL'].map(reason => expect.objectContaining({ reason }))) },
+    } });
+    expect(await call(route(id, 'confirm'), 'OWNER', home, income)).toMatchObject({ status: 409,
+      body: { error: { code: 'TAX_EXPENSE_REVIEW_REQUIRED' } } });
+    expect((await db.query('SELECT id FROM tax_demo_confirmation WHERE household_id=$1', [home])).rows).toEqual([]);
+    const key = randomUUID();
+    await db.query(`ALTER TABLE tax_period_audit ADD CONSTRAINT ba_round2_test_reject_confirm
+      CHECK (household_id <> '${home}' OR action <> 'DEMO_TAX_CONFIRMED')`);
+    try {
+      expect((await call(route(id, 'confirm'), 'OWNER', home, { ...income, accept_excluded_expenses: true }, key)).status).toBe(500);
+      expect((await db.query('SELECT id FROM tax_demo_confirmation WHERE household_id=$1', [home])).rows).toEqual([]);
+      expect((await db.query('SELECT id FROM tax_draft_snapshot WHERE household_id=$1', [home])).rows).toEqual([]);
+    } finally {
+      await db.query('ALTER TABLE tax_period_audit DROP CONSTRAINT ba_round2_test_reject_confirm');
+    }
+    const accepted = await call(route(id, 'confirm'), 'OWNER', home, { ...income, accept_excluded_expenses: true }, key);
+    expect(accepted).toMatchObject({ status: 200, body: { official: false, calculation: { eligible_expense_ytd_vnd: 12_000_000 } } });
+    const audit = await call(`/tax/periods/${id}/audit`, 'ACCOUNTANT', home);
+    expect(audit.body.items).toEqual(expect.arrayContaining([expect.objectContaining({ action: 'DEMO_TAX_CONFIRMED',
+      details: expect.objectContaining({ accepted_expense_exclusions: true, needs_information_count: 1 }) })]));
   });
 });

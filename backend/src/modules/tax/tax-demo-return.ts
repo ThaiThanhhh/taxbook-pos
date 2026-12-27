@@ -16,6 +16,7 @@ export interface TaxDemoReturnData {
   snapshot_id?: string;
   parameter_id?: string;
   confirmed_at: string;
+  source?: 'POSTED_LEDGER';
   calculation: { vat_vnd: number | null; pit_vnd: number | null; total_tax_vnd?: number | null; [key: string]: unknown };
   draft_input?: {
     pit_method?: string;
@@ -51,7 +52,7 @@ interface DraftTaxConfig {
 }
 
 function loadDraftTaxConfig(): DraftTaxConfig {
-  const path = resolve(__dirname, '../../../../tax/tax-params.v1.json');
+  const path = resolve('../tax/tax-params.v1.json');
   const config = JSON.parse(readFileSync(path, 'utf8')) as DraftTaxConfig;
   if (config.schema_version !== 2 || config.version !== '2026.2-draft' || config.status !== 'DRAFT_UNVERIFIED') {
     throw new Error(`Tax draft export requires BA schema v2 / 2026.2-draft in ${path}`);
@@ -204,7 +205,7 @@ export function buildTaxDemoXlsx(data: TaxDemoReturnData): Buffer {
 
 export async function buildTaxDemoPdf(data: TaxDemoReturnData): Promise<Buffer> {
   const document = new PDFDocument({ size: 'A4', margin: 44, info: { Title: 'BẢN NHÁP - DRAFT, not an official tax return', Subject: 'Synthetic tax sandbox output' } });
-  document.font(resolve(__dirname, '../../../assets/fonts/BeVietnamPro-Regular.ttf'));
+  document.font(resolve('assets/fonts/BeVietnamPro-Regular.ttf'));
   const chunks: Buffer[] = [];
   const complete = new Promise<Buffer>((resolve, reject) => {
     document.on('data', chunk => chunks.push(Buffer.from(chunk)));
@@ -236,7 +237,10 @@ export async function buildTaxDemoPdf(data: TaxDemoReturnData): Promise<Buffer> 
   if (!expenses.length) document.fontSize(9).text('Không có chi phí trong dữ liệu dự thảo.');
   const excluded = new Map(activityExcluded(data.calculation));
   for (const expense of expenses) document.fontSize(8).text(`${String(expense.id)} | ${String(expense.activity_code ?? 'CHƯA GÁN NGÀNH')} | ${formatVnd(Number(expense.amount_vnd ?? 0))} | ${excluded.get(String(expense.id)) ?? String(expense.status ?? 'DRAFT')}`);
-  document.moveDown().fontSize(8).fillColor('#555555').text(`Dữ liệu chi tiết do client cung cấp trong sandbox; tổng doanh thu kỳ đã đối chiếu với snapshot. Tạo lúc ${data.confirmed_at}.`);
+  const provenance = data.source === 'POSTED_LEDGER'
+    ? 'Số liệu tổng hợp từ sổ và kỳ đã khai trong sandbox.'
+    : 'Dữ liệu chi tiết do client cung cấp trong sandbox; tổng doanh thu kỳ đã đối chiếu với snapshot.';
+  document.moveDown().fontSize(8).fillColor('#555555').text(`${provenance} ${data.confirmed_at ? 'Chốt lúc ' + data.confirmed_at + '.' : 'Bản xem trước chưa chốt.'}`);
   document.end();
   return complete;
 }

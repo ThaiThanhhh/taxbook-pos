@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { Allow, ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { Allow, ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 
 export class TaxDemoParameterDto {
   @IsString() version!: string;
@@ -154,4 +154,21 @@ export class TaxPeriodPreviewDto {
   @IsOptional() @IsUUID() snapshot_id?: string;
   @IsOptional() @IsUUID() parameter_id?: string;
   @IsOptional() @ValidateNested() @Type(() => TaxEngineV2InputDto) calculation_input?: TaxEngineV2InputDto;
+}
+
+export class TaxSandboxConfirmationDto extends TaxPeriodPreviewDto {
+  @IsOptional() @IsBoolean() accept_excluded_expenses?: boolean;
+  @IsOptional() @Matches(/^\d{1,19}$/) source_revision?: string;
+}
+
+export class TaxPriorDeclarationDto {
+  @IsInt() @Min(2000) @Max(2100) tax_year!: number;
+  @IsIn(['MONTH','QUARTER','YEAR']) filing_period!: 'MONTH' | 'QUARTER' | 'YEAR';
+  @IsInt() @Min(1) @Max(12) period_number!: number;
+  @IsObject() revenue_by_sector!: Record<string, number>;
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) eligible_expense_vnd!: number;
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) vat_declared_vnd!: number;
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) pit_declared_vnd!: number;
+  @IsOptional() @IsString() @MaxLength(200) declaration_reference?: string;
+  @IsOptional() @IsString() @MaxLength(2000) declaration_image_url?: string;
 }

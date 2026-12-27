@@ -6,7 +6,7 @@ import { CurrentUser, LedgerAuthGuard } from '../../common/http';
 import type { Principal } from '../../common/http';
 import { IsDateString, IsOptional, Matches } from 'class-validator';
 import { assertTaxDemoEnvironment, TaxDemoService, taxDemoReadVersion } from './tax-demo';
-import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoConfiguredReminderDto, TaxDemoConfiguredThresholdAlertsDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoReminderScheduleDto, TaxDemoThresholdAlertsDto, TaxDemoThresholdDto, TaxParameterAdminDto, TaxPeriodCalculateDto, TaxPeriodCreateDto, TaxPeriodPinParameterDto, TaxPeriodPreviewDto } from './tax-demo.dto';
+import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoConfiguredReminderDto, TaxDemoConfiguredThresholdAlertsDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoReminderScheduleDto, TaxDemoThresholdAlertsDto, TaxDemoThresholdDto, TaxParameterAdminDto, TaxPeriodCreateDto, TaxPeriodPinParameterDto, TaxPeriodPreviewDto, TaxPriorDeclarationDto, TaxSandboxConfirmationDto } from './tax-demo.dto';
 import { TaxParameterAdminService } from './tax-parameter-admin.service';
 import { calculateDraftTaxV2 } from './tax-engine-v2';
 import { buildTaxDemoCsv, buildTaxDemoPdf, buildTaxDemoXlsx } from './tax-demo-return';
@@ -30,6 +30,11 @@ export class TaxController {
     @Headers('idempotency-key') key: string) {
     if (!key) throw new BadRequestException('Idempotency-Key is required');
     return this.periodsService.create(user.household_id, user.role, body, key);
+  }
+  @Post('demo/prior-declarations')
+  importPrior(@CurrentUser() user: Principal, @Body() body: TaxPriorDeclarationDto, @Headers('idempotency-key') key: string) {
+    assertTaxDemoEnvironment();
+    return this.periodsService.importPrior(user, body, key ?? '');
   }
   @Get('periods/:period_id')
   period(@CurrentUser() user: Principal, @Param('period_id') periodId: string) {
@@ -74,7 +79,7 @@ export class TaxController {
     @Headers('idempotency-key') key: string) {
     assertTaxDemoEnvironment();
     if (body.pit_method) {
-      if (user.role !== 'OWNER' && user.role !== 'ADMIN') throw new ForbiddenException();
+      if (user.role !== 'OWNER' && user.role !== 'ACCOUNTANT' && user.role !== 'ADMIN') throw new ForbiddenException();
       if (body.parameter_id !== undefined || body.snapshot_id !== undefined || body.calculation_input !== undefined) {
         throw new BadRequestException('Ledger-backed calculations only accept pit_method');
       }
@@ -111,10 +116,17 @@ export class TaxController {
   @Post('demo/periods/:period_id/confirm')
   @HttpCode(200)
   async confirmV2Draft(@CurrentUser() user: Principal, @Param('period_id') periodId: string,
-    @Body() body: TaxPeriodCalculateDto, @Headers('idempotency-key') key: string) {
+    @Body() body: TaxSandboxConfirmationDto, @Headers('idempotency-key') key: string) {
     assertTaxDemoEnvironment();
+    if (body.pit_method) {
+      if (body.parameter_id !== undefined || body.snapshot_id !== undefined || body.calculation_input !== undefined) {
+        throw new BadRequestException('Ledger-backed confirmation only accepts pit_method, accept_excluded_expenses and source_revision');
+      }
+      return this.periodsService.confirmFromLedger(user, periodId, body.pit_method, body.accept_excluded_expenses ?? false, key ?? '', body.source_revision);
+    }
     if (user.role !== 'ADMIN') throw new ForbiddenException();
     if (!key) throw new BadRequestException('Idempotency-Key is required');
+    if (!body.snapshot_id || !body.parameter_id || !body.calculation_input) throw new BadRequestException('Incomplete admin calculation inputs');
     const [period, snapshot, parameter] = await Promise.all([
       this.periodsService.get(user.household_id, periodId),
       this.periodsService.readSnapshot(user.household_id, body.snapshot_id),
@@ -171,8 +183,13 @@ export class TaxController {
 
   @Get('demo/periods/:period_id/return-draft')
   async downloadDemoReturn(@CurrentUser() user: Principal, @Param('period_id') periodId: string,
-    @Query('format') format = 'pdf') {
-    const data = await this.demo.readReturnDraft(user, periodId);
+    @Query('format') format = 'pdf', @Query('pit_method') method?: string) {
+    assertTaxDemoEnvironment();
+    if (method !== undefined && method !== 'RATIO' && method !== 'INCOME') throw new BadRequestException('Unknown pit_method');
+    const data = await this.demo.readReturnDraft(user, periodId).catch(error => {
+      if (!(error instanceof NotFoundException) || !method) throw error;
+      return this.periodsService.exportLedgerDraft(user, periodId, method);
+    });
     if (format === 'pdf') {
       return new StreamableFile(await buildTaxDemoPdf(data), {
         type: 'application/pdf', disposition: `attachment; filename="tax-return-demo-${periodId}.pdf"`,
@@ -194,8 +211,8 @@ export class TaxController {
 
   @Get('periods/:period_id/return-draft')
   downloadPeriodReturn(@CurrentUser() user: Principal, @Param('period_id') periodId: string,
-    @Query('format') format = 'pdf') {
-    return this.downloadDemoReturn(user, periodId, format);
+    @Query('format') format = 'pdf', @Query('pit_method') method?: string) {
+    return this.downloadDemoReturn(user, periodId, format, method);
   }
 
   @Post('demo/threshold-preview')

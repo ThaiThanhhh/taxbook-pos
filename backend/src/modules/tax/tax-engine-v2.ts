@@ -26,6 +26,7 @@ export interface TaxEngineV2Input {
   pit_method: PitMethod;
   ytd_revenue_by_activity: Readonly<Record<string, number>>;
   ytd_eligible_expense_by_activity: Readonly<Record<string, number>>;
+  unallocated_eligible_expense_ytd_vnd?: number;
   opening_loss_carryforward_by_activity?: Readonly<Record<string, number>>;
   period_revenue_events: readonly RevenueEvent[];
   period_expenses: readonly ExpenseEvent[];
@@ -52,6 +53,7 @@ export interface TaxEngineV2Result {
   pit_method: PitMethod | 'NONE';
   revenue_ytd_vnd: number;
   eligible_expense_ytd_vnd: number;
+  unallocated_eligible_expense_ytd_vnd?: number;
   vat_ytd_vnd: number | null;
   pit_ytd_vnd: number;
   previously_declared_vat_vnd: number;
@@ -164,8 +166,8 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
     throw new Error('Tax Engine v2 fixture must remain DRAFT_UNVERIFIED');
   }
   validatePeriod(parameter, input.as_of);
-  const declaredVat = amount(input.previously_declared_vat_vnd, 'previously_declared_vat_vnd');
-  const declaredPit = amount(input.previously_declared_pit_vnd, 'previously_declared_pit_vnd');
+  const declaredVat = amount(input.previously_declared_vat_vnd, 'previously_declared_vat_vnd', true);
+  const declaredPit = amount(input.previously_declared_pit_vnd, 'previously_declared_pit_vnd', true);
   const revenueByGroup = newMap();
   const periodRevenueByGroup = newMap();
   const grossWeights = newMap();
@@ -235,7 +237,8 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
   for (const group of INDUSTRY_GROUPS) add(eligibleYtdExpense, group, expenseResult.totalByGroup[group]);
 
   const totalRevenue = INDUSTRY_GROUPS.reduce((sum, group) => sum + revenueByGroup[group], 0n);
-  const totalExpense = INDUSTRY_GROUPS.reduce((sum, group) => sum + eligibleYtdExpense[group], 0n);
+  const unallocatedEligibleExpense = amount(input.unallocated_eligible_expense_ytd_vnd ?? 0, 'unallocated eligible expense');
+  const totalExpense = INDUSTRY_GROUPS.reduce((sum, group) => sum + eligibleYtdExpense[group], unallocatedEligibleExpense);
   const bracket = bracketFor(parameter, totalRevenue);
   const bracketCode = String(bracket.code);
   const vatFormula = bracket.vat_formula as Record<string, unknown>;
@@ -327,9 +330,10 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
     bracket_code: bracketCode, pit_method: pitMethod,
     revenue_ytd_vnd: output(totalRevenue, 'YTD revenue', true),
     eligible_expense_ytd_vnd: output(totalExpense, 'YTD eligible expense'),
+    ...(unallocatedEligibleExpense ? { unallocated_eligible_expense_ytd_vnd: output(unallocatedEligibleExpense, 'household eligible expense') } : {}),
     vat_ytd_vnd: vatTotal, pit_ytd_vnd: output(pitTotal, 'PIT total', true),
-    previously_declared_vat_vnd: output(declaredVat, 'previously declared VAT'),
-    previously_declared_pit_vnd: output(declaredPit, 'previously declared PIT'),
+    previously_declared_vat_vnd: output(declaredVat, 'previously declared VAT', true),
+    previously_declared_pit_vnd: output(declaredPit, 'previously declared PIT', true),
     vat_due_vnd: vatDue, pit_due_vnd: pitDue, activity_lines: lines,
     vat_unspecified_groups: vatUnspecified, excluded_expense_ids: expenseResult.excluded, assumptions,
   };
