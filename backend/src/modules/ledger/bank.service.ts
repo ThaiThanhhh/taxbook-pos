@@ -67,12 +67,12 @@ export class BankService {
           WHERE other.household_id=l.household_id AND other.amount_vnd=l.amount_vnd
             AND other.txn_date BETWEEN l.entry_date-1 AND l.entry_date+1
             AND other.id<>b.id AND other.matched_ledger_id IS NULL
-            AND ((competing.ref IS NULL AND other.txn_date=l.entry_date) OR NULLIF(competing.ref,'')=l.ref_id)
+            AND (competing.ref IS NULL OR NULLIF(competing.ref,'')=l.ref_id)
         )) THEN min(l.id::text) END
         FROM ledger_entry l
         WHERE l.household_id=b.household_id AND l.type='BANK' AND l.amount_vnd=b.amount_vnd
           AND l.entry_date BETWEEN b.txn_date-1 AND b.txn_date+1
-          AND ((statement.ref IS NULL AND l.entry_date=b.txn_date) OR NULLIF(statement.ref,'')=l.ref_id)
+          AND (statement.ref IS NULL OR NULLIF(statement.ref,'')=l.ref_id)
           AND NOT EXISTS (SELECT 1 FROM bank_statement_line used
             WHERE used.household_id=b.household_id AND used.matched_ledger_id=l.id)
       ) END AS suggested_ledger_id

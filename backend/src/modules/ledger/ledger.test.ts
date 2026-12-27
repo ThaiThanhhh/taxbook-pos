@@ -584,7 +584,12 @@ test('CSV suggestions use explicit references without guessing from descriptions
   const entries = (await request('/ledger?type=BANK', { household })).body.items;
   const payment = (ref: string, amount: number) => entries.find((entry: any) => entry.ref_id === ref && entry.amount_vnd === amount).id;
   const reversal = entries.find((entry: any) => entry.ref_type === 'SALE_REVERSAL');
-  for (const [ref, amount] of [[randomUUID(), 620], [randomUUID(), 630], [randomUUID(), 640]] as const) await post(ref, amount);
+  const late = randomUUID();
+  for (const [ref, amount] of [[late, 620], [randomUUID(), 630], [randomUUID(), 640]] as const) await post(ref, amount);
+  await post(randomUUID(), 700);
+  await ledger.recordSale(household, { sale_id: randomUUID(), entry_date: '2026-10-22', amount_vnd: 700,
+    sector_code: 'SERVICE', payments: [{ method: 'QR_TRANSFER', amount_vnd: 700 }] });
+  const lateEntry = (await request('/ledger?type=BANK', { household })).body.items.find((entry: any) => entry.ref_id === late);
   const duplicate = randomUUID();
   await ledger.recordSale(household, { sale_id: duplicate, entry_date: day, amount_vnd: 1_600, sector_code: 'SERVICE',
     sector_amounts: [{ sector_code: 'SERVICE', amount_vnd: 1_600 }],
@@ -594,7 +599,8 @@ test('CSV suggestions use explicit references without guessing from descriptions
     [day, 900, `CK cua hang REF:${equal}`, payment(equal, 900)],
     ['2026-10-21', -250, `Hoan tien REF:${refund}`, payment(refund, -250)],
     [day, -500, `Dao giao dich REF:${reversal.ref_id}`, reversal.id],
-    ['2026-10-21', 620, 'CK cua hang TXN:78469', null],
+    ['2026-10-21', 620, 'CK cua hang TXN:78469', lateEntry.id],
+    ['2026-10-21', 700, 'CK hai phieu cung so tien', null],
     [day, 630, `CK cua hang REF:${randomUUID()}`, null],
     [day, 640, 'CK cua hang REF:broken', null],
     [day, 800, `Hai but toan cung tham chieu REF:${duplicate}`, null],

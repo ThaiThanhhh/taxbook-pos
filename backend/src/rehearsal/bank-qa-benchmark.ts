@@ -20,6 +20,7 @@ const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
 async function main() {
   const directory = process.argv[2];
   if (!directory) throw new Error('Pass the output directory of the QA seed generator');
+  const shiftDates = process.argv[3] === '--shift-one-day';
   const [salesFile, bankFile] = await Promise.all(['giao_dich.csv', 'sao_ke.csv'].map(file => readFile(join(directory, file))));
   const sales: Sale[] = parse(salesFile, { bom: true, columns: true });
   const statement: Statement[] = parse(bankFile, { bom: true, columns: true });
@@ -28,7 +29,9 @@ async function main() {
   assert.ok(statement.length > 0 && positives.length > 0);
   const answerIds = new Set<string>();
   const households = new Map<string, Statement[]>();
-  for (const line of statement) {
+  const delayed = new Set<Statement>();
+  for (const [index, line] of statement.entries()) {
+    if (shiftDates && index % 5 === 0) delayed.add(line);
     if (line.giao_dich_id_khop) {
       const sale = byId.get(line.giao_dich_id_khop);
       assert.ok(sale && sale.ho_id === line.ho_id && sale.tong_tien === line.so_tien);
@@ -63,7 +66,7 @@ async function main() {
       // Input retains the original description and every row, including noise.
       // The answer column is only used after collecting the actual suggestions.
       const csv = ['txn_date,amount_vnd,description', ...rows.map(line =>
-        [accountingDate(line.ngay_gio_utc), line.so_tien, quote(line.noi_dung)].join(','))].join('\n');
+        [accountingDate(delayed.has(line) ? new Date(Date.parse(line.ngay_gio_utc) + 86_400_000).toISOString() : line.ngay_gio_utc), line.so_tien, quote(line.noi_dung)].join(','))].join('\n');
       const imported = await bank.import(household, csv);
       assert.equal(imported.imported, rows.length);
       autoMatched += imported.auto_matched;
@@ -89,7 +92,7 @@ async function main() {
     assert.equal(truePositive + falsePositive + manual, statement.length);
     const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
     console.log(JSON.stringify({ households: households.size, sales: sales.length, total_rows: statement.length,
-      answer_positive: answerIds.size, answer_unmatched: statement.length - answerIds.size,
+      shifted_one_day: delayed.size, answer_positive: answerIds.size, answer_unmatched: statement.length - answerIds.size,
       true_positive: truePositive, false_positive: falsePositive, manual_rows: manual, auto_confirmed: autoMatched,
       precision: truePositive + falsePositive ? truePositive / (truePositive + falsePositive) : null,
       recall: truePositive / answerIds.size, correct_over_all_rows: truePositive / statement.length,
