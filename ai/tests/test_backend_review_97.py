@@ -453,7 +453,8 @@ NEXT_Q1 = period("N1", "2027-Q1", "2027-01-01", "2027-03-31", 0, vat=2027, pit=0
     ([JAN, DEC], "Thuế quý 4 bao nhiêu?", "Chưa có kỳ thuế cho quý 4/2026"),            # không lấy một tháng thay cho cả quý
     ([YEAR, Q4, DEC_EMPTY], "Thuế tạm tính kỳ này là bao nhiêu?", "Kỳ 2026-Q4 (đang mở): thuế tạm tính 404 ₫"),
     ([YEAR, Q4, DEC_EMPTY], "Thuế tháng 12 bao nhiêu?", "Kỳ 2026-12 chưa được tính thuế"),
-    ([JAN, NEXT_Q1], "Thuế tạm tính kỳ này là bao nhiêu?", "Kỳ 2026-01 (đang mở): thuế tạm tính 101 ₫"),  # kỳ chưa bắt đầu thì bỏ qua
+    ([JAN, NEXT_Q1], "Thuế tạm tính kỳ này là bao nhiêu?",  # kỳ chưa bắt đầu thì bỏ qua
+     "Chưa có kỳ thuế cho hôm nay, đây là kỳ gần nhất đã kết thúc. Kỳ 2026-01 (đang mở): thuế tạm tính 101 ₫"),
     ([NEXT_Q1], "Thuế tạm tính kỳ này là bao nhiêu?", "Chưa có kỳ thuế nào")])
 @pytest.mark.parametrize("order", [1, -1])  # không phụ thuộc thứ tự backend trả về
 def test_ky_thue_chong_nhau(monkeypatch, periods, question, expected, order):
@@ -511,3 +512,89 @@ def test_nhac_han_chua_ro_chinh_thuc_thi_co_nhan_nhap(monkeypatch):  # app khôn
     fake_backend(monkeypatch, {"/reminders": {"items": [item]}})
     body = ask("Hạn nộp thuế là khi nào?").json()
     assert body["tax_unverified"] is True and "DRAFT_UNVERIFIED" in body["answer"]
+
+
+# 14. Hỏi đích danh tháng/quý/năm thì kỳ trả lời phải có đúng ngày đầu và ngày cuối đó
+NOV = period("M11", "2026-11", "2026-11-01", "2026-11-30", 0, vat=1111, pit=0)
+Q3 = period("Q3", "2026-Q3", "2026-07-01", "2026-09-30", 0, vat=303, pit=0)
+YEAR_DONE = {**YEAR, "vat_vnd": 2026, "pit_vnd": 0}
+ALL_PERIODS = [YEAR_DONE, Q3, Q4, NOV, DEC]
+
+
+@pytest.mark.parametrize("periods, question, param, expected", [
+    ([Q4], "Thuế tháng 11 bao nhiêu?", None, "Chưa có kỳ thuế cho tháng 11/2026"),
+    ([YEAR_DONE], "Thuế quý 4 bao nhiêu?", None, "Chưa có kỳ thuế cho quý 4/2026"),
+    ([YEAR_DONE, DEC], "Thuế quý này bao nhiêu?", None, "Chưa có kỳ thuế cho quý 4/2026"),
+    ([{**Q4, "start_date": "2026-10-02"}], "Thuế quý 4 bao nhiêu?", None, "Chưa có kỳ thuế cho quý 4/2026"),
+    ([YEAR_DONE], "Thuế bao nhiêu?", "2026-Q4", "Chưa có kỳ thuế cho quý 4/2026"),
+    (ALL_PERIODS, "Thuế bao nhiêu?", "2026-11", "Kỳ 2026-11 (đang mở): thuế tạm tính 1.111 ₫"),
+    (ALL_PERIODS, "Thuế bao nhiêu?", "2026", "Kỳ 2026 (đang mở): thuế tạm tính 2.026 ₫"),
+    (ALL_PERIODS, "Thuế kỳ 2026-Q4 bao nhiêu?", None, "Kỳ 2026-Q4 (đang mở)"),
+    (ALL_PERIODS, "Thuế kỳ 2026-11 bao nhiêu?", None, "Kỳ 2026-11 (đang mở)"),
+    (ALL_PERIODS, "Thuế Q3 bao nhiêu?", None, "Kỳ 2026-Q3 (đang mở)"),
+    (ALL_PERIODS, "Thuế quý trước bao nhiêu?", None, "Kỳ 2026-Q3 (đang mở)"),
+    (ALL_PERIODS, "Thuế kỳ trước bao nhiêu?", None, "Kỳ 2026-11 (đang mở)"),
+    ([DEC], "Thuế kỳ trước bao nhiêu?", None, "Chưa có kỳ thuế trước"),
+    (ALL_PERIODS, "Thuế quý 4 năm ngoái bao nhiêu?", None, "Chưa có kỳ thuế cho quý 4/2025"),
+    (ALL_PERIODS, "Thuế năm ngoái bao nhiêu?", None, "Chưa có kỳ thuế cho năm 2025"),
+    (ALL_PERIODS, "Thuế hôm nay bao nhiêu?", None, "Thuế tính theo kỳ, không theo từng ngày. Kỳ 2026-12 (đang mở)")])
+def test_ky_tra_loi_dung_bien_ky_duoc_hoi(monkeypatch, periods, question, param, expected):
+    monkeypatch.setenv("AI_TODAY", "2026-12-20")
+    fake_backend(monkeypatch, {"/tax/periods": {"items": periods, "next_cursor": None}, "/tax/params": SANDBOX_PARAMS})
+    body = client.post("/ai/ask", json={"question": question, "period": param}, headers=AUTH).json()
+    assert body["answer"].startswith(expected)
+    assert body["refused"] is expected.startswith("Chưa có")
+
+
+# 15. Nhãn của câu trả lời ngưỡng theo cả tham số lẫn kỳ cung cấp ytd_revenue_vnd
+@pytest.mark.parametrize("extra, label", [
+    ({"official": False, "param_status": "DRAFT_UNVERIFIED"}, "(sandbox)"), ({"official": False}, "(sandbox)"),
+    ({"param_status": "DRAFT_UNVERIFIED"}, "bản nháp"), ({"param_status": None}, "bản nháp"), ({}, None)])
+def test_nhan_cua_ky_cung_cap_ytd(monkeypatch, extra, label):
+    params = {**SANDBOX_PARAMS, "status": "APPROVED", "official": True}
+    p = {**period("TP-11", "Tháng 11/2026", "2026-11-01", "2026-11-30", 0), "ytd_revenue_vnd": 900000000, **extra}
+    fake_backend(monkeypatch, {"/tax/periods": {"items": [p], "next_cursor": None}, "/tax/params": params})
+    body = ask(THRESHOLD_Q).json()
+    assert "900.000.000 ₫" in body["answer"] and body["tax_unverified"] is (label is not None)
+    assert (label in body["answer"] and "DRAFT_UNVERIFIED" in body["answer"]) if label else "DRAFT" not in body["answer"]
+
+
+def test_hoi_nguong_nam_khac_thi_khong_lay_so_nam_nay(monkeypatch):
+    p = {**period("TP-11", "Tháng 11/2026", "2026-11-01", "2026-11-30", 0), "ytd_revenue_vnd": 900000000}
+    fake_backend(monkeypatch, {"/tax/periods": {"items": [p], "next_cursor": None}, "/tax/params": SANDBOX_PARAMS})
+    body = ask("Doanh thu năm ngoái có vượt ngưỡng không?").json()
+    assert body["refused"] is True and "900.000.000" not in body["answer"]
+
+
+# 16. Trường theo OpenAPI có mặt mà null nghĩa là chưa có số, không lấy tên cũ (v1/v2) thay thế
+OLD_NAMES = {"annual_exemption_threshold_vnd": 5000000000, "threshold_vnd": 7000000000,
+             "industry_groups": {"SERVICE": {"vat_rate": 0.99, "pit_ratio": 0.99}},
+             "rates": {"SERVICE": {"vat": 0.99, "pit_revenue": 0.99}}}
+
+
+@pytest.mark.parametrize("change, question, expected", [
+    ({"annual_threshold_vnd": None}, THRESHOLD_Q, "chưa có ngưỡng doanh thu năm"),
+    ({"sectors": None}, RATES_Q, "chưa có tỷ lệ thuế theo ngành"), ({"sectors": []}, RATES_Q, "chưa có tỷ lệ thuế theo ngành"),
+    ({"sectors": [{"code": "SERVICE", "vat_rate": None, "vat": 0.99, "pit_rate": None, "pit_ratio": 0.99, "pit_revenue": 0.99}]},
+     RATES_Q, "Dịch vụ: GTGT chưa có, TNCN chưa có")])
+def test_canonical_null_khong_bi_ten_cu_ghi_de(monkeypatch, change, question, expected):
+    fake_backend(monkeypatch, {"/tax/params": {**SANDBOX_PARAMS, **OLD_NAMES, **change}})
+    body = ask(question).json()
+    assert expected in body["answer"]
+    assert "99%" not in body["answer"] and "000.000.000 ₫" not in body["answer"]
+
+
+def test_v2_null_khong_bi_v1_ghi_de(monkeypatch):
+    params = {**HEADER, **OLD_NAMES, "annual_exemption_threshold_vnd": None, "industry_groups": None}
+    fake_backend(monkeypatch, {"/tax/params": params})
+    assert "7.000.000.000" not in ask(THRESHOLD_Q).json()["answer"]
+    assert "99%" not in ask(RATES_Q).json()["answer"]
+
+
+def test_pit_method_va_kind_null_khong_bi_ten_cu_ghi_de(monkeypatch):
+    p = {**period("TP-11", "Tháng 11/2026", "2026-11-01", "2026-11-30", 0, vat=5, pit=6), "pit_method": None, "method": "PROFIT_15"}
+    r = {"id": "x", "title": "Việc khác", "due_date": "2026-12-21", "kind": None, "type": "TAX_FILING"}
+    fake_backend(monkeypatch, {"/tax/periods": {"items": [p], "next_cursor": None}, "/tax/params": SANDBOX_PARAMS,
+                               "/reminders": {"items": [r]}})
+    assert "15%" not in ask("Thuế kỳ này bao nhiêu?").json()["answer"]
+    assert ask("Hạn nộp thuế là khi nào?").json()["refused"] is True
