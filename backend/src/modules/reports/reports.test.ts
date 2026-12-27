@@ -76,7 +76,8 @@ before(async () => {
   process.env.REPORTS_MODE = 'DEMO';
   process.env.NODE_ENV = 'test';
   await database.engine.exec(
-    "CREATE TABLE ledger_entry (id uuid PRIMARY KEY, household_id text NOT NULL, entry_date date NOT NULL, type text NOT NULL, amount_vnd bigint NOT NULL);" +
+    "CREATE TABLE ledger_entry (id uuid PRIMARY KEY, household_id text NOT NULL, entry_date date NOT NULL, type text NOT NULL, amount_vnd bigint NOT NULL, ref_type text, ref_id text, category text);" +
+      "CREATE TABLE ledger_sale_refund (household_id text, refund_id text, payments jsonb);" +
       "CREATE TABLE sales (id text PRIMARY KEY, household_id text NOT NULL, status text NOT NULL, client_created_at timestamptz NOT NULL, discount_vnd bigint NOT NULL);" +
       "CREATE TABLE sale_items (id text PRIMARY KEY, sale_id text NOT NULL, line_no integer NOT NULL, product_id text NOT NULL, qty integer NOT NULL, line_total_vnd bigint NOT NULL);" +
       "CREATE TABLE products (id text NOT NULL, household_id text NOT NULL, name text NOT NULL, PRIMARY KEY (household_id,id));",
@@ -111,7 +112,7 @@ test('discount allocation conserves generated sale discounts and caps each line'
 
 test('daily profit and cashflow use only authorized household Ledger rows', async () => {
   await database.engine.exec(
-    'INSERT INTO ledger_entry VALUES ' +
+    'INSERT INTO ledger_entry (id,household_id,entry_date,type,amount_vnd) VALUES ' +
       "('00000000-0000-4000-8000-000000000001','report-house-a','2026-12-20','REVENUE',1000)," +
       "('00000000-0000-4000-8000-000000000006','report-house-a','2026-12-20','REVENUE',-200)," +
       "('00000000-0000-4000-8000-000000000002','report-house-a','2026-12-20','EXPENSE',300)," +
@@ -132,7 +133,7 @@ test('daily profit and cashflow use only authorized household Ledger rows', asyn
 
   const cashflow = await get('/reports/cashflow?from=2026-12-20&to=2026-12-20');
   assert.deepEqual(cashflow.body.items, [
-    { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 200 },
+    { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 200, cash_inflow_vnd: 1000, cash_outflow_vnd: 100, bank_inflow_vnd: 0, bank_outflow_vnd: 0 },
   ]);
   const otherHouse = await get(
     '/reports/daily-profit?date=2026-12-20',

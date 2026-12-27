@@ -167,12 +167,11 @@ export class LedgerService implements SalesLedgerPort {
       // use their position in the accepted projection to satisfy the existing unique key.
       for (const type of ['CASH', 'BANK']) {
         const payments = input.payments.filter(p => (p.method === 'CASH' ? 'CASH' : 'BANK') === type && p.amount_vnd > 0);
-        const amounts = input.sector_amounts ? payments.map(p => p.amount_vnd) :
-          [payments.reduce((sum, p) => sum + p.amount_vnd, 0)].filter(amount => amount > 0);
-        for (const [index, amount] of amounts.entries()) {
+        for (const [index, payment] of payments.entries()) {
           const refType = index === 0 ? 'SALE_PAYMENT' : `SALE_PAYMENT:${index + 1}`;
-          await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
-            VALUES ($1,$2,$3,$4,$3,$5,$6,$7)`, [randomUUID(), household, type, input.entry_date, amount, refType, input.sale_id]);
+          await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id,category)
+            VALUES ($1,$2,$3,$4,$3,$5,$6,$7,$8)`, [randomUUID(), household, type, input.entry_date,
+            payment.amount_vnd, refType, input.sale_id, payment.method]);
         }
       }
       return { duplicate: false };
@@ -194,6 +193,8 @@ export class LedgerService implements SalesLedgerPort {
       const previous = await client.query("SELECT id FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE_REVERSAL' AND ref_id=ANY($2::text[]) LIMIT 1", [household, originalIds]);
       if (previous.rows.length) return { duplicate: true };
       const priorRefunds = await client.query('SELECT sector_amounts,payments FROM ledger_sale_refund WHERE household_id=$1 AND sale_id=$2', [household, saleId]);
+      const classifiedBank = original.rows.filter(row => row.type === 'BANK')
+        .every(row => row.category === 'CARD' || row.category === 'QR_TRANSFER');
       const refundedBySector = new Map<string, number>();
       const refundedByPayment = new Map<string, number>();
       for (const refund of priorRefunds.rows) {
@@ -203,14 +204,14 @@ export class LedgerService implements SalesLedgerPort {
           refundedBySector.set(line.sector_code, (refundedBySector.get(line.sector_code) ?? 0) + line.amount_vnd);
         }
         for (const payment of payments as Array<{ method: string; amount_vnd: number }>) {
-          const type = payment.method === 'CASH' ? 'CASH' : 'BANK';
+          const type = payment.method === 'CASH' || classifiedBank ? payment.method : 'BANK';
           refundedByPayment.set(type, (refundedByPayment.get(type) ?? 0) + payment.amount_vnd);
         }
       }
       let reversedCount = 0;
       for (const row of original.rows) {
         const refunds = row.book === 'REVENUE' ? refundedBySector : refundedByPayment;
-        const key = row.book === 'REVENUE' ? row.category ?? '' : row.book;
+        const key = row.book === 'REVENUE' ? row.category ?? '' : row.book === 'BANK' && classifiedBank ? row.category : row.book;
         const outstanding = refunds.get(key) ?? 0;
         const refunded = Math.min(row.amount_vnd, outstanding);
         refunds.set(key, outstanding - refunded);

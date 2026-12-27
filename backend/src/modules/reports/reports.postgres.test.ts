@@ -192,7 +192,7 @@ test(
       '/reports/cashflow?from=2026-12-20&to=2026-12-20',
     );
     assert.deepEqual(cashflow.body.items, [
-      { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 100 },
+      { date: '2026-12-20', inflow_vnd: 1000, outflow_vnd: 100, cash_inflow_vnd: 1000, cash_outflow_vnd: 0, bank_inflow_vnd: 0, bank_outflow_vnd: 0 },
     ]);
   },
 );
@@ -220,7 +220,7 @@ test('manual expense payments reach Cashflow once while Daily Profit reads only 
   const flowPath = `/reports/cashflow?from=${day}&to=${returnedOn}`;
   const profitPath = `/reports/daily-profit?date=${day}`;
   assert.deepEqual(await get(profitPath), { status: 200, body: { date: day, revenue_vnd: 0, expense_vnd: 600, profit_vnd: -600 } });
-  assert.deepEqual(await get(flowPath), { status: 200, body: { items: [{ date: day, inflow_vnd: 0, outflow_vnd: 300 }] } });
+  assert.deepEqual(await get(flowPath), { status: 200, body: { items: [{ date: day, inflow_vnd: 0, outflow_vnd: 300, cash_inflow_vnd: 0, cash_outflow_vnd: 100, bank_inflow_vnd: 0, bank_outflow_vnd: 200 }] } });
   assert.deepEqual(await get(flowPath, household + '-other'), { status: 200, body: { items: [] } });
   const { rows } = await database.query(`SELECT type, amount_vnd::int, ref_type, ref_id FROM ledger_entry
     WHERE household_id=$1 AND entry_date=$2 ORDER BY type, amount_vnd`, [household, day]);
@@ -235,12 +235,12 @@ test('manual expense payments reach Cashflow once while Daily Profit reads only 
   await database.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
     VALUES ($1,$2,'EXPENSE',$3,'EXPENSE',-200,'REPORT_TEST_EXPENSE_REVERSAL',$4)`, [randomUUID(), household, day, transfer.body.id]);
   assert.equal((await get(profitPath)).body.expense_vnd, 400);
-  assert.deepEqual((await get(flowPath)).body.items, [{ date: day, inflow_vnd: 0, outflow_vnd: 300 }]);
+  assert.deepEqual((await get(flowPath)).body.items, [{ date: day, inflow_vnd: 0, outflow_vnd: 300, cash_inflow_vnd: 0, cash_outflow_vnd: 100, bank_inflow_vnd: 0, bank_outflow_vnd: 200 }]);
   await database.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
     VALUES ($1,$2,'BANK',$3,'BANK',200,'REPORT_TEST_EXPENSE_RETURN',$4)`, [randomUUID(), household, returnedOn, transfer.body.id]);
   assert.deepEqual((await get(flowPath)).body.items, [
-    { date: day, inflow_vnd: 0, outflow_vnd: 300 },
-    { date: returnedOn, inflow_vnd: 200, outflow_vnd: 0 },
+    { date: day, inflow_vnd: 0, outflow_vnd: 300, cash_inflow_vnd: 0, cash_outflow_vnd: 100, bank_inflow_vnd: 0, bank_outflow_vnd: 200 },
+    { date: returnedOn, inflow_vnd: 200, outflow_vnd: 0, cash_inflow_vnd: 0, cash_outflow_vnd: 0, bank_inflow_vnd: 0, bank_outflow_vnd: 0 },
   ]);
 });
 
@@ -255,11 +255,12 @@ test(
     await ledger.recordSale(household, {
       sale_id: sale,
       entry_date: day,
-      amount_vnd: 900,
+      amount_vnd: 1000,
       sector_code: sector,
       payments: [
         { method: 'CASH', amount_vnd: 500 },
         { method: 'QR_TRANSFER', amount_vnd: 400 },
+        { method: 'CARD', amount_vnd: 100 },
       ],
     });
     const refund = {
@@ -295,8 +296,8 @@ test(
       status: 200,
       body: {
         items: [
-          { date: day, inflow_vnd: 900, outflow_vnd: 750 },
-          { date: '2026-12-25', inflow_vnd: 0, outflow_vnd: 150 },
+          { date: day, inflow_vnd: 1000, outflow_vnd: 850, cash_inflow_vnd: 500, cash_outflow_vnd: 500, bank_inflow_vnd: 400, bank_outflow_vnd: 250 },
+          { date: '2026-12-25', inflow_vnd: 0, outflow_vnd: 150, cash_inflow_vnd: 0, cash_outflow_vnd: 0, bank_inflow_vnd: 0, bank_outflow_vnd: 150 },
         ],
       },
     });

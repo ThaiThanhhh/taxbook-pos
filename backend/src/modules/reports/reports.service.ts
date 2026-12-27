@@ -157,19 +157,42 @@ export class ReportsService {
       date: string;
       inflow_vnd: string;
       outflow_vnd: string;
-    }>(
-      'SELECT entry_date::text AS date, ' +
-        'COALESCE(SUM(amount_vnd) FILTER (WHERE amount_vnd > 0),0)::text AS inflow_vnd, ' +
-        'COALESCE(SUM(-amount_vnd) FILTER (WHERE amount_vnd < 0),0)::text AS outflow_vnd ' +
-        'FROM ledger_entry WHERE household_id=$1 AND entry_date BETWEEN $2::date AND $3::date ' +
-        "AND type IN ('CASH','BANK') GROUP BY entry_date ORDER BY entry_date",
-      [household, from, to],
-    );
+      cash_inflow_vnd: string;
+      cash_outflow_vnd: string;
+      bank_inflow_vnd: string;
+      bank_outflow_vnd: string;
+    }>(`WITH flows AS (
+      SELECT e.entry_date,e.type,e.amount_vnd,
+        CASE WHEN e.type <> 'BANK' THEN 0
+          WHEN e.ref_type='EXPENSE_PAYMENT' THEN e.amount_vnd
+          WHEN (e.ref_type='SALE_PAYMENT' OR starts_with(e.ref_type,'SALE_PAYMENT:') OR e.ref_type='SALE_REVERSAL')
+            AND e.category='QR_TRANSFER' THEN e.amount_vnd
+          WHEN e.ref_type='SALE_REFUND_PAYMENT' THEN COALESCE((
+            SELECT -SUM((payment->>'amount_vnd')::bigint)
+            FROM ledger_sale_refund r CROSS JOIN LATERAL jsonb_array_elements(r.payments) payment
+            WHERE r.household_id=e.household_id AND r.refund_id=e.ref_id AND payment->>'method'='QR_TRANSFER'
+          ),0)
+          ELSE 0 END AS bank_amount
+      FROM ledger_entry e WHERE e.household_id=$1 AND e.entry_date BETWEEN $2::date AND $3::date
+        AND e.type IN ('CASH','BANK')
+    )
+    SELECT entry_date::text AS date,
+      COALESCE(SUM(amount_vnd) FILTER (WHERE amount_vnd>0),0)::text AS inflow_vnd,
+      COALESCE(SUM(-amount_vnd) FILTER (WHERE amount_vnd<0),0)::text AS outflow_vnd,
+      COALESCE(SUM(amount_vnd) FILTER (WHERE type='CASH' AND amount_vnd>0),0)::text AS cash_inflow_vnd,
+      COALESCE(SUM(-amount_vnd) FILTER (WHERE type='CASH' AND amount_vnd<0),0)::text AS cash_outflow_vnd,
+      COALESCE(SUM(bank_amount) FILTER (WHERE bank_amount>0),0)::text AS bank_inflow_vnd,
+      COALESCE(SUM(-bank_amount) FILTER (WHERE bank_amount<0),0)::text AS bank_outflow_vnd
+    FROM flows GROUP BY entry_date ORDER BY entry_date`, [household, from, to]);
     return {
-      items: result.rows.map((row) => ({
+      items: result.rows.map(row => ({
         date: row.date,
         inflow_vnd: safeInteger(row.inflow_vnd, 'inflow_vnd'),
         outflow_vnd: safeInteger(row.outflow_vnd, 'outflow_vnd'),
+        cash_inflow_vnd: safeInteger(row.cash_inflow_vnd, 'cash_inflow_vnd'),
+        cash_outflow_vnd: safeInteger(row.cash_outflow_vnd, 'cash_outflow_vnd'),
+        bank_inflow_vnd: safeInteger(row.bank_inflow_vnd, 'bank_inflow_vnd'),
+        bank_outflow_vnd: safeInteger(row.bank_outflow_vnd, 'bank_outflow_vnd'),
       })),
     };
   }
