@@ -31,6 +31,7 @@ Cập nhật: 17/12/2026.
 | 023_sales_full_refunds.sql | Full Refund sandbox, confirmation evidence và payment allocation | Quang Dũng |
 | 024_sales_payment_layout.sql | Layout bat bien: v2 gop cu va v2 tach theo khoan thanh toan | Quang Dung |
 | 025_sales_ba_sector_codes.sql | Đồng bộ sáu mã ngành BA cho Catalog, revision và snapshot trong sandbox | Hoài Bảo |
+| 026_sales_accounting_six_sectors.sql | Mở rộng constraint và bổ sung cấu hình kế toán còn thiếu cho hộ đã onboarding trong sandbox | Hoài Bảo |
 
 ### Nguyên tắc triển khai
 
