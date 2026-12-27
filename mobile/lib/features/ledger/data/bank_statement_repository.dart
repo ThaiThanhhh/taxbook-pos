@@ -264,6 +264,8 @@ List<BankLine> _demoLines() {
   ];
 }
 
+Duration? _noRetry(int retryCount, Object error) => null;
+
 final bankStatementRepositoryProvider = Provider<BankStatementRepository>((
   ref,
 ) {
@@ -275,4 +277,4 @@ final bankStatementMatchesProvider =
       return ref
           .watch(bankStatementRepositoryProvider)
           .listMatches(status: status);
-    });
+    }, retry: _noRetry);

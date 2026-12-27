@@ -1,12 +1,13 @@
 import 'package:dt13_pos/features/reports/domain/cashflow_day.dart';
+import 'package:dt13_pos/features/reports/domain/daily_profit.dart';
 import 'package:dt13_pos/features/reports/domain/report_exporter.dart';
-import 'package:dt13_pos/features/reports/domain/report_models.dart';
+import 'package:dt13_pos/features/reports/domain/top_product.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('DailyProfit export', () {
-    final profit = DailyProfit(
-      date: DateTime(2026, 1, 2),
+    const profit = DailyProfit(
+      date: '2026-01-02',
       revenueVnd: 1250000,
       expenseVnd: 250000,
       profitVnd: 1000000,

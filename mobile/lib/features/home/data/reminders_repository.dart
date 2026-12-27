@@ -56,10 +56,12 @@ class RemoteRemindersRepository implements RemindersRepository {
   }
 }
 
+Duration? _noRetry(int retryCount, Object error) => null;
+
 final remindersRepositoryProvider = Provider<RemindersRepository>((ref) {
   return RemoteRemindersRepository(ref.watch(apiClientProvider));
 });
 
 final remindersProvider = FutureProvider<ReminderListResult>((ref) {
   return ref.watch(remindersRepositoryProvider).listReminders();
-});
+}, retry: _noRetry);

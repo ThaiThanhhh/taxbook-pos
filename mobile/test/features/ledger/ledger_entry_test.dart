@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -105,6 +108,46 @@ void main() {
       });
       expect(rental.subtitle, 'Sổ doanh thu • Cho thuê tài sản / Đại lý');
       expect(digital.subtitle, 'Sổ doanh thu • Nội dung số');
+    });
+
+    test('chặn số tiền vượt ±9007199254740991, dạng 1e20 và số lẻ', () {
+      final atLimit = LedgerEntry.fromJson(const {
+        'id': 'entry-max',
+        'book': 'REVENUE',
+        'entry_date': '2026-11-05',
+        'type': 'REVENUE',
+        'amount_vnd': -MoneyFormat.maxSafeVnd,
+      });
+      expect(atLimit.amountVnd, -MoneyFormat.maxSafeVnd);
+
+      final scientific =
+          jsonDecode(
+                '{"id":"e","book":"REVENUE","entry_date":"2026-11-05","type":"REVENUE","amount_vnd":1e20}',
+              )
+              as Map<String, dynamic>;
+      expect(() => LedgerEntry.fromJson(scientific), throwsFormatException);
+
+      expect(
+        () => LedgerEntry.fromJson(const {
+          'id': 'e',
+          'book': 'REVENUE',
+          'entry_date': '2026-11-05',
+          'type': 'REVENUE',
+          'amount_vnd': MoneyFormat.maxSafeVnd + 1,
+        }),
+        throwsFormatException,
+      );
+
+      expect(
+        () => LedgerEntry.fromJson(const {
+          'id': 'e',
+          'book': 'REVENUE',
+          'entry_date': '2026-11-05',
+          'type': 'REVENUE',
+          'amount_vnd': 12.5,
+        }),
+        throwsFormatException,
+      );
     });
   });
 }

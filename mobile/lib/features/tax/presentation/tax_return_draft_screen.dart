@@ -79,8 +79,7 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
   static const Uuid _uuid = Uuid();
   bool _isCheckingDraft = false;
   bool _isConfirming = false;
-  String? _confirmKeyPeriodId;
-  String? _confirmIdempotencyKey;
+  final Map<String, String> _pendingConfirmKeys = {};
 
   Future<void> _checkDraft() async {
     final period = widget.period;
@@ -128,17 +127,13 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
     );
     if (confirmed != true || !mounted) return;
 
-    if (_confirmKeyPeriodId != period.id || _confirmIdempotencyKey == null) {
-      _confirmKeyPeriodId = period.id;
-      _confirmIdempotencyKey = _uuid.v4();
-    }
+    final confirmKey = _pendingConfirmKeys.putIfAbsent(period.id, _uuid.v4);
     setState(() => _isConfirming = true);
     try {
       await ref
           .read(taxPeriodRepositoryProvider)
-          .confirmPeriod(period.id, idempotencyKey: _confirmIdempotencyKey);
-      _confirmIdempotencyKey = null;
-      _confirmKeyPeriodId = null;
+          .confirmPeriod(period.id, idempotencyKey: confirmKey);
+      _pendingConfirmKeys.remove(period.id);
       if (!mounted) return;
       ref.invalidate(remoteTaxPeriodsProvider);
       _showMessage('Đã chốt kỳ thuế ${period.label}.');

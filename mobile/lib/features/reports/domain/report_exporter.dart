@@ -1,16 +1,20 @@
 import 'package:dt13_pos/features/reports/domain/cashflow_day.dart';
-import 'package:dt13_pos/features/reports/domain/report_models.dart';
+import 'package:dt13_pos/features/reports/domain/daily_profit.dart';
+import 'package:dt13_pos/features/reports/domain/top_product.dart';
 import 'package:intl/intl.dart';
 
 abstract final class ReportExporter {
   static final DateFormat _displayDate = DateFormat('dd/MM/yyyy');
-  static final DateFormat _csvDate = DateFormat('yyyy-MM-dd');
   static final NumberFormat _vnd = NumberFormat('#,##0', 'vi_VN');
 
   static String formatDailyProfitText(DailyProfit profit) {
+    final parsed = DateTime.tryParse(profit.date);
+    final dateLabel = parsed != null
+        ? _displayDate.format(parsed)
+        : profit.date;
     final result = StringBuffer()
       ..writeln('BÁO CÁO LÃI/LỖ TRONG NGÀY')
-      ..writeln('Ngày: ${_displayDate.format(profit.date)}')
+      ..writeln('Ngày: $dateLabel')
       ..writeln('Tổng doanh thu: ${_formatVnd(profit.revenueVnd)}')
       ..writeln('Tổng chi phí: ${_formatVnd(profit.expenseVnd)}')
       ..write(
@@ -24,7 +28,7 @@ abstract final class ReportExporter {
     final status = profit.profitVnd < 0 ? 'loss' : 'profit';
     return [
       'date,revenue_vnd,expense_vnd,profit_vnd,status',
-      '${_csvDate.format(profit.date)},${profit.revenueVnd},'
+      '${_escapeCsv(profit.date)},${profit.revenueVnd},'
           '${profit.expenseVnd},${profit.profitVnd},$status',
     ].join('\n');
   }
