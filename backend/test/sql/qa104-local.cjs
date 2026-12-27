@@ -52,7 +52,7 @@ test('QA #104 and idempotency over NestJS and local PostgreSQL', async () => {
       ) INSERT INTO public.households(household_id,owner_account_id,owner_name)
         SELECT $3,id,'QA Fixture' FROM account`, [phone, hash, household]);
       proofClaims.set(proof, { uid: household, phone_number: '+84' + phone.slice(1) });
-      accounts.push({ phone, pin, proof, household });
+      accounts.push({ phone, pin, testProof: proof, household });
     }
     await database.query(`INSERT INTO public.sales_accounting_config(household_id,sector_code,time_zone)
       VALUES ($1,'GOODS_DISTRIBUTION','Asia/Ho_Chi_Minh')`, [accounts[0].household]);
@@ -78,7 +78,7 @@ test('QA #104 and idempotency over NestJS and local PostgreSQL', async () => {
       household === a.household && device === 'qa-bank' && sale.client_created_at === '2026-11-19T05:12:44Z'
         ? new Date('2026-11-19T05:13:44Z') : receivedAt);
     const qaEnv = { ...process.env, BACKEND_URL: base, QA_PHONE: a.phone, QA_PIN: a.pin,
-      QA_FIREBASE_ID_TOKEN: a.proof, QA_PHONE_B: b.phone, QA_PIN_B: b.pin, QA_FIREBASE_ID_TOKEN_B: b.proof };
+      QA_FIREBASE_ID_TOKEN: a.testProof, QA_PHONE_B: b.phone, QA_PIN_B: b.pin, QA_FIREBASE_ID_TOKEN_B: b.testProof };
     const run = async (file, expected) => {
       // The child must run asynchronously so the local NestJS server can serve it.
       const result = await promisify(execFile)(process.env.QA_PYTHON || 'python',
@@ -101,7 +101,7 @@ test('QA #104 and idempotency over NestJS and local PostgreSQL', async () => {
       };
       const challenge = await post('/auth/login', { phone: account.phone, pin: account.pin });
       const session = await post('/auth/otp/verify', { challenge_id: challenge.challenge_id,
-        firebase_id_token: account.proof });
+        firebase_id_token: account.testProof });
       qaEnv[key] = session.access_token;
     }
     await run('test_idempotency_phan_trang.py', 8);
