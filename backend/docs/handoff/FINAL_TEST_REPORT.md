@@ -1,5 +1,19 @@
 # Báo cáo kiểm thử cuối — Ledger & Tax
 
+## Kiểm tra bàn giao kỹ thuật trên `5f92e6f`
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| PostgreSQL 17 sandbox | Áp dụng 28 script theo thứ tự Sales CI trên database sạch. Rehearsal 3 PASS, 0 FAIL, 0 SKIP, gồm nâng schema cũ, replay, rollback và checksum. |
+| Onboarding và Gateway | 7 PASS, 0 FAIL, 0 SKIP qua hai suite Jest. Onboarding sáu ngành, Sales Posting v2, migration 026 và rollback được kiểm tra cùng các ca Gateway. |
+| M-52/M-61 qua Flutter và NestJS | Trên #101 `8681b31` / #102 `451f65e`, JWT test chạy qua PostgreSQL, CASH 100 ₫, BANK_TRANSFER 200 ₫, Cashflow CSV `2026-12-20,0,300,-300`. Replay cùng key, cách ly hộ và HTTP 401 đạt. Ca widget mới #101 tái hiện hai key cho cùng payload CASH khi xen lần thử BANK_TRANSFER. PostgreSQL ghi hai khoản riêng khi nhận hai key. |
+| UAT-09 | Giữ kết quả TC-LED-004 trước đó vì matcher và runner không đổi. `sao_ke.csv`: 7.919/8.314 đề xuất đúng (95,25%), 0 đề xuất sai, 395 dòng xử lý thủ công, 0 tự chốt. Xem [bằng chứng QA](LEDGER_BENCHMARK.md). |
+| UAT-10 | BLOCKED. [BA Tax Rules v2, Q7](https://github.com/ThaiThanhhh/taxbook-pos/blob/e9ca2dc/docs/tax-rules/tax-rules.md#10-điểm-còn-mở-gửi-giảng-viên) ghi chưa có bảng Gate 3. Sáu vector BA hiện có là fixture dự thảo. Giữ bằng chứng engine, kỳ và xuất tờ khai sandbox trước đó. |
+| Web Demo và Pull Sync | Giữ bằng chứng Chrome 12/12 và QA #104 7/7 ở các checkpoint tương ứng. Source Web Demo, Gateway, Tax và OpenAPI không đổi từ `4b71f0e`. |
+| Dependency audit | 0 advisory production; 20 moderate trên toàn cây dev/tooling. Không đổi lockfile. |
+
+CI code HEAD `5f92e6f`: [Ledger/Tax](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/52111748624), [Sales/Inventory](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/52111748647), [Flutter](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/52111748636), [CI/OpenAPI](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/52111748630). Kiểm tra trạng thái commit bàn giao tại [Checks của PR #92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92/checks). Job tạo Auth golden chỉ chạy thủ công.
+
 ## Xác minh bàn giao sau `2297aa7`
 
 - Bộ HTTP integration với PostgreSQL sandbox đạt 137/137, gồm Auth, Gateway và test mới cho pull Sync chồng thời gian với tám thao tác tạo sản phẩm. Hai lần pull liên tiếp thu đủ ID của hộ, mỗi ID xuất hiện một lần, loại dữ liệu hộ khác và nhận thay đổi ngừng hoạt động ở lần pull tiếp theo. Kết quả #104 trước đó là 7/7 với verifier test.
