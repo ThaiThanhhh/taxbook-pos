@@ -450,60 +450,113 @@ void main() {
     },
   );
 
-  test('createManualExpense từ chối số tiền <= 0 hoặc danh mục rỗng', () async {
-    final (repo, _) = _build((_) => _json({'id': 'exp-x'}, status: 201));
+  test(
+    'createManualExpense chấp nhận biên 9007199254740991 và từ chối số tiền vượt giới hạn hoặc <= 0',
+    () async {
+      final (repo, adapter) = _build(
+        (_) => _json({'id': 'exp-x'}, status: 201),
+      );
 
-    await expectLater(
-      repo.createManualExpense(
+      await repo.createManualExpense(
         date: DateTime(2026, 12, 24),
-        amountVnd: 0,
+        amountVnd: LedgerRepository.maxSafeMoneyVnd,
         category: 'Nhập hàng',
-      ),
-      throwsA(
-        isA<LedgerException>().having(
-          (e) => e.kind,
-          'kind',
-          LedgerErrorKind.validationFailed,
-        ),
-      ),
-    );
+      );
+      expect(
+        (adapter.lastRequest!.data as Map<String, dynamic>)['amount_vnd'],
+        LedgerRepository.maxSafeMoneyVnd,
+      );
 
-    await expectLater(
-      repo.createManualExpense(
-        date: DateTime(2026, 12, 24),
-        amountVnd: 100000,
-        category: '   ',
-      ),
-      throwsA(
-        isA<LedgerException>().having(
-          (e) => e.kind,
-          'kind',
-          LedgerErrorKind.validationFailed,
+      await expectLater(
+        repo.createManualExpense(
+          date: DateTime(2026, 12, 24),
+          amountVnd: LedgerRepository.maxSafeMoneyVnd + 1,
+          category: 'Nhập hàng',
         ),
-      ),
-    );
-  });
-
-  test('createManualExpense xử lý 409 PERIOD_LOCKED', () async {
-    final (repo, _) = _build(
-      (_) => _json({
-        'error': {'code': 'PERIOD_LOCKED', 'message': 'locked'},
-      }, status: 409),
-    );
-
-    await expectLater(
-      repo.createManualExpense(
-        date: DateTime(2026, 12, 24),
-        amountVnd: 200000,
-        category: 'Nhập hàng',
-      ),
-      throwsA(
-        isA<LedgerException>().having(
-          (e) => e.kind,
-          'kind',
-          LedgerErrorKind.periodLocked,
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.validationFailed,
+          ),
         ),
-      ),
-    );
-  });
+      );
+
+      await expectLater(
+        repo.createManualExpense(
+          date: DateTime(2026, 12, 24),
+          amountVnd: 0,
+          category: 'Nhập hàng',
+        ),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.validationFailed,
+          ),
+        ),
+      );
+
+      await expectLater(
+        repo.createManualExpense(
+          date: DateTime(2026, 12, 24),
+          amountVnd: 100000,
+          category: '   ',
+        ),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.validationFailed,
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'createManualExpense xử lý 400 validationFailed và 409 PERIOD_LOCKED',
+    () async {
+      final (repo400, _) = _build(
+        (_) => _json({
+          'error': {'code': 'VALIDATION_FAILED', 'message': 'bad request'},
+        }, status: 400),
+      );
+      await expectLater(
+        repo400.createManualExpense(
+          date: DateTime(2026, 12, 24),
+          amountVnd: 200000,
+          category: 'Nhập hàng',
+        ),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.validationFailed,
+          ),
+        ),
+      );
+
+      final (repo, _) = _build(
+        (_) => _json({
+          'error': {'code': 'PERIOD_LOCKED', 'message': 'locked'},
+        }, status: 409),
+      );
+
+      await expectLater(
+        repo.createManualExpense(
+          date: DateTime(2026, 12, 24),
+          amountVnd: 200000,
+          category: 'Nhập hàng',
+        ),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.periodLocked,
+          ),
+        ),
+      );
+    },
+  );
 }

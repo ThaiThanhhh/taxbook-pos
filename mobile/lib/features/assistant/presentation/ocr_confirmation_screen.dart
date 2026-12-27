@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -45,8 +46,7 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
   late final TextEditingController totalAmountController;
   static const Uuid _uuid = Uuid();
   String? _pendingExpenseId;
-  String? _createIdempotencyKey;
-  String? _createPayloadFingerprint;
+  final Map<String, String> _pendingCreateIdempotencyKeys = {};
   String? _confirmIdempotencyKey;
 
   @override
@@ -394,22 +394,26 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
       return;
     }
 
-    final payloadFingerprint =
-        '${entry.entryDate}|${entry.amountVnd}|${entry.category ?? ''}|${entry.note ?? ''}';
+    final payloadFingerprint = jsonEncode([
+      entry.entryDate,
+      entry.amountVnd,
+      entry.category ?? '',
+      entry.note ?? '',
+    ]);
 
     ref.read(formProvider.notifier).setSubmitting(true);
     try {
       final repository = ref.read(ledgerRepositoryProvider);
       if (_pendingExpenseId == null) {
-        if (_createIdempotencyKey == null ||
-            _createPayloadFingerprint != payloadFingerprint) {
-          _createIdempotencyKey = _uuid.v4();
-          _createPayloadFingerprint = payloadFingerprint;
-        }
+        final createKey = _pendingCreateIdempotencyKeys.putIfAbsent(
+          payloadFingerprint,
+          _uuid.v4,
+        );
         final expenseId = await repository.createOcrExpense(
           entry,
-          idempotencyKey: _createIdempotencyKey,
+          idempotencyKey: createKey,
         );
+        _pendingCreateIdempotencyKeys.clear();
         if (mounted) {
           setState(() => _pendingExpenseId = expenseId);
         } else {

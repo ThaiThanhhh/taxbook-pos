@@ -196,4 +196,42 @@ void main() {
     expect(repository.createKeys[0], isNotNull);
     expect(repository.createKeys[1], repository.createKeys[0]);
   });
+
+  testWidgets(
+    'giữ Idempotency-Key theo payload đang chờ khi sửa qua giá trị khác lỗi rồi quay lại giá trị cũ',
+    (tester) async {
+      repository.failCreateAttempts = 2;
+      await tester.pumpWidget(buildScreen());
+      await tester.pumpAndSettle();
+
+      // Lần 1: payload A (150.000) lỗi -> sinh keyA.
+      await tester.tap(find.text('Xác nhận & Ghi sổ chi phí'));
+      await tester.pumpAndSettle();
+      ScaffoldMessenger.of(
+        tester.element(find.byType(Scaffold)),
+      ).hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+
+      // Lần 2: đổi sang payload B (200.000) lỗi -> sinh keyB khác keyA.
+      await tester.enterText(find.byType(TextFormField).at(2), '200000');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xác nhận & Ghi sổ chi phí'));
+      await tester.pumpAndSettle();
+      ScaffoldMessenger.of(
+        tester.element(find.byType(Scaffold)),
+      ).hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+
+      // Lần 3: đổi quay lại payload A (150.000) -> dùng lại đúng keyA.
+      await tester.enterText(find.byType(TextFormField).at(2), '150000');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xác nhận & Ghi sổ chi phí'));
+      await tester.pumpAndSettle();
+
+      expect(repository.createKeys, hasLength(3));
+      expect(repository.createKeys[0], isNotNull);
+      expect(repository.createKeys[1], isNot(repository.createKeys[0]));
+      expect(repository.createKeys[2], repository.createKeys[0]);
+    },
+  );
 }

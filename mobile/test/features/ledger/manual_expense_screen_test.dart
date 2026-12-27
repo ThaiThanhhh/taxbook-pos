@@ -343,4 +343,80 @@ void main() {
       expect(find.text('Báo cáo kinh doanh'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'giữ Idempotency-Key theo từng payload đang chờ xác nhận: CASH mất phản hồi -> BANK_TRANSFER lỗi -> quay lại CASH dùng đúng key cũ',
+    (tester) async {
+      var attempt = 0;
+      final (repo, adapter) = _buildRepo((options) {
+        attempt++;
+        if (attempt == 1) {
+          throw DioException(
+            requestOptions: options,
+            type: DioExceptionType.receiveTimeout,
+          );
+        }
+        if (attempt == 2) {
+          throw DioException(
+            requestOptions: options,
+            type: DioExceptionType.connectionError,
+          );
+        }
+        return _json({'id': 'exp-cash-reused', 'confirmed': true}, status: 201);
+      });
+
+      await tester.pumpWidget(
+        _buildApp(repository: repo, initialDate: DateTime(2026, 12, 24)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mở nhập chi phí tay'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Số tiền *'),
+        '5000000',
+      );
+      await tester.pumpAndSettle();
+
+      final submitBtn = find.text('Lưu chi phí');
+
+      // Lần 1: CASH mất phản hồi -> sinh keyCash.
+      await tester.tap(submitBtn);
+      await tester.pumpAndSettle();
+      expect(adapter.requests, hasLength(1));
+
+      // Lần 2: đổi sang BANK_TRANSFER -> sinh keyBank mới, gặp lỗi mạng.
+      await tester.ensureVisible(find.text('Chuyển khoản'));
+      await tester.tap(find.text('Chuyển khoản'));
+      await tester.pumpAndSettle();
+      await tester.tap(submitBtn);
+      await tester.pumpAndSettle();
+      expect(adapter.requests, hasLength(2));
+
+      // Lần 3: đổi quay lại CASH -> phải tái sử dụng đúng keyCash của lần 1.
+      await tester.ensureVisible(find.text('Tiền mặt'));
+      await tester.tap(find.text('Tiền mặt'));
+      await tester.pumpAndSettle();
+      await tester.tap(submitBtn);
+      await tester.pumpAndSettle();
+
+      expect(adapter.requests, hasLength(3));
+      final keyCashFirst = adapter.requests[0].headers['Idempotency-Key'];
+      final keyBank = adapter.requests[1].headers['Idempotency-Key'];
+      final keyCashRetry = adapter.requests[2].headers['Idempotency-Key'];
+
+      expect(keyCashFirst, isNotNull);
+      expect(keyBank, isNotNull);
+      expect(keyBank, isNot(keyCashFirst));
+      expect(keyCashRetry, keyCashFirst);
+      expect(adapter.requests[2].data, {
+        'date': '2026-12-24',
+        'amount_vnd': 5000000,
+        'category': 'Nhập hàng',
+        'source': 'MANUAL',
+        'payment_method': 'CASH',
+      });
+      expect(find.text('Báo cáo kinh doanh'), findsOneWidget);
+    },
+  );
 }

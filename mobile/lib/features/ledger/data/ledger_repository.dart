@@ -41,6 +41,7 @@ class LedgerRepository {
   final ApiClient _api;
   static const Uuid _uuid = Uuid();
   static const int pageSize = 50;
+  static const int maxSafeMoneyVnd = 9007199254740991;
   static const Duration _requestTimeout = Duration(seconds: 3);
   static final DateFormat _apiDate = DateFormat('yyyy-MM-dd');
   static const Set<String> _supportedManualPaymentMethods = {
@@ -132,6 +133,12 @@ class LedgerRepository {
     if (amountVnd <= 0) {
       throw const LedgerException(
         'Số tiền chi phí phải lớn hơn 0.',
+        kind: LedgerErrorKind.validationFailed,
+      );
+    }
+    if (amountVnd > maxSafeMoneyVnd) {
+      throw const LedgerException(
+        'Số tiền chi phí vượt giới hạn cho phép.',
         kind: LedgerErrorKind.validationFailed,
       );
     }
@@ -300,9 +307,9 @@ class LedgerRepository {
         kind: LedgerErrorKind.conflict,
       );
     }
-    if (statusCode == 422) {
-      return const LedgerException(
-        'Dữ liệu chi phí chưa hợp lệ (422). Vui lòng kiểm tra lại thông tin.',
+    if (statusCode == 400 || statusCode == 422) {
+      return LedgerException(
+        'Dữ liệu chi phí chưa hợp lệ ($statusCode). Vui lòng kiểm tra lại thông tin.',
         kind: LedgerErrorKind.validationFailed,
       );
     }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
@@ -67,8 +68,7 @@ class _ManualExpenseScreenState extends ConsumerState<ManualExpenseScreen> {
   ExpensePaymentMethod _paymentMethod = ExpensePaymentMethod.cash;
   bool _isSubmitting = false;
   String? _submitError;
-  String? _idempotencyKey;
-  String? _payloadFingerprint;
+  final Map<String, String> _pendingIdempotencyKeys = {};
 
   @override
   void initState() {
@@ -137,12 +137,14 @@ class _ManualExpenseScreenState extends ConsumerState<ManualExpenseScreen> {
     required String vendor,
     required String paymentMethod,
   }) {
-    final fingerprint = '$dateStr|$amountVnd|$category|$vendor|$paymentMethod';
-    if (_payloadFingerprint != fingerprint || _idempotencyKey == null) {
-      _payloadFingerprint = fingerprint;
-      _idempotencyKey = _uuid.v4();
-    }
-    return _idempotencyKey!;
+    final fingerprint = jsonEncode([
+      dateStr,
+      amountVnd,
+      category,
+      vendor,
+      paymentMethod,
+    ]);
+    return _pendingIdempotencyKeys.putIfAbsent(fingerprint, _uuid.v4);
   }
 
   Future<void> _submit() async {
@@ -189,8 +191,7 @@ class _ManualExpenseScreenState extends ConsumerState<ManualExpenseScreen> {
         ref.invalidate(dailyProfitProvider(today));
       }
 
-      _idempotencyKey = null;
-      _payloadFingerprint = null;
+      _pendingIdempotencyKeys.clear();
 
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
