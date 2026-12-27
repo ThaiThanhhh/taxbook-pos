@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { randomUUID } from 'node:crypto';
 import { Database, SqlClient } from '../../common/database';
 import { invalid } from '../../common/http';
-import { ExpenseInput, LedgerQuery } from './dto';
+import { ExpenseConfirmationInput, ExpenseInput, ExpenseTaxDetails, LedgerQuery } from './dto';
 import { assertOpen, cursor, date, hash, idempotent, lockHousehold, money, page, uuid } from './helpers';
 import type { SalePosting, SaleRefundPosting, SalesLedgerPort } from './sales-ledger.contract';
 import { INDUSTRY_GROUPS } from '../tax/tax-parameter-config';
@@ -16,6 +16,9 @@ interface ExpenseRow {
   vendor: string | null; image_url: string | null; source: string;
   confirmed: boolean; confirmed_at: Date | null;
   payment_method: ExpenseInput['payment_method'] | null;
+  tax_details: ExpenseTaxDetails | null;
+  tax_declared_by: string | null;
+  tax_declared_at: Date | null;
 }
 
 @Injectable()
@@ -50,13 +53,14 @@ export class LedgerService implements SalesLedgerPort {
     return page(result.rows as { id: string; entry_date: string }[], query.limit, 'entry_date', scope);
   }
 
-  async createExpense(household: string, key: string, input: ExpenseInput) {
+  async createExpense(household: string, key: string, input: ExpenseInput, actor?: string) {
     date(input.date); money(input.amount_vnd);
     if (!input.category.trim() || input.amount_vnd <= 0) invalid('expense', 'Category and positive amount required');
     const normalized = { ...input, source: input.source ?? 'MANUAL' };
     if (normalized.source !== 'MANUAL' && input.payment_method !== undefined) {
       invalid('payment_method', 'Only a manual expense can record payment');
     }
+    if (input.tax_details && normalized.source !== 'MANUAL') invalid('tax_details', 'Provide OCR tax details when confirming the expense');
     return this.database.transaction(async client => {
       await lockHousehold(client, household);
       return idempotent(client, household, 'expense:create', key, normalized, async () => {
@@ -68,44 +72,82 @@ export class LedgerService implements SalesLedgerPort {
         [id, household, input.date, input.amount_vnd, input.category, input.vendor ?? null, input.image_url ?? null,
           normalized.source, confirmed, confirmed ? new Date() : null]);
         if (confirmed) await this.postExpense(client, household, id, input);
-        if (input.payment_method) {
-          const book = input.payment_method === 'CASH' ? 'CASH' : 'BANK';
-          await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id,category)
-            VALUES ($1,$2,$3,$4,$3,$5,'EXPENSE_PAYMENT',$6,$7)`,
-          [randomUUID(), household, book, input.date, -input.amount_vnd, id, input.category]);
-        }
+        if (input.payment_method) await this.postExpensePayment(client, household, id, input, input.payment_method);
+        if (input.tax_details) await this.saveExpenseTaxDetails(client, household, id, input.tax_details, actor);
         return this.getExpense(client, household, id);
       });
     });
   }
 
-  async confirmExpense(household: string, id: string, key: string) {
+  async confirmExpense(household: string, id: string, key: string, input: ExpenseConfirmationInput = {}, actor?: string) {
     uuid(id, 'expense_id');
     return this.database.transaction(async client => {
       await lockHousehold(client, household);
-      return idempotent(client, household, 'expense:confirm', key, { id }, async () => {
+      return idempotent(client, household, 'expense:confirm', key, { id, ...input }, async () => {
         const expense = await this.getExpense(client, household, id);
+        if (expense.confirmed && (input.tax_details || input.payment_method)) {
+          throw new ConflictException('Expense was already confirmed');
+        }
         if (!expense.confirmed) {
           await assertOpen(client, household, expense.date);
           await client.query('UPDATE expense SET confirmed=true,confirmed_at=now() WHERE household_id=$1 AND id=$2', [household, id]);
           await this.postExpense(client, household, id, expense);
+          if (input.payment_method) await this.postExpensePayment(client, household, id, expense, input.payment_method);
+          if (input.tax_details) await this.saveExpenseTaxDetails(client, household, id, input.tax_details, actor);
         }
         return this.getExpense(client, household, id);
       });
     });
   }
 
+  async updateExpenseTaxDetails(household: string, id: string, key: string, input: ExpenseTaxDetails, actor?: string) {
+    uuid(id, 'expense_id');
+    if (!Object.keys(input).length) invalid('tax_details', 'Provide at least one supporting field');
+    return this.database.transaction(async client => {
+      await lockHousehold(client, household);
+      return idempotent(client, household, 'expense:tax-details', key, { id, input }, async () => {
+        const expense = await this.getExpense(client, household, id);
+        if (!expense.confirmed) throw new ConflictException('Confirm the OCR expense before updating its tax details');
+        await assertOpen(client, household, expense.date);
+        const locked = await client.query(`SELECT 1 FROM tax_demo_confirmation c JOIN tax_period p
+          ON p.id=c.period_id AND p.household_id=c.household_id WHERE c.household_id=$1 AND $2::date BETWEEN p.start_date AND p.end_date`,
+        [household, expense.date]);
+        if (locked.rows.length) throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Tax period is locked' });
+        await this.saveExpenseTaxDetails(client, household, id, { ...expense.tax_details, ...input }, actor);
+        await client.query('UPDATE ledger_household_lock SET ledger_revision=ledger_revision+1 WHERE household_id=$1', [household]);
+        return this.getExpense(client, household, id);
+      });
+    });
+  }
+
+  private async saveExpenseTaxDetails(client: SqlClient, household: string, id: string, details: ExpenseTaxDetails, actor?: string) {
+    if (!actor) invalid('actor', 'A named account is required to declare expense evidence');
+    await client.query(`UPDATE expense SET tax_details=$3::jsonb,tax_declared_by=$4,tax_declared_at=now()
+      WHERE household_id=$1 AND id=$2`, [household, id, JSON.stringify(details), actor]);
+    await client.query(`INSERT INTO expense_tax_audit(id,household_id,expense_id,actor_id,details)
+      VALUES ($1,$2,$3,$4,$5::jsonb)`, [randomUUID(), household, id, actor, JSON.stringify(details)]);
+  }
+
+  private async postExpensePayment(client: SqlClient, household: string, id: string,
+    expense: { date: string; amount_vnd: number; category: string }, method: NonNullable<ExpenseInput['payment_method']>) {
+    const book = method === 'CASH' ? 'CASH' : 'BANK';
+    await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id,category)
+      VALUES ($1,$2,$3,$4,$3,$5,'EXPENSE_PAYMENT',$6,$7)`,
+    [randomUUID(), household, book, expense.date, -expense.amount_vnd, id, expense.category]);
+  }
+
   private async getExpense(client: SqlClient, household: string, id: string) {
     const result = await client.query<ExpenseRow>(`SELECT e.id,e.date::text,e.amount_vnd::float8,e.category,e.vendor,
-      e.image_url,e.source,e.confirmed,e.confirmed_at,
+      e.image_url,e.source,e.confirmed,e.confirmed_at,e.tax_details,e.tax_declared_by,e.tax_declared_at,
       (SELECT CASE p.type WHEN 'CASH' THEN 'CASH' WHEN 'BANK' THEN 'BANK_TRANSFER' END
        FROM ledger_entry p WHERE p.household_id=e.household_id AND p.ref_type='EXPENSE_PAYMENT' AND p.ref_id=e.id::text
        AND p.type IN ('CASH','BANK')) AS payment_method
       FROM expense e WHERE e.household_id=$1 AND e.id=$2`, [household, id]);
     if (!result.rows.length) throw new NotFoundException('Expense not found');
-    const { payment_method, ...row } = result.rows[0];
+    const { payment_method, tax_details, tax_declared_by, tax_declared_at, ...row } = result.rows[0];
     return { ...row, confirmed_at: row.confirmed_at ? new Date(row.confirmed_at).toISOString() : null,
       ...(payment_method ? { payment_method } : {}),
+      ...(tax_details ? { tax_details, tax_declared_by, tax_declared_at: new Date(tax_declared_at!).toISOString() } : {}),
       ocr_status: row.source === 'OCR' ? 'DRAFT' : 'NONE' };
   }
 
