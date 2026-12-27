@@ -6,6 +6,7 @@ import {
   LedgerAuthGuard,
   type Principal,
 } from '../../common/http';
+import { INDUSTRY_GROUPS } from '../tax/tax-parameter-config';
 import { HouseholdService } from './household.service';
 
 function optionalText({ value }: { value: unknown }) {
@@ -32,14 +33,7 @@ export class OnboardingDto {
   @Matches(/^0[0-9]{9}$/)
   business_phone?: string | null;
 
-  @IsIn([
-    'GOODS_DISTRIBUTION',
-    'SERVICE',
-    'PRODUCTION_TRANSPORT',
-    'RENTAL_AGENT',
-    'DIGITAL_CONTENT',
-    'OTHER',
-  ])
+  @IsIn(INDUSTRY_GROUPS)
   sector_code!: string;
 }
 

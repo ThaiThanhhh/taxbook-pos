@@ -11,12 +11,9 @@ import { PaymentMethod, type SyncSaleDto } from './dto/sync-sales.dto';
 import { toLedgerSectorPosting, type VersionedSalePosting } from './sales-ledger-v2.contract';
 import { canonicalSalePayments, isVersionedPostingSector, type VersionedRevenueAllocation } from './sales-versioned-contract';
 
-// Mã ngành mà Ledger hiện hỗ trợ
-export type SectorCode =
-  | 'GOODS_DISTRIBUTION'
-  | 'SERVICE'
-  | 'PRODUCTION_TRANSPORT'
-  | 'OTHER';
+import type { IndustryGroup } from '../tax/tax-parameter-config';
+
+export type SectorCode = IndustryGroup;
 
 // Dữ liệu do backend xác định, không lấy trực tiếp từ Flutter
 export interface SaleLedgerContext {

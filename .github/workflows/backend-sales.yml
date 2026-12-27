@@ -92,6 +92,7 @@ jobs:
             migrations/023_sales_full_refunds.sql
             migrations/024_sales_payment_layout.sql
             migrations/025_sales_ba_sector_codes.sql
+            migrations/026_sales_accounting_six_sectors.sql
             migrations/proposals/tax-draft-snapshot.sql
             migrations/proposals/snapshot-list-index.sql
           )

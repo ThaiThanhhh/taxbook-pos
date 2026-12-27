@@ -72,6 +72,7 @@ before(async () => {
     await db.exec(await readFile('migrations/' + name + '.sql', 'utf8'));
   }
   await db.exec(await readFile('migrations/proposals/household-other-sector.sql', 'utf8'));
+  await db.exec(await readFile('migrations/026_sales_accounting_six_sectors.sql', 'utf8'));
   for (const [id, household, phone] of [
     [owner, 'one', '0900000001'],
     [other, 'two', '0900000002'],
@@ -270,7 +271,7 @@ test('saves first completion, preserves tax code and never overwrites subsequent
     shop_name: 'New',
   });
 });
-test('does not overwrite an existing accounting config and skips unsupported sectors', async () => {
+test('does not overwrite an existing accounting config and supports rental', async () => {
   const existingBefore = (
     await db.query<AccountingConfigRow>(
       'SELECT sector_code, time_zone, configured_at FROM sales_accounting_config WHERE household_id=$1',
@@ -287,17 +288,17 @@ test('does not overwrite an existing accounting config and skips unsupported sec
   assert.deepEqual(existingAfter, existingBefore);
 
   await put(
-    { ...body, shop_name: 'Unsupported', sector_code: 'RENTAL_AGENT' },
+    { ...body, shop_name: 'Rental', sector_code: 'RENTAL_AGENT' },
     token('three', 'OWNER', unsupportedOwner),
   ).expect(200);
   assert.equal(
     (
-      await db.query<{ count: number }>(
-        'SELECT count(*)::int AS count FROM sales_accounting_config WHERE household_id=$1',
+      await db.query<{ sector_code: string }>(
+        'SELECT sector_code FROM sales_accounting_config WHERE household_id=$1',
         ['three'],
       )
-    ).rows[0].count,
-    0,
+    ).rows[0].sector_code,
+    'RENTAL_AGENT',
   );
 });
 test('SalesAccountingContextService reads the config created by onboarding', async () => {
@@ -323,8 +324,8 @@ test('SalesAccountingContextService reads the config created by onboarding', asy
   assert.equal(resolved.sectorCode, 'SERVICE');
 });
 test('backfill is idempotent and only restores completed supported households', async () => {
-  await db.query('DELETE FROM sales_accounting_config WHERE household_id=$1', ['one']);
-  const sql = await readFile('migrations/015_sales_accounting_config_backfill.sql', 'utf8');
+  await db.query('DELETE FROM sales_accounting_config WHERE household_id IN ($1, $2)', ['one', 'three']);
+  const sql = await readFile('migrations/026_sales_accounting_six_sectors.sql', 'utf8');
   await db.exec(sql);
   const first = (
     await db.query<AccountingConfigRow>(
@@ -344,12 +345,12 @@ test('backfill is idempotent and only restores completed supported households', 
   assert.equal(second.configured_at.getTime(), first.configured_at.getTime());
   assert.equal(
     (
-      await db.query<{ count: number }>(
-        'SELECT count(*)::int AS count FROM sales_accounting_config WHERE household_id=$1',
+      await db.query<{ sector_code: string }>(
+        'SELECT sector_code FROM sales_accounting_config WHERE household_id=$1',
         ['three'],
       )
-    ).rows[0].count,
-    0,
+    ).rows[0].sector_code,
+    'RENTAL_AGENT',
   );
 });
 test('OTP login reads completion from PostgreSQL with only Firebase mocked', async () => {
