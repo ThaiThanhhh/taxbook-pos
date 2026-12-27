@@ -93,6 +93,16 @@ The Node benchmark runner reported 3,203.924 ms user CPU, 1,562.707 ms system CP
 this Actions harness and are not inferred from Node metrics.
 ## Kết quả UAT-09 từ bộ QA có đáp án
 
+BA xác nhận ngưỡng ≥80% dùng tỷ lệ đề xuất đúng trước khi người dùng chốt, chia cho toàn bộ dòng mẫu kể cả nhiễu, với 0 đề xuất sai. UAT-09 **PASS trên bộ QA**. Bộ gốc có ngày sao kê trùng ngày bán.
+
+| PostgreSQL, cùng bộ đáp án | Đề xuất đúng | Tỷ lệ toàn bộ | Đề xuất sai | Thủ công | Tự chốt |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Bộ gốc, trước và sau | 7.919 | 95,25% | 0 | 395 | 0 |
+| Dời 1.663 dòng sang ngày sau, matcher `9827c78` | 6.340 | 76,26% | 0 | 1.974 | 0 |
+| Cùng phép dời, matcher mới | 7.919 | 95,25% | 0 | 395 | 0 |
+
+Chạy lại bằng tùy chọn `--shift-one-day` ở cuối lệnh benchmark. Runner dời mỗi dòng thứ năm trong bản chạy thử, giữ nguyên file nguồn và đáp án. Hai phiếu có cùng số tiền trong cửa sổ hoặc hai dòng cùng cạnh tranh một phiếu vẫn cần người dùng xác nhận.
+
 Workbook `tests/Test_case_DT13_QA.xlsx` tại `5d7aabe` ghi TC-LED-004 dùng `sao_ke.csv`, kèm số lượng 8.314 dòng và khoảng 5% nhiễu. Nhánh `tan-tai/seed-data` tại `9bc532c625203db13e8a6a4fc18e2751011bdaa4` có generator với seed 2026, xuất chính xác số dòng nêu trong workbook và cột đáp án `giao_dich_id_khop`. Không tìm thấy bộ BA riêng trong các nhánh đã fetch. Dữ liệu QA này khác benchmark stress bên dưới.
 
 Theo US-13, mẫu số là toàn bộ dòng mẫu, kể cả nhiễu. Tỷ lệ đề xuất đúng là `số dòng có suggested_ledger_id đúng với đáp án / tổng số dòng mẫu`. Precision dùng số đề xuất làm mẫu số. Recall dùng số dòng có cặp trong đáp án làm mẫu số. Đếm dòng tự chốt riêng vì UC-11 mô tả thao tác chốt hoặc bỏ khớp của người dùng.

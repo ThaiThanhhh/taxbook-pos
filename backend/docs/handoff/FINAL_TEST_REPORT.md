@@ -1,5 +1,12 @@
 # Báo cáo kiểm thử cuối — Ledger & Tax
 
+## Phản hồi BA ngày 27/12/2026
+
+- UAT-09 PASS trên `sao_ke.csv`. Thử thêm 1.663 dòng dời một ngày trước/sau trên PostgreSQL, từ 76,26% lên 95,25%, 0 đề xuất sai. [Số liệu](LEDGER_BENCHMARK.md).
+- CSV BA tại `b56116e` được lưu nguyên văn trong `backend/tests/fixtures/ba-tax-test-vectors.csv`. 17/17 kết quả VAT/PIT, khung và kỳ đúng theo bộ BA. TV-14 PIT INCOME giảm từ 90 triệu về 60 triệu do bù trừ giữa hai ngành. PDF/XLSX/CSV được kiểm riêng bằng fixture sandbox.
+- PostgreSQL Ledger/Tax 157 PASS. Lượt kiểm riêng engine/export, Reports, migration rehearsal 60 PASS. Hai ca SQL sandbox có HTTP cho preview OWNER và reminders PASS. Các số có giao nhau.
+- AI #97 `63fb2f4` ghép thử với code Backend sau review BA, 371 test PASS với Tesseract eng/vie. Không suy ra approval #97 từ kiểm tra tương thích này.
+
 ## Kiểm tra bàn giao kỹ thuật trên `5f92e6f`
 
 | Kiểm tra | Kết quả |

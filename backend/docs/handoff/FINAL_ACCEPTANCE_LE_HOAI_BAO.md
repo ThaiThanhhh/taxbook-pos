@@ -6,7 +6,13 @@ Repository: [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos
 PR tích hợp: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)  
 Nhánh: `codex/integration-ledger-tax-reports`
 
-## Quyết định bàn giao sau checkpoint `5f92e6f`
+## Cập nhật review BA ngày 27/12/2026
+
+- **UAT-09 PASS** theo xác nhận của Ngọc Thái. Chấm số đề xuất đúng trước xác nhận trên toàn bộ dòng, kể cả dòng nhiễu. 7.919/8.314 (95,25%), 0 đề xuất sai, 395 dòng thủ công và 0 tự chốt. [Benchmark](LEDGER_BENCHMARK.md).
+- **UAT-10 PASS cho 17 vector BA** tại `b56116e` ở phạm vi engine VAT/PIT, khung và kỳ dự thảo. Kiểm tra PDF/XLSX/CSV trên fixture sandbox riêng. Bảng Gate 3 của giảng viên và phê duyệt pháp lý còn mở.
+- **Tax chính thức còn chặn.** OpenAPI mô tả hợp đồng thành công dự kiến. Runtime vẫn trả `TAX_POLICY_UNAPPROVED` cho tính/chốt chính thức. Luồng OWNER draft đọc Ledger, nhưng tạm dừng INCOME khi thiếu dữ liệu xác minh chi phí và tạm dừng khi kỳ trước đã chốt mà chưa có nguồn số đã khai.
+
+## Quyết định bàn giao sau checkpoint `5f92e6f` (lịch sử)
 
 | Trạng thái | Phạm vi |
 | --- | --- |

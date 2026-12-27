@@ -1,5 +1,14 @@
 # Bàn giao cuối — Lê Hoài Bảo · Ledger & Tax
 
+## Bàn giao sau phản hồi BA
+
+Xem [kết quả UAT](FINAL_ACCEPTANCE_LE_HOAI_BAO.md), [báo cáo test](FINAL_TEST_REPORT.md) và [OpenAPI 0.2.2](../../../api/openapi.yaml). BA đã xác nhận Ledger/sáu ngành và tiêu chí UAT-09. Tax và Reports đang chờ BA review bản sửa.
+
+- M-71 gọi `POST /tax/demo/periods/{period_id}/calculate` bằng JWT OWNER và `Idempotency-Key`, với body `{"pit_method":"RATIO"}` hoặc `{"pit_method":"INCOME"}`. Response sandbox có `official:false`, `source_revision` và `calculation`, gồm tổng hộ và `activity_lines`. Ví dụ một ngày kỳ sandbox có dòng ngành `{"industry_group":"SERVICE","revenue_ytd_vnd":1200000000,"period_revenue_vnd":300000000,"eligible_expense_ytd_vnd":0,"allocated_threshold_vnd":1000000000,"vat_ytd_vnd":60000000,"pit_base_ytd_vnd":200000000,"pit_ytd_vnd":4000000}`.
+- M-61 ví dụ `{"date":"2026-12-28","inflow_vnd":0,"outflow_vnd":300,"cash_inflow_vnd":0,"cash_outflow_vnd":100,"bank_inflow_vnd":0,"bank_outflow_vnd":200}`. Không suy chuyển khoản từ phần chênh giữa tổng và các nhóm.
+- `GET /reminders` trả `kind:TAX_FILING`, `due_date`, `status`, `filing_period`, `period_label`, `official:false`, `delivered:false`. Bản ghi giữ ID nguồn.
+- Chi phí đủ điều kiện và số đã nộp cần nguồn xác minh để hoàn tất INCOME từ sổ và đối trừ các kỳ đã khai. Luồng chính thức vẫn bị guard. Các bản tờ khai kiểm thử mang nhãn sandbox.
+
 ## Bàn giao cá nhân sau `5f92e6f`
 
 **PERSONAL_SCOPE_COMPLETE** cho Backend sandbox. Ledger, Sales v2, hủy/hoàn tiền toàn phần, Tax, Reports, AI Gateway, Sync và onboarding sáu ngành có bằng chứng kỹ thuật. Đề nghị **READY_FOR_REVIEW** sau khi check của HEAD bàn giao hoàn tất. Trạng thái Draft do chủ PR quyết định. Xem [ma trận](FINAL_ACCEPTANCE_LE_HOAI_BAO.md), [kết quả test](FINAL_TEST_REPORT.md), [Mobile QA](FINAL_MOBILE_QA_LE_HOAI_BAO.md) và [Checks của #92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92/checks).

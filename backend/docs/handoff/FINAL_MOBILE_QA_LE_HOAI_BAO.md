@@ -5,6 +5,12 @@ PR: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)
 Lịch sử các checkpoint CI được ghi bên dưới. Cập nhật nghiệm thu mới nhất nằm ở cuối file; CI gần nhất được kiểm tra gắn với HEAD `75386abe2e9754daf438d9e48208f64f2a14d05e` trước commit ảnh/tài liệu mới.
 Nhánh: `codex/integration-ledger-tax-reports`
 
+## Hợp đồng từ review BA
+
+- M-52 giữ hành vi ghi thực chi. M-61 thêm `cash_inflow_vnd`, `cash_outflow_vnd`, `bank_inflow_vnd`, `bank_outflow_vnd`. Tổng `inflow_vnd`/`outflow_vnd` giữ nguyên và có thể bao gồm tiền thẻ hoặc lịch sử chưa phân loại.
+- M-71 dùng `calculation.activity_lines` cho bản nháp, và `TaxPeriod.activity_lines` khi có xác nhận sandbox còn tươi. Đọc PIT toàn hộ từ `pit_ytd_vnd` trong kết quả tính. PIT theo ngành là `null` đối với `INCOME`.
+- `GET /reminders` cung cấp nhắc hạn sandbox đã gộp theo kỳ và ngày đến hạn. M-54 vẫn cần chủ Mobile chuyển tab gợi ý sang đọc `suggested_ledger_id`.
+
 ## Trạng thái tích hợp hiện hành
 
 | Nhánh | Bằng chứng và phần còn mở |
