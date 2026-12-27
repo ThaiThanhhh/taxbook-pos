@@ -139,7 +139,7 @@ test('DV-12: negative profit is reported and carried only by configured draft po
   const line = result.activity_lines.find(value => value.industry_group === 'SERVICE')!;
   assert.equal(line.loss_ytd_vnd, 200_000_000);
   assert.equal(line.loss_carryforward_vnd, 200_000_000);
-  assert.equal(line.pit_base_ytd_vnd, 0);
+  assert.equal(line.pit_base_ytd_vnd, null);
   assert.equal(result.pit_ytd_vnd, 0);
 });
 
@@ -278,6 +278,20 @@ test('BA draft TV-14 allocates the one-billion deduction by activity revenue and
   assert.equal(result.vat_ytd_vnd, 51_000_000);
   assert.equal(result.pit_ytd_vnd, 7_000_000);
   assert.equal(result.activity_lines.reduce((sum, line) => sum + line.allocated_threshold_vnd, 0), 1_000_000_000);
+});
+
+test('BA TV-14 income PIT offsets the losses of one sector against the profit of another', async () => {
+  const params = await baParameter();
+  for (const [goodsCost, expected] of [[800_000_000, 60_000_000], [1_200_000_000, 0], [1_300_000_000, 0]]) {
+    const result = calculateDraftTaxV2(params, input({
+      pit_method: 'INCOME',
+      period_revenue_events: [sale('service', 'SERVICE', 900_000_000), sale('goods', 'GOODS_DISTRIBUTION', 600_000_000)],
+      period_expenses: [expense('service-cost', 'SERVICE', 300_000_000), expense('goods-cost', 'GOODS_DISTRIBUTION', goodsCost)],
+    }));
+    assert.equal(result.vat_ytd_vnd, 51_000_000);
+    assert.equal(result.pit_ytd_vnd, expected, `goods costs ${goodsCost}`);
+    assert.ok(result.activity_lines.every(line => line.pit_ytd_vnd === null));
+  }
 });
 
 test('BA draft TV-15 floors configured tax fractions once to whole VND', async () => {

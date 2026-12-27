@@ -39,8 +39,8 @@ export interface ActivityTaxLine {
   eligible_expense_ytd_vnd: number;
   allocated_threshold_vnd: number;
   vat_ytd_vnd: number | null;
-  pit_base_ytd_vnd: number;
-  pit_ytd_vnd: number;
+  pit_base_ytd_vnd: number | null;
+  pit_ytd_vnd: number | null;
   loss_ytd_vnd: number;
   loss_carryforward_vnd: number;
 }
@@ -261,6 +261,7 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
   const profitBases = newMap();
   const lossByGroup = newMap();
   const carryForward = newMap();
+  let householdIncomePit = 0n;
   if (pitFormula.method !== 'NONE') {
     if (pitFormula.method === 'CHOICE') {
       const alternatives = pitFormula.alternatives as string[];
@@ -283,7 +284,8 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
           rate, parameter.calculation_policy.rounding);
         profitBases[group] = base > 0n ? base : 0n;
       }
-    } else {
+    } else if (pitMethod === 'INCOME') {
+      let consumedLoss = 0n;
       for (const [activity, value] of Object.entries(input.opening_loss_carryforward_by_activity ?? {})) {
         add(carryForward, groupFor(parameter, activity), amount(value, `${activity}.loss_carryforward_vnd`));
       }
@@ -291,20 +293,20 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
         const beforeCarry = revenueByGroup[group] - eligibleYtdExpense[group];
         lossByGroup[group] = beforeCarry < 0n ? -beforeCarry : 0n;
         if (parameter.calculation_policy.negative_profit === 'CARRY_FORWARD_WITHIN_ACTIVITY') {
-          profitBases[group] = beforeCarry > carryForward[group] ? beforeCarry - carryForward[group] : 0n;
+          if (beforeCarry > 0n) consumedLoss += beforeCarry < carryForward[group] ? beforeCarry : carryForward[group];
           carryForward[group] = beforeCarry < 0n ? carryForward[group] - beforeCarry :
             (carryForward[group] > beforeCarry ? carryForward[group] - beforeCarry : 0n);
         } else {
           carryForward[group] = 0n;
-          profitBases[group] = beforeCarry > 0n ? beforeCarry : 0n;
         }
-        const configuredRate = pitFormula.method === 'CHOICE' ? pitFormula.profit_rate : pitFormula.rate;
-        if (typeof configuredRate !== 'number') throw new Error(`PIT profit rate missing for ${bracketCode}`);
-        pitLines[group] = multiplyRate(profitBases[group], configuredRate, parameter.calculation_policy.rounding);
       }
+      const configuredRate = pitFormula.method === 'CHOICE' ? pitFormula.profit_rate : pitFormula.rate;
+      if (typeof configuredRate !== 'number') throw new Error(`PIT profit rate missing for ${bracketCode}`);
+      const base = totalRevenue - totalExpense - consumedLoss;
+      householdIncomePit = multiplyRate(base > 0n ? base : 0n, configuredRate, parameter.calculation_policy.rounding);
     }
   }
-  const pitTotal = INDUSTRY_GROUPS.reduce((sum, group) => sum + pitLines[group], 0n);
+  const pitTotal = pitMethod === 'INCOME' ? householdIncomePit : INDUSTRY_GROUPS.reduce((sum, group) => sum + pitLines[group], 0n);
   const vatDue = vatTotal === null ? null : output(BigInt(vatTotal) - declaredVat, 'VAT due', true);
   const pitDue = output(pitTotal - declaredPit, 'PIT due', true);
   const lines = INDUSTRY_GROUPS.map(group => ({
@@ -314,8 +316,8 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
     eligible_expense_ytd_vnd: output(eligibleYtdExpense[group], `${group} expense`),
     allocated_threshold_vnd: output(thresholdByGroup[group], `${group} threshold`),
     vat_ytd_vnd: vatUnspecified.includes(group) ? null : output(vatLines[group], `${group} VAT`, true),
-    pit_base_ytd_vnd: output(profitBases[group], `${group} PIT base`),
-    pit_ytd_vnd: output(pitLines[group], `${group} PIT`, true),
+    pit_base_ytd_vnd: pitMethod === 'INCOME' ? null : output(profitBases[group], `${group} PIT base`),
+    pit_ytd_vnd: pitMethod === 'INCOME' ? null : output(pitLines[group], `${group} PIT`, true),
     loss_ytd_vnd: output(lossByGroup[group], `${group} loss`),
     loss_carryforward_vnd: output(carryForward[group], `${group} loss`),
   }));
