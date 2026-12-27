@@ -52,6 +52,10 @@ Ledger ghi hai dòng doanh thu, một `CASH` và hai `BANK`. Posting có `sector
 
 Backend Sales, Catalog và Invoice của Dũng được ghép từ [PR #58 tại a7b0e16](https://github.com/ThaiThanhhh/taxbook-pos/commit/a7b0e169fb6aa70b32c0de4e26d788a5e9b6d102). Bản ghép giữ Mobile của PR #92. Migration 023 tạo storage Full Refund và migration 024 đánh dấu layout thanh toán v2. Migration 025 mở rộng các ràng buộc Catalog, Product Revision và snapshot dòng bán cho sáu ngành BA, gồm OTHER. Các migration Sales mới vẫn dùng database sandbox riêng.
 
+Sau migration 025, áp dụng `026_sales_accounting_six_sectors.sql` trên `taxbook_sales_test` trước khi dùng Backend mới. Migration mở rộng `sales_accounting_config` lên sáu mã ngành và bổ sung các hộ đã hoàn tất onboarding còn thiếu cấu hình. Bản ghi tồn tại giữ nguyên mã ngành, múi giờ và ngày cấu hình. Hộ mới ghi cấu hình trong cùng transaction với onboarding và dùng `Asia/Ho_Chi_Minh` theo mặc định.
+
+Khi ngừng kinh doanh, dùng `PUT /api/v1/products/{product_id}` với dữ liệu sản phẩm hiện tại, `version` hiện hành và `is_active: false`. Pull Sync trả phiên bản mới đã vô hiệu hóa. Snapshot mã ngành của đơn cũ, Product Revision trước đó và tham chiếu hóa đơn được giữ. API Catalog không có route DELETE và trigger của migration 018 chặn xóa cứng sản phẩm có lịch sử bán.
+
 - Sales v2 chỉ chạy với `NODE_ENV=test`, `SALES_POSTING_V2=true` và cấu hình Sales sandbox. Payload gửi `posting_version: 2` cùng `product_version` trên từng dòng. Sales lưu fingerprint và snapshot trước khi ghi Ledger qua adapter.
 - Full Refund dùng API do Sales sở hữu. Thử trên `taxbook_sales_test` với `SALES_REFUND_SANDBOX=true` và `SALES_REFUND_MOCK_PAYOUT=CONFIRMED`. Xác nhận payout là fixture, không chuyển tiền thật.
 - Sales gọi `refundSale(household, posting: SaleRefundPosting, transaction?: SqlClient): Promise<{ duplicate: boolean }>` bằng ID refund ổn định, tổng tiền hoàn, từng ngành và từng phương thức gốc. Ledger giữ bút toán âm theo ngành và gộp payout vào sổ CASH/BANK. Sales lưu breakdown từng phương thức, cập nhật trạng thái và tồn kho trong cùng transaction.
