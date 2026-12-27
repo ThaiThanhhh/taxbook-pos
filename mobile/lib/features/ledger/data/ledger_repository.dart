@@ -202,6 +202,18 @@ class LedgerRepository {
     LedgerEntry entry, {
     String? idempotencyKey,
   }) async {
+    if (entry.amountVnd <= 0) {
+      throw const LedgerException(
+        'Số tiền chi phí phải lớn hơn 0.',
+        kind: LedgerErrorKind.validationFailed,
+      );
+    }
+    if (entry.amountVnd > maxSafeMoneyVnd) {
+      throw const LedgerException(
+        'Số tiền chi phí vượt giới hạn cho phép.',
+        kind: LedgerErrorKind.validationFailed,
+      );
+    }
     final category = entry.category;
     if (category == null || category.isEmpty) {
       throw const LedgerException(

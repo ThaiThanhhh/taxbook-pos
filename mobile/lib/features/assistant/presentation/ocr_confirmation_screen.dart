@@ -78,8 +78,7 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
     final formState = ref.watch(formProvider);
     final hasTaxCode = formState.taxCode.trim().isNotEmpty;
     final hasValidDate = _parseInvoiceDate(formState.invoiceDate) != null;
-    final parsedAmount = _parseAmount(formState.totalAmount);
-    final hasValidAmount = parsedAmount != null && parsedAmount > 0;
+    final hasValidAmount = _parseAmountVnd(formState.totalAmount) != null;
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -197,9 +196,7 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
                             border: OutlineInputBorder(),
                             suffixText: '₫',
                           ),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
+                          keyboardType: TextInputType.number,
                           textInputAction: TextInputAction.done,
                           validator: _validateTotalAmount,
                           onChanged: ref
@@ -324,9 +321,8 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
   }
 
   String? _validateTotalAmount(String? value) {
-    final amount = _parseAmount(value ?? '');
-    if (amount == null || amount <= 0) {
-      return 'Nhập tổng tiền hợp lệ lớn hơn 0.';
+    if (_parseAmountVnd(value ?? '') == null) {
+      return 'Nhập số tiền nguyên VND hợp lệ (từ 1 đến 9.007.199.254.740.991 ₫).';
     }
     return null;
   }
@@ -347,25 +343,28 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
     return date;
   }
 
-  double? _parseAmount(String value) {
-    var normalized = value.trim().replaceAll(RegExp(r'[\s₫]'), '');
-    final hasComma = normalized.contains(',');
-    final hasDot = normalized.contains('.');
+  int? _parseAmountVnd(String value) {
+    final normalized = value.trim().replaceAll(RegExp(r'[\s₫]'), '');
+    if (normalized.isEmpty) return null;
 
-    if (hasComma && hasDot) {
-      normalized = normalized.replaceAll('.', '').replaceAll(',', '.');
-    } else if (hasComma) {
-      final decimalDigits = normalized.length - normalized.lastIndexOf(',') - 1;
-      normalized = decimalDigits == 3
-          ? normalized.replaceAll(',', '')
-          : normalized.replaceAll(',', '.');
-    } else if (hasDot) {
-      final decimalDigits = normalized.length - normalized.lastIndexOf('.') - 1;
-      if (decimalDigits == 3) {
-        normalized = normalized.replaceAll('.', '');
-      }
+    final String digitsOnly;
+    if (RegExp(r'^\d+$').hasMatch(normalized)) {
+      digitsOnly = normalized;
+    } else if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(normalized)) {
+      digitsOnly = normalized.replaceAll('.', '');
+    } else if (RegExp(r'^\d{1,3}(,\d{3})+$').hasMatch(normalized)) {
+      digitsOnly = normalized.replaceAll(',', '');
+    } else {
+      return null;
     }
-    return double.tryParse(normalized);
+
+    final parsed = int.tryParse(digitsOnly);
+    if (parsed == null ||
+        parsed <= 0 ||
+        parsed > OcrInvoiceResult.maxSafeMoneyVnd) {
+      return null;
+    }
+    return parsed;
   }
 
   Future<void> _submit() async {
@@ -373,13 +372,20 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
 
     final formProvider = ocrConfirmationFormProvider(widget.initialData);
     final formState = ref.read(formProvider);
+    final parsedAmountVnd = _parseAmountVnd(formState.totalAmount);
+    if (parsedAmountVnd == null) {
+      _showError(
+        'Nhập số tiền nguyên VND hợp lệ (từ 1 đến 9.007.199.254.740.991 ₫).',
+      );
+      return;
+    }
     final updatedResult = OcrInvoiceResult(
       filename: widget.initialData.filename,
       taxCode: formState.taxCode.trim().isEmpty
           ? null
           : formState.taxCode.trim(),
       invoiceDate: formState.invoiceDate,
-      totalAmount: _parseAmount(formState.totalAmount),
+      totalAmount: parsedAmountVnd.toDouble(),
       needUserConfirmation: widget.initialData.needUserConfirmation,
     );
 
@@ -602,8 +608,19 @@ class OcrConfirmationFormNotifier extends Notifier<OcrConfirmationFormState> {
     return OcrConfirmationFormState(
       taxCode: initialData.taxCode ?? '',
       invoiceDate: initialData.invoiceDate ?? '',
-      totalAmount: initialData.totalAmount?.toStringAsFixed(0) ?? '',
+      totalAmount: _formatInitialAmount(initialData.totalAmount),
     );
+  }
+
+  static String _formatInitialAmount(double? amount) {
+    if (amount == null) return '';
+    if (amount.isFinite &&
+        amount > 0 &&
+        amount <= OcrInvoiceResult.maxSafeMoneyVnd &&
+        amount == amount.truncateToDouble()) {
+      return amount.toInt().toString();
+    }
+    return amount.toString();
   }
 
   void updateTaxCode(String value) {

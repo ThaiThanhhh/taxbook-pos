@@ -234,4 +234,50 @@ void main() {
       expect(repository.createKeys[2], repository.createKeys[0]);
     },
   );
+
+  testWidgets('chấp nhận mốc tổng tiền trên cùng 9007199254740991', (
+    tester,
+  ) async {
+    await tester.pumpWidget(buildScreen());
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextFormField).at(2),
+      '9007199254740991',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xác nhận & Ghi sổ chi phí'));
+    await tester.pumpAndSettle();
+
+    expect(repository.createdEntry, isNotNull);
+    expect(repository.createdEntry!.amountVnd, 9007199254740991);
+    expect(repository.createKeys, hasLength(1));
+  });
+
+  testWidgets(
+    'chặn 100.5, 9007199254740992 và 1e20 ngay ở form trước khi gọi repository',
+    (tester) async {
+      await tester.pumpWidget(buildScreen());
+      await tester.pumpAndSettle();
+
+      for (final badInput in const ['100.5', '9007199254740992', '1e20']) {
+        await tester.enterText(find.byType(TextFormField).at(2), badInput);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Xác nhận & Ghi sổ chi phí'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('Nhập số tiền nguyên VND hợp lệ'),
+          findsOneWidget,
+          reason: 'Phải hiện lỗi validate cho "$badInput"',
+        );
+        expect(
+          repository.createKeys,
+          isEmpty,
+          reason: 'Không được gọi repository cho "$badInput"',
+        );
+        expect(repository.createdEntry, isNull);
+      }
+    },
+  );
 }

@@ -559,4 +559,49 @@ void main() {
       );
     },
   );
+
+  test(
+    'createOcrExpense chặn số tiền <= 0 hoặc vượt 9007199254740991',
+    () async {
+      final (repo, _) = _build((_) => _json({'id': 'exp-ocr'}, status: 201));
+
+      const zeroEntry = LedgerEntry(
+        id: 'ocr-0',
+        book: 'EXPENSE',
+        entryDate: '2026-12-24',
+        type: 'EXPENSE',
+        amountVnd: 0,
+        category: 'Khác',
+      );
+      const overLimitEntry = LedgerEntry(
+        id: 'ocr-over',
+        book: 'EXPENSE',
+        entryDate: '2026-12-24',
+        type: 'EXPENSE',
+        amountVnd: LedgerRepository.maxSafeMoneyVnd + 1,
+        category: 'Khác',
+      );
+
+      await expectLater(
+        repo.createOcrExpense(zeroEntry),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.validationFailed,
+          ),
+        ),
+      );
+      await expectLater(
+        repo.createOcrExpense(overLimitEntry),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.validationFailed,
+          ),
+        ),
+      );
+    },
+  );
 }
