@@ -20,7 +20,7 @@ let db: PGlite;
 let app: INestApplication;
 const owner = randomUUID();
 const other = randomUUID();
-const unsupportedOwner = randomUUID();
+const rentalOwner = randomUUID();
 const existingConfigOwner = randomUUID();
 const third = randomUUID();
 const secret = randomUUID();
@@ -29,7 +29,7 @@ const body = {
   shop_name: '  Demo  ',
   address: '  Street  ',
   business_phone: '0900000000',
-  sector_code: 'SERVICE',
+  sector_code: 'SERVICE' as const,
 };
 interface AccountingConfigRow {
   sector_code: string;
@@ -72,10 +72,11 @@ before(async () => {
     await db.exec(await readFile('migrations/' + name + '.sql', 'utf8'));
   }
   await db.exec(await readFile('migrations/proposals/household-other-sector.sql', 'utf8'));
+  await db.exec(await readFile('migrations/026_sales_accounting_six_sectors.sql', 'utf8'));
   for (const [id, household, phone] of [
     [owner, 'one', '0900000001'],
     [other, 'two', '0900000002'],
-    [unsupportedOwner, 'three', '0900000003'],
+    [rentalOwner, 'three', '0900000003'],
     [existingConfigOwner, 'four', '0900000004'],
     [third, 'five', '0900000005'],
   ]) {
@@ -270,7 +271,7 @@ test('saves first completion, preserves tax code and never overwrites subsequent
     shop_name: 'New',
   });
 });
-test('does not overwrite an existing accounting config and skips unsupported sectors', async () => {
+test('does not overwrite an existing accounting config and initializes rentals', async () => {
   const existingBefore = (
     await db.query<AccountingConfigRow>(
       'SELECT sector_code, time_zone, configured_at FROM sales_accounting_config WHERE household_id=$1',
@@ -287,18 +288,12 @@ test('does not overwrite an existing accounting config and skips unsupported sec
   assert.deepEqual(existingAfter, existingBefore);
 
   await put(
-    { ...body, shop_name: 'Unsupported', sector_code: 'RENTAL_AGENT' },
-    token('three', 'OWNER', unsupportedOwner),
+    { ...body, shop_name: 'Rental', sector_code: 'RENTAL_AGENT' },
+    token('three', 'OWNER', rentalOwner),
   ).expect(200);
-  assert.equal(
-    (
-      await db.query<{ count: number }>(
-        'SELECT count(*)::int AS count FROM sales_accounting_config WHERE household_id=$1',
-        ['three'],
-      )
-    ).rows[0].count,
-    0,
-  );
+  assert.equal((await db.query<AccountingConfigRow>(
+    'SELECT sector_code FROM sales_accounting_config WHERE household_id=$1', ['three'],
+  )).rows[0].sector_code, 'RENTAL_AGENT');
 });
 test('SalesAccountingContextService reads the config created by onboarding', async () => {
   process.env.DATABASE_URL = 'postgresql://test:test@127.0.0.1:5432/taxbook_sales_test';
@@ -322,9 +317,11 @@ test('SalesAccountingContextService reads the config created by onboarding', asy
   });
   assert.equal(resolved.sectorCode, 'SERVICE');
 });
-test('backfill is idempotent and only restores completed supported households', async () => {
+test('six-sector backfill restores missing accounting and keeps existing rows unchanged', async () => {
   await db.query('DELETE FROM sales_accounting_config WHERE household_id=$1', ['one']);
-  const sql = await readFile('migrations/015_sales_accounting_config_backfill.sql', 'utf8');
+  await db.query('DELETE FROM sales_accounting_config WHERE household_id=$1', ['three']);
+  const existing = (await db.query('SELECT * FROM sales_accounting_config WHERE household_id=$1', ['four'])).rows;
+  const sql = await readFile('migrations/026_sales_accounting_six_sectors.sql', 'utf8');
   await db.exec(sql);
   const first = (
     await db.query<AccountingConfigRow>(
@@ -342,15 +339,10 @@ test('backfill is idempotent and only restores completed supported households', 
   assert.equal(first.sector_code, 'SERVICE');
   assert.equal(first.time_zone, 'Asia/Ho_Chi_Minh');
   assert.equal(second.configured_at.getTime(), first.configured_at.getTime());
-  assert.equal(
-    (
-      await db.query<{ count: number }>(
-        'SELECT count(*)::int AS count FROM sales_accounting_config WHERE household_id=$1',
-        ['three'],
-      )
-    ).rows[0].count,
-    0,
-  );
+  assert.equal((await db.query<AccountingConfigRow>(
+    'SELECT sector_code FROM sales_accounting_config WHERE household_id=$1', ['three'],
+  )).rows[0].sector_code, 'RENTAL_AGENT');
+  assert.deepEqual((await db.query('SELECT * FROM sales_accounting_config WHERE household_id=$1', ['four'])).rows, existing);
 });
 test('OTP login reads completion from PostgreSQL with only Firebase mocked', async () => {
   const challenge = await db.query<{ id: string }>(
