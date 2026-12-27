@@ -164,7 +164,7 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
 
   /// F12 – đếm outbox cho banner; phát lại mỗi khi bảng `outbox` đổi.
   /// Chỉ đọc, một câu SELECT, không đụng `orders`.
-  Stream<OutboxSummary> watchOutboxSummary() {
+  Stream<OutboxSummary> watchOutboxSummary({String? salesPattern}) {
     final waitingStates = [
       OutboxState.pending,
       OutboxState.sending,
@@ -177,10 +177,11 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
       'AS waiting, '
       'COALESCE(SUM(CASE WHEN state = ? THEN 1 ELSE 0 END), 0) '
       'AS needs_review '
-      'FROM outbox',
+      'FROM outbox WHERE payload_json ${salesPattern == null ? 'NOT LIKE' : 'LIKE'} ?',
       variables: [
         for (final s in waitingStates) Variable<String>(s.dbValue),
         Variable<String>(OutboxState.failedPermanent.dbValue),
+        Variable(salesPattern ?? '{"sandbox_sales_scope":"%'),
       ],
       readsFrom: {outbox},
     ).watchSingle().map(
@@ -195,7 +196,7 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
   ///
   /// State ∈ {pending, sending, failed_retryable, failed_permanent}, sắp theo
   /// `outbox.id` ASC (local_seq). Join `orders` để lấy mã phiếu, tổng, giờ tạo.
-  Stream<List<OutboxQueueEntry>> watchOutboxQueue() {
+  Stream<List<OutboxQueueEntry>> watchOutboxQueue({String? salesPattern}) {
     const states = [
       OutboxState.pending,
       OutboxState.sending,
@@ -214,9 +215,13 @@ SELECT x.id AS local_seq,
 FROM outbox AS x
 INNER JOIN orders AS o ON o.idempotency_key = x.idempotency_key
 WHERE x.state IN ($placeholders)
+  AND x.payload_json ${salesPattern == null ? 'NOT LIKE' : 'LIKE'} ?
 ORDER BY x.id ASC
 ''',
-      variables: [for (final s in states) Variable<String>(s.dbValue)],
+      variables: [
+        for (final s in states) Variable<String>(s.dbValue),
+        Variable(salesPattern ?? '{"sandbox_sales_scope":"%'),
+      ],
       readsFrom: {outbox, orders},
     ).watch().map(
       (rows) => [

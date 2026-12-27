@@ -1,3 +1,4 @@
+import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
@@ -10,6 +11,8 @@ import 'package:dt13_pos/features/tax/presentation/tax_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/auth_fakes.dart';
 
 void main() {
   testWidgets(
@@ -47,6 +50,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
             taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),
             remoteTaxPeriodsProvider.overrideWith((ref) async => const []),
             ledgerPageProvider(
@@ -102,6 +107,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+          splashMinDurationProvider.overrideWithValue(Duration.zero),
           taxParamsProvider.overrideWith(
             (ref) async => TaxParams.offlineFallback,
           ),
@@ -136,6 +143,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+          splashMinDurationProvider.overrideWithValue(Duration.zero),
           taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),
           remoteTaxPeriodsProvider.overrideWith((ref) async => const []),
           ledgerPageProvider(
@@ -178,6 +187,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
             taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),
             remoteTaxPeriodProvider((
               from: from,

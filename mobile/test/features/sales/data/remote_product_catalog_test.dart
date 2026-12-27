@@ -67,7 +67,7 @@ void main() {
   );
 
   test(
-    'v3 fixture preserves pending data when catalog cache opens on v5',
+    'v3 fixture preserves pending data when catalog cache opens on the current schema',
     () async {
       final db = AppDatabase(
         NativeDatabase.memory(
@@ -97,7 +97,7 @@ void main() {
             .data
             .values
             .single,
-        5,
+        db.schemaVersion,
       );
       final order = await db.customSelect('SELECT * FROM orders').getSingle();
       expect(order.read<String>('invoice_code'), 'existing-code');
