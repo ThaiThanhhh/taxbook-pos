@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { parse } from 'csv-parse/sync';
 import { parseTaxParameter, V2TaxParameter } from './tax-parameter-config';
 import { adaptBaTaxParameterV2 } from './tax-parameter-ba-v2';
 import { calculateDraftTaxV2, ExpenseEvent, RevenueEvent } from './tax-engine-v2';
@@ -43,6 +44,46 @@ function sale(id: string, activity_code: string, amount_vnd: number): RevenueEve
 function expense(id: string, activity_code: string, amount_vnd: number): ExpenseEvent {
   return { id, activity_code, amount_vnd, business_related: true, documented: true, payment_method: 'NON_CASH', status: 'POSTED' };
 }
+
+// CSV copied byte-for-byte from origin/ngoc-thai/BA-lead at b56116e.
+test('UAT-10 checks VAT and each applicable PIT method against all 17 BA CSV vectors', async t => {
+  const params = await baParameter();
+  const csv = await readFile(resolve('tests/fixtures/ba-tax-test-vectors.csv'), 'utf8');
+  const vectors = parse(csv, { bom: true, from_line: 2 }) as string[][];
+  assert.deepEqual(vectors.map(row => row[0]), Array.from({ length: 17 }, (_, i) => `TV-${String(i + 1).padStart(2, '0')}`));
+  for (const [id, , sector, revenue, cost, bracket, vat, ratio, income] of vectors) {
+    await t.test(id, () => {
+      const multi = id === 'TV-14';
+      const cumulative = id === 'TV-16' || id === 'TV-17';
+      const lastQuarter = id === 'TV-17';
+      const events = multi
+        ? [sale(id + '-service', 'SERVICE', 900_000_000), sale(id + '-goods', 'GOODS_DISTRIBUTION', 600_000_000)]
+        : cumulative
+          ? [sale(id + '-goods', 'GOODS_DISTRIBUTION', 300_000_000), sale(id + '-service', 'SERVICE', 100_000_000)]
+          : [sale(id, sector, Number(revenue))];
+      const expenses = multi
+        ? [expense(id + '-service-cost', 'SERVICE', 300_000_000), expense(id + '-goods-cost', 'GOODS_DISTRIBUTION', 800_000_000)]
+        : Number(cost) ? [expense(id + '-cost', sector, Number(cost))] : [];
+      for (const [pit_method, expected] of [['RATIO', ratio], ['INCOME', income]] as const) {
+        if (!expected) continue;
+        const result = calculateDraftTaxV2(params, input({
+          pit_method, period_revenue_events: events, period_expenses: expenses,
+          as_of: id === 'TV-16' ? '2026-09-30' : '2026-12-31',
+          ytd_revenue_by_activity: cumulative
+            ? { GOODS_DISTRIBUTION: lastQuarter ? 900_000_000 : 600_000_000,
+                SERVICE: lastQuarter ? 300_000_000 : 200_000_000 } : {},
+          previously_declared_vat_vnd: lastQuarter ? 24_000_000 : 0,
+          previously_declared_pit_vnd: lastQuarter ? 1_750_000 : 0,
+        }));
+        assert.equal(result.bracket_code, bracket, pit_method);
+        assert.equal(result.revenue_ytd_vnd, Number(revenue));
+        assert.equal(result.vat_due_vnd, Number(vat), pit_method);
+        assert.equal(result.pit_due_vnd, Number(expected), pit_method);
+        assert.equal(result.official, false);
+      }
+    });
+  }
+});
 
 // TV-01..TV-06 are copied from the CSV in Ngoc Thai's BA v2.0 branch at
 // e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9. The source remains draft-only.
