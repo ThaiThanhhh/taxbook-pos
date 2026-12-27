@@ -134,8 +134,13 @@ class BackendClient:
         cout = sum(_money(i, "outflow_vnd") for i in items)
         if not cin and not cout:
             return None
-        # Backend không tách tiền mặt / chuyển khoản, chỉ có tổng
-        return {"total": {"in_vnd": cin, "out_vnd": cout, "net_vnd": cin - cout}}
+        out = {"total": {"in_vnd": cin, "out_vnd": cout, "net_vnd": cin - cout}}
+        split = {k: (f"{k}_inflow_vnd", f"{k}_outflow_vnd") for k in ("cash", "bank")}
+        if any(f in i for i in items for pair in split.values() for f in pair):  # bản backend cũ chỉ có tổng
+            for k, (fin, fout) in split.items():
+                a, b = sum(_money(i, fin) for i in items), sum(_money(i, fout) for i in items)
+                out[k] = {"in_vnd": a, "out_vnd": b, "net_vnd": a - b}
+        return out
 
     def tax_periods(self) -> list[dict]:
         items, cursor, seen = [], None, set()

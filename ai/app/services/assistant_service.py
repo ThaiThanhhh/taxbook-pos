@@ -264,6 +264,10 @@ def detect_intent(question: str) -> str:
             return "TAX_DEADLINE"
     if has_any(q, ["nguong", "1 ty", "mot ty"]):
         return "TAX_THRESHOLD"
+    if has_any(q, ["ocr", "chup hoa don", "chup chung tu"]):
+        return "HELP"
+    if has_any(q, ["da nganh", "nhieu nganh"]) and has_any(q, ["thue"]):
+        return "TAX_RATES"
     if has_any(q, ["ty le", "thue suat", "phan tram", "bao nhieu %"]) and has_any(q, ["thue", "gtgt", "tncn", "nganh"]):
         return "TAX_RATES"
     if has_any(q, ["cach tinh", "phuong phap", "so sach", "mau so", "chot ky", "quy dinh", "luat", "hoa don dien tu",
@@ -446,7 +450,7 @@ class LedgerAssistantService:
         return {"status": "ANSWERED", "answer": f"Bán chạy nhất {scope.label}: {listing}.", "sources": [src]}
 
     @classmethod
-    def _h_cashflow(cls, ds, scope, today, **_):
+    def _h_cashflow(cls, question, ds, scope, today, **_):
         if (fut := cls._future(scope, today, "M-61")):
             return fut
         s = cls._clip(scope, today)
@@ -454,10 +458,17 @@ class LedgerAssistantService:
         cf = ds.cashflow(s.start, s.end)
         if cf is None:
             return {"status": "NO_DATA", "answer": f"Chưa có tiền vào/ra {scope.label}.", "sources": [src]}
-        if "total" in cf:  # backend thật: chỉ có tổng, không tách tiền mặt / chuyển khoản
+        if "total" in cf:  # backend thật: tổng gồm cả thẻ và khoản chưa phân loại
             t = cf["total"]
             answer = (f"Dòng tiền {scope.label}: Tiền vào {vnd(t['in_vnd'])}, ra {vnd(t['out_vnd'])}, "
                       f"chênh lệch {vnd(t['net_vnd'])}.")
+            if "cash" in cf:
+                for name, k in (("Tiền mặt", "cash"), ("Chuyển khoản", "bank")):
+                    answer += f" {name}: vào {vnd(cf[k]['in_vnd'])}, ra {vnd(cf[k]['out_vnd'])}."
+                if any(t[f] != cf["cash"][f] + cf["bank"][f] for f in ("in_vnd", "out_vnd")):
+                    answer += " Phần còn lại là thẻ hoặc khoản chưa rõ cách thanh toán."
+            elif has_any(normalize(question), ["tien mat", "chuyen khoan"]):
+                answer += " Đây là tổng, sổ chưa tách riêng tiền mặt và chuyển khoản."
             return {"status": "ANSWERED", "answer": answer, "sources": [src]}
         c, b = cf["cash"], cf["bank"]
         answer = (f"Dòng tiền {scope.label}: Tiền mặt vào {vnd(c['in_vnd'])}, ra {vnd(c['out_vnd'])}, "
@@ -757,7 +768,13 @@ class LedgerAssistantService:
 
     # ---- trợ giúp / ngoài phạm vi ---------------------------------------- #
     @classmethod
-    def _h_help(cls, **_):
+    def _h_help(cls, question="", **_):
+        if has_any(normalize(question), ["ocr", "chup hoa don", "chup chung tu"]):
+            return {"status": "HELP",
+                    "answer": "Để ghi chi phí từ hóa đơn: bạn chụp hoặc chọn ảnh hóa đơn, app đọc và điền bản nháp. "
+                              "Bạn kiểm tra ngày, số tiền, nhà cung cấp rồi bấm xác nhận thì khoản chi mới vào sổ. "
+                              "Ảnh mờ thì chụp lại hoặc nhập tay.",
+                    "suggested_questions": cls.suggestions()}
         return {"status": "HELP",
                 "answer": "Mình trả lời được: lãi, doanh thu, chi phí theo ngày/tháng; món bán chạy; dòng tiền; "
                           "thuế tạm tính của kỳ; còn bao xa tới ngưỡng doanh thu; hạn kê khai. Bạn muốn xem gì?",

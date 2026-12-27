@@ -97,7 +97,9 @@ Khoảng thời gian đọc từ câu hỏi (có dấu hoặc không dấu): hô
 tháng N[/YYYY], quý N[/YYYY], quý này/trước, ngày d/m/yyyy, năm nay/ngoái, năm YYYY, nhãn kỳ như `2026-Q4`, `2026-11`.
 Mặc định: hôm nay. App có thể gửi `period` (`YYYY-MM-DD`, `YYYY-MM`, `YYYY-Qn`, `YYYY`) khi người dùng đang xem một ngày/kỳ cụ thể.
 Hỏi thuế của một tháng/quý/năm thì chỉ trả lời khi có kỳ thuế đúng ngày đầu và ngày cuối đó, không lấy kỳ khác thay thế.
-Câu hỏi có nhắc thời gian mà không hiểu được (`tháng 13`, `2 tháng trước`, `quý 1 và 2`) thì trợ lý hỏi lại.
+Câu hỏi có nhắc thời gian mà không hiểu được (`tháng 13`, `2 tháng trước`, `quý 1 và 2`), hoặc chỉ hỏi
+một phần của kỳ (`đầu tháng 12`, `từ tháng 10 đến nay`) thì trợ lý hỏi lại.
+Hỏi hạn của một kỳ (`hạn nộp thuế quý 4`) thì chọn theo kỳ kê khai; hỏi hạn rơi vào một khoảng (`tháng 11 có hạn nào`) thì lọc theo ngày đến hạn.
 
 ## Backend cần cung cấp (chỉ đọc)
 
@@ -108,10 +110,10 @@ Tên trường theo `api/openapi.yaml`. Trường bắt buộc bị thiếu ho�
 |---|---|
 | `GET /reports/daily-profit?date` | `revenue_vnd`, `expense_vnd`. Gọi từng ngày rồi cộng lại, tối đa 92 ngày một câu hỏi |
 | `GET /reports/top-products?from&to&limit` | `items[].name`, `qty`, `revenue_vnd` |
-| `GET /reports/cashflow?from&to` | `items[].inflow_vnd`, `outflow_vnd` |
+| `GET /reports/cashflow?from&to` | `items[].inflow_vnd`, `outflow_vnd`; có thì dùng: `cash_inflow_vnd`, `cash_outflow_vnd`, `bank_inflow_vnd`, `bank_outflow_vnd` |
 | `GET /tax/periods?cursor` | `id`, `label`, `start_date`, `end_date`, `status`; có thì dùng: `vat_vnd`, `pit_vnd`, `ytd_revenue_vnd`, `pit_method` (hoặc `method`), `param_set_id`, `param_status`, `official` |
 | `GET /tax/params?as_of` | `id`, `version`, `status`, `official`, `annual_threshold_vnd`, `sectors[].code/vat_rate/pit_rate`. Không có các trường này thì đọc dạng v2 (`annual_exemption_threshold_vnd`, `industry_groups`) hoặc v1 (`threshold_vnd`, `rates`). Trường có mặt mà `null` là chưa có số, không lấy tên cũ thay thế |
-| `GET /reminders` | `id`, `title`, `due_date`, `kind` (TAX_FILING, TAX_PAYMENT…) |
+| `GET /reminders` | `id`, `title`, `due_date`, `kind` (TAX_FILING, TAX_PAYMENT…); có thì dùng: `status`, `filing_period`, `period_label`, `official` |
 | `GET /tax/demo/reminders` | Chỉ dùng khi `/reminders` trả 404: `id`, `filing_period`, `period_label`, `due_on`, `status`, `official` |
 
 ## Chạy
