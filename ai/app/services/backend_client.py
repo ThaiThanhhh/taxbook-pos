@@ -156,7 +156,7 @@ class BackendClient:
     def reminders(self) -> list[dict]:
         raw = self._get("/reminders")
         if raw is not None:
-            return [{**r, "id": _text(r, "id"), "type": r.get("kind") or r.get("type"), "title": _text(r, "title"),
+            return [{**r, "id": _text(r, "id"), "type": _first(r, ("kind", "type"), dict.get), "title": _text(r, "title"),
                      "due_date": _day(r, "due_date")} for r in _items(raw)]
         # /reminders chưa có ở backend → dùng tạm /tax/demo/reminders
         demo = self._get("/tax/demo/reminders")
@@ -233,16 +233,17 @@ def _map_periods(items: list[dict]) -> list[dict]:
              "vat_vnd": _money(p, "vat_vnd", required=False),
              "pit_vnd": _money(p, "pit_vnd", required=False),
              "ytd_revenue_vnd": _money(p, "ytd_revenue_vnd", required=False),
-             "pit_method": _text(p, "pit_method", required=False) or _text(p, "method", required=False) or "",
+             "pit_method": _first(p, ("pit_method", "method"), lambda r, f: _text(r, f, required=False)) or "",
              "param_set_id": _text(p, "param_set_id", required=False),
-             "param_status": _text(p, "param_status", required=False),
+             **({"param_status": _text(p, "param_status", required=False)} if "param_status" in p else {}),
              "official": _flag(p, "official")}
             for p in items]
 
 
 def _first(row: dict, fields: tuple[str, ...], read: Callable[..., Any]) -> Any:
-    """Giá trị đầu tiên khác null theo thứ tự ưu tiên; không có thì None (không đổi thành 0)."""
-    return next((v for f in fields if (v := read(row, f)) is not None), None)
+    """Đọc trường đầu tiên có mặt theo thứ tự ưu tiên. Trường ưu tiên có mặt mà null nghĩa là backend chưa có số:
+    trả None, không lấy tên cũ thay thế và không đổi thành 0."""
+    return next((read(row, f) for f in fields if f in row), None)
 
 
 def _map_params(raw: Any) -> dict | None:
@@ -266,13 +267,12 @@ def _map_params(raw: Any) -> dict | None:
 
 
 def _map_sectors(raw: dict) -> list[dict]:
-    rows = _items({"items": raw["sectors"]}) if raw.get("sectors") is not None else []
-    if not rows:
-        for group in ("industry_groups", "rates"):
-            by_code = _read(raw, group, lambda v: isinstance(v, dict) and all(isinstance(g, dict) for g in v.values()), False)
-            if by_code:
-                rows = [{**g, "code": code} for code, g in by_code.items()]
-                break
+    if "sectors" in raw:  # có mặt mà null/rỗng → chưa có tỷ lệ, không lấy industry_groups/rates thay thế
+        rows = _items({"items": raw["sectors"]}) if raw["sectors"] is not None else []
+    else:
+        by_code = _first(raw, ("industry_groups", "rates"), lambda r, f: _read(
+            r, f, lambda v: isinstance(v, dict) and all(isinstance(g, dict) for g in v.values()), required=False))
+        rows = [{**g, "code": code} for code, g in (by_code or {}).items()]
     return [{"code": _text(r, "code"),
              "vat_rate": _first(r, ("vat_rate", "vat"), _rate),
              "pit_rate": _first(r, ("pit_rate", "pit_ratio", "pit_revenue"), _rate)} for r in rows]

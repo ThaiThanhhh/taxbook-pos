@@ -99,6 +99,9 @@ def parse_scope(question: str, today: date, period: Optional[str] = None) -> Sco
     if period:
         return parse_period_param(period, today)
     q = normalize(question)
+    # "năm ngoái", "quý 4 năm trước"; không tính "2 năm trước" và "so với năm ngoái"
+    last_year = "so voi" not in q and re.search(r"nam ngoai\b|(?<!\d )nam truoc\b|(?:thang|q|quy) ?\d{1,2} nam truoc\b", q)
+    this_year = today.year - 1 if last_year else today.year
 
     if "hom qua" in q:
         d = today - timedelta(days=1)
@@ -115,6 +118,14 @@ def parse_scope(question: str, today: date, period: Optional[str] = None) -> Sco
     if "thang nay" in q:
         return _month_scope(today.year, today.month, today)
 
+    # Cách ghi như nhãn kỳ thuế của backend: 2026-12-20, 2026-Q4, 2026-12
+    m = re.search(r"(?<![\d/-])20\d{2}-(?:\d{2}-\d{2}|q[1-4]|0[1-9]|1[0-2])(?![\d/-])", q)
+    if m:
+        try:
+            return parse_period_param(m.group(0), today)
+        except ValueError:
+            pass
+
     m = re.search(r"(?:ngay\s*)?\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))\b", q) or \
         re.search(r"ngay\s*(\d{1,2})[/-](\d{1,2})\b", q)
     if m:
@@ -127,21 +138,27 @@ def parse_scope(question: str, today: date, period: Optional[str] = None) -> Sco
 
     m = re.search(r"thang\s*(\d{1,2})(?:\s*[/-]\s*(\d{4})|\s+nam\s+(\d{4}))?", q)
     if m and 1 <= int(m.group(1)) <= 12:
-        y = int(m.group(2) or m.group(3) or today.year)
+        y = int(m.group(2) or m.group(3) or this_year)
         return _month_scope(y, int(m.group(1)), today)
 
-    m = re.search(r"quy\s*([1-4])(?:\s*[/-]\s*(\d{4})|\s+nam\s+(\d{4}))?", q)
+    m = re.search(r"\bq(?:uy)?\s*([1-4])\b(?:\s*[/-]\s*(\d{4})|\s+nam\s+(\d{4}))?", q)
     if m:
-        return _quarter_scope(int(m.group(2) or m.group(3) or today.year), int(m.group(1)))
+        return _quarter_scope(int(m.group(2) or m.group(3) or this_year), int(m.group(1)))
+    this_quarter = (today.month - 1) // 3 + 1
     if "quy nay" in q:
-        return _quarter_scope(today.year, (today.month - 1) // 3 + 1)
+        return _quarter_scope(today.year, this_quarter)
+    if "quy truoc" in q:
+        return _quarter_scope(today.year, this_quarter - 1) if this_quarter > 1 else _quarter_scope(today.year - 1, 4)
+    m = re.search(r"(?<![\d/-])(0?[1-9]|1[0-2])/(20\d{2})(?![\d/-])", q)  # 11/2026
+    if m:
+        return _month_scope(int(m.group(2)), int(m.group(1)), today)
 
     m = re.search(r"nam\s*(20\d{2})", q)
     if m:
         y = int(m.group(1))
         return Scope(date(y, 1, 1), date(y, 12, 31), f"năm {y}", True)
-    if "nam nay" in q:
-        return Scope(date(today.year, 1, 1), date(today.year, 12, 31), f"năm {today.year}", True)
+    if "nam nay" in q or last_year:
+        return Scope(date(this_year, 1, 1), date(this_year, 12, 31), f"năm {this_year}", True)
 
     if "hom nay" in q:
         return Scope(today, today, f"hôm nay ({dmy(today)})", True)
@@ -345,21 +362,30 @@ class LedgerAssistantService:
     # ---- thuế ------------------------------------------------------------ #
     @staticmethod
     def _pick_period(periods: list[dict], scope: Scope, today: date) -> Optional[dict]:
-        """Các kỳ có thể chồng nhau (năm, quý, tháng): lấy kỳ ngắn nhất chứa trọn khoảng được hỏi.
-        Hỏi chung chung ("kỳ này") thì ưu tiên kỳ đã có số thuế."""
-        start, end = (scope.start, scope.end) if scope.explicit else (today, today)
+        """Các kỳ có thể chồng nhau (năm, quý, tháng).
+        - Hỏi đích danh tháng/quý/năm: chỉ lấy kỳ có đúng ngày đầu và ngày cuối đó, không lấy kỳ dài hay ngắn hơn thay thế.
+        - Hỏi theo ngày/tuần (không có kỳ thuế như vậy): lấy kỳ ngắn nhất chứa khoảng đó.
+        - Hỏi chung chung ("kỳ này"): kỳ chứa hôm nay, ưu tiên kỳ đã có số thuế."""
+        def not_calculated(p: dict) -> bool:
+            return p.get("vat_vnd") is None or p.get("pit_vnd") is None
 
-        def rank(p: dict) -> tuple:
-            not_calculated = p.get("vat_vnd") is None or p.get("pit_vnd") is None
-            days = date.fromisoformat(p["end_date"]) - date.fromisoformat(p["start_date"])
-            return (days, not_calculated) if scope.explicit else (not_calculated, days)
+        def days(p: dict) -> timedelta:
+            return date.fromisoformat(p["end_date"]) - date.fromisoformat(p["start_date"])
 
+        start, end = ((scope.start, scope.end) if scope.explicit else (today, today))
+        if end - start >= timedelta(days=27):  # tháng, quý, năm
+            same = [p for p in periods if (p["start_date"], p["end_date"]) == (start.isoformat(), end.isoformat())]
+            return min(same, key=not_calculated, default=None)
         covering = [p for p in periods if p["start_date"] <= start.isoformat() and end.isoformat() <= p["end_date"]]
-        if covering:
-            return min(covering, key=rank)
-        if scope.explicit:
-            return None
-        ended = [p for p in periods if p["end_date"] < today.isoformat()]  # không lấy kỳ chưa bắt đầu
+        if covering or scope.explicit:
+            return min(covering, key=lambda p: (days(p), not_calculated(p)) if scope.explicit else (not_calculated(p), days(p)),
+                       default=None)
+        return LedgerAssistantService._last_ended(periods, today)
+
+    @staticmethod
+    def _last_ended(periods: list[dict], today: date) -> Optional[dict]:
+        """Kỳ kết thúc gần nhất trước hôm nay (không lấy kỳ chưa bắt đầu)."""
+        ended = [p for p in periods if p["end_date"] < today.isoformat()]
         return max(ended, key=lambda p: (p["end_date"], p["start_date"]), default=None)
 
     @staticmethod
@@ -373,20 +399,25 @@ class LedgerAssistantService:
         """Nhãn cho dữ liệu thuế chưa chính thức; rỗng khi tham số đã được duyệt."""
         if params.get("official") is False or (period or {}).get("official") is False:
             return SANDBOX_NOTE
-        statuses = [params.get("status"), (period or {}).get("param_status") or params.get("status")]
+        statuses = [params.get("status"), (period or {}).get("param_status", params.get("status"))]
         return "" if all(s in ("APPROVED", "VERIFIED") for s in statuses) else DRAFT_NOTE
 
     @staticmethod
-    def _no_params() -> dict:
+    def _no_params(params: Optional[dict] = None, missing: str = "") -> dict:
+        if params:  # có bộ tham số nhưng backend để trống mục cần dùng
+            return {"status": "NO_DATA", "sources": [LedgerAssistantService._params_src(params)],
+                    "answer": f"Bộ tham số thuế {params.get('version')} chưa có {missing} nên chưa trả lời được câu này."}
         return {"status": "NO_DATA", "answer": "Chưa có tham số thuế đang hiệu lực nên chưa trả lời được câu này.",
                 "sources": [{"type": "TAX_PARAMS", "label": "Tham số thuế", "screen": "M-90", "params": {}}]}
 
     @classmethod
-    def _h_tax_amount(cls, ds, scope, today, **_):
-        period = cls._pick_period(ds.tax_periods(), scope, today)
+    def _h_tax_amount(cls, question, ds, scope, today, **_):
+        previous = "ky truoc" in normalize(question) and not scope.explicit
+        periods = ds.tax_periods()
+        period = cls._last_ended(periods, today) if previous else cls._pick_period(periods, scope, today)
         if period is None:
             return {"status": "NO_DATA",
-                    "answer": f"Chưa có kỳ thuế {'cho ' + scope.label if scope.explicit else 'nào'} để xem số thuế.",
+                    "answer": f"Chưa có kỳ thuế {'cho ' + scope.label if scope.explicit else 'trước' if previous else 'nào'} để xem số thuế.",
                     "sources": [{"type": "TAX_PERIOD", "label": "Thuế tạm tính", "screen": "M-70", "params": {}}]}
 
         if period.get("vat_vnd") is None or period.get("pit_vnd") is None:  # kỳ chưa được tính, không coi là 0
@@ -415,6 +446,10 @@ class LedgerAssistantService:
                 period.get("pit_method", ""), "")
             answer = (f"Kỳ {label} ({status_vi}): thuế tạm tính {vnd(vat + pit)}, gồm GTGT {vnd(vat)} và "
                       f"TNCN {vnd(pit)}{' (' + method + ')' if method else ''}.")
+        if scope.explicit and (period["start_date"], period["end_date"]) != (scope.start.isoformat(), scope.end.isoformat()):
+            answer = f"Thuế tính theo kỳ, không theo từng ngày. {answer}"
+        elif not scope.explicit and not previous and period["end_date"] < today.isoformat():
+            answer = f"Chưa có kỳ thuế cho hôm nay, đây là kỳ gần nhất đã kết thúc. {answer}"
         if period.get("status") == "DRAFT":
             answer += " Số này còn thay đổi cho tới khi chốt kỳ."
         answer += note
@@ -432,7 +467,10 @@ class LedgerAssistantService:
     def _h_tax_threshold(cls, ds, scope, today, **_):
         params = ds.tax_params()
         if not params or not params.get("annual_threshold_vnd"):
-            return cls._no_params()
+            return cls._no_params(params, "ngưỡng doanh thu năm")
+        if scope.explicit and scope.start.year != today.year:
+            return {"status": "NO_DATA", "sources": [cls._params_src(params)],
+                    "answer": f"Mình chỉ so được ngưỡng với doanh thu của năm {today.year}, chưa xem được {scope.label}."}
         threshold = int(params["annual_threshold_vnd"])
         note = cls._draft_note(params)
         warn = float(params.get("warn_ratio", 0.8))
@@ -444,6 +482,7 @@ class LedgerAssistantService:
             return {"status": "ANSWERED", "tax_unverified": bool(note), "sources": sources,
                     "answer": f"Ngưỡng doanh thu năm trong bộ tham số thuế là {vnd(threshold)}. "
                               f"Chưa có số doanh thu từ đầu năm để so sánh.{note}"}
+        note = cls._draft_note(params, period)  # doanh thu lũy kế lấy từ kỳ này → kỳ là sandbox/nháp thì câu trả lời cũng vậy
         ytd = int(period["ytd_revenue_vnd"])
         ratio = ytd / threshold
         upto = f" (đến {dmy(date.fromisoformat(end))})" if end < today.isoformat() else ""
@@ -472,7 +511,7 @@ class LedgerAssistantService:
     def _h_tax_rates(cls, ds, **_):
         params = ds.tax_params()
         if not params or not params.get("sectors"):
-            return cls._no_params()
+            return cls._no_params(params, "tỷ lệ thuế theo ngành")
         answer = (f"Tỷ lệ thuế theo ngành trong bộ tham số {params.get('version')}: {cls._rates_text(params)}. "
                   "Thuế tính theo ngành của từng sản phẩm, không theo ngành chung của hộ.")
         note = cls._draft_note(params)
