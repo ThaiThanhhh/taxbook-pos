@@ -1,6 +1,19 @@
 # Bàn giao cuối — Lê Hoài Bảo · Ledger & Tax
 
-> **Cập nhật hiện hành:** nội dung đầu tài liệu ghi nhận các checkpoint trước. Phần “Cập nhật hoàn tất cuối” ở cuối tài liệu supersedes trạng thái cũ về PR, CI và browser demo.
+## Bàn giao cá nhân sau `5f92e6f`
+
+**PERSONAL_SCOPE_COMPLETE** cho Backend sandbox. Ledger, Sales v2, hủy/hoàn tiền toàn phần, Tax, Reports, AI Gateway, Sync và onboarding sáu ngành có bằng chứng kỹ thuật. Đề nghị **READY_FOR_REVIEW** sau khi check của HEAD bàn giao hoàn tất. Trạng thái Draft do chủ PR quyết định. Xem [ma trận](FINAL_ACCEPTANCE_LE_HOAI_BAO.md), [kết quả test](FINAL_TEST_REPORT.md), [Mobile QA](FINAL_MOBILE_QA_LE_HOAI_BAO.md) và [Checks của #92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92/checks).
+
+| Chủ trì | Đầu vào hoặc việc cần hoàn thành |
+| --- | --- |
+| Ngọc Thái / giảng viên | Xác nhận UAT-09 chấm theo đề xuất đúng trên toàn bộ dòng mẫu trước bước xác nhận. BA UC-11 giữ chốt/bỏ khớp thủ công. Cung cấp hoặc chỉ rõ phiên bản bảng Gate 3 UAT-10 gồm đầu vào, kỳ, VAT/PIT và số kỳ vọng trên tờ khai. |
+| Quang Dũng | Đẩy các commit Flutter 6A.1–6A.4 và chỉ rõ branch/SHA. Backend #58 đã có trong #92. Khi ghép, giữ Product `is_active=false` và kiểm tra Catalog, nhập kho, Sales Sync, Invoice, Home, Reports. |
+| Gia Bảo | Cập nhật #103 trên nền Auth tích hợp, xử lý năm conflict và giữ challenge + Firebase ID token. Phối hợp dùng cấu hình test/Firebase và runtime Android phù hợp, xác nhận 21 ảnh golden nếu đúng thiết kế. |
+| Thái Văn Thành | Sửa ba ca trong [review #97](https://github.com/ThaiThanhhh/taxbook-pos/pull/97#pullrequestreview-6521428065): biên kỳ được hỏi, nhãn sandbox của kỳ cung cấp YTD và ưu tiên canonical null. |
+| Mai Trinh | Sửa #101 để retry payload cũ sau lần thử phương thức khác tái sử dụng key cũ. Sau khi #101 merge, cập nhật base #102 về `main` và xác minh diff M-61 cùng CI. |
+| Tấn Tài | Review bằng chứng TC-LED-004, #104 và kết quả sandbox. Chấm UAT-10 khi có bảng Gate 3. |
+
+Thứ tự tích hợp đề xuất là review #92 trước làm nền Backend, giữ các commit #58 đã có trong lịch sử. Đưa #97 và #103 về base đã cập nhật sau khi xử lý blocker tương ứng. Với Trinh, merge #101 trước rồi mới chuyển base và merge #102. Ghép và nghiệm thu thiết bị sau khi có phần 6A từ Dũng. Các mục dưới đây lưu lịch sử kiểm chứng theo từng checkpoint.
 
 **Chốt kiểm tra:** 21/12/2026 · **Tài khoản GitHub:** `052205001004`
 **Repository:** [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)

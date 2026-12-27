@@ -5,6 +5,17 @@ PR: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)
 Lịch sử các checkpoint CI được ghi bên dưới. Cập nhật nghiệm thu mới nhất nằm ở cuối file; CI gần nhất được kiểm tra gắn với HEAD `75386abe2e9754daf438d9e48208f64f2a14d05e` trước commit ảnh/tài liệu mới.
 Nhánh: `codex/integration-ledger-tax-reports`
 
+## Trạng thái tích hợp hiện hành
+
+| Nhánh | Bằng chứng và phần còn mở |
+| --- | --- |
+| Dũng · #58 `a7b0e16` | HEAD đã nằm trong lịch sử #92. Product/Inventory clients `30d9184`, onboarding `2803a6d` và Auth/Firebase đã có. Chưa thấy commit mới cho Flutter 6A.1–6A.4 sau khi fetch các nhánh. Tích hợp Catalog, nhập kho, Sales Sync, Invoice, Home và Reports khi có commit nguồn. Giữ Product `is_active=false` khi ngừng kinh doanh. |
+| Gia Bảo · #103 `e0e2491` | Merge thử với #92 `5f92e6f` báo năm conflict ở `app.dart`, login controller, OTP page, register info controller/page. Cần giữ Auth challenge/Firebase ID token và semantics vô hiệu hóa sản phẩm khi cập nhật base. Chờ chủ Mobile duyệt 21 golden candidate. |
+| Trinh · #101 `8681b31` | 40 test gốc PASS. Regression review FAIL khi CASH mất phản hồi, thử BANK_TRANSFER lỗi rồi gửi lại CASH với key mới. Backend replay an toàn khi Mobile gửi lại cùng key. |
+| Trinh · #102 `451f65e` | 31 test Reports và 1 widget retry 404 PASS. Cả #101 và #102 có Flutter analyze exit 0 theo cấu hình CI. #102 đang có base #101. Merge #101 sau khi sửa, rồi đổi base #102 sang `main`, đọc lại diff và kiểm tra CI. |
+
+Kết nối Flutter client tới NestJS/PostgreSQL sandbox đã dùng JWT hợp lệ để xác minh M-52/M-61. Tại lần kiểm tra bàn giao, ADB chưa có thiết bị và ổ đĩa khả dụng khoảng 2,9 GB, dưới dung lượng AVD QA đã yêu cầu. Android/Firebase E2E tiếp tục BLOCKED. Verifier trong sandbox không gửi SMS.
+
 ## Tóm tắt kết quả
 
 Phần kiểm thử Flutter/Auth golden đã được cập nhật và đẩy lên PR hiện có. Có 21 ảnh golden Auth được theo dõi cùng test harness dùng theme/font của ứng dụng và Material Icons được đóng gói. Chúng là **baseline đề xuất**, chưa có xác nhận thiết kế từ chủ sở hữu Mobile.
