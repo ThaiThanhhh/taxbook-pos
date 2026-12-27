@@ -19,6 +19,10 @@ SUGGESTED_QUESTIONS = [
 ]
 
 TAX_DISCLAIMER = "Số thuế là tạm tính theo tham số chưa xác minh (DRAFT_UNVERIFIED), chỉ để tham khảo, không thay thế tư vấn thuế."
+# App chỉ hiện answer, không đọc disclaimer, nên nhãn nháp/sandbox phải nằm ngay trong câu trả lời
+DRAFT_NOTE = " Thông tin thuế này theo bản nháp chưa được duyệt (DRAFT_UNVERIFIED), chỉ để tham khảo."
+SANDBOX_NOTE = (" Đây là dữ liệu thuế thử nghiệm (sandbox) theo tham số nháp chưa được duyệt (DRAFT_UNVERIFIED), "
+                "không phải số chính thức.")
 MOCK_DISCLAIMER = "Đang dùng dữ liệu mô phỏng (chế độ thử nghiệm), không phải sổ thật của hộ."
 
 SECTOR_LABELS = {
@@ -358,6 +362,14 @@ class LedgerAssistantService:
                 "screen": "M-90", "params": {"version": params.get("version")}}
 
     @staticmethod
+    def _draft_note(params: dict, period: Optional[dict] = None) -> str:
+        """Nhãn cho dữ liệu thuế chưa chính thức; rỗng khi tham số đã được duyệt."""
+        if params.get("official") is False or (period or {}).get("official") is False:
+            return SANDBOX_NOTE
+        statuses = [params.get("status"), (period or {}).get("param_status") or params.get("status")]
+        return "" if all(s in ("APPROVED", "VERIFIED") for s in statuses) else DRAFT_NOTE
+
+    @staticmethod
     def _no_params() -> dict:
         return {"status": "NO_DATA", "answer": "Chưa có tham số thuế đang hiệu lực nên chưa trả lời được câu này.",
                 "sources": [{"type": "TAX_PARAMS", "label": "Tham số thuế", "screen": "M-90", "params": {}}]}
@@ -377,7 +389,7 @@ class LedgerAssistantService:
                     "sources": [{"type": "TAX_PERIOD", "label": f"Thuế tạm tính kỳ {lbl}", "screen": "M-70",
                                  "params": {"period_id": period.get("id")}}]}
         params = ds.tax_params() or {}
-        unverified = (period.get("param_status") or params.get("status")) != "VERIFIED"
+        note = cls._draft_note(params, period)
         status_vi = {"DRAFT": "đang mở", "CONFIRMED": "đã chốt"}.get(period.get("status", ""), period.get("status", ""))
         label = period.get("label") or f"{period.get('start_date')} – {period.get('end_date')}"
         vat, pit = int(period["vat_vnd"]), int(period["pit_vnd"])
@@ -394,6 +406,7 @@ class LedgerAssistantService:
                       f"TNCN {vnd(pit)}{' (' + method + ')' if method else ''}.")
         if period.get("status") == "DRAFT":
             answer += " Số này còn thay đổi cho tới khi chốt kỳ."
+        answer += note
 
         sources = [
             {"type": "TAX_PERIOD", "label": f"Thuế tạm tính kỳ {label}", "screen": "M-70", "params": {"period_id": period.get("id")}},
@@ -401,7 +414,7 @@ class LedgerAssistantService:
         ]
         if params:
             sources.append(cls._params_src(params))
-        return {"status": "ANSWERED", "answer": answer, "sources": sources, "tax_unverified": unverified,
+        return {"status": "ANSWERED", "answer": answer, "sources": sources, "tax_unverified": bool(note),
                 "period": {"from": period.get("start_date"), "to": period.get("end_date"), "label": label}}
 
     @classmethod
@@ -410,15 +423,16 @@ class LedgerAssistantService:
         if not params or not params.get("annual_threshold_vnd"):
             return cls._no_params()
         threshold = int(params["annual_threshold_vnd"])
+        note = cls._draft_note(params)
         warn = float(params.get("warn_ratio", 0.8))
         sources = [cls._params_src(params)]
         period = cls._pick_period(ds.tax_periods(), Scope(today, today, "", False), today)
         end = (period or {}).get("end_date") or ""
         # Kỳ gần nhất thuộc năm khác thì lũy kế của kỳ đó không phải doanh thu năm nay
         if not period or period.get("ytd_revenue_vnd") is None or end[:4] != str(today.year):
-            return {"status": "ANSWERED", "tax_unverified": params.get("status") != "VERIFIED", "sources": sources,
+            return {"status": "ANSWERED", "tax_unverified": bool(note), "sources": sources,
                     "answer": f"Ngưỡng doanh thu năm trong bộ tham số thuế là {vnd(threshold)}. "
-                              f"Chưa có số doanh thu từ đầu năm để so sánh."}
+                              f"Chưa có số doanh thu từ đầu năm để so sánh.{note}"}
         ytd = int(period["ytd_revenue_vnd"])
         ratio = ytd / threshold
         upto = f" (đến {dmy(date.fromisoformat(end))})" if end < today.isoformat() else ""
@@ -433,8 +447,7 @@ class LedgerAssistantService:
             answer += f" Còn {vnd(threshold - ytd)} nữa là chạm ngưỡng."
         sources.insert(0, {"type": "TAX_PERIOD", "label": "Doanh thu từ đầu năm (Thuế tạm tính)", "screen": "M-70",
                            "params": {"period_id": period.get("id")}})
-        return {"status": "ANSWERED", "answer": answer, "sources": sources,
-                "tax_unverified": params.get("status") != "VERIFIED"}
+        return {"status": "ANSWERED", "answer": answer + note, "sources": sources, "tax_unverified": bool(note)}
 
     @classmethod
     def _rates_text(cls, params: dict) -> str:
@@ -451,8 +464,9 @@ class LedgerAssistantService:
             return cls._no_params()
         answer = (f"Tỷ lệ thuế theo ngành trong bộ tham số {params.get('version')}: {cls._rates_text(params)}. "
                   "Thuế tính theo ngành của từng sản phẩm, không theo ngành chung của hộ.")
-        return {"status": "ANSWERED", "answer": answer, "sources": [cls._params_src(params)],
-                "tax_unverified": params.get("status") != "VERIFIED"}
+        note = cls._draft_note(params)
+        return {"status": "ANSWERED", "answer": answer + note, "sources": [cls._params_src(params)],
+                "tax_unverified": bool(note)}
 
     @classmethod
     def _h_tax_what_if(cls, ds, **_):
@@ -464,8 +478,9 @@ class LedgerAssistantService:
                     "sources": [{"type": "TAX_PERIOD", "label": "Thuế tạm tính", "screen": "M-70", "params": {}}]}
         answer = (f"{base} Để tự ước lượng: ngưỡng doanh thu năm là {vnd(params['annual_threshold_vnd'])}; "
                   f"tỷ lệ theo ngành: {cls._rates_text(params)}. Màn Bảng tính thuế (M-71) có so sánh hai cách tính TNCN.")
-        return {"status": "ANSWERED", "answer": answer, "sources": [cls._params_src(params)],
-                "tax_unverified": params.get("status") != "VERIFIED"}
+        note = cls._draft_note(params)
+        return {"status": "ANSWERED", "answer": answer + note, "sources": [cls._params_src(params)],
+                "tax_unverified": bool(note)}
 
     @classmethod
     def _h_tax_deadline(cls, ds, today, **_):
@@ -503,8 +518,9 @@ class LedgerAssistantService:
         top = docs[0]
         sources = [{"type": "REGULATION", "label": f"{d['title']} — {d['source']}", "screen": None,
                     "params": {"id": d["id"]}} for d in docs]
-        return {"status": "ANSWERED", "answer": top["content"], "sources": sources,
-                "tax_unverified": any(d.get("status") == "DRAFT_UNVERIFIED" for d in docs)}
+        draft = any(d.get("status") == "DRAFT_UNVERIFIED" for d in docs)
+        return {"status": "ANSWERED", "answer": top["content"] + (DRAFT_NOTE if draft else ""), "sources": sources,
+                "tax_unverified": draft}
 
     # ---- trợ giúp / ngoài phạm vi ---------------------------------------- #
     @classmethod

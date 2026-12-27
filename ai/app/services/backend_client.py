@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import ssl
 import time
 from datetime import date, timedelta
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
@@ -17,6 +19,12 @@ MOCK_FILE = Path(__file__).resolve().parent.parent / "data" / "mock_backend.json
 MAX_REPORT_DAYS = 92      # quá số ngày này thì không gọi daily-profit từng ngày (tránh vượt timeout Gateway)
 REPORT_WORKERS = 8        # số lần gọi daily-profit chạy song song
 QUERY_BUDGET_S = 10.0     # tổng thời gian đọc backend cho một câu hỏi (Gateway chỉ đợi 15 giây)
+
+
+@lru_cache(maxsize=1)
+def _tls() -> ssl.SSLContext:
+    """Đọc chứng chỉ TLS một lần rồi dùng lại. Có máy tốn vài trăm ms mỗi lần đọc, trừ thẳng vào QUERY_BUDGET_S."""
+    return httpx.create_ssl_context()
 
 
 class RangeTooLong(Exception):
@@ -59,9 +67,9 @@ class BackendClient:
             loop.close()
 
     async def _gather(self, path: str, params_list: list[dict | None]) -> list[Any | None]:
-        left = self._remaining()
         slots = asyncio.Semaphore(REPORT_WORKERS)
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(verify=_tls()) as client:
+            left = self._remaining()
             tasks = [asyncio.create_task(self._fetch(client, slots, path, p)) for p in params_list]
             try:
                 return await asyncio.wait_for(asyncio.gather(*tasks), left)
@@ -202,6 +210,10 @@ def _rate(row: Any, field: str) -> float | None:
     return _read(row, field, lambda v: type(v) in (int, float), required=False)
 
 
+def _flag(row: Any, field: str) -> bool | None:
+    return _read(row, field, lambda v: isinstance(v, bool), required=False)
+
+
 def _day(row: Any, field: str) -> str:
     value = _text(row, field)
     try:
@@ -222,30 +234,46 @@ def _map_periods(items: list[dict]) -> list[dict]:
              "pit_vnd": _money(p, "pit_vnd", required=False),
              "ytd_revenue_vnd": _money(p, "ytd_revenue_vnd", required=False),
              "pit_method": _text(p, "pit_method", required=False) or _text(p, "method", required=False) or "",
-             "param_status": _text(p, "param_status", required=False) or "DRAFT_UNVERIFIED"}
+             "param_status": _text(p, "param_status", required=False),
+             "official": _flag(p, "official")}
             for p in items]
 
 
+def _first(row: dict, fields: tuple[str, ...], read: Callable[..., Any]) -> Any:
+    """Giá trị đầu tiên khác null theo thứ tự ưu tiên; không có thì None (không đổi thành 0)."""
+    return next((v for f in fields if (v := read(row, f)) is not None), None)
+
+
 def _map_params(raw: Any) -> dict | None:
+    """Backend trả tham số thuế theo 3 dạng, trường theo OpenAPI được ưu tiên:
+    - TaxSandboxReadParameter: annual_threshold_vnd, sectors[{code, vat_rate, pit_rate}], official=false
+    - v2: annual_exemption_threshold_vnd, industry_groups{vat_rate, pit_ratio}
+    - v1: threshold_vnd, rates{vat, pit_revenue} (bản cũ ghi pit_ratio)"""
     if raw is None:
         return None
-    # v1: threshold_vnd, rates{vat, pit_revenue}; v2 (tax-parameter.schema.v2.ts): annual_exemption_threshold_vnd,
-    # industry_groups{vat_rate, pit_ratio}
     out = {"version": _text(raw, "version"),
            "status": _text(raw, "status", required=False) or "DRAFT_UNVERIFIED",
-           "annual_threshold_vnd": _money(raw, "threshold_vnd", required=False)}
-    if out["annual_threshold_vnd"] is None:
-        out["annual_threshold_vnd"] = _money(raw, "annual_exemption_threshold_vnd", required=False)
-    for group, vat, pit in (("rates", "vat", "pit_revenue"), ("industry_groups", "vat_rate", "pit_ratio")):
-        sectors = _read(raw, group, lambda v: isinstance(v, dict) and all(isinstance(g, dict) for g in v.values()), False)
-        if sectors:
-            out["sectors"] = [{"code": code, "vat_rate": _rate(g, vat), "pit_rate": _rate(g, pit)}
-                              for code, g in sectors.items()]
-            break
+           "official": _flag(raw, "official"),
+           "annual_threshold_vnd": _first(raw, ("annual_threshold_vnd", "annual_exemption_threshold_vnd", "threshold_vnd"),
+                                          lambda r, f: _money(r, f, required=False)),
+           "sectors": _map_sectors(raw)}
     for field in ("warn_ratio", "einvoice_register_days"):  # tùy chọn, có thì dùng
         if (value := _rate(raw, field)) is not None:
             out[field] = value
     return out
+
+
+def _map_sectors(raw: dict) -> list[dict]:
+    rows = _items({"items": raw["sectors"]}) if raw.get("sectors") is not None else []
+    if not rows:
+        for group in ("industry_groups", "rates"):
+            by_code = _read(raw, group, lambda v: isinstance(v, dict) and all(isinstance(g, dict) for g in v.values()), False)
+            if by_code:
+                rows = [{**g, "code": code} for code, g in by_code.items()]
+                break
+    return [{"code": _text(r, "code"),
+             "vat_rate": _first(r, ("vat_rate", "vat"), _rate),
+             "pit_rate": _first(r, ("pit_rate", "pit_ratio", "pit_revenue"), _rate)} for r in rows]
 
 
 def _map_profit(raw: Any) -> dict | None:
