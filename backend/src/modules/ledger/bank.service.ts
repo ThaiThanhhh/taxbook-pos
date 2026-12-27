@@ -61,7 +61,12 @@ export class BankService {
     const result = await this.database.query(`SELECT b.id,b.txn_date::text,b.amount_vnd::float8,b.description,b.matched_ledger_id,
       CASE WHEN b.matched_ledger_id IS NULL THEN 'UNMATCHED' ELSE 'MATCHED' END AS status,
       CASE WHEN b.matched_ledger_id IS NULL THEN (
-        SELECT CASE WHEN count(*)=1 AND bool_and(NOT EXISTS (
+        -- Untagged imports can only use the one-day window for a recorded sale
+        -- payment. An unrelated BANK adjustment with the same amount is not
+        -- evidence of delayed settlement.
+        SELECT CASE WHEN count(*)=1 AND bool_and(
+          (statement.ref IS NOT NULL OR l.entry_date=b.txn_date OR l.ref_type='SALE_PAYMENT'
+            OR starts_with(l.ref_type,'SALE_PAYMENT:')) AND NOT EXISTS (
           SELECT 1 FROM bank_statement_line other
           CROSS JOIN LATERAL (SELECT ${referenceField('other')} AS ref) competing
           WHERE other.household_id=l.household_id AND other.amount_vnd=l.amount_vnd

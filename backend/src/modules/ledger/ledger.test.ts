@@ -589,6 +589,8 @@ test('CSV suggestions use explicit references without guessing from descriptions
   await post(randomUUID(), 700);
   await ledger.recordSale(household, { sale_id: randomUUID(), entry_date: '2026-10-22', amount_vnd: 700,
     sector_code: 'SERVICE', payments: [{ method: 'QR_TRANSFER', amount_vnd: 700 }] });
+  await database.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id)
+    VALUES ($1,$2,'BANK',$3,'BANK',710,'ADJUSTMENT',$4)`, [randomUUID(), household, day, randomUUID()]);
   const lateEntry = (await request('/ledger?type=BANK', { household })).body.items.find((entry: any) => entry.ref_id === late);
   const duplicate = randomUUID();
   await ledger.recordSale(household, { sale_id: duplicate, entry_date: day, amount_vnd: 1_600, sector_code: 'SERVICE',
@@ -601,6 +603,7 @@ test('CSV suggestions use explicit references without guessing from descriptions
     [day, -500, `Dao giao dich REF:${reversal.ref_id}`, reversal.id],
     ['2026-10-21', 620, 'CK cua hang TXN:78469', lateEntry.id],
     ['2026-10-21', 700, 'CK hai phieu cung so tien', null],
+    ['2026-10-21', 710, 'CK khong co phieu ban', null],
     [day, 630, `CK cua hang REF:${randomUUID()}`, null],
     [day, 640, 'CK cua hang REF:broken', null],
     [day, 800, `Hai but toan cung tham chieu REF:${duplicate}`, null],

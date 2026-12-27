@@ -101,7 +101,7 @@ BA xác nhận ngưỡng ≥80% dùng tỷ lệ đề xuất đúng trước khi
 | Dời 1.663 dòng sang ngày sau, matcher `9827c78` | 6.340 | 76,26% | 0 | 1.974 | 0 |
 | Cùng phép dời, matcher mới | 7.919 | 95,25% | 0 | 395 | 0 |
 
-Chạy lại bằng tùy chọn `--shift-one-day` ở cuối lệnh benchmark. Runner dời mỗi dòng thứ năm trong bản chạy thử, giữ nguyên file nguồn và đáp án. Hai phiếu có cùng số tiền trong cửa sổ hoặc hai dòng cùng cạnh tranh một phiếu vẫn cần người dùng xác nhận.
+Chạy lại bằng tùy chọn `--shift-one-day` ở cuối lệnh benchmark. Runner dời mỗi dòng thứ năm trong bản chạy thử, giữ nguyên file nguồn và đáp án. Khi không có REF, ngày lệch chỉ được xét cho bút toán thanh toán đơn bán đã ghi sổ. Hai phiếu có cùng số tiền trong cửa sổ hoặc hai dòng cùng cạnh tranh một phiếu thì hệ thống không đề xuất. Bộ stress cũ vẫn giữ nhãn và kiểm tra đề xuất sai bằng 0.
 
 Workbook `tests/Test_case_DT13_QA.xlsx` tại `5d7aabe` ghi TC-LED-004 dùng `sao_ke.csv`, kèm số lượng 8.314 dòng và khoảng 5% nhiễu. Nhánh `tan-tai/seed-data` tại `9bc532c625203db13e8a6a4fc18e2751011bdaa4` có generator với seed 2026, xuất chính xác số dòng nêu trong workbook và cột đáp án `giao_dich_id_khop`. Không tìm thấy bộ BA riêng trong các nhánh đã fetch. Dữ liệu QA này khác benchmark stress bên dưới.
 
