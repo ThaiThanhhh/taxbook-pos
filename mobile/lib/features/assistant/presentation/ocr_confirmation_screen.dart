@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/features/assistant/domain/ocr_invoice_result.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
@@ -343,29 +344,8 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
     return date;
   }
 
-  int? _parseAmountVnd(String value) {
-    final normalized = value.trim().replaceAll(RegExp(r'[\s₫]'), '');
-    if (normalized.isEmpty) return null;
-
-    final String digitsOnly;
-    if (RegExp(r'^\d+$').hasMatch(normalized)) {
-      digitsOnly = normalized;
-    } else if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(normalized)) {
-      digitsOnly = normalized.replaceAll('.', '');
-    } else if (RegExp(r'^\d{1,3}(,\d{3})+$').hasMatch(normalized)) {
-      digitsOnly = normalized.replaceAll(',', '');
-    } else {
-      return null;
-    }
-
-    final parsed = int.tryParse(digitsOnly);
-    if (parsed == null ||
-        parsed <= 0 ||
-        parsed > OcrInvoiceResult.maxSafeMoneyVnd) {
-      return null;
-    }
-    return parsed;
-  }
+  int? _parseAmountVnd(String value) =>
+      MoneyFormat.parseStrictPositiveVnd(value);
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;

@@ -17,6 +17,25 @@ void main() {
     expect(MoneyFormat.format(-1250000), '-1.250.000 ₫');
     expect(MoneyFormat.parseDigits('1.250.000'), 1250000);
     expect(MoneyFormat.parseDigits(''), isNull);
+    expect(
+      MoneyFormat.parseStrictPositiveVnd('9007199254740990'),
+      9007199254740990,
+    );
+    expect(
+      MoneyFormat.parseStrictPositiveVnd('9007199254740991'),
+      9007199254740991,
+    );
+    expect(
+      MoneyFormat.parseStrictPositiveVnd('9.007.199.254.740.991'),
+      9007199254740991,
+    );
+    expect(MoneyFormat.parseStrictPositiveVnd('350.000'), 350000);
+    expect(MoneyFormat.parseStrictPositiveVnd('9007199254740992'), isNull);
+    expect(MoneyFormat.parseStrictPositiveVnd('100.5'), isNull);
+    expect(MoneyFormat.parseStrictPositiveVnd('-100'), isNull);
+    expect(MoneyFormat.parseStrictPositiveVnd('1e20'), isNull);
+    expect(MoneyFormat.parseStrictPositiveVnd('0.500'), isNull);
+    expect(MoneyFormat.parseStrictPositiveVnd('0'), isNull);
   });
 
   testWidgets('PrimaryButton đang tải thì không gọi onPressed', (tester) async {

@@ -419,4 +419,87 @@ void main() {
       expect(find.text('Báo cáo kinh doanh'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'chặn phần thập phân, số âm, ký pháp mũ và số vượt trần ở form M-52 (không gửi POST /expenses)',
+    (tester) async {
+      final (repo, adapter) = _buildRepo(
+        (_) => _json({'id': 'exp-bad', 'confirmed': true}, status: 201),
+      );
+
+      await tester.pumpWidget(
+        _buildApp(repository: repo, initialDate: DateTime(2026, 12, 24)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mở nhập chi phí tay'));
+      await tester.pumpAndSettle();
+
+      final amountField = find.widgetWithText(TextFormField, 'Số tiền *');
+      final submitBtn = find.text('Lưu chi phí');
+
+      for (final badInput in const [
+        '100.5',
+        '-100',
+        '1e20',
+        '9007199254740992',
+        '0.500',
+        '0',
+      ]) {
+        await tester.enterText(amountField, badInput);
+        await tester.pumpAndSettle();
+        await tester.tap(submitBtn);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('Nhập số tiền nguyên VND hợp lệ'),
+          findsOneWidget,
+          reason: 'Phải chặn giá trị sai "$badInput"',
+        );
+        expect(
+          adapter.requests,
+          isEmpty,
+          reason: 'Không được gửi POST /expenses cho "$badInput"',
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'giữ nguyên 9007199254740990, 9007199254740991 và dấu phân nhóm hợp lệ trong payload POST /expenses',
+    (tester) async {
+      for (final entry in const [
+        ('9007199254740990', 9007199254740990),
+        ('9007199254740991', 9007199254740991),
+        ('350.000', 350000),
+      ]) {
+        final (repo, adapter) = _buildRepo(
+          (_) => _json({'id': 'exp-ok', 'confirmed': true}, status: 201),
+        );
+
+        await tester.pumpWidget(
+          _buildApp(repository: repo, initialDate: DateTime(2026, 12, 24)),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Mở nhập chi phí tay'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Số tiền *'),
+          entry.$1,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Lưu chi phí'));
+        await tester.pumpAndSettle();
+
+        expect(adapter.requests, hasLength(1));
+        expect(adapter.requests.single.data, {
+          'date': '2026-12-24',
+          'amount_vnd': entry.$2,
+          'category': 'Nhập hàng',
+          'source': 'MANUAL',
+          'payment_method': 'CASH',
+        });
+      }
+    },
+  );
 }

@@ -8,7 +8,6 @@ import 'package:dt13_pos/core/widgets/app_back_button.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
-import 'package:dt13_pos/core/widgets/vnd_input_formatter.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
 import 'package:dt13_pos/features/reports/data/reports_providers.dart';
@@ -85,8 +84,8 @@ class _ManualExpenseScreenState extends ConsumerState<ManualExpenseScreen> {
     super.dispose();
   }
 
-  int get _parsedAmountVnd =>
-      MoneyFormat.parseDigits(_amountController.text) ?? 0;
+  int? get _parsedAmountVnd =>
+      MoneyFormat.parseStrictPositiveVnd(_amountController.text);
 
   bool get _isCustomCategory => _selectedCategoryChip == _otherCategoryLabel;
 
@@ -103,7 +102,7 @@ class _ManualExpenseScreenState extends ConsumerState<ManualExpenseScreen> {
 
   bool get _showCashThresholdWarning =>
       _paymentMethod == ExpensePaymentMethod.cash &&
-      _parsedAmountVnd >= kCashDeductibleThresholdVnd;
+      (_parsedAmountVnd ?? 0) >= kCashDeductibleThresholdVnd;
 
   Future<void> _pickDate() async {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -153,6 +152,7 @@ class _ManualExpenseScreenState extends ConsumerState<ManualExpenseScreen> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final amountVnd = _parsedAmountVnd;
+    if (amountVnd == null) return;
     final category = _effectiveCategory;
     final vendor = _vendorController.text.trim();
     final dateStr = _apiDate.format(_selectedDate);
@@ -288,7 +288,6 @@ class _ManualExpenseScreenState extends ConsumerState<ManualExpenseScreen> {
                           autocorrect: false,
                           onTapOutside: (_) =>
                               FocusManager.instance.primaryFocus?.unfocus(),
-                          inputFormatters: const [VndInputFormatter()],
                           style: AppTypography.bodyLarge.copyWith(
                             fontWeight: FontWeight.w600,
                             fontFeatures: const [FontFeature.tabularFigures()],
@@ -301,9 +300,13 @@ class _ManualExpenseScreenState extends ConsumerState<ManualExpenseScreen> {
                           ),
                           onChanged: (_) => setState(() => _submitError = null),
                           validator: (value) {
-                            final parsed = MoneyFormat.parseDigits(value ?? '');
-                            if (parsed == null || parsed <= 0) {
+                            final raw = value ?? '';
+                            if (raw.trim().isEmpty) {
                               return 'Vui lòng nhập số tiền lớn hơn 0';
+                            }
+                            if (MoneyFormat.parseStrictPositiveVnd(raw) ==
+                                null) {
+                              return 'Nhập số tiền nguyên VND hợp lệ (từ 1 đến 9.007.199.254.740.991 ₫)';
                             }
                             return null;
                           },
