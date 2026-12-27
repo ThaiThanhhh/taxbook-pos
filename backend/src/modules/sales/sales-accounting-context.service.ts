@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 
 import { Database } from '../../common/database';
+import { INDUSTRY_GROUPS } from '../tax/tax-parameter-config';
 import type { SyncSaleDto } from './dto/sync-sales.dto';
 import type {
   SaleLedgerContext,
@@ -17,12 +18,7 @@ interface AccountingConfigRow {
   time_zone: string;
 }
 
-const VALID_SECTORS: SectorCode[] = [
-  'GOODS_DISTRIBUTION',
-  'SERVICE',
-  'PRODUCTION_TRANSPORT',
-  'OTHER',
-];
+const VALID_SECTORS: ReadonlySet<string> = new Set(INDUSTRY_GROUPS);
 
 @Injectable()
 export class SalesAccountingContextService {
@@ -150,7 +146,7 @@ export class SalesAccountingContextService {
     }
 
     if (
-      !VALID_SECTORS.includes(config.sector_code as SectorCode) ||
+      !VALID_SECTORS.has(config.sector_code) ||
       !['Asia/Ho_Chi_Minh', 'UTC'].includes(config.time_zone)
     ) {
       throw new ServiceUnavailableException(
