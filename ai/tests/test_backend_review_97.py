@@ -619,7 +619,11 @@ def test_nhan_ky_nam(monkeypatch, question):
 
 
 UNCLEAR = ["kỳ 11", "kỳ 3 năm 2025", "tháng 13", "quý 5", "2 tháng trước", "hai năm trước", "7 ngày qua", "kỳ tới", "tháng ba",
-           "tháng 10 đến 12", "quý 1 và quý 2", "năm 2025 và 2026", "cuối năm 2025", "5/11", "ngày 31/2/2026", "mỗi tháng"]
+           "tháng 10 đến 12", "quý 1 và quý 2", "năm 2025 và 2026", "cuối năm 2025", "5/11", "ngày 31/2/2026", "mỗi tháng",
+           # nhiều khoảng một lúc, hoặc chỉ một phần của khoảng
+           "tháng 11 và quý 4", "tháng này và tháng trước", "hôm qua và hôm nay", "kỳ này và kỳ trước", "tháng 12 và năm 2025",
+           "năm nay và năm ngoái", "từ tháng 10 đến nay", "từ quý 3 đến nay", "từ đầu tháng 11", "đầu tháng 12", "tuần 2 tháng 12",
+           "nửa đầu tháng 12", "trước tháng 11", "ngày 5 tháng này", "thứ 7", "sáng nay", "kỳ trước năm 2025"]
 
 
 @pytest.mark.parametrize("when", UNCLEAR)
@@ -635,20 +639,90 @@ def test_khong_hieu_thoi_gian_thi_hoi_lai(monkeypatch, when, question):
     assert calls == []
 
 
-@pytest.mark.parametrize("question, sources, lead", [
-    ("Hạn nộp thuế quý 4 là khi nào?", ["2026-Q3-7", "2026-Q4-7"], ""),       # hạn quý 3 (02/11) rơi vào quý 4
-    ("Hạn nộp thuế kỳ 2026-Q3 là khi nào?", ["2026-Q2-7", "2026-Q3-7"], ""),   # hạn quý 2 (31/07) rơi vào quý 3
-    ("Hạn nộp thuế năm nay là khi nào?", ["2026-Q3-7", "2026-Q4-7"], ""),
-    ("Hạn nộp thuế kỳ 2025 là khi nào?", ["2026-Q3-7", "2026-Q4-7"], "Chưa có nhắc hạn cho năm 2025. Các hạn khác: ")])
-def test_han_cua_ky_duoc_hoi(monkeypatch, question, sources, lead):
-    monkeypatch.setenv("AI_TODAY", "2026-12-20")
-    fake_backend(monkeypatch, {"/tax/demo/reminders": {"items": Q2_DUE + Q3_DUE + Q4_DUE}})
-    body = ask(question).json()
-    assert [s["id"] for s in body["sources"]] == sources
-    assert body["answer"].startswith(lead + "Hạn kê khai thuế kỳ")
-
-
 def test_hoi_ty_le_nam_khac_thi_khong_lay_bo_hien_tai(monkeypatch):
     fake_backend(monkeypatch, {"/tax/params": SANDBOX_PARAMS})
     body = ask("Tỷ lệ thuế theo ngành năm 2025 là bao nhiêu?").json()
     assert body["refused"] is True and "%" not in body["answer"]
+
+
+# Các cách nói thường gặp không được hỏi lại oan
+@pytest.mark.parametrize("question, start, end", [
+    ("Lãi từ đầu năm 2026 đến nay bao nhiêu?", "2026-01-01", "2026-12-31"), ("Lãi từ đầu tháng đến nay?", "2026-12-01", "2026-12-31"),
+    ("Tính đến hôm nay, tháng này lãi bao nhiêu?", "2026-12-01", "2026-12-31"), ("Lãi hôm nay 20/12 bao nhiêu?", "2026-12-20", "2026-12-20"),
+    ("Lãi ngày 5 tháng 11 bao nhiêu?", "2026-11-05", "2026-11-05"), ("Lãi của tôi hôm nay bao nhiêu?", "2026-12-20", "2026-12-20"),
+    ("Lãi tháng này so với tháng trước?", "2026-12-01", "2026-12-31"), ("Lãi tháng 12 năm nay?", "2026-12-01", "2026-12-31")])
+def test_cach_noi_thuong_gap_van_tra_loi(monkeypatch, question, start, end):
+    monkeypatch.setenv("AI_TODAY", "2026-12-20")
+    fake_backend(monkeypatch, {"/reports/daily-profit": {"revenue_vnd": 10, "expense_vnd": 4}})
+    period_used = ask(question).json()["period"]
+    assert (period_used["from"], period_used["to"]) == (start, end)
+
+
+def test_nguong_cua_nhieu_nam_truoc_thi_hoi_lai(monkeypatch):
+    fake_backend(monkeypatch, {"/tax/params": SANDBOX_PARAMS})
+    body = ask("Doanh thu 2 năm trước có vượt ngưỡng không?").json()
+    assert body["refused"] is True and "chưa hiểu khoảng thời gian" in body["answer"]
+
+
+# 18. Nhắc hạn: hỏi hạn của một kỳ thì chọn theo kỳ kê khai, chỉ lọc theo ngày đến hạn khi hỏi hạn rơi vào một khoảng
+def reminder(label, kind, due, **extra):  # GET /reminders theo OpenAPI
+    return {"id": label, "title": "Nhắc kê khai thuế", "kind": "TAX_FILING", "filing_period": kind, "period_label": label,
+            "due_date": due, "status": "OPEN", "official": False, "delivered": False, **extra}
+
+
+R_Q2, R_Q3 = reminder("2026-Q2", "QUARTER", "2026-07-31"), reminder("2026-Q3", "QUARTER", "2026-11-02")
+R_Q4, R_M12 = reminder("2026-Q4", "QUARTER", "2027-02-01"), reminder("2026-12", "MONTH", "2027-01-20")
+R_Y26 = reminder("2026", "YEAR", "2027-01-31")
+R_ALL = [R_Q2, R_Q3, R_Q4, R_M12, R_Y26]
+
+
+def ask_reminders(monkeypatch, items, question, period_param=None):
+    monkeypatch.setenv("AI_TODAY", "2026-12-20")
+    fake_backend(monkeypatch, {"/reminders": {"items": items}})
+    return client.post("/ai/ask", json={"question": question, "period": period_param}, headers=AUTH).json()
+
+
+@pytest.mark.parametrize("question, param, ids", [
+    ("Hạn nộp thuế cho kỳ 2026-Q4 là khi nào?", None, ["2026-Q4"]), ("Hạn nộp thuế quý 4 là khi nào?", None, ["2026-Q4"]),
+    ("Khi nào nộp thuế quý IV?", None, ["2026-Q4"]), ("Hạn nộp thuế quý 4 vào tháng mấy?", None, ["2026-Q4"]),
+    ("Hạn nộp thuế là khi nào?", "2026-Q4", ["2026-Q4"]), ("Hạn nộp thuế kỳ 2026-Q3 là khi nào?", None, ["2026-Q3"]),
+    ("Hạn nộp thuế tháng 12 là khi nào?", None, ["2026-12"]), ("Hạn nộp thuế năm nay là khi nào?", None, ["2026"]),
+    ("Hạn nộp thuế kỳ trước là khi nào?", None, ["2026-Q3"]), ("Hạn nộp thuế kỳ này là khi nào?", None, ["2026-12", "2026", "2026-Q4"]),
+    ("Hạn nộp thuế kỳ tới là khi nào?", None, ["2026-12", "2026", "2026-Q4"])])
+def test_han_cua_ky_chon_theo_ky_ke_khai(monkeypatch, question, param, ids):
+    body = ask_reminders(monkeypatch, R_ALL, question, param)
+    assert body["refused"] is False and [s["id"] for s in body["sources"]] == ids
+    assert all(f"(kỳ {i})" in body["answer"] for i in ids)
+
+
+@pytest.mark.parametrize("question, items", [
+    ("Hạn nộp thuế cho kỳ 2026-Q4 là khi nào?", [R_Q3]), ("Hạn nộp thuế cho kỳ 2026-Q4 là khi nào?", [R_Q3, R_M12, R_Y26]),
+    ("Hạn nộp thuế quý 4 là khi nào?", [R_Q3, {**R_Q4, "status": "COMPLETED"}]),
+    ("Hạn nộp thuế quý 4 là khi nào?", [R_Q3, {**R_Q4, "filing_period": "MONTH"}]),     # nhãn và loại kỳ không khớp nhau
+    ("Hạn nộp thuế quý 4 là khi nào?", [reminder("Quý 4", "QUARTER", "2026-11-02")]),   # nhãn không ghi năm
+    ("Hạn nộp thuế kỳ 2025 là khi nào?", [R_Q3, R_Q4]), ("Hạn nộp thuế kỳ này là khi nào?", [R_Q3])])
+def test_khong_co_han_cua_ky_thi_bao_thieu(monkeypatch, question, items):
+    body = ask_reminders(monkeypatch, items, question)
+    assert body["refused"] is True and body["refusal_reason"].startswith("Chưa có nhắc hạn đang mở cho kỳ")
+    assert body["answer"].startswith(body["refusal_reason"] + " Hạn khác, chỉ để tham khảo: ")
+    assert body["sources"] and all(s["label"].startswith("Tham khảo: ") for s in body["sources"])
+
+
+@pytest.mark.parametrize("question, ids", [
+    ("Quý 4 có hạn nộp thuế nào không?", ["2026-Q3"]), ("Các hạn nộp thuế rơi vào quý 4/2026", ["2026-Q3"]),
+    ("Hạn nộp thuế nào đến hạn trong tháng 11?", ["2026-Q3"]), ("Tháng sau có hạn nộp thuế nào không?", ["2026-12", "2026"]),
+    ("Hạn nộp thuế ngày 01/02/2027 là của kỳ nào?", ["2026-Q4"])])
+def test_hoi_han_roi_vao_mot_khoang_thi_loc_theo_ngay(monkeypatch, question, ids):
+    body = ask_reminders(monkeypatch, R_ALL, question)
+    assert body["answer"].startswith("Hạn rơi vào ") and [s["id"] for s in body["sources"]] == ids
+
+
+def test_khong_co_han_trong_khoang_thi_noi_ro(monkeypatch):
+    body = ask_reminders(monkeypatch, R_ALL, "Tháng này có hạn nộp thuế nào không?")
+    assert body["answer"].startswith("Không có nhắc hạn nào rơi vào tháng 12/2026. Hạn khác, chỉ để tham khảo: ")
+
+
+@pytest.mark.parametrize("when", ["quý 5", "tháng 13", "kỳ 2026-Q5", "kỳ 2026-13", "quý 3 và quý 4", "2 kỳ trước", "tháng 11 và quý 4"])
+def test_han_cua_ky_khong_hop_le_thi_hoi_lai(monkeypatch, when):
+    body = ask_reminders(monkeypatch, R_ALL, f"Hạn nộp thuế {when} là khi nào?")
+    assert body["refused"] is True and "chưa hiểu khoảng thời gian" in body["answer"] and body["sources"] == []
