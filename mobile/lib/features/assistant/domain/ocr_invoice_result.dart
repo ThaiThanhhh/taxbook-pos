@@ -9,6 +9,7 @@ class OcrInvoiceResult {
     this.totalAmount,
     this.suggestedCategory,
     this.confidence,
+    this.isLowQuality = false,
   });
 
   factory OcrInvoiceResult.fromJson(
@@ -33,13 +34,15 @@ class OcrInvoiceResult {
         totalAmount: (draft['amount_vnd'] as num?)?.toDouble(),
         suggestedCategory: draft['category'] as String?,
         confidence: (json['confidence'] as num?)?.toDouble(),
-        needUserConfirmation: status == 'LOW_QUALITY' || true,
+        needUserConfirmation: true,
+        isLowQuality: status == 'LOW_QUALITY',
       );
     }
 
     // Hỗ trợ định dạng AI service: { filename, extracted_data: { tax_code, invoice_date, total_amount, need_user_confirmation } }
     final extractedData =
         json['extracted_data'] as Map<String, dynamic>? ?? const {};
+    final status = json['status'] as String?;
 
     return OcrInvoiceResult(
       filename: filename,
@@ -54,6 +57,9 @@ class OcrInvoiceResult {
       confidence: (json['confidence'] as num?)?.toDouble(),
       needUserConfirmation:
           extractedData['need_user_confirmation'] as bool? ?? true,
+      isLowQuality:
+          status == 'LOW_QUALITY' ||
+          (extractedData['is_low_quality'] as bool? ?? false),
     );
   }
 
@@ -102,6 +108,7 @@ class OcrInvoiceResult {
   final String? suggestedCategory;
   final double? confidence;
   final bool needUserConfirmation;
+  final bool isLowQuality;
 
   LedgerEntry toLedgerEntry({required String category, String? customNote}) {
     final amount = totalAmount;

@@ -142,6 +142,10 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
                           hasValidDate: hasValidDate,
                           hasValidAmount: hasValidAmount,
                         ),
+                        if (widget.initialData.isLowQuality) ...[
+                          const SizedBox(height: 8),
+                          const _LowQualityBanner(),
+                        ],
                         if (widget.initialData.needUserConfirmation) ...[
                           const SizedBox(height: 8),
                           _ConfirmationNotice(
@@ -515,6 +519,54 @@ class _FieldStatusBadge extends StatelessWidget {
           color: fg,
           fontWeight: FontWeight.w600,
         ),
+      ),
+    );
+  }
+}
+
+class _LowQualityBanner extends StatelessWidget {
+  const _LowQualityBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.warningContainer,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.warning_amber_rounded,
+            color: AppColors.warning,
+            size: 20,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Ảnh hóa đơn bị mờ hoặc thiếu nét',
+                  style: AppTypography.bodyMedium.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Kết quả nhận diện có thể thiếu chính xác. Vui lòng đối chiếu hóa đơn gốc hoặc nhập tay lại trước khi xác nhận ghi sổ.',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
