@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dt13_pos/features/reports/domain/cashflow_day.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,6 +38,35 @@ void main() {
       expect(wholeDouble.outflowVnd, 200);
       expect(wholeDouble.netVnd, 800);
     });
+
+    test(
+      'chấp nhận giá trị sát biên và đúng biên an toàn 9007199254740991',
+      () {
+        final maxIntDay = CashflowDay.fromJson(const {
+          'date': '2026-12-20',
+          'inflow_vnd': CashflowDay.maxSafeMoneyVnd,
+          'outflow_vnd': 0,
+        });
+        expect(maxIntDay.inflowVnd, 9007199254740991);
+        expect(maxIntDay.outflowVnd, 0);
+
+        final maxDoubleDay = CashflowDay.fromJson(const {
+          'date': '2026-12-20',
+          'inflow_vnd': 9007199254740991.0,
+          'outflow_vnd': 0.0,
+        });
+        expect(maxDoubleDay.inflowVnd, 9007199254740991);
+        expect(maxDoubleDay.outflowVnd, 0);
+
+        final nearMaxDay = CashflowDay.fromJson(const {
+          'date': '2026-12-20',
+          'inflow_vnd': 9007199254740990,
+          'outflow_vnd': 1e6,
+        });
+        expect(nearMaxDay.inflowVnd, 9007199254740990);
+        expect(nearMaxDay.outflowVnd, 1000000);
+      },
+    );
 
     test('xác định đúng dòng tiền âm khi tiền ra lớn hơn tiền vào', () {
       final day = CashflowDay.fromJson(const {
@@ -87,6 +118,12 @@ void main() {
           double.nan,
           double.infinity,
           double.negativeInfinity,
+          9007199254740992,
+          9007199254740992.0,
+          9223372036854775807,
+          1e16,
+          1e20,
+          1e308,
         ]) {
           expect(
             () => CashflowDay.fromJson({
@@ -107,6 +144,31 @@ void main() {
             reason: 'Phải từ chối outflow_vnd=$badAmount',
           );
         }
+      },
+    );
+
+    test(
+      'ném FormatException khi parse JSON dạng số mũ vượt giới hạn an toàn như 1e20',
+      () {
+        final overflowInflow =
+            jsonDecode(
+                  '{"date":"2026-12-20","inflow_vnd":1e20,"outflow_vnd":0}',
+                )
+                as Map<String, dynamic>;
+        final overflowOutflow =
+            jsonDecode(
+                  '{"date":"2026-12-20","inflow_vnd":0,"outflow_vnd":1e20}',
+                )
+                as Map<String, dynamic>;
+
+        expect(
+          () => CashflowDay.fromJson(overflowInflow),
+          throwsFormatException,
+        );
+        expect(
+          () => CashflowDay.fromJson(overflowOutflow),
+          throwsFormatException,
+        );
       },
     );
   });

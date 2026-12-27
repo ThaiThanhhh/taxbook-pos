@@ -49,16 +49,27 @@ class CashflowDay {
     return parsed;
   }
 
+  /// Giới hạn số nguyên an toàn khớp Backend (`Number.MAX_SAFE_INTEGER`, 2^53 - 1).
+  static const int maxSafeMoneyVnd = 9007199254740991;
+  static const double _maxSafeMoneyVndDouble = 9007199254740991.0;
+
   static int _parseNonNegativeMoney(Object? value, String field) {
     if (value is int) {
-      if (value < 0) {
-        throw FormatException('Trường "$field" không được âm.');
+      if (value < 0 || value > maxSafeMoneyVnd) {
+        throw FormatException(
+          'Trường "$field" phải nằm trong khoảng 0 đến $maxSafeMoneyVnd.',
+        );
       }
       return value;
     }
     if (value is double) {
-      if (!value.isFinite || value != value.truncateToDouble() || value < 0) {
-        throw FormatException('Trường "$field" phải là số nguyên không âm.');
+      if (!value.isFinite ||
+          value < 0 ||
+          value > _maxSafeMoneyVndDouble ||
+          value != value.truncateToDouble()) {
+        throw FormatException(
+          'Trường "$field" phải là số nguyên không âm không vượt quá $maxSafeMoneyVnd.',
+        );
       }
       return value.toInt();
     }
