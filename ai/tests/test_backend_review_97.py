@@ -726,3 +726,34 @@ def test_khong_co_han_trong_khoang_thi_noi_ro(monkeypatch):
 def test_han_cua_ky_khong_hop_le_thi_hoi_lai(monkeypatch, when):
     body = ask_reminders(monkeypatch, R_ALL, f"Hạn nộp thuế {when} là khi nào?")
     assert body["refused"] is True and "chưa hiểu khoảng thời gian" in body["answer"] and body["sources"] == []
+
+
+# 19. Dòng tiền: backend có tách CASH/BANK thì trả đủ, chỉ có tổng thì nói rõ là tổng
+FLOW = {"date": "2026-12-20", "inflow_vnd": 1000, "outflow_vnd": 200}
+SPLIT = {"cash_inflow_vnd": 600, "cash_outflow_vnd": 200, "bank_inflow_vnd": 300, "bank_outflow_vnd": 0}
+
+
+@pytest.mark.parametrize("item, present, absent", [
+    ({**FLOW, **SPLIT}, ["Tiền vào 1.000 ₫, ra 200 ₫", "Tiền mặt: vào 600 ₫, ra 200 ₫.", "Chuyển khoản: vào 300 ₫, ra 0 ₫.", "Phần còn lại"], ["Đây là tổng"]),
+    ({**FLOW, **SPLIT, "bank_inflow_vnd": 400}, ["Chuyển khoản: vào 400 ₫, ra 0 ₫."], ["Phần còn lại"]),
+    (FLOW, ["Tiền vào 1.000 ₫", "sổ chưa tách riêng tiền mặt"], ["Tiền mặt:"])])
+def test_tien_mat_va_chuyen_khoan(monkeypatch, item, present, absent):
+    monkeypatch.setenv("AI_TODAY", "2026-12-20")
+    fake_backend(monkeypatch, {"/reports/cashflow": {"items": [item]}})
+    answer = ask("Tiền mặt hôm nay bao nhiêu?").json()["answer"]
+    assert all(t in answer for t in present) and not any(t in answer for t in absent)
+
+
+@pytest.mark.parametrize("bad", [{"cash_inflow_vnd": None}, {"bank_outflow_vnd": "0"}])
+def test_tach_dong_tien_sai_dang_thi_503(monkeypatch, bad):
+    fake_backend(monkeypatch, {"/reports/cashflow": {"items": [{**FLOW, **SPLIT, **bad}]}})
+    assert ask("Dòng tiền tuần này thế nào?").status_code == 503
+
+
+# 20. Câu gợi ý sẵn trên màn trợ lý của app phải có câu trả lời đúng ý
+def test_cau_goi_y_cua_app(monkeypatch):
+    fake_backend(monkeypatch, {"/tax/params": SANDBOX_PARAMS})
+    ocr = ask("Cách ghi sổ hóa đơn OCR").json()
+    assert ocr["refused"] is False and "bấm xác nhận" in ocr["answer"]
+    multi = ask("Hộ kinh doanh đa ngành tính thuế thế nào?").json()
+    assert multi["intent"] == "TAX_RATES" and "theo ngành của từng sản phẩm" in multi["answer"]
