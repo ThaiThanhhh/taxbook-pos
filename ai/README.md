@@ -97,6 +97,7 @@ Khoảng thời gian đọc từ câu hỏi (có dấu hoặc không dấu): hô
 tháng N[/YYYY], quý N[/YYYY], quý này/trước, ngày d/m/yyyy, năm nay/ngoái, năm YYYY, nhãn kỳ như `2026-Q4`, `2026-11`.
 Mặc định: hôm nay. App có thể gửi `period` (`YYYY-MM-DD`, `YYYY-MM`, `YYYY-Qn`, `YYYY`) khi người dùng đang xem một ngày/kỳ cụ thể.
 Hỏi thuế của một tháng/quý/năm thì chỉ trả lời khi có kỳ thuế đúng ngày đầu và ngày cuối đó, không lấy kỳ khác thay thế.
+Câu hỏi có nhắc thời gian mà không hiểu được (`tháng 13`, `2 tháng trước`, `quý 1 và 2`) thì trợ lý hỏi lại.
 
 ## Backend cần cung cấp (chỉ đọc)
 

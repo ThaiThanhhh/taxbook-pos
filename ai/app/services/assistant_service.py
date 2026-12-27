@@ -95,13 +95,28 @@ def parse_period_param(period: str, today: date) -> Scope:
     return Scope(date(y, 1, 1), date(y, 12, 31), f"năm {y}", True)
 
 
+# Năm viết rời ("kỳ 2025", "quý 4 của năm 2025"); bỏ qua số tiền và số lượng như "2000 đồng", "2024 đơn"
+YEAR = r"(?<![\d/-])(20\d{2})(?![\d/-])(?!\s*(?:d|dong|vnd|k|nghin|ngan|tr|trieu|ty|cai|mon|don|ly|kg|chai|hop)\b)"
+LAST_YEAR = r"nam ngoai\b|(?<!\d )(?<!hai )(?<!ba )(?<!may )(?<!vai )nam truoc\b|\b(?:thang|quy|q|t) ?\d{1,2} nam truoc\b"
+OTHER_PERIOD = "truoc|sau|toi|tiep|kia|mai|dau|cuoi|gieng|chap|mot|hai|ba|bon|tu|nam|bay|tam|chin|muoi"  # "tháng ba", "kỳ tới"
+ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4}
+
+
+def _period_text(question: str) -> str:
+    """Đưa các cách nói về thời gian về một kiểu; bỏ vế so sánh ("so với năm ngoái")."""
+    q = normalize(question).split("so voi")[0]
+    q = re.sub(r"\b(thang|quy|nam|tuan|ky) (?:vua )?(?:roi|qua)\b", r"\1 truoc", q)     # "tháng vừa rồi" → "tháng trước"
+    q = re.sub(rf"\b(?:tu dau|trong|ca) (thang|quy|nam|tuan)\b(?! (?:nay|ngoai|\d|(?:{OTHER_PERIOD})\b))", r"\1 nay", q)  # "từ đầu năm"
+    return re.sub(r"\bquy (iv|i{1,3})\b", lambda m: f"quy {ROMAN[m.group(1)]}", q)      # "quý IV" → "quý 4"
+
+
 def parse_scope(question: str, today: date, period: Optional[str] = None) -> Scope:
     if period:
         return parse_period_param(period, today)
-    q = normalize(question)
-    # "năm ngoái", "quý 4 năm trước"; không tính "2 năm trước" và "so với năm ngoái"
-    last_year = "so voi" not in q and re.search(r"nam ngoai\b|(?<!\d )nam truoc\b|(?:thang|q|quy) ?\d{1,2} nam truoc\b", q)
-    this_year = today.year - 1 if last_year else today.year
+    q = _period_text(question)
+    years = set(re.findall(YEAR, q))
+    last_year = re.search(LAST_YEAR, q)
+    year = int(min(years)) if years else today.year - 1 if last_year else today.year  # năm dùng khi tháng/quý không ghi kèm năm
 
     if "hom qua" in q:
         d = today - timedelta(days=1)
@@ -116,13 +131,13 @@ def parse_scope(question: str, today: date, period: Optional[str] = None) -> Sco
         y, m = (today.year, today.month - 1) if today.month > 1 else (today.year - 1, 12)
         return _month_scope(y, m, today)
     if "thang nay" in q:
-        return _month_scope(today.year, today.month, today)
+        return _month_scope(year, today.month, today)
 
-    # Cách ghi như nhãn kỳ thuế của backend: 2026-12-20, 2026-Q4, 2026-12
-    m = re.search(r"(?<![\d/-])20\d{2}-(?:\d{2}-\d{2}|q[1-4]|0[1-9]|1[0-2])(?![\d/-])", q)
+    # Cách ghi như nhãn kỳ thuế của backend: 2026-12-20, 2026-Q4, 2026-12 (nhận cả 2026/12, 2026Q4)
+    m = re.search(r"(?<![\d/-])(20\d{2})(?:[/-](\d{2}-\d{2}|0[1-9]|1[0-2])|[/-]?(q[1-4]))(?![\d/-])", q)
     if m:
         try:
-            return parse_period_param(m.group(0), today)
+            return parse_period_param(f"{m.group(1)}-{m.group(2) or m.group(3)}", today)
         except ValueError:
             pass
 
@@ -130,39 +145,55 @@ def parse_scope(question: str, today: date, period: Optional[str] = None) -> Sco
         re.search(r"ngay\s*(\d{1,2})[/-](\d{1,2})\b", q)
     if m:
         try:
-            d = date(int(m.group(3)) if m.lastindex and m.lastindex >= 3 and m.group(3) else today.year,
+            d = date(int(m.group(3)) if m.lastindex and m.lastindex >= 3 and m.group(3) else year,
                      int(m.group(2)), int(m.group(1)))
             return Scope(d, d, f"ngày {dmy(d)}", True)
         except ValueError:
             pass
 
-    m = re.search(r"thang\s*(\d{1,2})(?:\s*[/-]\s*(\d{4})|\s+nam\s+(\d{4}))?", q)
+    m = re.search(r"\bt(?:hang)?\s*(\d{1,2})\b(?:\s*[/-]\s*(\d{4}))?", q)  # "tháng 11", "T11/2026"
     if m and 1 <= int(m.group(1)) <= 12:
-        y = int(m.group(2) or m.group(3) or this_year)
-        return _month_scope(y, int(m.group(1)), today)
+        return _month_scope(int(m.group(2) or year), int(m.group(1)), today)
 
-    m = re.search(r"\bq(?:uy)?\s*([1-4])\b(?:\s*[/-]\s*(\d{4})|\s+nam\s+(\d{4}))?", q)
+    m = re.search(r"\bq(?:uy)?\s*([1-4])\b(?:\s*[/-]\s*(\d{4}))?", q)  # "quý 4", "Q4/2026"
     if m:
-        return _quarter_scope(int(m.group(2) or m.group(3) or this_year), int(m.group(1)))
+        return _quarter_scope(int(m.group(2) or year), int(m.group(1)))
     this_quarter = (today.month - 1) // 3 + 1
     if "quy nay" in q:
-        return _quarter_scope(today.year, this_quarter)
+        return _quarter_scope(year, this_quarter)
     if "quy truoc" in q:
         return _quarter_scope(today.year, this_quarter - 1) if this_quarter > 1 else _quarter_scope(today.year - 1, 4)
-    m = re.search(r"(?<![\d/-])(0?[1-9]|1[0-2])/(20\d{2})(?![\d/-])", q)  # 11/2026
+    m = re.search(r"(?<![\d/-])(0?[1-9]|1[0-2])[/-](20\d{2})(?![\d/-])", q)  # 11/2026
     if m:
         return _month_scope(int(m.group(2)), int(m.group(1)), today)
 
-    m = re.search(r"nam\s*(20\d{2})", q)
-    if m:
-        y = int(m.group(1))
-        return Scope(date(y, 1, 1), date(y, 12, 31), f"năm {y}", True)
-    if "nam nay" in q or last_year:
-        return Scope(date(this_year, 1, 1), date(this_year, 12, 31), f"năm {this_year}", True)
+    if years or last_year or "nam nay" in q:  # "năm 2025", "kỳ 2025", "năm ngoái"
+        return Scope(date(year, 1, 1), date(year, 12, 31), f"năm {year}", True)
 
     if "hom nay" in q:
         return Scope(today, today, f"hôm nay ({dmy(today)})", True)
     return Scope(today, today, f"hôm nay ({dmy(today)})", False)
+
+
+def unclear_period(question: str, scope: Scope) -> bool:
+    """Câu hỏi có nhắc tới thời gian nhưng parse_scope không hiểu hết ("tháng 13", "2 tháng trước", "kỳ 11", "quý 1 và 2").
+    Khi đó phải hỏi lại, không được lấy số của hôm nay hay kỳ hiện tại để trả lời."""
+    q = _period_text(question)
+    one_of_each = (YEAR, r"\bt(?:hang)?\s*(\d{1,2})\b", r"\bq(?:uy)?\s*(\d)\b", r"(?<!\d)(\d{1,2}/\d{1,2})(?!\d)")
+    if any(len(set(re.findall(p, q))) > 1 for p in one_of_each):
+        return True  # hỏi nhiều kỳ một lúc
+    if re.search(r"\b(?:thang|quy|q|t)\s*\d{1,2}\s*(?:den|toi|va|-)\s*\d{1,2}(?![\d/-])|\bngay\s*\d{1,2}\s*(?:den|toi|va)\s*\d", q):
+        return True  # "tháng 10 đến 12"
+    if re.search(r"(?:(?<!thang )(?<!quy )(?<!\bq )(?<!\bt )\b\d{1,2}|\b(?:hai|ba|bon|may|vai)) (?:ngay|tuan|thang|quy|nam|ky) truoc\b", q):
+        return True  # "2 tháng trước" không phải "tháng trước"
+    if scope.explicit and (scope.start.month, scope.start.day, scope.end.month, scope.end.day) != (1, 1, 12, 31):
+        return False
+    # Không nhận ra kỳ nào, hoặc mới chỉ nhận ra năm: phần còn lại không được nhắc tới kỳ khác
+    q = re.sub(rf"(?:\bnam )?{YEAR}|{LAST_YEAR}|\bnam nay\b", "_nam_", q)
+    unit = r"(?:ngay|tuan|thang|quy|nam|ky)"
+    return bool(re.search(rf"\b(?:{unit}|q|t)\s*\d|\d\s*{unit}\b|\d/\d|\b20\d{{2}}[/-]\d"
+                          rf"|\b(?:{unit}|hom) (?:{OTHER_PERIOD})\b|\b(?:dau|cuoi|giua) (?:thang|quy|nam|tuan|_nam_)"
+                          r"|\b(?:moi|tung|hang|theo) (?:ngay|tuan|thang|nam)\b", q))
 
 
 def detect_intent(question: str) -> str:
@@ -199,6 +230,11 @@ def detect_intent(question: str) -> str:
     return "OUT_OF_SCOPE"
 
 
+def _asks_previous_period(question: str) -> bool:
+    q = _period_text(question)
+    return bool(re.search(r"(?<!\d )(?<!hai )(?<!ba )(?<!may )(?<!vai )\bky truoc\b(?! (?:nua|do))", q))
+
+
 class LedgerAssistantService:
     _rag: Optional[TaxRAGService] = None
 
@@ -218,6 +254,9 @@ class LedgerAssistantService:
         intent = detect_intent(question)
         scope = parse_scope(question, today, period)
         handler: Callable = getattr(cls, f"_h_{intent.lower()}")
+        previous_tax_period = intent == "TAX_AMOUNT" and _asks_previous_period(question)
+        if intent in cls.PERIOD_INTENTS and not period and not previous_tax_period and unclear_period(question, scope):
+            handler = cls._ask_period
         result = handler(question=question, ds=ds, scope=scope, today=today)
         result.setdefault("intent", intent)
         result.setdefault("sources", [])
@@ -268,6 +307,15 @@ class LedgerAssistantService:
         result["refused"] = refused
         result["refusal_reason"] = result["answer"] if refused else None
         return result
+
+    # ---- không hiểu khoảng thời gian được hỏi ---------------------------- #
+    PERIOD_INTENTS = {"PROFIT", "REVENUE_EXPENSE", "TOP_PRODUCTS", "CASHFLOW", "TAX_AMOUNT"}
+
+    @staticmethod
+    def _ask_period(today: date, **_) -> dict:
+        return {"status": "NO_DATA",
+                "answer": "Mình chưa hiểu khoảng thời gian bạn hỏi. Bạn hỏi từng kỳ và ghi rõ giúp mình, "
+                          f"ví dụ: ngày {dmy(today)}, tháng {today:%m/%Y}, quý {(today.month - 1) // 3 + 1}/{today.year} hoặc năm {today.year}."}
 
     # ---- khoảng thời gian chưa tới -------------------------------------- #
     @staticmethod
@@ -412,7 +460,7 @@ class LedgerAssistantService:
 
     @classmethod
     def _h_tax_amount(cls, question, ds, scope, today, **_):
-        previous = "ky truoc" in normalize(question) and not scope.explicit
+        previous = _asks_previous_period(question) and not scope.explicit
         periods = ds.tax_periods()
         period = cls._last_ended(periods, today) if previous else cls._pick_period(periods, scope, today)
         if period is None:
@@ -508,10 +556,13 @@ class LedgerAssistantService:
         return "; ".join(parts)
 
     @classmethod
-    def _h_tax_rates(cls, ds, **_):
+    def _h_tax_rates(cls, ds, scope, today, **_):
         params = ds.tax_params()
         if not params or not params.get("sectors"):
             return cls._no_params(params, "tỷ lệ thuế theo ngành")
+        if scope.explicit and scope.start.year != today.year:
+            return {"status": "NO_DATA", "sources": [cls._params_src(params)],
+                    "answer": f"Mình chỉ xem được bộ tham số thuế đang áp dụng, chưa xem được tỷ lệ của {scope.label}."}
         answer = (f"Tỷ lệ thuế theo ngành trong bộ tham số {params.get('version')}: {cls._rates_text(params)}. "
                   "Thuế tính theo ngành của từng sản phẩm, không theo ngành chung của hộ.")
         note = cls._draft_note(params)
@@ -533,7 +584,7 @@ class LedgerAssistantService:
                 "tax_unverified": bool(note)}
 
     @classmethod
-    def _h_tax_deadline(cls, ds, today, **_):
+    def _h_tax_deadline(cls, ds, scope, today, **_):
         items = [r for r in ds.reminders()
                  if r.get("type") in ("TAX_FILING", "TAX_PAYMENT") and r.get("status", "OPEN") == "OPEN" and r.get("due_date")]
         if not items:
@@ -542,6 +593,17 @@ class LedgerAssistantService:
         deadlines: dict[tuple, dict] = {}  # mỗi mốc báo trước (7, 3, 1 ngày) là một nhắc riêng → cùng một hạn chỉ hiện một lần
         for r in sorted(items, key=lambda r: r["due_date"]):
             deadlines.setdefault((r["type"], r.get("title"), r["due_date"]), r)
+        lead = ""
+        if scope.explicit:  # hỏi hạn của một kỳ: hạn thuộc kỳ đó hoặc rơi vào khoảng đó, không có thì nói rõ
+            def about(r: dict) -> bool:
+                p = parse_scope(r.get("period_label") or r.get("title") or "", today)
+                return (p.explicit and scope.start <= p.start and p.end <= scope.end) or \
+                    scope.start <= date.fromisoformat(r["due_date"]) <= scope.end
+            matched = {k: r for k, r in deadlines.items() if about(r)}
+            if matched:
+                deadlines = matched
+            else:
+                lead = f"Chưa có nhắc hạn cho {scope.label}. Các hạn khác: "
         overdue = [r for r in deadlines.values() if r["due_date"] < today.isoformat()]
         upcoming = [r for r in deadlines.values() if r["due_date"] >= today.isoformat()]
         # Tối đa 2 hạn: hạn quá gần nhất và hạn sắp tới, để hạn cũ không che hạn sắp tới
@@ -557,7 +619,7 @@ class LedgerAssistantService:
             keys = ("id", "filing_period", "period_label", "due_date", "official")
             sources.append({"type": "REMINDER", "label": title, "screen": "M-74",
                             "params": {k: r[k] for k in keys if r.get(k) is not None}})
-        answer = ". ".join(lines) + "."
+        answer = lead + ". ".join(lines) + "."
         if len(overdue) > len(late):
             answer += f" Còn {len(overdue) - len(late)} hạn khác đã quá ngày, bạn xem ở màn Nhắc hạn."
         if any(r.get("official") is False for r in shown):
