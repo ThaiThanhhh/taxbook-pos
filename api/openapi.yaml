@@ -827,6 +827,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/ExpenseId'
         - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpenseConfirmationInput' }
       responses:
         '200':
           description: Da ghi so
@@ -838,6 +842,30 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/PeriodLocked'
+  /expenses/{expense_id}/tax-details:
+    patch:
+      tags: [Ledger]
+      operationId: updateExpenseTaxDetails
+      summary: Add supporting evidence to a posted expense before the period is locked
+      parameters:
+        - $ref: '#/components/parameters/ExpenseId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpenseTaxDetails' }
+      responses:
+        '200':
+          description: Expense with the updated evidence and declaring account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Expense' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /bank-statements/import:
     post:
       tags: [BankStatements]
@@ -1256,12 +1284,45 @@ paths:
         '409': { $ref: '#/components/responses/PeriodLocked' }
         '503':
           description: Local sandbox demo is disabled or unavailable
+  /tax/demo/prior-declarations:
+    post:
+      tags: [Tax]
+      operationId: importPriorTaxDeclaration
+      summary: Record a pre-app tax declaration for the authenticated household
+      description: OWNER and ACCOUNTANT only. Imports reported amounts, with no payment or official filing. Overlapping imports, posted Ledger activity and confirmed periods are rejected.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaxPriorDeclarationInput' }
+      responses:
+        '201':
+          description: Imported sandbox declaration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, period_label, start_date, end_date, created_at, official]
+                properties:
+                  id: { type: string, format: uuid }
+                  period_label: { type: string }
+                  start_date: { type: string, format: date }
+                  end_date: { type: string, format: date }
+                  created_at: { type: string, format: date-time }
+                  official: { type: boolean, enum: [false] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503': { description: Sandbox is disabled }
   /tax/demo/periods/{period_id}/calculate:
     post:
       tags: [Tax]
       summary: Calculate the sandbox draft for a tax period
       description: |-
-        OWNER and ADMIN may send pit_method alone with an Idempotency-Key.
+        OWNER, ACCOUNTANT and ADMIN may send pit_method alone with an Idempotency-Key.
         This previews posted Ledger inputs for the caller's household and
         uses the published sandbox parameter pinned to the period.
         The separate snapshot request is retained for ADMIN fixtures.
@@ -1296,6 +1357,7 @@ paths:
                   status: { type: string, enum: [DRAFT_PREVIEW] }
                   official: { type: boolean, enum: [false] }
                   stale: { type: boolean, enum: [false] }
+                  expense_review: { $ref: '#/components/schemas/TaxExpenseReview' }
                   calculation: { $ref: '#/components/schemas/TaxDraftCalculation' }
         '400': { description: Missing key or mixed request forms }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1313,6 +1375,7 @@ paths:
       tags: [Tax]
       summary: Chot ban nhap thue trong sandbox sau khi xac nhan snapshot con fresh
       description: |-
+        OWNER and ACCOUNTANT can confirm their own Ledger-backed preview.
         This records DEMO_CONFIRMED only. It never changes tax_period to the
         official CONFIRMED state and never returns an official tax result.
       operationId: confirmTaxPeriodDraft
@@ -1323,7 +1386,10 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/TaxPeriodDraftCalculationRequest' }
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/TaxSandboxConfirmationInput'
+                - $ref: '#/components/schemas/TaxPeriodDraftCalculationRequest'
       responses:
         '200':
           description: Idempotent sandbox confirmation; official=false
@@ -1343,6 +1409,9 @@ paths:
                   status: { type: string, enum: [DEMO_CONFIRMED] }
                   confirmed: { type: boolean, enum: [true] }
                   official: { type: boolean, enum: [false] }
+                  confirmed_at: { type: string, format: date-time }
+                  confirmed_by: { type: string }
+                  expense_review: { $ref: '#/components/schemas/TaxExpenseReview' }
                   calculation: { $ref: '#/components/schemas/TaxDraftCalculation' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1427,6 +1496,10 @@ paths:
         It is not an official tax filing or BA-approved result.
       operationId: downloadTaxDemoReturnDraft
       parameters:
+        - name: pit_method
+          in: query
+          description: Required when downloading a preview of a sandbox period before confirmation.
+          schema: { type: string, enum: [RATIO, INCOME] }
         - $ref: '#/components/parameters/PeriodId'
         - name: format
           in: query
@@ -1859,9 +1932,13 @@ paths:
     get:
       tags: [Tax]
       summary: Download a sandbox draft return in PDF, XLSX, or CSV
-      description: Requires an existing sandbox DEMO_CONFIRMED record. Outputs and referenced form codes are synthetic DRAFT_UNVERIFIED data, never official legal templates.
+      description: Returns the immutable sandbox confirmation, or a live preview when pit_method is supplied. Outputs and referenced form codes are synthetic DRAFT_UNVERIFIED data, never official legal templates.
       operationId: getReturnDraft
       parameters:
+        - name: pit_method
+          in: query
+          description: Required when downloading a preview of a sandbox period before confirmation.
+          schema: { type: string, enum: [RATIO, INCOME] }
         - $ref: '#/components/parameters/PeriodId'
         - name: format
           in: query
@@ -2972,6 +3049,22 @@ components:
         next_cursor:
           type: string
           nullable: true
+    ExpenseTaxDetails:
+      type: object
+      additionalProperties: false
+      properties:
+        business_related: { type: boolean }
+        document_type: { type: string, enum: [INVOICE, OTHER, NONE] }
+        document_number: { type: string, minLength: 1, maxLength: 200 }
+        document_image_url: { type: string, minLength: 1, maxLength: 2000 }
+        expense_kind: { type: string, enum: [ORDINARY, OWNER_MEMBER_SALARY, FINE, PERSONAL] }
+        sector_code: { $ref: '#/components/schemas/TaxIndustryGroup' }
+    ExpenseConfirmationInput:
+      type: object
+      additionalProperties: false
+      properties:
+        payment_method: { type: string, enum: [CASH, BANK_TRANSFER] }
+        tax_details: { $ref: '#/components/schemas/ExpenseTaxDetails' }
     ExpenseInput:
       type: object
       required: [date, amount_vnd, category]
@@ -2997,6 +3090,7 @@ components:
           description: >-
             Optional for MANUAL only. Confirms full payment on date. Omitted means no payment
             was recorded by this request and does not assert an accounts-payable status.
+        tax_details: { $ref: '#/components/schemas/ExpenseTaxDetails' }
     Expense:
       allOf:
         - $ref: '#/components/schemas/ExpenseInput'
@@ -3011,6 +3105,8 @@ components:
               type: string
               format: date-time
               nullable: true
+            tax_declared_by: { type: string }
+            tax_declared_at: { type: string, format: date-time }
             ocr_status:
               type: string
               enum: [NONE, DRAFT, LOW_QUALITY]
@@ -3318,6 +3414,53 @@ components:
       properties:
         today: { type: string, format: date }
         due_on: { type: string, format: date }
+    TaxSandboxConfirmationInput:
+      type: object
+      additionalProperties: false
+      required: [pit_method]
+      properties:
+        pit_method: { type: string, enum: [RATIO, INCOME] }
+        source_revision: { type: string, pattern: '^[0-9]{1,19}$' }
+        accept_excluded_expenses: { type: boolean, default: false }
+    TaxPriorDeclarationInput:
+      type: object
+      additionalProperties: false
+      required: [tax_year, filing_period, period_number, revenue_by_sector, eligible_expense_vnd, vat_declared_vnd, pit_declared_vnd]
+      anyOf:
+        - required: [declaration_reference]
+        - required: [declaration_image_url]
+      properties:
+        tax_year: { type: integer, minimum: 2000, maximum: 2100 }
+        filing_period: { type: string, enum: [MONTH, QUARTER, YEAR] }
+        period_number: { type: integer, minimum: 1, maximum: 12 }
+        revenue_by_sector:
+          type: object
+          minProperties: 1
+          additionalProperties: { $ref: '#/components/schemas/Money' }
+        eligible_expense_vnd: { $ref: '#/components/schemas/Money' }
+        vat_declared_vnd: { $ref: '#/components/schemas/Money' }
+        pit_declared_vnd: { $ref: '#/components/schemas/Money' }
+        declaration_reference: { type: string, maxLength: 200 }
+        declaration_image_url: { type: string, maxLength: 2000 }
+    TaxExpenseReview:
+      type: object
+      required: [excluded_expenses, excluded_expense_total_vnd, needs_information_count, warnings]
+      properties:
+        excluded_expenses:
+          type: array
+          items:
+            type: object
+            required: [id, reason, needs_information, amount_vnd]
+            properties:
+              id: { type: string }
+              reason: { type: string }
+              needs_information: { type: boolean }
+              amount_vnd: { $ref: '#/components/schemas/Money' }
+        excluded_expense_total_vnd: { $ref: '#/components/schemas/Money' }
+        needs_information_count: { type: integer, minimum: 0 }
+        warnings:
+          type: array
+          items: { type: string, enum: [NO_RECORDED_EXPENSES] }
     TaxPeriodMethodRequest:
       type: object
       additionalProperties: false
@@ -3357,8 +3500,9 @@ components:
         eligible_expense_ytd_vnd: { $ref: '#/components/schemas/Money' }
         vat_ytd_vnd: { type: integer, nullable: true }
         pit_ytd_vnd: { type: integer }
-        previously_declared_vat_vnd: { $ref: '#/components/schemas/Money' }
-        previously_declared_pit_vnd: { $ref: '#/components/schemas/Money' }
+        previously_declared_vat_vnd: { type: integer }
+        previously_declared_pit_vnd: { type: integer }
+        unallocated_eligible_expense_ytd_vnd: { $ref: '#/components/schemas/Money' }
         vat_due_vnd: { type: integer, nullable: true }
         pit_due_vnd: { type: integer }
         activity_lines:
@@ -3396,12 +3540,16 @@ components:
           format: date
         revenue_vnd:
           $ref: '#/components/schemas/Money'
-        vat_vnd:
-          $ref: '#/components/schemas/Money'
-        pit_vnd:
-          $ref: '#/components/schemas/Money'
+        vat_vnd: { type: integer }
+        pit_vnd: { type: integer }
         method:
-          $ref: '#/components/schemas/PitMethod'
+          deprecated: true
+          allOf:
+            - $ref: '#/components/schemas/PitMethod'
+        confirmation_status: { type: string, enum: [DEMO_CONFIRMED] }
+        confirmed_at: { type: string, format: date-time }
+        confirmed_by: { type: string, nullable: true }
+        parameter_version: { type: string }
         param_set_id:
           type: string
         ytd_revenue_vnd:
@@ -3450,7 +3598,7 @@ components:
           $ref: '#/components/schemas/Money'
     CashflowDay:
       type: object
-      required: [date, inflow_vnd, outflow_vnd, cash_inflow_vnd, cash_outflow_vnd, bank_inflow_vnd, bank_outflow_vnd]
+      required: [date, inflow_vnd, outflow_vnd, cash_inflow_vnd, cash_outflow_vnd, bank_inflow_vnd, bank_outflow_vnd, other_inflow_vnd, other_outflow_vnd]
       description: Existing totals include card and legacy unclassified amounts. The BANK breakdown includes only identifiable bank transfers.
       properties:
         date:
@@ -3464,6 +3612,8 @@ components:
         cash_outflow_vnd: { $ref: '#/components/schemas/Money' }
         bank_inflow_vnd: { $ref: '#/components/schemas/Money' }
         bank_outflow_vnd: { $ref: '#/components/schemas/Money' }
+        other_inflow_vnd: { $ref: '#/components/schemas/Money' }
+        other_outflow_vnd: { $ref: '#/components/schemas/Money' }
     Reminder:
       type: object
       required: [id, title, due_date]

@@ -1,5 +1,11 @@
 # Nghiệm thu kỹ thuật Ledger & Tax — Lê Hoài Bảo
 
+## BA vòng 2
+
+- UAT-09 đạt trên bộ QA theo cách chấm BA. Đề xuất đúng trước bước xác nhận chia toàn bộ dòng, kể cả nhiễu. Kết quả 7.919/8.314 (95,25%), 0 sai, 395 xử lý thủ công. Bộ QA gốc trùng ngày bán. Ca lệch một ngày được kiểm riêng.
+- UAT-10 và FR-11 được ghi nhận tạm theo phạm vi BA xác nhận. UAT-10 dùng 17 vector BA với tham số `DRAFT_UNVERIFIED`. Còn bảng Gate 3 của giảng viên và phê duyệt pháp lý.
+- TV-17 kiểm từ Sales API đến Ledger và Tax trên PostgreSQL. Q3 GTGT 24.000.000 VND, TNCN 1.750.000 VND. Chốt Q3 trong sandbox, phát sinh thêm doanh thu Q4 và đọc lại Q3 giữ nguyên. Q4 GTGT 8.000.000 VND, TNCN 3.500.000 VND.
+
 Ngày cập nhật lần cuối: 2026-12-27
 
 Repository: [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)  

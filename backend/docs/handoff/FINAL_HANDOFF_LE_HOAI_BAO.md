@@ -1,5 +1,13 @@
 # Bàn giao cuối — Lê Hoài Bảo · Ledger & Tax
 
+## Bàn giao BA vòng 2
+
+- Migration tiến tới 027 giữ nguyên phiếu chi cũ và bổ sung ngay sau các bảng Ledger, Tax và sandbox confirmation. Phiếu cũ thiếu metadata xuất hiện trong mục cần bổ sung của dự thảo INCOME.
+- `POST /api/v1/tax/demo/prior-declarations` dành cho OWNER/ACCOUNTANT, gửi Idempotency-Key, kỳ/năm, doanh thu theo ngành, chi phí được trừ, VAT/PIT đã khai và mã hoặc ảnh tờ khai. Backend kiểm chồng lấn và dùng số đã khai, có thể trả chênh lệch âm. Thiếu kỳ trước đã vượt ngưỡng trả `409 TAX_INPUT_UNAVAILABLE` với `details[].period_label`.
+- `/tax/demo/periods/{period_id}/calculate` tính nháp từ Ledger và dữ liệu kỳ nhập. `/tax/demo/periods/{period_id}/confirm` lưu bản chốt sandbox bất biến. Đọc kỳ đã chốt có `confirmation_status: DEMO_CONFIRMED`, `official: false` và giữ YTD tại lúc chốt.
+- AI nhận số YTD theo nguồn và phân biệt số 0, thiếu dữ liệu, số âm và dữ liệu sandbox. Mobile cần nối chứng từ M-52/OCR, lựa chọn xác nhận loại chi và số dư M-61 theo OpenAPI mới.
+- Gate 3 của giảng viên và phê duyệt bộ tham số còn mở. Endpoint chính thức giữ `409 TAX_POLICY_UNAPPROVED`.
+
 ## Bàn giao sau phản hồi BA
 
 Xem [kết quả UAT](FINAL_ACCEPTANCE_LE_HOAI_BAO.md), [báo cáo test](FINAL_TEST_REPORT.md) và [OpenAPI 0.2.2](../../../api/openapi.yaml). BA đã xác nhận Ledger/sáu ngành và tiêu chí UAT-09. Tax và Reports đang chờ BA review bản sửa.

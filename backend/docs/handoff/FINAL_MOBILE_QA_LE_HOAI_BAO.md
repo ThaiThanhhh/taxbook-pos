@@ -1,5 +1,11 @@
 # FINAL MOBILE INTEGRATION & QA — LÊ HOÀI BẢO
 
+## Hợp đồng Mobile sau BA vòng 2
+
+- M-52 và xác nhận OCR nhận `tax_details` gồm mục đích kinh doanh, loại và số/ảnh chứng từ, nhóm chi phí và mã ngành tùy chọn. Backend ghi tác nhân/thời điểm và tự đánh giá. OCR có thể gửi `payment_method` lúc xác nhận.
+- M-71 hiển thị `expense_review`, lý do từng phiếu bị loại, tổng chưa trừ và số phiếu thiếu thông tin. Khi chốt INCOME, người dùng bổ sung chứng từ hoặc chủ động gửi `acknowledge_excluded_expenses: true`. Kết quả thử luôn có `official: false`.
+- M-61 dùng `other_inflow_vnd` và `other_outflow_vnd` cho Thẻ hoặc khoản chưa phân loại. Tổng Cashflow và CASH/BANK hiện hữu vẫn được trả.
+
 Repository: [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)  
 PR: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)  
 Lịch sử các checkpoint CI được ghi bên dưới. Cập nhật nghiệm thu mới nhất nằm ở cuối file; CI gần nhất được kiểm tra gắn với HEAD `75386abe2e9754daf438d9e48208f64f2a14d05e` trước commit ảnh/tài liệu mới.

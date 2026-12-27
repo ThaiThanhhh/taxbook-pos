@@ -1,5 +1,9 @@
 # Báo cáo kiểm thử cuối — Ledger & Tax
 
+## Kiểm thử BA vòng 2
+
+`ba-review.integration.spec.ts` kiểm TV-17 qua HTTP và PostgreSQL, 409 nêu kỳ còn thiếu, khai lịch sử, số thuế âm, cách ly hộ, role OWNER/ACCOUNTANT, chốt đồng thời, rollback, snapshot stale, PDF/XLSX và chi phí nhập tay/OCR. Bộ Ledger/Tax tiếp tục chạy đủ vector BA và migration rehearsal. Sales regression bao phủ đơn legacy thanh toán CASH/QR/CARD. Xem trạng thái workflow trên HEAD mới nhất của PR #92.
+
 ## Phản hồi BA ngày 27/12/2026
 
 - UAT-09 PASS trên `sao_ke.csv`. Thử thêm 1.663 dòng dời một ngày trước/sau trên PostgreSQL, từ 76,26% lên 95,25%, 0 đề xuất sai. [Số liệu](LEDGER_BENCHMARK.md).
