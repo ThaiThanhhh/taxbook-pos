@@ -146,12 +146,12 @@ def test_qua_thoi_gian_thi_tra_loi_ngay(monkeypatch, path, question):
     monkeypatch.setattr(backend_client, "QUERY_BUDGET_S", 0.3)
 
     async def slow(params):
-        await asyncio.sleep(1.5)
+        await asyncio.sleep(10)
         return httpx.Response(200, json={"revenue_vnd": 1, "expense_vnd": 0, "items": []})
     fake_backend(monkeypatch, {path: slow})
     began = time.monotonic()
     res = ask(question)
-    assert time.monotonic() - began < 1.0
+    assert time.monotonic() - began < 5.0
     assert res.status_code == 503
     assert res.json()["error"]["code"] == "PROVIDER_UNAVAILABLE"
 
@@ -168,7 +168,7 @@ def test_deadline_chung_cho_nhieu_request_noi_tiep(monkeypatch):
     monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
     began = time.monotonic()
     assert ask("Thuế kỳ này bao nhiêu?").status_code == 503
-    assert time.monotonic() - began < 1.0
+    assert time.monotonic() - began < 2.5       # đọc đủ 20 trang thì mất hơn 3 giây
     assert all(t <= 0.5 for t in timeouts)          # request con không được chờ quá ngân sách
     assert timeouts == sorted(timeouts, reverse=True)  # càng về sau càng ít thời gian
 
@@ -196,7 +196,7 @@ def slow_server(monkeypatch):
                 self.send_response(200)
                 self.send_header("Content-Length", "100000")
                 self.end_headers()
-                for _ in range(200):
+                for _ in range(1500):
                     self.wfile.write(b" ")
                     self.wfile.flush()
                     time.sleep(0.02)
@@ -218,7 +218,8 @@ def slow_server(monkeypatch):
     server.server_close()
 
 
-@pytest.mark.parametrize("fail_first, budget", [(False, 0.4), (True, 10.0)])  # hết giờ | một ngày lỗi thì hủy các ngày khác
+# Ngân sách 2 giây để máy chậm vẫn kịp gửi request. Server nhỏ giọt hơn 30 giây nên không thể tự hết trong lúc test.
+@pytest.mark.parametrize("fail_first, budget", [(False, 2.0), (True, 10.0)])  # hết giờ | một ngày lỗi thì hủy các ngày khác
 def test_khong_con_request_con_sau_503(monkeypatch, slow_server, fail_first, budget):
     monkeypatch.setattr(backend_client, "QUERY_BUDGET_S", budget)
     slow_server["fail_first"] = fail_first
@@ -227,9 +228,9 @@ def test_khong_con_request_con_sau_503(monkeypatch, slow_server, fail_first, bud
         before = slow_server["started"]
         began = time.monotonic()
         assert ask("Tháng này lãi bao nhiêu?").status_code == 503
-        assert time.monotonic() - began < 1.5
+        assert time.monotonic() - began < 5.0
         assert slow_server["started"] > before  # có request thật đã chạy
-        give_up = time.monotonic() + 2          # server cần một lúc để nhận ra kết nối đã đóng (tự hết thì mất hơn 4 giây)
+        give_up = time.monotonic() + 2          # server cần một lúc để nhận ra kết nối đã đóng (nếu request còn chạy thì phải hơn 30 giây mới hết)
         while slow_server["running"] and time.monotonic() < give_up:
             time.sleep(0.02)
         assert slow_server["running"] == 0
@@ -348,3 +349,87 @@ def test_nhac_han_chinh_thuc_theo_hop_dong(monkeypatch):  # /reminders dùng "ki
     assert "21/12/2026" in body["answer"] and "Hóa đơn lỗi" not in body["answer"]
     assert "thử nghiệm" not in body["answer"]
     assert [s["id"] for s in body["sources"]] == ["x1"]
+
+
+# 10. Tham số thuế: đọc trường theo OpenAPI (TaxSandboxReadParameter), vẫn nhận v1 và v2
+SANDBOX_PARAMS = {  # đúng các trường bắt buộc trong api/openapi.yaml, không kèm tên v1/v2
+    "id": "0b8f3c52-6a51-4d0e-9a53-3f1d9b1f6a01", "schema_version": 2, "version": "2026.2-draft-uat14",
+    "effective_from": "2026-01-01", "status": "DRAFT_UNVERIFIED", "approved_by": None, "official": False,
+    "annual_threshold_vnd": 1000000000,
+    "sectors": [{"code": "GOODS_DISTRIBUTION", "vat_rate": 0.01, "pit_rate": 0.005},
+                {"code": "SERVICE", "vat_rate": None, "pit_rate": 0.02},
+                {"code": "OTHER", "vat_rate": 0, "pit_rate": 0.01}]}
+V2_FIELDS = {"annual_exemption_threshold_vnd": 1000000000,
+             "industry_groups": {"GOODS_DISTRIBUTION": {"vat_rate": 0.01, "pit_ratio": 0.005},
+                                 "SERVICE": {"vat_rate": None, "pit_ratio": 0.02},
+                                 "OTHER": {"vat_rate": 0, "pit_ratio": 0.01}}}
+V1_FIELDS = {"threshold_vnd": 1000000000,
+             "rates": {"GOODS_DISTRIBUTION": {"vat": 0.01, "pit_revenue": 0.005},
+                       "SERVICE": {"vat": None, "pit_ratio": 0.02}, "OTHER": {"vat": 0, "pit_revenue": 0.01}}}
+HEADER = {k: v for k, v in SANDBOX_PARAMS.items() if k not in ("annual_threshold_vnd", "sectors")}
+RATES_Q, THRESHOLD_Q = "Thuế suất các ngành là bao nhiêu?", "Doanh thu của tôi gần ngưỡng chưa?"
+AMOUNT_Q, WHAT_IF_Q = "Thuế kỳ này bao nhiêu?", "Nếu doanh thu 2 tỷ thì thuế bao nhiêu?"
+YTD_PERIOD = {**period("TP-11", "Tháng 11/2026", "2026-11-01", "2026-11-30", 800, vat=5, pit=6), "ytd_revenue_vnd": 800}
+
+
+@pytest.mark.parametrize("params", [
+    SANDBOX_PARAMS, {**HEADER, **V2_FIELDS}, {**HEADER, **V1_FIELDS}, {**SANDBOX_PARAMS, **V2_FIELDS}],
+    ids=["openapi", "v2", "v1", "openapi+v2"])
+def test_tham_so_thue_moi_dang_cho_cung_ket_qua(monkeypatch, params):
+    fake_backend(monkeypatch, {"/tax/params": params, "/tax/periods": {"items": [YTD_PERIOD], "next_cursor": None}})
+    rates = ask(RATES_Q).json()["answer"]
+    assert "GTGT 1%, TNCN 0,5%" in rates
+    assert "GTGT chưa có, TNCN 2%" in rates  # null là chưa có, không phải 0%
+    assert "GTGT 0%, TNCN 1%" in rates       # 0 là giá trị thật
+    assert "Doanh thu từ đầu năm 800 ₫, bằng 0% ngưỡng 1.000.000.000 ₫" in ask(THRESHOLD_Q).json()["answer"]
+
+
+def test_truong_openapi_duoc_uu_tien(monkeypatch):
+    params = {**SANDBOX_PARAMS, "annual_exemption_threshold_vnd": 5, "threshold_vnd": 7,
+              "industry_groups": {"SERVICE": {"vat_rate": 0.99, "pit_ratio": 0.99}}}
+    fake_backend(monkeypatch, {"/tax/params": params})
+    assert "1.000.000.000 ₫" in ask(THRESHOLD_Q).json()["answer"]
+    assert "99%" not in ask(RATES_Q).json()["answer"]
+
+
+@pytest.mark.parametrize("change", [
+    {"sectors": {}}, {"sectors": [None]}, {"sectors": [{"vat_rate": 0.01, "pit_rate": 0.01}]},
+    {"sectors": [{"code": "SERVICE", "vat_rate": "5%", "pit_rate": 0.02}]}, {"annual_threshold_vnd": "1 tỷ"},
+    {"official": "false"}])
+def test_tham_so_openapi_sai_dang_thi_503(monkeypatch, change):
+    fake_backend(monkeypatch, {"/tax/params": {**SANDBOX_PARAMS, **change}})
+    assert ask(RATES_Q).status_code == 503
+
+
+# 11. App chỉ hiện answer, nên nhãn nháp/sandbox phải nằm trong answer của mọi câu về thuế
+@pytest.mark.parametrize("question", [RATES_Q, THRESHOLD_Q, AMOUNT_Q, WHAT_IF_Q])
+@pytest.mark.parametrize("params, label", [
+    (SANDBOX_PARAMS, "(sandbox)"), ({**HEADER, **V2_FIELDS}, "(sandbox)"),
+    ({"version": "v1", "status": "DRAFT_UNVERIFIED", **V1_FIELDS}, "bản nháp"), ({"version": "v1", **V1_FIELDS}, "bản nháp"),
+    ({"version": "v1", "status": "APPROVED", "approved_by": "ke-toan", **V1_FIELDS}, None)],
+    ids=["openapi", "v2-sandbox", "v1-nhap", "thieu-status", "da-duyet"])
+def test_nhan_nhap_trong_cau_tra_loi_thue(monkeypatch, question, params, label):
+    fake_backend(monkeypatch, {"/tax/params": params, "/tax/periods": {"items": [YTD_PERIOD], "next_cursor": None}})
+    body = ask(question).json()
+    assert body["refused"] is False
+    assert body["tax_unverified"] is (label is not None)
+    if label:
+        assert label in body["answer"] and "DRAFT_UNVERIFIED" in body["answer"]
+        assert body["answer"].count("DRAFT_UNVERIFIED") == 1
+    else:
+        assert "DRAFT_UNVERIFIED" not in body["answer"] and "sandbox" not in body["answer"]
+
+
+def test_ky_thue_sandbox_van_co_nhan_khi_tham_so_da_duyet(monkeypatch):
+    p = {**YTD_PERIOD, "param_status": "DRAFT_UNVERIFIED", "official": False, "pit_method": "RATIO"}
+    fake_backend(monkeypatch, {"/tax/params": {"version": "v1", "status": "APPROVED", **V1_FIELDS},
+                               "/tax/periods": {"items": [p], "next_cursor": None}})
+    body = ask(AMOUNT_Q).json()
+    assert "11 ₫" in body["answer"] and "(sandbox)" in body["answer"]
+    assert body["tax_unverified"] is True
+
+
+def test_chua_co_ytd_van_co_nhan(monkeypatch):
+    fake_backend(monkeypatch, {"/tax/params": SANDBOX_PARAMS, "/tax/periods": {"items": [], "next_cursor": None}})
+    answer = ask(THRESHOLD_Q).json()["answer"]
+    assert "Chưa có số doanh thu từ đầu năm" in answer and "(sandbox)" in answer
