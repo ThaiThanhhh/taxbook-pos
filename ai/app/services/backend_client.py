@@ -234,6 +234,7 @@ def _map_periods(items: list[dict]) -> list[dict]:
              "pit_vnd": _money(p, "pit_vnd", required=False),
              "ytd_revenue_vnd": _money(p, "ytd_revenue_vnd", required=False),
              "pit_method": _text(p, "pit_method", required=False) or _text(p, "method", required=False) or "",
+             "param_set_id": _text(p, "param_set_id", required=False),
              "param_status": _text(p, "param_status", required=False),
              "official": _flag(p, "official")}
             for p in items]
@@ -251,7 +252,8 @@ def _map_params(raw: Any) -> dict | None:
     - v1: threshold_vnd, rates{vat, pit_revenue} (bản cũ ghi pit_ratio)"""
     if raw is None:
         return None
-    out = {"version": _text(raw, "version"),
+    out = {"id": _text(raw, "id", required=False),
+           "version": _text(raw, "version"),
            "status": _text(raw, "status", required=False) or "DRAFT_UNVERIFIED",
            "official": _flag(raw, "official"),
            "annual_threshold_vnd": _first(raw, ("annual_threshold_vnd", "annual_exemption_threshold_vnd", "threshold_vnd"),

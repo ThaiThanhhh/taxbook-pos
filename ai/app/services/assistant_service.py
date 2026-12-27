@@ -222,8 +222,8 @@ class LedgerAssistantService:
         "REPORT": ["revenue_vnd", "expense_vnd", "profit_vnd"],
         "LEDGER": ["amount_vnd"],
         "CASHFLOW": ["inflow_vnd", "outflow_vnd"],
-        "TAX_PERIOD": ["revenue_vnd", "vat_vnd", "pit_vnd", "status"],
-        "TAX_PARAMS": ["threshold_vnd", "rates"],
+        "TAX_PERIOD": ["vat_vnd", "pit_vnd", "ytd_revenue_vnd", "status"],
+        "TAX_PARAMS": ["annual_threshold_vnd", "sectors"],
         "REMINDER": ["title", "due_date"],
         "REGULATION": ["content"],
     }
@@ -345,15 +345,22 @@ class LedgerAssistantService:
     # ---- thuế ------------------------------------------------------------ #
     @staticmethod
     def _pick_period(periods: list[dict], scope: Scope, today: date) -> Optional[dict]:
-        if not periods:
-            return None
-        target = scope.start.isoformat() if scope.explicit else today.isoformat()
-        for p in periods:
-            if p.get("start_date", "") <= target <= p.get("end_date", ""):
-                return p
+        """Các kỳ có thể chồng nhau (năm, quý, tháng): lấy kỳ ngắn nhất chứa trọn khoảng được hỏi.
+        Hỏi chung chung ("kỳ này") thì ưu tiên kỳ đã có số thuế."""
+        start, end = (scope.start, scope.end) if scope.explicit else (today, today)
+
+        def rank(p: dict) -> tuple:
+            not_calculated = p.get("vat_vnd") is None or p.get("pit_vnd") is None
+            days = date.fromisoformat(p["end_date"]) - date.fromisoformat(p["start_date"])
+            return (days, not_calculated) if scope.explicit else (not_calculated, days)
+
+        covering = [p for p in periods if p["start_date"] <= start.isoformat() and end.isoformat() <= p["end_date"]]
+        if covering:
+            return min(covering, key=rank)
         if scope.explicit:
             return None
-        return max(periods, key=lambda p: p.get("end_date", ""))
+        ended = [p for p in periods if p["end_date"] < today.isoformat()]  # không lấy kỳ chưa bắt đầu
+        return max(ended, key=lambda p: (p["end_date"], p["start_date"]), default=None)
 
     @staticmethod
     def _params_src(params: dict) -> dict:
@@ -390,6 +397,9 @@ class LedgerAssistantService:
                                  "params": {"period_id": period.get("id")}}]}
         params = ds.tax_params() or {}
         note = cls._draft_note(params, period)
+        if params.get("id") and period.get("param_set_id") and params["id"] != period["param_set_id"]:
+            # Kỳ gắn bộ tham số khác: không lấy ngưỡng của bộ hiện tại để giải thích, và chưa chắc bộ kia đã duyệt
+            params, note = {}, note or DRAFT_NOTE
         status_vi = {"DRAFT": "đang mở", "CONFIRMED": "đã chốt"}.get(period.get("status", ""), period.get("status", ""))
         label = period.get("label") or f"{period.get('start_date')} – {period.get('end_date')}"
         vat, pit = int(period["vat_vnd"]), int(period["pit_vnd"])
@@ -400,7 +410,8 @@ class LedgerAssistantService:
             answer = (f"Kỳ {label} ({status_vi}): thuế tạm tính 0 ₫ vì doanh thu từ đầu năm {vnd(ytd)} "
                       f"chưa vượt ngưỡng {vnd(threshold)}. Chi tiết theo ngành vẫn xem được ở màn Thuế.")
         else:
-            method = {"RATIO_REVENUE": "theo tỷ lệ trên doanh thu", "PROFIT_15": "15% trên lợi nhuận"}.get(
+            method = {"RATIO_REVENUE": "theo tỷ lệ trên doanh thu", "PROFIT_15": "15% trên lợi nhuận",
+                      "RATIO": "theo tỷ lệ trên phần doanh thu vượt ngưỡng", "INCOME": "theo lợi nhuận"}.get(
                 period.get("pit_method", ""), "")
             answer = (f"Kỳ {label} ({status_vi}): thuế tạm tính {vnd(vat + pit)}, gồm GTGT {vnd(vat)} và "
                       f"TNCN {vnd(pit)}{' (' + method + ')' if method else ''}.")
@@ -489,9 +500,16 @@ class LedgerAssistantService:
         if not items:
             return {"status": "NO_DATA", "answer": "Hiện chưa có nhắc hạn kê khai hay nộp thuế nào.",
                     "sources": [{"type": "REMINDER", "label": "Nhắc hạn và thông báo", "screen": "M-74", "params": {}}]}
-        items.sort(key=lambda r: r["due_date"])
+        deadlines: dict[tuple, dict] = {}  # mỗi mốc báo trước (7, 3, 1 ngày) là một nhắc riêng → cùng một hạn chỉ hiện một lần
+        for r in sorted(items, key=lambda r: r["due_date"]):
+            deadlines.setdefault((r["type"], r.get("title"), r["due_date"]), r)
+        overdue = [r for r in deadlines.values() if r["due_date"] < today.isoformat()]
+        upcoming = [r for r in deadlines.values() if r["due_date"] >= today.isoformat()]
+        # Tối đa 2 hạn: hạn quá gần nhất và hạn sắp tới, để hạn cũ không che hạn sắp tới
+        late = overdue[-1:] if upcoming else overdue[-2:]
+        shown = (late + upcoming)[:2]
         lines, sources = [], []
-        for r in items[:2]:
+        for r in shown:
             d = date.fromisoformat(r["due_date"])
             left = (d - today).days
             when = f"còn {left} ngày" if left > 0 else ("hôm nay" if left == 0 else f"đã quá {-left} ngày")
@@ -501,9 +519,14 @@ class LedgerAssistantService:
             sources.append({"type": "REMINDER", "label": title, "screen": "M-74",
                             "params": {k: r[k] for k in keys if r.get(k) is not None}})
         answer = ". ".join(lines) + "."
-        if any(r.get("official") is False for r in items[:2]):
+        if len(overdue) > len(late):
+            answer += f" Còn {len(overdue) - len(late)} hạn khác đã quá ngày, bạn xem ở màn Nhắc hạn."
+        if any(r.get("official") is False for r in shown):
             answer += " Đây là lịch nhắc thử nghiệm (sandbox), chưa phải lịch chính thức của cơ quan thuế."
-        return {"status": "ANSWERED", "answer": answer, "sources": sources, "tax_unverified": True}
+        elif not all(r.get("official") is True for r in shown):
+            answer += DRAFT_NOTE
+        return {"status": "ANSWERED", "answer": answer, "sources": sources,
+                "tax_unverified": not all(r.get("official") is True for r in shown)}
 
     # ---- quy định (RAG) -------------------------------------------------- #
     @classmethod
