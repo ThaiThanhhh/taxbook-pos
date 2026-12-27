@@ -598,3 +598,57 @@ def test_pit_method_va_kind_null_khong_bi_ten_cu_ghi_de(monkeypatch):
                                "/reminders": {"items": [r]}})
     assert "15%" not in ask("Thuế kỳ này bao nhiêu?").json()["answer"]
     assert ask("Hạn nộp thuế là khi nào?").json()["refused"] is True
+
+
+# 17. "Thuế kỳ 2025" là hỏi đích danh kỳ năm; cách nói không hiểu được thì hỏi lại, không trả số của kỳ hiện tại
+Y2025 = period("Y25", "2025", "2025-01-01", "2025-12-31", 0, vat=111, pit=0)
+DEC_222 = period("M12", "2026-12", "2026-12-01", "2026-12-31", 0, vat=222, pit=0)
+
+
+@pytest.mark.parametrize("question", ["Thuế kỳ 2025 bao nhiêu?", "Thuế năm 2025 bao nhiêu?", "Thuế kỳ thuế 2025 là bao nhiêu?",
+                                      "Thuế 2025 bao nhiêu?", "Thuế kỳ năm 2025?", "Thuế năm ngoái bao nhiêu?"])
+def test_nhan_ky_nam(monkeypatch, question):
+    monkeypatch.setenv("AI_TODAY", "2026-12-20")
+    fake_backend(monkeypatch, {"/tax/periods": {"items": [Y2025, DEC_222], "next_cursor": None}, "/tax/params": SANDBOX_PARAMS})
+    body = ask(question).json()
+    assert "111 ₫" in body["answer"] and "222 ₫" not in body["answer"]
+    assert {s["id"] for s in body["sources"] if s["type"] == "TAX_PERIOD"} == {"Y25"}
+    fake_backend(monkeypatch, {"/tax/periods": {"items": [DEC_222], "next_cursor": None}, "/tax/params": SANDBOX_PARAMS})
+    body = ask(question).json()
+    assert body["refused"] is True and body["answer"].startswith("Chưa có kỳ thuế cho năm 2025")
+
+
+UNCLEAR = ["kỳ 11", "kỳ 3 năm 2025", "tháng 13", "quý 5", "2 tháng trước", "hai năm trước", "7 ngày qua", "kỳ tới", "tháng ba",
+           "tháng 10 đến 12", "quý 1 và quý 2", "năm 2025 và 2026", "cuối năm 2025", "5/11", "ngày 31/2/2026", "mỗi tháng"]
+
+
+@pytest.mark.parametrize("when", UNCLEAR)
+@pytest.mark.parametrize("question", ["Thuế {} bao nhiêu?", "Doanh thu {} bao nhiêu?", "Món nào bán chạy nhất {}?"])
+def test_khong_hieu_thoi_gian_thi_hoi_lai(monkeypatch, when, question):
+    monkeypatch.setenv("AI_TODAY", "2026-12-20")
+    calls = []
+    fake_backend(monkeypatch, {"/tax/periods": {"items": [Y2025, DEC_222], "next_cursor": None}, "/tax/params": SANDBOX_PARAMS,
+                               "/reports/daily-profit": {"revenue_vnd": 222, "expense_vnd": 0},
+                               "/reports/top-products": {"items": [TEA]}}, calls)
+    body = ask(question.format(when)).json()
+    assert body["refused"] is True and "chưa hiểu khoảng thời gian" in body["answer"]
+    assert calls == []
+
+
+@pytest.mark.parametrize("question, sources, lead", [
+    ("Hạn nộp thuế quý 4 là khi nào?", ["2026-Q3-7", "2026-Q4-7"], ""),       # hạn quý 3 (02/11) rơi vào quý 4
+    ("Hạn nộp thuế kỳ 2026-Q3 là khi nào?", ["2026-Q2-7", "2026-Q3-7"], ""),   # hạn quý 2 (31/07) rơi vào quý 3
+    ("Hạn nộp thuế năm nay là khi nào?", ["2026-Q3-7", "2026-Q4-7"], ""),
+    ("Hạn nộp thuế kỳ 2025 là khi nào?", ["2026-Q3-7", "2026-Q4-7"], "Chưa có nhắc hạn cho năm 2025. Các hạn khác: ")])
+def test_han_cua_ky_duoc_hoi(monkeypatch, question, sources, lead):
+    monkeypatch.setenv("AI_TODAY", "2026-12-20")
+    fake_backend(monkeypatch, {"/tax/demo/reminders": {"items": Q2_DUE + Q3_DUE + Q4_DUE}})
+    body = ask(question).json()
+    assert [s["id"] for s in body["sources"]] == sources
+    assert body["answer"].startswith(lead + "Hạn kê khai thuế kỳ")
+
+
+def test_hoi_ty_le_nam_khac_thi_khong_lay_bo_hien_tai(monkeypatch):
+    fake_backend(monkeypatch, {"/tax/params": SANDBOX_PARAMS})
+    body = ask("Tỷ lệ thuế theo ngành năm 2025 là bao nhiêu?").json()
+    assert body["refused"] is True and "%" not in body["answer"]
