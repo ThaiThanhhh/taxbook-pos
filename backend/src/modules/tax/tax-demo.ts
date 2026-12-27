@@ -64,8 +64,8 @@ export class TaxDemoService {
   calculate(params: TaxParams, bases: TaxBases[]) {
     assertTaxDemoEnvironment();
     if (params.status !== 'DRAFT_UNVERIFIED') throw new ForbiddenException('Only unverified parameters can be used in demo mode');
-    return { ...calculateTax(params, bases, { mode: 'DEMO', rounding: 'HALF_UP' }), official: false as const,
-      assumptions: ['Synthetic fixture parameters; not approved by BA', 'HALF_UP is a demo-only arithmetic choice', 'Not a tax filing result'] };
+    return { ...calculateTax(params, bases, { mode: 'DEMO', rounding: 'FLOOR' }), official: false as const,
+      assumptions: ['Synthetic fixture parameters; not approved by BA', 'Floored per tax and sector under ADR-017', 'Not a tax filing result'] };
   }
 
   confirmPreview(calculation: ReturnType<TaxDemoService['calculate']>) {

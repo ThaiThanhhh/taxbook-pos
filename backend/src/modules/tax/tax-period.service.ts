@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { DraftSnapshotReader, snapshotFromRow } from './draft-snapshot-reader';
 import type { SnapshotPage } from './draft-snapshot-reader';
 import { taxDemoReadVersion } from './tax-demo';
+import { calculateDraftTaxV2, type PitMethod, type RevenueEvent } from './tax-engine-v2';
+import { parseTaxParameter } from './tax-parameter-config';
 
 const snapshotColumns = '*,start_date::text,end_date::text,source_revision::text';
 const periodColumns = `p.id,p.label,p.start_date::text,p.end_date::text,p.status,
@@ -38,15 +40,22 @@ function periodAmount(field: string, value: PeriodAmount | undefined) {
 }
 
 function periodFromRow(row: PeriodRow) {
+  const pitMethod = canonicalPitMethod(row.method);
   return {
     id: row.id, label: row.label, start_date: row.start_date, end_date: row.end_date, status: row.status,
     ...(row.method == null ? {} : { method: row.method }),
+    ...(pitMethod === undefined ? {} : { pit_method: pitMethod }),
     ...(row.param_set_id == null ? {} : { param_set_id: row.param_set_id }),
     ...periodAmount('revenue_vnd', row.revenue_vnd),
     ...periodAmount('vat_vnd', row.vat_vnd),
     ...periodAmount('pit_vnd', row.pit_vnd),
     ...periodAmount('ytd_revenue_vnd', row.ytd_revenue_vnd),
   };
+}
+
+function canonicalPitMethod(method: string | null | undefined): PitMethod | undefined {
+  if (method === 'RATIO' || method === 'RATIO_REVENUE') return 'RATIO';
+  if (method === 'INCOME' || /^PROFIT_(15|17|20)$/.test(method ?? '')) return 'INCOME';
 }
 
 @Injectable()
@@ -85,7 +94,7 @@ export class TaxPeriodService {
     const demo = await this.database.query<{
       period_id: string; snapshot_id: string; source_revision: string;
       calculation: { parameter_version?: string; vat_due_vnd?: number | null; pit_due_vnd?: number | null;
-        vat_vnd?: number | null; pit_vnd?: number | null; pit_method?: string };
+        vat_vnd?: number | null; pit_vnd?: number | null; pit_method?: string; activity_lines?: unknown[] };
     }>(`SELECT c.period_id,c.snapshot_id,c.source_revision::text,c.response->'calculation' AS calculation
       FROM tax_demo_confirmation c
       WHERE c.household_id=$1 AND c.period_id=ANY($2::uuid[]) AND c.parameter_version=$3
@@ -111,7 +120,8 @@ export class TaxPeriodService {
           vat_vnd: v2 ? calculation.vat_due_vnd : calculation.vat_vnd,
           pit_vnd: v2 ? calculation.pit_due_vnd : calculation.pit_vnd,
         }),
-        pit_method: calculation.pit_method,
+        pit_method: calculation.pit_method === 'NONE' ? 'NONE' : canonicalPitMethod(calculation.pit_method),
+        ...(calculation.activity_lines ? { activity_lines: calculation.activity_lines } : {}),
         param_status: 'DRAFT_UNVERIFIED',
         official: false,
       };
@@ -125,6 +135,71 @@ export class TaxPeriodService {
       WHERE p.household_id=$1 AND p.id=$2`, [household, periodId]);
     if (!result.rows.length) throw new NotFoundException('Tax period not found');
     return (await this.readAmounts(household, result.rows))[0];
+  }
+
+  async previewFromLedger(household: string, role: string, periodId: string, method: PitMethod, key: string) {
+    validateHousehold(household);
+    uuid(periodId, 'period_id');
+    return this.database.transaction(async client => {
+      await lockHousehold(client, household);
+      const { rows: [period] } = await client.query(`SELECT p.start_date::text,p.end_date::text,p.status,p.param_set_id,
+        t.version,t.status AS param_status,t.payload
+        FROM tax_period p LEFT JOIN tax_param_set t ON t.id=p.param_set_id
+        WHERE p.household_id=$1 AND p.id=$2 FOR UPDATE OF p`, [household, periodId]);
+      if (!period) throw new NotFoundException('Tax period not found');
+      if (period.status !== 'DRAFT') throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Confirmed period cannot be recalculated' });
+      const version = taxDemoReadVersion();
+      const { rows: [database] } = await client.query('SELECT current_database() AS name');
+      if (database.name !== 'taxbook_sales_test' || !version || period.version !== version || period.param_status !== 'DRAFT_UNVERIFIED') {
+        throw new ConflictException({ code: 'TAX_POLICY_UNAPPROVED', message: 'The period must pin the published sandbox parameter version' });
+      }
+      const parameter = parseTaxParameter({ ...period.payload, id: period.param_set_id, status: 'DRAFT_UNVERIFIED' });
+      if (parameter.legacy) throw new ConflictException({ code: 'PARAMETER_MISMATCH', message: 'Tax Engine v2 requires schema_version 2' });
+      const yearStart = `${period.end_date.slice(0, 4)}-01-01`;
+      if (period.start_date < yearStart) throw new ConflictException({ code: 'PARAMETER_MISMATCH', message: 'The sandbox tax period must be within one fiscal year' });
+      const { rows: [revision] } = await client.query('SELECT ledger_revision::text AS value FROM ledger_household_lock WHERE household_id=$1', [household]);
+      return idempotent(client, household, 'tax:draft-preview', key, { periodId, method, revision: revision.value, parameter: period.param_set_id }, async () => {
+        const groups = await client.query(`SELECT category, entry_date >= $4::date AS in_period, SUM(amount_vnd)::text AS amount
+          FROM ledger_entry WHERE household_id=$1 AND type='REVENUE' AND entry_date BETWEEN $2 AND $3
+          GROUP BY category, entry_date >= $4::date`, [household, yearStart, period.end_date, period.start_date]);
+        const opening: Record<string, number> = {};
+        const current: RevenueEvent[] = [];
+        for (const [index, row] of groups.rows.entries()) {
+          const value = money(Number(row.amount), 'ledger.revenue', true);
+          if (!row.in_period) {
+            if (value < 0 || !row.category) throw new ConflictException({ code: 'TAX_INPUT_UNAVAILABLE', message: 'Opening Ledger revenue requires a nonnegative amount and a recorded sector' });
+            opening[row.category] = value;
+          } else {
+            current.push({ id: String(index), activity_code: row.category ?? undefined,
+              amount_vnd: Math.abs(value), kind: value < 0 ? 'REFUND' : 'SALE' });
+          }
+        }
+        if (method === 'INCOME') {
+          const { rows } = await client.query(`SELECT 1 FROM ledger_entry WHERE household_id=$1 AND type='EXPENSE'
+            AND entry_date BETWEEN $2 AND $3 LIMIT 1`, [household, yearStart, period.end_date]);
+          if (rows.length) throw new ConflictException({ code: 'TAX_INPUT_UNAVAILABLE', message: 'Ledger does not record expense eligibility and supporting evidence for income PIT' });
+        }
+        const prior = await client.query(`SELECT 1 FROM tax_period
+          WHERE household_id=$1 AND status='CONFIRMED' AND end_date >= $2 AND start_date < $3 LIMIT 1`,
+        [household, yearStart, period.start_date]);
+        if (prior.rows.length) {
+          throw new ConflictException({ code: 'TAX_INPUT_UNAVAILABLE', message: 'Earlier periods are confirmed locally but the Ledger does not record amounts already declared' });
+        }
+        let calculation;
+        try {
+          calculation = calculateDraftTaxV2(parameter, { as_of: period.end_date, pit_method: method,
+            ytd_revenue_by_activity: opening, ytd_eligible_expense_by_activity: {}, period_revenue_events: current,
+            period_expenses: [], previously_declared_vat_vnd: 0, previously_declared_pit_vnd: 0 });
+        } catch (error) {
+          invalid('pit_method', error instanceof Error ? error.message : 'Invalid tax inputs');
+        }
+        await client.query(`INSERT INTO tax_period_audit(id,household_id,period_id,actor_role,action,details)
+          VALUES ($1,$2,$3,$4,'DRAFT_TAX_CALCULATED',$5::jsonb)`, [randomUUID(), household, periodId, role,
+          JSON.stringify({ official: false, parameter_id: period.param_set_id, source_revision: revision.value, pit_method: method })]);
+        return { period_id: periodId, parameter_id: period.param_set_id, source_revision: revision.value,
+          status: 'DRAFT_PREVIEW', official: false, stale: false, calculation };
+      });
+    });
   }
 
   async create(household: string, role: string, input: { label: string; start_date: string; end_date: string }, key: string) {

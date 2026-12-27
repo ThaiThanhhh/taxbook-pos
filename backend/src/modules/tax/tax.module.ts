@@ -5,8 +5,8 @@ import { LedgerModule } from '../ledger/ledger.module';
 import { CurrentUser, LedgerAuthGuard } from '../../common/http';
 import type { Principal } from '../../common/http';
 import { IsDateString, IsOptional, Matches } from 'class-validator';
-import { assertTaxDemoEnvironment, TaxDemoService } from './tax-demo';
-import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoConfiguredReminderDto, TaxDemoConfiguredThresholdAlertsDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoReminderScheduleDto, TaxDemoThresholdAlertsDto, TaxDemoThresholdDto, TaxParameterAdminDto, TaxPeriodCalculateDto, TaxPeriodCreateDto, TaxPeriodPinParameterDto } from './tax-demo.dto';
+import { assertTaxDemoEnvironment, TaxDemoService, taxDemoReadVersion } from './tax-demo';
+import { TaxDemoCalculationDto, TaxDemoConfirmDto, TaxDemoConfiguredReminderDto, TaxDemoConfiguredThresholdAlertsDto, TaxDemoParameterDto, TaxDemoReminderDto, TaxDemoReminderScheduleDto, TaxDemoThresholdAlertsDto, TaxDemoThresholdDto, TaxParameterAdminDto, TaxPeriodCalculateDto, TaxPeriodCreateDto, TaxPeriodPinParameterDto, TaxPeriodPreviewDto } from './tax-demo.dto';
 import { TaxParameterAdminService } from './tax-parameter-admin.service';
 import { calculateDraftTaxV2 } from './tax-engine-v2';
 import { buildTaxDemoCsv, buildTaxDemoPdf, buildTaxDemoXlsx } from './tax-demo-return';
@@ -70,9 +70,19 @@ export class TaxController {
   }
   @Post('demo/periods/:period_id/calculate')
   @HttpCode(200)
-  async calculatePeriodDraft(@CurrentUser() user: Principal, @Param('period_id') periodId: string, @Body() body: TaxPeriodCalculateDto) {
+  async calculatePeriodDraft(@CurrentUser() user: Principal, @Param('period_id') periodId: string, @Body() body: TaxPeriodPreviewDto,
+    @Headers('idempotency-key') key: string) {
     assertTaxDemoEnvironment();
+    if (body.pit_method) {
+      if (user.role !== 'OWNER' && user.role !== 'ADMIN') throw new ForbiddenException();
+      if (body.parameter_id !== undefined || body.snapshot_id !== undefined || body.calculation_input !== undefined) {
+        throw new BadRequestException('Ledger-backed calculations only accept pit_method');
+      }
+      if (!key) throw new BadRequestException('Idempotency-Key is required');
+      return this.periodsService.previewFromLedger(user.household_id, user.role, periodId, body.pit_method, key);
+    }
     if (user.role !== 'ADMIN') throw new ForbiddenException();
+    if (!body.snapshot_id || !body.parameter_id || !body.calculation_input) throw new BadRequestException('Incomplete admin calculation inputs');
     const [period, snapshot, parameter] = await Promise.all([
       this.periodsService.get(user.household_id, periodId),
       this.periodsService.readSnapshot(user.household_id, body.snapshot_id),
@@ -244,6 +254,30 @@ export class TaxController {
   }
 }
 
+@Controller('reminders')
+@UseGuards(LedgerAuthGuard)
+export class ReminderController {
+  constructor(private readonly demo: TaxDemoService) {}
+
+  @Get()
+  async list(@CurrentUser() user: Principal) {
+    if (user.role !== 'OWNER' && user.role !== 'ADMIN') throw new ForbiddenException();
+    if (!taxDemoReadVersion()) return { items: [] };
+    const { items } = await this.demo.listReminders({ ...user, role: 'OWNER' });
+    const unique = new Map<string, typeof items[number]>();
+    for (const item of items) {
+      const key = JSON.stringify([item.filing_period, item.period_label, item.due_on]);
+      const existing = unique.get(key);
+      if (!existing || (existing.status === 'COMPLETED' && item.status !== 'COMPLETED')) unique.set(key, item);
+    }
+    return { items: [...unique.values()].map(item => ({
+      id: item.id, kind: 'TAX_FILING', title: `Hạn kê khai thuế ${item.period_label} (sandbox)`,
+      due_date: item.due_on, status: item.status, filing_period: item.filing_period,
+      period_label: item.period_label, official: false, delivered: false,
+    })) };
+  }
+}
+
 @Controller('admin/tax-param-sets')
 @UseGuards(LedgerAuthGuard)
 export class TaxParameterAdminController {
@@ -262,5 +296,5 @@ export class TaxParameterAdminController {
   }
 }
 
-@Module({ imports: [LedgerModule], controllers: [TaxController, TaxParameterAdminController], providers: [LedgerAuthGuard, TaxPeriodService, DraftSnapshotReader, TaxDemoService, TaxParameterAdminService], exports: [TaxPeriodService, TaxParameterAdminService] })
+@Module({ imports: [LedgerModule], controllers: [TaxController, TaxParameterAdminController, ReminderController], providers: [LedgerAuthGuard, TaxPeriodService, DraftSnapshotReader, TaxDemoService, TaxParameterAdminService], exports: [TaxPeriodService, TaxParameterAdminService] })
 export class TaxModule {}

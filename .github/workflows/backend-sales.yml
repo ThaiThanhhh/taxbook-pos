@@ -134,6 +134,9 @@ jobs:
       - name: Run Reports demo integration against PostgreSQL sandbox
         run: npm run test:reports:postgres
 
+      - name: Run Ledger-backed draft tax and reminder contract tests
+        run: npm run test:unit -- --runTestsByPath src/modules/tax/ba-review.integration.spec.ts
+
       - name: Run Auth SQL constraints
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

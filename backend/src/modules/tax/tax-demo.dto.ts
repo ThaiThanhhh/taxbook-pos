@@ -21,7 +21,7 @@ export class TaxDemoBaseDto {
 
 export class TaxDemoCalculationDto {
   @ValidateNested() @Type(() => TaxDemoParameterDto) params!: TaxDemoParameterDto;
-  @IsArray() @ArrayMaxSize(4) @ValidateNested({ each: true }) @Type(() => TaxDemoBaseDto) bases!: TaxDemoBaseDto[];
+  @IsArray() @ArrayMaxSize(6) @ValidateNested({ each: true }) @Type(() => TaxDemoBaseDto) bases!: TaxDemoBaseDto[];
 }
 
 export class TaxDemoThresholdDto {
@@ -77,7 +77,7 @@ export class TaxDemoConfirmDto {
   @IsUUID() period_id!: string;
   @IsUUID() snapshot_id!: string;
   @IsUUID() parameter_id!: string;
-  @IsArray() @ArrayMaxSize(4) @ValidateNested({ each: true }) @Type(() => TaxDemoBaseDto) bases!: TaxDemoBaseDto[];
+  @IsArray() @ArrayMaxSize(6) @ValidateNested({ each: true }) @Type(() => TaxDemoBaseDto) bases!: TaxDemoBaseDto[];
 }
 
 export class TaxPeriodCreateDto {
@@ -147,4 +147,11 @@ export class TaxPeriodCalculateDto {
   @IsUUID() snapshot_id!: string;
   @IsUUID() parameter_id!: string;
   @ValidateNested() @Type(() => TaxEngineV2InputDto) calculation_input!: TaxEngineV2InputDto;
+}
+
+export class TaxPeriodPreviewDto {
+  @IsOptional() @IsIn(['RATIO','INCOME']) pit_method?: 'RATIO' | 'INCOME';
+  @IsOptional() @IsUUID() snapshot_id?: string;
+  @IsOptional() @IsUUID() parameter_id?: string;
+  @IsOptional() @ValidateNested() @Type(() => TaxEngineV2InputDto) calculation_input?: TaxEngineV2InputDto;
 }
