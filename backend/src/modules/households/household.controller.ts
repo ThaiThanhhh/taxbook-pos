@@ -7,6 +7,7 @@ import {
   type Principal,
 } from '../../common/http';
 import { HouseholdService } from './household.service';
+import { INDUSTRY_GROUPS, type IndustryGroup } from '../tax/tax-parameter-config';
 
 function optionalText({ value }: { value: unknown }) {
   return typeof value === 'string' ? value.trim() || null : value;
@@ -32,15 +33,8 @@ export class OnboardingDto {
   @Matches(/^0[0-9]{9}$/)
   business_phone?: string | null;
 
-  @IsIn([
-    'GOODS_DISTRIBUTION',
-    'SERVICE',
-    'PRODUCTION_TRANSPORT',
-    'RENTAL_AGENT',
-    'DIGITAL_CONTENT',
-    'OTHER',
-  ])
-  sector_code!: string;
+  @IsIn(INDUSTRY_GROUPS)
+  sector_code!: IndustryGroup;
 }
 
 @Controller('households/me')

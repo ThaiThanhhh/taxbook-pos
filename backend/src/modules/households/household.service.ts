@@ -13,12 +13,6 @@ const fields = `h.household_id, h.owner_name, h.shop_name, h.address, h.business
   h.tax_code, h.sector_code, h.onboarding_completed_at, h.updated_at,
   h.onboarding_completed_at IS NOT NULL AS household_setup_done`;
 
-const SALES_ACCOUNTING_SECTORS = [
-  'GOODS_DISTRIBUTION',
-  'SERVICE',
-  'PRODUCTION_TRANSPORT',
-] as const;
-
 @Injectable()
 export class HouseholdService {
   constructor(private readonly db: Database) {}
@@ -63,8 +57,7 @@ export class HouseholdService {
       );
       if (!saved) throw new NotFoundException('Household not found');
 
-      // Sales Accounting is initialized only for supported sectors. The
-      // household row is the server-side source of truth.
+      // The validated household sector is the accounting default for new households.
       await tx.query(
         `INSERT INTO public.sales_accounting_config (
            household_id, sector_code, time_zone
@@ -73,9 +66,8 @@ export class HouseholdService {
          FROM public.households h
          WHERE h.household_id = $1
            AND h.onboarding_completed_at IS NOT NULL
-           AND h.sector_code = ANY($2::text[])
          ON CONFLICT (household_id) DO NOTHING`,
-        [identity[0], SALES_ACCOUNTING_SECTORS],
+        [identity[0]],
       );
 
       return saved;
