@@ -193,8 +193,13 @@ export class LedgerService implements SalesLedgerPort {
       const previous = await client.query("SELECT id FROM ledger_entry WHERE household_id=$1 AND ref_type='SALE_REVERSAL' AND ref_id=ANY($2::text[]) LIMIT 1", [household, originalIds]);
       if (previous.rows.length) return { duplicate: true };
       const priorRefunds = await client.query('SELECT sector_amounts,payments FROM ledger_sale_refund WHERE household_id=$1 AND sale_id=$2', [household, saleId]);
-      const classifiedBank = original.rows.filter(row => row.type === 'BANK')
-        .every(row => row.category === 'CARD' || row.category === 'QR_TRANSFER');
+      const bankRows = original.rows.filter(row => row.type === 'BANK');
+      const priorPayments = priorRefunds.rows.flatMap(refund => (typeof refund.payments === 'string'
+        ? JSON.parse(refund.payments) : refund.payments) as Array<{ method: string; amount_vnd: number }>);
+      const classifiedBank = bankRows.every(row => row.category === 'CARD' || row.category === 'QR_TRANSFER') &&
+        ['CARD','QR_TRANSFER'].every(method => priorPayments.filter(payment => payment.method === method)
+          .reduce((total, payment) => total + payment.amount_vnd, 0) <= bankRows.filter(row => row.category === method)
+          .reduce((total, row) => total + row.amount_vnd, 0));
       const refundedBySector = new Map<string, number>();
       const refundedByPayment = new Map<string, number>();
       for (const refund of priorRefunds.rows) {
@@ -220,7 +225,7 @@ export class LedgerService implements SalesLedgerPort {
         await assertOpen(client, household, row.entry_date);
         await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id,category,note)
           VALUES ($1,$2,$3,$4,$5,$6,'SALE_REVERSAL',$7,$8,$9)`,
-        [randomUUID(), household, row.book, row.entry_date, row.type, -remaining, row.id, row.category, reason]);
+        [randomUUID(), household, row.book, row.entry_date, row.type, -remaining, row.id, row.type === 'BANK' && !classifiedBank ? null : row.category, reason]);
         reversedCount++;
       }
       if ([...refundedBySector.values(), ...refundedByPayment.values()].some(amount => amount !== 0)) {
