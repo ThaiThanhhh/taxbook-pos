@@ -51,7 +51,7 @@ export async function assertVersionedLedgerReplay(
       : [positive.reduce((sum, p) => sum + p.amount_vnd, 0)].filter((amount) => amount > 0);
     for (const [index, paid] of amounts.entries()) {
       const ref = index === 0 ? 'SALE_PAYMENT' : `SALE_PAYMENT:${index + 1}`;
-      expected.set(`${ref}/${kind}`, { category: null, amount: String(paid), note: null });
+      expected.set(`${ref}/${kind}`, { category: sectors[0].layout === 'SPLIT' ? positive[index].method : null, amount: String(paid), note: null });
     }
   }
   const { rows } = await client.query<{
@@ -68,7 +68,7 @@ export async function assertVersionedLedgerReplay(
     const key = `${row.ref_type}/${row.type}`;
     const wanted = expected.get(key);
     if (!wanted || row.book !== row.type || row.day !== entryDate ||
-        row.category !== wanted.category || row.amount !== wanted.amount || row.note !== wanted.note) throw fail();
+        (row.category !== wanted.category && (row.type === 'REVENUE' || row.category !== null)) || row.amount !== wanted.amount || row.note !== wanted.note) throw fail();
     expected.delete(key);
   }
 }

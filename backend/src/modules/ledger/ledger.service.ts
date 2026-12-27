@@ -167,7 +167,11 @@ export class LedgerService implements SalesLedgerPort {
       // use their position in the accepted projection to satisfy the existing unique key.
       for (const type of ['CASH', 'BANK']) {
         const payments = input.payments.filter(p => (p.method === 'CASH' ? 'CASH' : 'BANK') === type && p.amount_vnd > 0);
-        for (const [index, payment] of payments.entries()) {
+        const grouped = payments.reduce((total, payment) => total + payment.amount_vnd, 0);
+        const methods = new Set(payments.map(payment => payment.method));
+        const projection = input.sector_amounts ? payments : grouped > 0
+          ? [{ amount_vnd: grouped, method: methods.size === 1 ? payments[0].method : null }] : [];
+        for (const [index, payment] of projection.entries()) {
           const refType = index === 0 ? 'SALE_PAYMENT' : `SALE_PAYMENT:${index + 1}`;
           await client.query(`INSERT INTO ledger_entry (id,household_id,book,entry_date,type,amount_vnd,ref_type,ref_id,category)
             VALUES ($1,$2,$3,$4,$3,$5,$6,$7,$8)`, [randomUUID(), household, type, input.entry_date,

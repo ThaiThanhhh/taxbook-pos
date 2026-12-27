@@ -2174,6 +2174,10 @@ it(
       expect(after.items).toEqual([{
         date, inflow_vnd: (before.items[0]?.inflow_vnd ?? 0) + 134999,
         outflow_vnd: before.items[0]?.outflow_vnd ?? 0,
+        cash_inflow_vnd: (before.items[0]?.cash_inflow_vnd ?? 0) + (mode === 'bank only' ? 0 : 45000),
+        cash_outflow_vnd: before.items[0]?.cash_outflow_vnd ?? 0,
+        bank_inflow_vnd: (before.items[0]?.bank_inflow_vnd ?? 0) + (mode === 'bank only' ? 134999 : 89999),
+        bank_outflow_vnd: before.items[0]?.bank_outflow_vnd ?? 0,
       }]);
       const retries = await Promise.all([post([sale], acceptedHouseholdId), post([sale], acceptedHouseholdId)]);
       for (const retry of retries) {
@@ -2361,15 +2365,15 @@ it(
            WHERE household_id = $1 AND ref_id = $2 ORDER BY type, category, ref_type`, [home, saleId],
         );
         expect(ledger.rows).toEqual([
-          { type: 'BANK', category: null, amount: 20 },
-          { type: 'BANK', category: null, amount: 50 },
-          { type: 'BANK', category: null, amount: 130 },
-          { type: 'CASH', category: null, amount: 99 },
+          { type: 'BANK', category: 'CARD', amount: 20 },
+          { type: 'BANK', category: 'CARD', amount: 50 },
+          { type: 'BANK', category: 'QR_TRANSFER', amount: 130 },
+          { type: 'CASH', category: 'CASH', amount: 99 },
           { type: 'REVENUE', category: 'GOODS_DISTRIBUTION', amount: 199 },
           { type: 'REVENUE', category: 'SERVICE', amount: 100 },
         ]);
         expect(await app!.get(ReportsService).cashflow(home, day, day))
-          .toEqual({ items: [{ date: day, inflow_vnd: 299, outflow_vnd: 0 }] });
+          .toEqual({ items: [{ date: day, inflow_vnd: 299, outflow_vnd: 0, cash_inflow_vnd: 99, cash_outflow_vnd: 0, bank_inflow_vnd: 130, bank_outflow_vnd: 0 }] });
         expect(await sync({ ...sale, tmp_number: 'changed' })).toMatchObject({ status: 'REJECTED' });
         expect(await sync({
           ...sale, posting_version: 1,
@@ -2424,7 +2428,7 @@ it(
             expect((await cancel(saleId, key, home)).status).toBe(500);
             expect(await app!.get(InventoryRepository).getBalance(home, goods)).toBe(99);
             expect(await app!.get(ReportsService).cashflow(home, day, day))
-              .toEqual({ items: [{ date: day, inflow_vnd: 299, outflow_vnd: 0 }] });
+              .toEqual({ items: [{ date: day, inflow_vnd: 299, outflow_vnd: 0, cash_inflow_vnd: 99, cash_outflow_vnd: 0, bank_inflow_vnd: 130, bank_outflow_vnd: 0 }] });
           } finally {
             failure.mockRestore();
           }
@@ -2439,7 +2443,7 @@ it(
         expect(reversed.rows).toEqual(ledger.rows.map((row) => ({ ...row, amount: -row.amount })));
         expect(await app!.get(InventoryRepository).getBalance(home, goods)).toBe(100);
         expect(await app!.get(ReportsService).cashflow(home, day, day))
-          .toEqual({ items: [{ date: day, inflow_vnd: 299, outflow_vnd: 299 }] });
+          .toEqual({ items: [{ date: day, inflow_vnd: 299, outflow_vnd: 299, cash_inflow_vnd: 99, cash_outflow_vnd: 99, bank_inflow_vnd: 130, bank_outflow_vnd: 130 }] });
         expect(await tax.readSnapshot(home, snapshot.id)).toMatchObject({
           stale: true, stale_reasons: ['LEDGER_REVISION_CHANGED'], totals: { revenue_vnd: 299 },
         });
@@ -2457,7 +2461,7 @@ it(
         // Synthesize the pre-024 on-disk layout for this isolated fixture only.
         await database!.transaction(async (client) => {
           await client.query("DELETE FROM ledger_entry WHERE household_id=$1 AND ref_id=$2 AND ref_type='SALE_PAYMENT:2'", args);
-          await client.query("UPDATE ledger_entry SET amount_vnd=200 WHERE household_id=$1 AND ref_id=$2 AND ref_type='SALE_PAYMENT'", args);
+          await client.query("UPDATE ledger_entry SET amount_vnd=200,category=NULL WHERE household_id=$1 AND ref_id=$2 AND ref_type='SALE_PAYMENT'", args);
         });
         expect(await sync(sale)).toMatchObject({ status: 'REJECTED' });
         await database!.transaction(async (client) => {
