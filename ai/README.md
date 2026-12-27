@@ -11,7 +11,7 @@ Dịch vụ FastAPI cho hai chức năng AI trong tài liệu UI/UX:
 
 - **AI chỉ đề xuất, người xác nhận mới ghi sổ (NT-09).** `/ai/expense-ocr` chỉ trả bản nháp,
   `need_user_confirmation` luôn `true`. App tự gọi `POST /expenses` rồi `POST /expenses/{id}/confirm`.
-- **Không đoán số.** Ảnh mờ hoặc không đọc được thì mọi ô để `null` (`status: UNREADABLE`), nhắc chụp lại
+- **Không đoán số.** Ảnh mờ hoặc không đọc được thì không trả bản nháp (`status: LOW_QUALITY`), nhắc chụp lại
   hoặc nhập tay. Không tự tính bù tổng tiền/tiền thuế. Ngày ở tương lai không được điền.
 - **Trả lời đúng số trong sổ, kèm nguồn.** Mỗi câu trả lời có `sources[]` (AnswerSource) với `screen`
   để app mở màn tương ứng (M-60, M-61, M-50, M-70, M-71, M-74, M-90). Không có giao dịch thì trả
@@ -19,7 +19,8 @@ Dịch vụ FastAPI cho hai chức năng AI trong tài liệu UI/UX:
 - **Một nguồn tính thuế (ADR-013, NT-02).** Trợ lý chỉ đọc kết quả kỳ thuế backend đã tính và bộ
   tham số thuế (`GET /tax/periods`, `GET /tax/params`). Không gán cứng ngưỡng hay tỷ lệ trong code.
   Câu "nếu doanh thu X thì thuế bao nhiêu" không được tự tính, chỉ đưa tham số và trỏ tới M-71.
-  Câu trả lời dùng tham số `DRAFT_UNVERIFIED` có `tax_unverified: true` và lời nhắc "tạm tính, chưa xác minh".
+  Câu trả lời dùng tham số `DRAFT_UNVERIFIED` có `tax_unverified: true` và nhãn nháp (hoặc sandbox) nằm ngay
+  trong `answer`, vì app chỉ hiện `answer`.
 - Xác nhận phạm vi thuế: AI không tự tính tiền thuế; `_h_tax_amount` đọc `vat_vnd`/`pit_vnd`
   từ kết quả kỳ backend (`/tax/periods`) và `_h_tax_*` đọc ngưỡng/tỷ lệ từ `/tax/params`.
   Bộ tham số `mock_backend.json` là dữ liệu mô phỏng và không phải nguồn luật/cấu hình chính thức.
@@ -30,14 +31,14 @@ Dịch vụ FastAPI cho hai chức năng AI trong tài liệu UI/UX:
 
 ## Mã lỗi
 
-Thân lỗi luôn là `{"code", "message", "details"}`.
+Thân lỗi luôn là `{"error": {"code", "message", "details", "trace_id"}}`.
 
 | HTTP | code | Khi nào | App nên làm |
 |---|---|---|---|
 | 422 | `VALIDATION_FAILED` | Ảnh sai định dạng/rỗng/quá 5MB/hỏng; câu hỏi rỗng; `period` sai | Báo lỗi tại ô (`details[].field`) |
-| 401 | `UNAUTHORIZED` | Thiếu/hết hạn token | Đăng nhập lại |
+| 401 | `UNAUTHENTICATED` | Thiếu/hết hạn token | Đăng nhập lại |
 | 403 | `FORBIDDEN` | Vai trò không được xem (backend trả 403) | Ẩn trợ lý với vai trò đó |
-| 503 | `PROVIDER_UNAVAILABLE` | OCR lỗi, hoặc không gọi được backend | OCR: chuyển nhập tay, giữ ảnh để thử sau. Trợ lý: gợi ý xem báo cáo thủ công |
+| 503 | `PROVIDER_UNAVAILABLE` | OCR lỗi; không gọi được backend, backend trả lời quá lâu (hơn 10 giây cho một câu hỏi) hoặc trả thiếu/sai số liệu | OCR: chuyển nhập tay, giữ ảnh để thử sau. Trợ lý: gợi ý xem báo cáo thủ công |
 
 Offline: app không gọi dịch vụ AI (hiện "Cần mạng để hỏi trợ lý"; ảnh OCR xếp hàng đợi).
 
@@ -66,16 +67,17 @@ Offline: app không gọi dịch vụ AI (hiện "Cần mạng để hỏi trợ
 }
 ```
 
-`POST /ai/expense-ocr` (multipart, trường `file`) trả:
+`POST /ai/expense-ocr` (multipart, trường `image`) trả:
 
 ```json
 {
-  "status": "READ_OK",
-  "draft": {"amount_vnd": 6500000, "expense_date": "2026-11-11", "supplier_name": "CÔNG TY TNHH AN PHÚ",
+  "status": "DRAFT",
+  "draft": {"date": "2026-11-11", "amount_vnd": 6500000, "category": "", "vendor": "CÔNG TY TNHH AN PHÚ", "source": "OCR",
             "supplier_tax_code": "0312345678", "invoice_number": "0004589", "payment_method_hint": "CASH",
             "note": "Chứng từ CÔNG TY TNHH AN PHÚ số 0004589"},
+  "confidence": 1.0,
+  "read_status": "READ_OK",
   "need_user_confirmation": true,
-  "confidence_score": 1.0,
   "warnings": [{"code": "CASH_OVER_LIMIT", "field": "payment_method_hint", "message": "Chi phí từ 5 triệu đồng trả tiền mặt có thể không được trừ khi tính thuế (quy tắc DRAFT_UNVERIFIED)."}],
   "image_quality": {"is_sharp": true, "blur_score": 1378.7, "warning": null},
   "details": {"vat_rate": null, "items": []},
@@ -83,7 +85,8 @@ Offline: app không gọi dịch vụ AI (hiện "Cần mạng để hỏi trợ
 }
 ```
 
-`status`: `READ_OK` (đọc đủ số tiền, ngày, nhà cung cấp) · `PARTIAL` (thiếu ô hoặc số không khớp) · `UNREADABLE`.
+`status`: `DRAFT` (có bản nháp để người dùng kiểm tra) · `LOW_QUALITY` (ảnh mờ, không có `draft`, cần chụp lại hoặc nhập tay).
+`read_status`: `READ_OK` (đọc đủ số tiền, ngày, nhà cung cấp) · `PARTIAL` (thiếu ô hoặc số không khớp) · `UNREADABLE`.
 Mã cảnh báo: `IMAGE_UNREADABLE`, `FIELD_NOT_READ`, `DATE_IN_FUTURE`, `AMOUNT_CHECK`, `CASH_OVER_LIMIT`, `CURRENCY_NOT_VND`.
 
 ## Ý định trợ lý hiểu được
@@ -91,22 +94,24 @@ Mã cảnh báo: `IMAGE_UNREADABLE`, `FIELD_NOT_READ`, `DATE_IN_FUTURE`, `AMOUNT
 `PROFIT`, `REVENUE_EXPENSE`, `TOP_PRODUCTS`, `CASHFLOW`, `TAX_AMOUNT`, `TAX_THRESHOLD`, `TAX_RATES`,
 `TAX_WHAT_IF`, `TAX_DEADLINE`, `REGULATION`, `HELP`, `OUT_OF_SCOPE`, `OTHER_HOUSEHOLD`.
 Khoảng thời gian đọc từ câu hỏi (có dấu hoặc không dấu): hôm nay, hôm qua, tuần này/trước, tháng này/trước,
-tháng N[/YYYY], quý N[/YYYY], ngày d/m/yyyy, năm nay, năm YYYY. Mặc định: hôm nay. App có thể gửi `period`
-(`YYYY-MM-DD`, `YYYY-MM`, `YYYY-Qn`, `YYYY`) khi người dùng đang xem một ngày/kỳ cụ thể.
+tháng N[/YYYY], quý N[/YYYY], quý này/trước, ngày d/m/yyyy, năm nay/ngoái, năm YYYY, nhãn kỳ như `2026-Q4`, `2026-11`.
+Mặc định: hôm nay. App có thể gửi `period` (`YYYY-MM-DD`, `YYYY-MM`, `YYYY-Qn`, `YYYY`) khi người dùng đang xem một ngày/kỳ cụ thể.
+Hỏi thuế của một tháng/quý/năm thì chỉ trả lời khi có kỳ thuế đúng ngày đầu và ngày cuối đó, không lấy kỳ khác thay thế.
 
 ## Backend cần cung cấp (chỉ đọc)
 
-Các endpoint và tên trường đang giả định theo tài liệu; nếu openapi 0.2.1 khác, chỉ sửa các hàm `_map_*`
-trong `app/services/backend_client.py`.
+Tên trường theo `api/openapi.yaml`. Trường bắt buộc bị thiếu hoặc sai kiểu thì trả 503, không coi là 0.
+Đổi tên trường ở các hàm `_map_*` trong `app/services/backend_client.py`.
 
 | Endpoint | Trường dùng |
 |---|---|
-| `GET /reports/daily-profit?from&to` | `revenue_vnd`, `expense_vnd`, `profit_vnd`, `sale_count`, `pending_expense_count`, `unsynced_sale_count` |
-| `GET /reports/top-products?from&to&limit` | `items[].product_name`, `quantity`, `revenue_vnd` |
-| `GET /reports/cashflow?from&to` | `cash.in_vnd/out_vnd/net_vnd`, `bank.*` |
-| `GET /tax/periods` | `id`, `label`, `start_date`, `end_date`, `status`, `ytd_revenue_vnd`, `vat_vnd`, `pit_vnd`, `pit_method`, `param_status` |
-| `GET /tax/params` | `version`, `status`, `annual_threshold_vnd`, `warn_ratio`, `einvoice_register_days`, `sectors[].code/vat_rate/pit_rate` |
-| `GET /reminders` | `type` (TAX_FILING, TAX_PAYMENT…), `title`, `due_date`, `status` |
+| `GET /reports/daily-profit?date` | `revenue_vnd`, `expense_vnd`. Gọi từng ngày rồi cộng lại, tối đa 92 ngày một câu hỏi |
+| `GET /reports/top-products?from&to&limit` | `items[].name`, `qty`, `revenue_vnd` |
+| `GET /reports/cashflow?from&to` | `items[].inflow_vnd`, `outflow_vnd` |
+| `GET /tax/periods?cursor` | `id`, `label`, `start_date`, `end_date`, `status`; có thì dùng: `vat_vnd`, `pit_vnd`, `ytd_revenue_vnd`, `pit_method` (hoặc `method`), `param_set_id`, `param_status`, `official` |
+| `GET /tax/params?as_of` | `id`, `version`, `status`, `official`, `annual_threshold_vnd`, `sectors[].code/vat_rate/pit_rate`. Không có các trường này thì đọc dạng v2 (`annual_exemption_threshold_vnd`, `industry_groups`) hoặc v1 (`threshold_vnd`, `rates`). Trường có mặt mà `null` là chưa có số, không lấy tên cũ thay thế |
+| `GET /reminders` | `id`, `title`, `due_date`, `kind` (TAX_FILING, TAX_PAYMENT…) |
+| `GET /tax/demo/reminders` | Chỉ dùng khi `/reminders` trả 404: `id`, `filing_period`, `period_label`, `due_on`, `status`, `official` |
 
 ## Chạy
 
@@ -140,5 +145,5 @@ ai/
 │   └── data/
 │       ├── tax_laws_2026.json     # kho quy định (DRAFT_UNVERIFIED, không chứa số ngưỡng/tỷ lệ)
 │       └── mock_backend.json      # dữ liệu mô phỏng cho dev/test/demo
-└── tests/                         # conftest.py, test_ocr.py, test_assistant.py, test_rag_service.py
+└── tests/                         # conftest.py, test_ocr.py, test_assistant.py, test_rag_service.py, test_backend_*.py
 ```
