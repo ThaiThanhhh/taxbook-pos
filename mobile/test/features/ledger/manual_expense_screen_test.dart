@@ -443,6 +443,10 @@ void main() {
         '1e20',
         '9007199254740992',
         '0.500',
+        '100₫5',
+        '1 2',
+        '100₫₫',
+        '₫100',
         '0',
       ]) {
         await tester.enterText(amountField, badInput);
@@ -470,7 +474,7 @@ void main() {
       for (final entry in const [
         ('9007199254740990', 9007199254740990),
         ('9007199254740991', 9007199254740991),
-        ('350.000', 350000),
+        ('  350.000 ₫  ', 350000),
       ]) {
         final (repo, adapter) = _buildRepo(
           (_) => _json({'id': 'exp-ok', 'confirmed': true}, status: 201),

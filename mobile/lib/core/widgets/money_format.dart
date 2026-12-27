@@ -12,26 +12,26 @@ abstract final class MoneyFormat {
   /// Giới hạn số nguyên VND an toàn khớp Backend (`Number.MAX_SAFE_INTEGER`, 2^53 - 1).
   static const int maxSafeVnd = 9007199254740991;
 
-  /// Đọc số tiền VND nguyên dương từ văn bản gốc người dùng nhập/dán.
-  /// Chỉ chấp nhận chuỗi chữ số thuần hoặc dấu phân nhóm hàng nghìn hợp lệ
-  /// (`.` hoặc `,` nhóm đúng 3 chữ số, không bắt đầu bằng `0`, vd `350.000`,
-  /// `9.007.199.254.740.991`).
-  /// Trả `null` cho phần thập phân (`100.5`, `0.500`), số âm (`-100`),
-  /// ký pháp mũ (`1e20`), bằng `0`, hoặc vượt `9007199254740991`.
-  static int? parseStrictPositiveVnd(String text) {
-    final normalized = text.trim().replaceAll(RegExp(r'[\s₫]'), '');
-    if (normalized.isEmpty) return null;
+  /// Khớp cú pháp số tiền VND gốc trước khi bỏ dấu phân nhóm hay ký hiệu `₫`:
+  /// - Cho phép khoảng trắng hai đầu (được `trim()` trước) và tối đa 1 ký hiệu `₫` ở cuối.
+  /// - Chỉ cho phép chữ số ASCII thuần hoặc dấu phân nhóm hàng nghìn `.`/`,` đúng 3 chữ số
+  ///   (nhóm đầu không bắt đầu bằng `0`, vd `350.000`, `9.007.199.254.740.991 ₫`).
+  /// - Chặn ký tự/khoảng trắng chen giữa (`100₫5`, `1 2`), lặp ký hiệu (`100₫₫`),
+  ///   phần thập phân (`100.5`, `0.500`), số âm (`-100`), ký pháp mũ (`1e20`).
+  static final RegExp _strictPositiveVndPattern = RegExp(
+    r'^([0-9]+|[1-9][0-9]{0,2}(?:\.[0-9]{3})+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:[ \u00A0]*₫)?$',
+  );
 
-    final String digitsOnly;
-    if (RegExp(r'^\d+$').hasMatch(normalized)) {
-      digitsOnly = normalized;
-    } else if (RegExp(r'^[1-9]\d{0,2}(\.\d{3})+$').hasMatch(normalized)) {
-      digitsOnly = normalized.replaceAll('.', '');
-    } else if (RegExp(r'^[1-9]\d{0,2}(,\d{3})+$').hasMatch(normalized)) {
-      digitsOnly = normalized.replaceAll(',', '');
-    } else {
-      return null;
-    }
+  /// Đọc số tiền VND nguyên dương từ văn bản gốc người dùng nhập/dán.
+  /// Kiểm tra cú pháp nguyên bản trước khi loại dấu phân nhóm hợp lệ và ký hiệu `₫`.
+  /// Trả `null` nếu sai cú pháp, bằng `0`, hoặc vượt `9007199254740991`.
+  static int? parseStrictPositiveVnd(String text) {
+    final trimmed = text.trim();
+    final match = _strictPositiveVndPattern.firstMatch(trimmed);
+    if (match == null) return null;
+
+    final rawNumber = match.group(1)!;
+    final digitsOnly = rawNumber.replaceAll(RegExp('[.,]'), '');
 
     final parsed = int.tryParse(digitsOnly);
     if (parsed == null || parsed <= 0 || parsed > maxSafeVnd) {

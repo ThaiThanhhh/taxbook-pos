@@ -30,11 +30,18 @@ void main() {
       9007199254740991,
     );
     expect(MoneyFormat.parseStrictPositiveVnd('350.000'), 350000);
+    expect(MoneyFormat.parseStrictPositiveVnd('  350.000 ₫  '), 350000);
+    expect(MoneyFormat.parseStrictPositiveVnd('350,000₫'), 350000);
     expect(MoneyFormat.parseStrictPositiveVnd('9007199254740992'), isNull);
     expect(MoneyFormat.parseStrictPositiveVnd('100.5'), isNull);
     expect(MoneyFormat.parseStrictPositiveVnd('-100'), isNull);
     expect(MoneyFormat.parseStrictPositiveVnd('1e20'), isNull);
     expect(MoneyFormat.parseStrictPositiveVnd('0.500'), isNull);
+    expect(MoneyFormat.parseStrictPositiveVnd('100₫5'), isNull);
+    expect(MoneyFormat.parseStrictPositiveVnd('1 2'), isNull);
+    expect(MoneyFormat.parseStrictPositiveVnd('100₫₫'), isNull);
+    expect(MoneyFormat.parseStrictPositiveVnd('₫100'), isNull);
+    expect(MoneyFormat.parseStrictPositiveVnd('1\n2'), isNull);
     expect(MoneyFormat.parseStrictPositiveVnd('0'), isNull);
   });
 

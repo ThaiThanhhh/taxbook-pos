@@ -260,7 +260,15 @@ void main() {
       await tester.pumpWidget(buildScreen());
       await tester.pumpAndSettle();
 
-      for (final badInput in const ['100.5', '9007199254740992', '1e20']) {
+      for (final badInput in const [
+        '100.5',
+        '9007199254740992',
+        '1e20',
+        '100₫5',
+        '1 2',
+        '100₫₫',
+        '₫100',
+      ]) {
         await tester.enterText(find.byType(TextFormField).at(2), badInput);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Xác nhận & Ghi sổ chi phí'));
