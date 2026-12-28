@@ -263,10 +263,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Rà soát chứng từ chi phí'), findsOneWidget);
       expect(find.text('Bổ sung chứng từ'), findsOneWidget);
-      expect(
-        find.text('Chi tiết theo nhóm ngành (từ máy chủ)'),
-        findsOneWidget,
-      );
+      expect(find.text('Chi tiết theo nhóm ngành'), findsOneWidget);
 
       // Mở BottomSheet bổ sung chứng từ ngay từ thẻ rà soát chi phí.
       await tester.ensureVisible(find.text('Bổ sung chứng từ'));
@@ -412,7 +409,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Ước tính offline'), findsOneWidget);
+    expect(find.text('Ước tính ngoại tuyến'), findsOneWidget);
     expect(find.text(kTaxDemoDisclaimer), findsOneWidget);
     expect(find.text('Sắp chạm ngưỡng chịu thuế'), findsOneWidget);
   });
@@ -540,8 +537,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Quý B0 <= 1 tỷ ẩn nút Chốt kỳ bản demo và hiện hướng dẫn kê khai theo năm.
-      expect(find.text('Chốt kỳ bản demo'), findsNothing);
+      // Quý B0 <= 1 tỷ ẩn nút Chốt kỳ tạm tính và hiện hướng dẫn kê khai theo năm.
+      expect(find.text('Chốt kỳ tạm tính'), findsNothing);
       expect(
         find.textContaining('kê khai theo năm, không chốt lẻ từng quý'),
         findsOneWidget,

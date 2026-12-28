@@ -178,15 +178,15 @@ void main() {
       expect(find.text('51.000.000 ₫'), findsOneWidget);
       expect(find.text('2.500.000 ₫'), findsOneWidget);
 
-      // Xem kỳ lịch sử đã chốt demo không gọi thêm /calculate.
+      // Xem kỳ lịch sử đã chốt tạm không gọi thêm /calculate.
       final calcBeforeSwitch = repo.calculateCalls;
       await tester.tap(find.text('2026-Q3 ✓'));
       await tester.pumpAndSettle();
-      expect(find.text('Đã chốt (demo)'), findsOneWidget);
-      expect(find.text('Chốt kỳ bản demo'), findsNothing);
+      expect(find.text('Đã chốt tạm'), findsOneWidget);
+      expect(find.text('Chốt kỳ tạm tính'), findsNothing);
       expect(repo.calculateCalls, calcBeforeSwitch);
 
-      // Quay lại kỳ 2026-Q4 kiểm tra tờ khai PDF và chốt kỳ demo (retry sau lỗi mạng).
+      // Quay lại kỳ 2026-Q4 kiểm tra tờ khai PDF và chốt kỳ tạm tính (retry sau lỗi mạng).
       await tester.tap(find.text('2026-Q4'));
       await tester.pumpAndSettle();
 
@@ -200,10 +200,15 @@ void main() {
       ).hideCurrentSnackBar();
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Chốt kỳ bản demo'));
-      await tester.tap(find.text('Chốt kỳ bản demo'));
+      await tester.ensureVisible(find.text('Chốt kỳ tạm tính'));
+      await tester.tap(find.text('Chốt kỳ tạm tính'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Chốt kỳ demo'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(FilledButton, 'Chốt kỳ tạm tính'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(
         find.text('Không có kết nối mạng; chưa thể chốt kỳ thuế.'),
@@ -215,15 +220,20 @@ void main() {
       ).hideCurrentSnackBar();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Chốt kỳ bản demo'));
+      await tester.tap(find.text('Chốt kỳ tạm tính'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Chốt kỳ demo'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(FilledButton, 'Chốt kỳ tạm tính'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(repo.confirmKeys, hasLength(2));
       expect(repo.confirmKeys[0], isNotNull);
       expect(repo.confirmKeys[1], repo.confirmKeys[0]);
-      expect(find.text('Đã chốt (demo)'), findsOneWidget);
+      expect(find.text('Đã chốt tạm'), findsOneWidget);
     },
   );
 

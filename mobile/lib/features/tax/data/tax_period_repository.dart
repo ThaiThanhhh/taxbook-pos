@@ -88,7 +88,7 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
       return TaxDemoCalculationResult.fromJson(data);
     } on TimeoutException {
       throw const TaxPeriodRepositoryException(
-        'Hết thời gian chờ khi tính thuế từ máy chủ.',
+        'Hết thời gian chờ khi tính thuế. Vui lòng thử lại.',
         isNetworkError: true,
       );
     } on DioException catch (error) {
@@ -125,7 +125,7 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
           .timeout(_requestTimeout);
       final data = response.data;
       if (data is! Map<String, dynamic>) {
-        throw const FormatException('Phản hồi chốt kỳ bản demo không hợp lệ.');
+        throw const FormatException('Phản hồi chốt kỳ thuế không hợp lệ.');
       }
       return TaxDemoCalculationResult.fromJson(data);
     } on TimeoutException {
@@ -248,7 +248,7 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
         );
       }
       throw TaxPeriodRepositoryException(
-        'Không thể kiểm tra tờ khai nháp (lỗi máy chủ ${error.response?.statusCode ?? "không xác định"}).',
+        'Không thể kiểm tra tờ khai nháp. Vui lòng thử lại sau.',
         statusCode: error.response?.statusCode,
       );
     }
@@ -313,28 +313,28 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
       }
       if (code == 'PERIOD_LOCKED') {
         return const TaxPeriodRepositoryException(
-          'Kỳ thuế này đã chốt, không thể chỉnh sửa hoặc chốt lại (PERIOD_LOCKED).',
+          'Kỳ thuế này đã chốt, không thể chỉnh sửa hoặc chốt lại.',
           statusCode: 409,
           errorCode: 'PERIOD_LOCKED',
         );
       }
       if (code == 'SNAPSHOT_STALE') {
         return const TaxPeriodRepositoryException(
-          'Dữ liệu sổ thu chi vừa thay đổi. Vui lòng bấm làm mới để tính lại trước khi chốt kỳ.',
+          'Dữ liệu sổ thu chi vừa thay đổi. Vui lòng cập nhật lại trước khi chốt kỳ.',
           statusCode: 409,
           errorCode: 'SNAPSHOT_STALE',
         );
       }
       if (code == 'TAX_PERIOD_OVERLAP') {
         return const TaxPeriodRepositoryException(
-          'Kỳ thuế bị trùng lặp hoặc là kỳ quyết toán năm chỉ dùng xuất nháp (TAX_PERIOD_OVERLAP).',
+          'Kỳ thuế bị trùng lặp hoặc là kỳ quyết toán năm chỉ dùng để xem bản nháp.',
           statusCode: 409,
           errorCode: 'TAX_PERIOD_OVERLAP',
         );
       }
       if (code == 'PARAMETER_MISMATCH') {
         return const TaxPeriodRepositoryException(
-          'Kỳ hoặc tham số thuế chưa phù hợp (PARAMETER_MISMATCH). Hộ doanh thu từ 1 tỷ trở xuống kê khai theo năm thay vì chốt lẻ từng quý.',
+          'Hộ doanh thu từ 1 tỷ trở xuống kê khai theo năm thay vì chốt lẻ từng quý.',
           statusCode: 409,
           errorCode: 'PARAMETER_MISMATCH',
         );
@@ -342,7 +342,7 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
       return TaxPeriodRepositoryException(
         serverMessage?.isNotEmpty == true
             ? serverMessage!
-            : 'Yêu cầu $action bị xung đột (409${code == null ? '' : ' · $code'}).',
+            : 'Yêu cầu $action bị xung đột dữ liệu. Vui lòng kiểm tra lại.',
         statusCode: 409,
         errorCode: code,
         missingPeriodLabels: missingLabels,
@@ -352,20 +352,20 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
       return TaxPeriodRepositoryException(
         serverMessage?.isNotEmpty == true
             ? serverMessage!
-            : 'Kỳ hoặc phương pháp tính thuế chưa phù hợp (422). Hộ trên 1 tỷ cần xem theo quý hoặc chọn phương pháp theo thu nhập.',
+            : 'Kỳ hoặc phương pháp tính thuế chưa phù hợp. Hộ trên 1 tỷ cần xem theo quý hoặc chọn phương pháp theo thu nhập.',
         statusCode: 422,
         errorCode: code ?? 'VALIDATION_FAILED',
       );
     }
     if (statusCode == 503) {
       return const TaxPeriodRepositoryException(
-        'Môi trường tính thuế bản demo trên máy chủ đang tạm tắt (503).',
+        'Tính năng tính thuế tạm thời chưa sẵn sàng. Vui lòng thử lại sau.',
         statusCode: 503,
         errorCode: 'SANDBOX_UNAVAILABLE',
       );
     }
     return TaxPeriodRepositoryException(
-      'Không thể $action (lỗi máy chủ ${statusCode ?? "không xác định"}).',
+      'Không thể $action lúc này. Vui lòng thử lại sau.',
       statusCode: statusCode,
       errorCode: code,
     );

@@ -244,7 +244,7 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
               children: [
                 const Expanded(
                   child: Text(
-                    'Nhập kỳ thuế lịch sử (demo)',
+                    'Nhập kỳ thuế đã kê khai trước đó',
                     style: AppTypography.titleSmall,
                   ),
                 ),
@@ -257,8 +257,7 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
               ],
             ),
             Text(
-              'Ghi nhận số liệu kỳ đã kê khai trước khi dùng ứng dụng để máy chủ tính đúng lũy kế năm. '
-              'Không dùng để nộp thuế chính thức.',
+              'Ghi nhận số liệu kỳ đã kê khai trước khi dùng ứng dụng để tính đúng doanh thu lũy kế năm.',
               style: AppTypography.bodySmall.copyWith(
                 color: AppColors.textSecondary,
               ),

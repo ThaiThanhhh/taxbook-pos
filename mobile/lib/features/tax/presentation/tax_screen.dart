@@ -222,14 +222,14 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
       builder: (dialogContext) => AlertDialog(
         title: Text(
           acceptExcludedExpenses
-              ? 'Chấp nhận loại trừ chi phí & Chốt kỳ demo'
-              : 'Chốt kỳ bản demo (${period.label})',
+              ? 'Chấp nhận loại trừ chi phí & Chốt kỳ'
+              : 'Chốt kỳ tạm tính (${period.label})',
         ),
         content: Text(
           acceptExcludedExpenses
               ? 'Một số khoản chi phí đang thiếu chứng từ sẽ bị loại khỏi chi phí được trừ. '
-                    'Bạn có thể bấm Hủy để bổ sung chứng từ ngay trên màn hình này, hoặc chốt kỳ bản demo với số liệu hiện tại. ($kTaxDemoDisclaimer)'
-              : 'Chốt kỳ bản demo sẽ khóa số liệu kỳ ${period.label} để tính tiếp các quý sau. '
+                    'Bạn có thể bấm Hủy để bổ sung chứng từ ngay trên màn hình này, hoặc tiếp tục chốt kỳ tạm tính với số liệu hiện tại. ($kTaxDemoDisclaimer)'
+              : 'Chốt kỳ tạm tính sẽ khóa số liệu kỳ ${period.label} để tính tiếp các kỳ sau. '
                     '$kTaxDemoDisclaimer',
         ),
         actions: [
@@ -239,7 +239,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Chốt kỳ demo'),
+            child: const Text('Chốt kỳ tạm tính'),
           ),
         ],
       ),
@@ -267,7 +267,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
       _pendingConfirmKeys.remove(keyFingerprint);
       if (!mounted) return;
       _refreshServerTax(period);
-      _showSnack('Đã chốt kỳ bản demo ${period.label}.');
+      _showSnack('Đã chốt kỳ tạm tính ${period.label}.');
     } on TaxPeriodRepositoryException catch (error) {
       if (!mounted) return;
       if (error.isExpenseReviewRequired && !acceptExcludedExpenses) {
@@ -282,7 +282,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
       _showSnack(error.message);
     } catch (error) {
       if (!mounted) return;
-      _showSnack('Không thể chốt kỳ bản demo: $error');
+      _showSnack('Không thể chốt kỳ tạm tính: $error');
     } finally {
       if (mounted) setState(() => _isConfirming = false);
     }
@@ -421,11 +421,11 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
                       segments: const [
                         ButtonSegment(
                           value: SandboxPitMethod.RATIO,
-                          label: Text('Tỷ lệ (RATIO)'),
+                          label: Text('Theo tỷ lệ'),
                         ),
                         ButtonSegment(
                           value: SandboxPitMethod.INCOME,
-                          label: Text('Thu nhập (INCOME)'),
+                          label: Text('Theo thu nhập'),
                         ),
                       ],
                       selected: {_selectedMethod},
@@ -573,7 +573,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
           totalRevenue: calc.revenueYtdVnd,
           totalExpense: calc.eligibleExpenseYtdVnd,
           params: params,
-          revenueLabel: 'Doanh thu lũy kế năm (YTD)',
+          revenueLabel: 'Doanh thu lũy kế năm',
           expenseLabel: 'Chi phí hợp lệ lũy kế',
           bracketCode: calc.bracketCode,
         ),
@@ -588,7 +588,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
         if (calc.activityLines.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.padding),
           const Text(
-            'Chi tiết theo nhóm ngành (từ máy chủ)',
+            'Chi tiết theo nhóm ngành',
             style: AppTypography.titleSmall,
           ),
           const SizedBox(height: 12),
@@ -598,7 +598,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
           ],
         ],
         Text(
-          'Số liệu tính từ dữ liệu sổ đã ghi nhận trên máy chủ. $kTaxDemoDisclaimer',
+          'Số liệu tổng hợp từ sổ thu chi đã ghi nhận. $kTaxDemoDisclaimer',
           style: AppTypography.bodySmall.copyWith(
             color: AppColors.textSecondary,
           ),
@@ -687,7 +687,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
                   _selectedMethod == SandboxPitMethod.RATIO) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Hộ vượt mốc 1 tỷ cần xem thuế theo từng quý hoặc chọn phương pháp Thu nhập (INCOME) khi quyết toán năm.',
+                  'Hộ vượt mốc 1 tỷ cần xem thuế theo từng quý hoặc chọn phương pháp Theo thu nhập khi quyết toán năm.',
                   style: AppTypography.bodySmall.copyWith(
                     color: AppColors.textSecondary,
                   ),
@@ -717,7 +717,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
                       onPressed: () => setState(
                         () => _selectedMethod = SandboxPitMethod.INCOME,
                       ),
-                      child: const Text('Đổi sang Thu nhập (INCOME)'),
+                      child: const Text('Đổi sang Theo thu nhập'),
                     ),
                   OutlinedButton.icon(
                     onPressed: () => _refreshServerTax(period),
@@ -816,13 +816,13 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Chưa kết nối được máy chủ tính thuế. Số liệu bên dưới chỉ là thống kê sổ thu chi trên thiết bị; cần kết nối máy chủ để tính chính xác lũy kế nhiều ngành.',
+                  'Chưa có kết nối mạng để tính thuế tự động. Số liệu bên dưới chỉ là ước tính trên thiết bị; vui lòng kết nối mạng để tính chính xác lũy kế nhiều ngành.',
                 ),
                 const SizedBox(height: 4),
                 TextButton.icon(
                   onPressed: () => _refreshServerTax(activePeriod),
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Thử tải lại từ máy chủ'),
+                  label: const Text('Thử tải lại'),
                 ),
               ],
             ),
@@ -886,20 +886,20 @@ class _LegalStatusBar extends StatelessWidget {
         if (isServerSynced)
           _StatusPill(
             icon: Icons.cloud_done_outlined,
-            label: 'Đồng bộ từ máy chủ',
+            label: 'Đã đồng bộ',
             backgroundColor: AppColors.success.withValues(alpha: 0.12),
             foregroundColor: AppColors.success,
           ),
         if (isOfflineFallback)
           const _StatusPill(
             icon: Icons.cloud_off_outlined,
-            label: 'Ước tính offline',
+            label: 'Ước tính ngoại tuyến',
             backgroundColor: AppColors.background,
             foregroundColor: AppColors.textSecondary,
           ),
         _StatusPill(
           icon: Icons.tune_outlined,
-          label: 'Tham số $versionLabel',
+          label: 'Quy tắc ${_formatRuleVersion(versionLabel)}',
           backgroundColor: AppColors.primaryContainer,
           foregroundColor: AppColors.primary,
         ),
@@ -1003,7 +1003,7 @@ class _ServerDemoResultCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  isClosed ? 'Đã chốt (demo)' : 'Bản nháp',
+                  isClosed ? 'Đã chốt tạm' : 'Bản nháp',
                   style: AppTypography.bodySmall.copyWith(
                     color: isClosed ? AppColors.success : AppColors.primary,
                     fontWeight: FontWeight.w600,
@@ -1074,7 +1074,7 @@ class _ServerDemoResultCard extends StatelessWidget {
           const SizedBox(height: 12),
           if (onConfirm != null) ...[
             PrimaryButton(
-              label: 'Chốt kỳ bản demo',
+              label: 'Chốt kỳ tạm tính',
               isLoading: isConfirming,
               onPressed: isConfirming ? null : onConfirm,
             ),
@@ -1097,7 +1097,7 @@ class _ServerDemoResultCard extends StatelessWidget {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.refresh),
-            label: const Text('Tính lại từ máy chủ'),
+            label: const Text('Cập nhật lại'),
           ),
         ],
       ),
@@ -1412,8 +1412,7 @@ class _ThresholdProgressCard extends StatelessWidget {
     final String bracketLabel;
     if (isExempt) {
       nextBracketTarget = exemptLimit;
-      bracketLabel =
-          'Ngưỡng miễn thuế BR-06: ${MoneyFormat.format(exemptLimit)}';
+      bracketLabel = 'Ngưỡng miễn thuế năm: ${MoneyFormat.format(exemptLimit)}';
     } else if (totalRevenue <= tier2Limit) {
       nextBracketTarget = tier2Limit;
       bracketLabel =
@@ -1584,6 +1583,14 @@ class _DetailLine extends StatelessWidget {
       ),
     );
   }
+}
+
+String _formatRuleVersion(String raw) {
+  final cleaned = raw.replaceAll(
+    RegExp(r'[-_\s]?draft$', caseSensitive: false),
+    '',
+  );
+  return cleaned.trim().isEmpty ? '2026' : cleaned.trim();
 }
 
 String _sectorLabel(TaxSector sector) => switch (sector) {

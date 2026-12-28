@@ -182,7 +182,7 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
       if (!mounted) return;
       _showMessage(
         available
-            ? 'Tờ khai nháp PDF đã sẵn sàng trên máy chủ.'
+            ? 'Tờ khai nháp PDF đã sẵn sàng.'
             : 'Chưa có tờ khai nháp PDF cho kỳ này.',
       );
     } catch (error) {
@@ -204,14 +204,14 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
       builder: (dialogContext) => AlertDialog(
         title: Text(
           acceptExcludedExpenses
-              ? 'Chấp nhận loại trừ chi phí & Chốt kỳ demo'
-              : 'Chốt kỳ bản demo (${period.label})',
+              ? 'Chấp nhận loại trừ chi phí & Chốt kỳ'
+              : 'Chốt kỳ tạm tính (${period.label})',
         ),
         content: Text(
           acceptExcludedExpenses
               ? 'Một số khoản chi phí thiếu chứng từ sẽ không được trừ thuế. '
-                    'Bạn muốn chốt kỳ bản demo? ($kTaxDemoDisclaimer)'
-              : 'Sau khi chốt kỳ bản demo ${period.label}, số liệu sẽ dùng làm kỳ đã kê khai cho các quý sau. '
+                    'Bạn muốn tiếp tục chốt kỳ tạm tính? ($kTaxDemoDisclaimer)'
+              : 'Sau khi chốt kỳ tạm tính ${period.label}, số liệu sẽ dùng làm kỳ đã kê khai cho các kỳ sau. '
                     '$kTaxDemoDisclaimer',
         ),
         actions: [
@@ -221,7 +221,7 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Chốt kỳ demo'),
+            child: const Text('Chốt kỳ tạm tính'),
           ),
         ],
       ),
@@ -255,7 +255,7 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
           pitMethod: widget.selectedMethod,
         )),
       );
-      _showMessage('Đã chốt kỳ bản demo ${period.label}.');
+      _showMessage('Đã chốt kỳ tạm tính ${period.label}.');
     } on TaxPeriodRepositoryException catch (error) {
       if (!mounted) return;
       if (error.isExpenseReviewRequired && !acceptExcludedExpenses) {
@@ -266,7 +266,7 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
       _showMessage(error.message);
     } catch (error) {
       if (!mounted) return;
-      _showMessage('Không thể chốt kỳ bản demo: $error');
+      _showMessage('Không thể chốt kỳ tạm tính: $error');
     } finally {
       if (mounted) setState(() => _isConfirming = false);
     }
@@ -284,7 +284,7 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
     if (period == null) {
       return _NoTaxPeriod(
         message:
-            'Chưa có kỳ thuế trên máy chủ. Bạn có thể nhập kỳ thuế lịch sử trước khi dùng app hoặc thử lại sau.',
+            'Chưa có kỳ thuế nào. Bạn có thể nhập kỳ thuế đã kê khai trước đó hoặc thử lại sau.',
         onImportPriorDeclaration: widget.onImportPriorDeclaration,
       );
     }
@@ -317,7 +317,7 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
     final statusLabel = period.isLocked
         ? 'Đã chốt'
         : period.isDemoConfirmed
-        ? 'Đã chốt (demo)'
+        ? 'Đã chốt tạm'
         : 'Bản nháp';
 
     return ListView(
@@ -402,7 +402,7 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
               if (period.confirmedAt != null) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Thời điểm chốt demo: ${period.confirmedAt}',
+                  'Thời điểm chốt: ${period.confirmedAt}',
                   style: AppTypography.bodySmall.copyWith(
                     color: AppColors.textSecondary,
                   ),
@@ -417,11 +417,11 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
             segments: const [
               ButtonSegment(
                 value: SandboxPitMethod.RATIO,
-                label: Text('Tỷ lệ (RATIO)'),
+                label: Text('Theo tỷ lệ'),
               ),
               ButtonSegment(
                 value: SandboxPitMethod.INCOME,
-                label: Text('Thu nhập (INCOME)'),
+                label: Text('Theo thu nhập'),
               ),
             ],
             selected: {widget.selectedMethod},
@@ -448,12 +448,12 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Số liệu thuế kỳ này (từ máy chủ)',
+                  'Số liệu thuế kỳ này',
                   style: AppTypography.titleSmall,
                 ),
                 const SizedBox(height: 12),
                 _SummaryLine(
-                  label: 'Doanh thu lũy kế năm (YTD)',
+                  label: 'Doanh thu lũy kế năm',
                   amount:
                       calc?.revenueYtdVnd ??
                       period.ytdRevenueVnd ??
@@ -516,7 +516,7 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
         if (!isClosed && confirmBlockedReason == null) ...[
           const SizedBox(height: 12),
           PrimaryButton(
-            label: 'Chốt kỳ bản demo',
+            label: 'Chốt kỳ tạm tính',
             isLoading: _isConfirming,
             onPressed: _isConfirming || demoCalcAsync.hasError
                 ? null
@@ -524,7 +524,7 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Lưu ý: Chốt kỳ chính thức đang tắt; thao tác trên chỉ ghi nhận trạng thái chốt bản demo (DEMO_CONFIRMED).',
+            'Lưu ý: Thao tác này chỉ khóa số liệu tạm tính trên ứng dụng để tính tiếp các kỳ sau, không thay thế việc nộp tờ khai chính thức.',
             style: AppTypography.bodySmall.copyWith(
               color: AppColors.textSecondary,
             ),
