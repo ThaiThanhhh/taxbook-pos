@@ -1,12 +1,24 @@
 {
   "schema_version": 2,
   "status": "DRAFT_UNVERIFIED",
-  "version": "2026.2-draft",
+  "version": "2026.3-draft",
   "effective_from": "2026-01-01",
   "effective_to": null,
-  "updated_at": "2026-12-21",
+  "updated_at": "2026-12-28",
   "owner": "Ngọc Thái (BA)",
   "note": "Bản tham số đầy đủ cho đề tài DT13, tổng hợp từ bản tóm tắt NĐ 68/2026, NĐ 141/2026, TT 18/2026, TT 152/2025 trên các trang tư vấn; chưa đối chiếu toàn văn. Chỉ dùng cho sandbox, không dùng để khẳng định nghĩa vụ thuế thực tế. Diễn giải chi tiết và ví dụ: docs/tax-rules/tax-rules.md.",
+
+  "lecturer_review": {
+    "recorded_at": "2026-12-28",
+    "scope": "COURSE_EVALUATION_ONLY",
+    "result": "Giảng viên đồng ý dùng dữ liệu giả định của nhóm để đánh giá đề tài. Đây không phải xác nhận pháp lý, nên status vẫn là DRAFT_UNVERIFIED.",
+    "answers": [
+      "Trừ 1 tỷ vào ngành có lợi nhất trước, còn dư trừ tiếp ngành khác, tối đa 1 tỷ/năm; chỉ cho TNCN cách tỷ lệ, không trừ khi tính GTGT (ADR-019).",
+      "Không tính bù các quý trước; khai từ quý có doanh thu lũy kế vượt 1 tỷ, GTGT tính trên toàn bộ doanh thu của quý đó (ADR-020, giả định).",
+      "Bù lãi lỗ giữa các ngành trong cùng năm, tổng âm thì thuế bằng 0, không chuyển lỗ sang năm sau; cho thuê bất động sản tính riêng (ADR-022, giả định).",
+      "Quán ăn: GTGT 3%, TNCN 1,5% (PRODUCTION_TRANSPORT)."
+    ]
+  },
 
   "currency": "VND",
   "amount_type": "INTEGER_VND",
@@ -97,7 +109,7 @@
     "base": "FULL_REVENUE",
     "formula": "sum_over_sectors(floor(taxable_revenue_sector * vat_rate_sector))",
     "applies_when": "annual_revenue > threshold_vnd",
-    "note": "Khi doanh thu năm vượt 1 tỷ, GTGT tính trên toàn bộ doanh thu (không trừ 1 tỷ)."
+    "note": "Khi doanh thu lũy kế vượt 1 tỷ, GTGT tính trên toàn bộ doanh thu của kỳ khai (không trừ 1 tỷ). Các kỳ trước kỳ vượt không tính bù, xem mid_year_crossing."
   },
 
   "pit_methods": {
@@ -108,8 +120,8 @@
     "RATIO_OVER_THRESHOLD": {
       "formula": "sum_over_sectors(floor(max(0, revenue_sector - deduction_sector) * pit_ratio_sector))",
       "deduction_total_vnd": 1000000000,
-      "deduction_allocation": "PROPORTIONAL_TO_REVENUE",
-      "deduction_allocation_note": "Mức trừ 1 tỷ chia cho các ngành theo tỷ trọng doanh thu; phần lẻ đồng dồn vào ngành có doanh thu lớn nhất (đề xuất ADR-019).",
+      "deduction_allocation": "HIGHEST_PIT_RATE_FIRST",
+      "deduction_allocation_note": "Trừ 1 tỷ theo phương án có lợi nhất cho hộ: trừ hết doanh thu ngành có pit_ratio cao nhất trước, phần chưa trừ hết chuyển sang ngành có pit_ratio thấp hơn kế tiếp; tổng mức trừ cả hộ không quá 1 tỷ/năm. Hai ngành cùng pit_ratio thì trừ ngành có doanh thu lớn hơn trước, bằng nhau thì theo order. Căn cứ: khoản 3 Điều 4 NĐ 68/2026 (bản hợp nhất 25/2026/VBHN-BTC). ADR-019.",
       "annual_settlement": false,
       "applies_to_brackets": ["B1"]
     },
@@ -140,7 +152,17 @@
     "profit_method_lock_years": 2,
     "lock_note": "Đã chọn tính theo thu nhập (PROFIT_15) thì giữ ổn định 2 năm liên tiếp.",
     "forced_profit_when_revenue_over_vnd": 3000000000,
-    "loss_handling": "Thu nhập âm thì thuế TNCN = 0; không chuyển lỗ (chờ xác minh)."
+    "loss_handling": "Bù lãi lỗ giữa các ngành của hộ trong cùng năm; tổng thu nhập âm thì TNCN = 0; không chuyển lỗ sang năm sau. Cho thuê bất động sản tính riêng, không bù chung (ADR-022, giả định của nhóm, giảng viên đồng ý dùng để đánh giá)."
+  },
+
+  "real_estate_rental": {
+    "pit_formula": "floor(max(0, rental_revenue - 1000000000) * 0.05)",
+    "vat": 0.05,
+    "profit_method_allowed": false,
+    "offset_with_other_sectors": false,
+    "applies_at_any_revenue_level": true,
+    "engine_scope": "OUT_OF_SCOPE_WHEN_MIXED_OR_OVER_3B",
+    "note": "Cho thuê bất động sản (trừ lưu trú) tính riêng: TNCN luôn là 5% phần vượt 1 tỷ, không dùng cách thu nhập. Căn cứ: khoản 4 Điều 7 Luật 109/2025, khoản 4 Điều 4 NĐ 68/2026. Đề tài chỉ kiểm hộ cho thuê thuần đến 3 tỷ (TV-11); hộ vừa bán hàng vừa cho thuê, hoặc cho thuê trên 3 tỷ, nằm ngoài phạm vi."
   },
 
   "deductible_expense": {
@@ -247,10 +269,10 @@
   "mid_year_crossing": {
     "bracket_basis": "CUMULATIVE_REVENUE_YTD",
     "start_filing": "Khai theo quý (hoặc tháng nếu > 50 tỷ) từ kỳ có doanh thu lũy kế vượt ngưỡng",
-    "vat_rule": "CUMULATIVE_CATCH_UP",
-    "vat_rule_note": "Tại kỳ vượt 1 tỷ: GTGT phải nộp = GTGT trên toàn bộ doanh thu lũy kế từ đầu năm - GTGT đã khai các kỳ trước (các kỳ trước = 0).",
-    "pit_rule": "CUMULATIVE_CATCH_UP",
-    "pit_rule_note": "TNCN cách tỷ lệ tính trên (doanh thu lũy kế - 1 tỷ) rồi trừ số đã khai; không trừ 1 tỷ lần thứ hai ở kỳ sau.",
+    "vat_rule": "CURRENT_PERIOD_FROM_CROSSING",
+    "vat_rule_note": "Từ kỳ có doanh thu lũy kế vượt 1 tỷ: GTGT phải nộp = GTGT trên toàn bộ doanh thu của chính kỳ đó. Không tính bù các kỳ trước kỳ vượt, không trừ GTGT đã khai của kỳ khác (ADR-020).",
+    "pit_rule": "CUMULATIVE_MINUS_DECLARED",
+    "pit_rule_note": "TNCN cách tỷ lệ tính trên (doanh thu lũy kế - 1 tỷ) rồi trừ số đã khai; không trừ 1 tỷ lần thứ hai ở kỳ sau. Đây không phải tính bù: ở kỳ vượt, phần vượt 1 tỷ luôn nằm trong doanh thu của kỳ đó. Cách thu nhập cũng tính lũy kế từ đầu năm rồi trừ số đã khai, vì lãi lỗ được bù trong cùng năm.",
     "cross_3b_rule": "Năm hiện tại: tiếp tục phương pháp đang áp dụng đến hết năm và quyết toán theo khung doanh thu cả năm; năm sau bắt buộc PROFIT_17.",
     "cross_50b_rule": "Chuyển sang khai tháng từ tháng tiếp theo kỳ vượt; quyết toán năm theo PROFIT_20 trên thu nhập cả năm.",
     "e_invoice_registration_days": 30,
@@ -324,18 +346,13 @@
     { "id": "ADR-013", "topic": "Backend là nguồn tính thuế duy nhất", "status": "ACCEPTED" },
     { "id": "ADR-017", "topic": "Làm tròn FLOOR theo sắc thuế, ngành, kỳ", "status": "ACCEPTED" },
     { "id": "ADR-018", "topic": "Cận trên thuộc khung dưới", "status": "ACCEPTED" },
-    { "id": "ADR-019", "topic": "Chia mức trừ 1 tỷ theo tỷ trọng doanh thu ngành", "status": "PROPOSED" },
-    { "id": "ADR-020", "topic": "Vượt ngưỡng giữa năm: tính lũy kế và trừ số đã khai", "status": "PROPOSED" },
-    { "id": "ADR-021", "topic": "Khôi phục nhóm OTHER, dùng 6 nhóm ngành", "status": "PROPOSED" }
+    { "id": "ADR-019", "topic": "Trừ 1 tỷ theo phương án có lợi nhất: ngành có tỷ lệ TNCN cao nhất trước", "status": "ACCEPTED" },
+    { "id": "ADR-020", "topic": "Vượt ngưỡng giữa năm: GTGT tính theo doanh thu của kỳ, từ kỳ vượt, không tính bù; TNCN tính lũy kế và trừ số đã khai", "status": "ACCEPTED" },
+    { "id": "ADR-021", "topic": "Khôi phục nhóm OTHER, dùng 6 nhóm ngành", "status": "ACCEPTED" },
+    { "id": "ADR-022", "topic": "Bù lãi lỗ giữa các ngành trong cùng năm, không chuyển lỗ sang năm sau; cho thuê bất động sản tính riêng", "status": "ACCEPTED" }
   ],
 
   "open_questions": [
-    "Q1: Ngưỡng biên đúng 1 tỷ thuộc khung miễn (ADR-018) – cần giảng viên xác nhận với toàn văn NĐ 141.",
-    "Q2: Vượt 1 tỷ giữa năm có truy thu GTGT các quý trước không (ADR-020 đang giả định có).",
-    "Q3: Quán ăn thuộc PRODUCTION_TRANSPORT (3%/1,5%) hay SERVICE (5%/2%).",
-    "Q4: Mức trừ 1 tỷ khi nhiều ngành chia thế nào (ADR-019 đang giả định theo tỷ trọng).",
-    "Q5: Hộ 1–3 tỷ theo tỷ lệ có quyết toán năm không (đang giả định không).",
-    "Q6: Mã mẫu tờ khai chính thức theo TT 18/2026.",
-    "Q7: Bảng đối chiếu thuế của giảng viên (Gate 3)."
+    "Chưa đối chiếu toàn văn các văn bản có verified = false. Không chặn việc đánh giá đề tài, nhưng không được dùng số này để nộp thuế thật."
   ]
 }
