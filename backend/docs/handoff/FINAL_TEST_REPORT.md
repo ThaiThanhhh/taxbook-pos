@@ -1,5 +1,18 @@
 # Báo cáo kiểm thử cuối — Ledger & Tax
 
+## Chốt QA #105–#107 trên Backend `0557b2a`
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| #105 `342d7b2` với NestJS và PostgreSQL 17 thật | 15 PASS, 0 FAIL, 0 SKIP. Sync HTTP 6/6, idempotency 8/8. Tải 100 đơn trong 1,233 giây trên máy QA, ngưỡng dưới 30 giây. |
+| #106 `29dd735` trên database sạch và chỉ bootstrap Ledger/Tax | FAIL. Snapshot của PR chỉ có migration 001. Runner dừng khi seed bảng kế toán chưa tồn tại. |
+| #106 trên schema `4b71f0e` | FAIL. Hai lần chạy trả 0 nhưng bỏ toàn bộ migration vì đã có `sales_accounting_config`. `tax_prior_declaration` vẫn vắng mặt. |
+| Đường migration của #92 | Áp dụng kế hoạch Sales CI trên PostgreSQL sạch. Nâng schema `4b71f0e` theo thứ tự 026, đề xuất chốt sandbox, 027. Rehearsal kiểm nâng cấp, replay, checksum, rollback và concurrency. |
+| #107 `84e4714` | Bộ chuẩn nội bộ 7/7, so bảng sáu ngành 6/6 và 23 phép đối chiếu số học với Tax Engine. Các kết quả giữ `official: false`. |
+| TV-14, TV-16 và TV-17 | Bộ BA 17/17. TV-14 GTGT 51 triệu, PIT tỷ lệ 7 triệu, PIT thu nhập 60 triệu. TV-16 GTGT 24 triệu, PIT 1,75 triệu. TV-17 GTGT 8 triệu, PIT 3,5 triệu. Cặp TV-16/17 kiểm thực tế trên HTTP và PostgreSQL. |
+
+Ca đối chiếu cuối năm RENTAL_AGENT cho thuê tài sản với doanh thu 3,2 tỷ và chi phí hợp lệ 600 triệu cho VAT 160 triệu và PIT thu nhập 442 triệu. Đây là ca suy ra từ khung B2 của cấu hình dự thảo. BA cần xác nhận cách giữ/chuyển phương pháp trong năm vượt 3 tỷ, đầu vào lũy kế và đã khai, cách áp với cho thuê tài sản và đại lý bán đúng giá, cùng số kỳ vọng tại thời điểm quyết toán. Chờ bảng Gate 3 và xác nhận BA vòng 2.
+
 ## Kiểm thử BA vòng 2
 
 `ba-review.integration.spec.ts` kiểm TV-17 qua HTTP và PostgreSQL, 409 nêu kỳ còn thiếu, khai lịch sử, số thuế âm, cách ly hộ, role OWNER/ACCOUNTANT, chốt đồng thời, rollback, snapshot stale, PDF/XLSX và chi phí nhập tay/OCR. Bộ Ledger/Tax tiếp tục chạy đủ vector BA và migration rehearsal. Sales regression bao phủ đơn legacy thanh toán CASH/QR/CARD. Xem trạng thái workflow trên HEAD mới nhất của PR #92.

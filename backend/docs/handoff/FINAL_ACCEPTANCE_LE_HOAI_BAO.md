@@ -1,5 +1,18 @@
 # Nghiệm thu kỹ thuật Ledger & Tax — Lê Hoài Bảo
 
+## Chốt phạm vi sau checkpoint `0557b2a`
+
+| Trạng thái | Kết luận |
+| --- | --- |
+| PERSONAL_SCOPE_COMPLETE | Backend Ledger, Tax sandbox, Reports, AI Gateway, Pull Sync, Sales Posting v2/Full Refund và hợp đồng BA vòng 2 có bằng chứng kiểm thử. Chưa thấy lỗi Backend cần sửa từ QA #105–#107. |
+| READY_FOR_REVIEW | #92 đã mở review. #105 chạy 15/15 trên NestJS/PostgreSQL, gồm 100 đơn trong 1,233 giây. Migrations #92 có đường dựng sạch, nâng tiến và rehearsal. |
+| WAITING_EXTERNAL | Tấn Tài review #92 và sửa runner #106. Ngọc Thái xác nhận BA vòng 2, quy tắc chuyển phương pháp giữa năm khi vượt 3 tỷ và trường hợp RENTAL_AGENT tương ứng. Giảng viên cung cấp bảng Gate 3. Luồng chính thức vẫn khóa. |
+| PROJECT_INTEGRATION_PENDING | #97 `38145de` còn hai lỗi reminder. #101 `0ac59e7` đã approve. #102 `7819341` chờ #101 merge và đổi base. #103 `e0e2491` còn năm xung đột Auth khi ghép #92. Chưa thấy mã Flutter 6A.1–6A.4 mới của Dũng. Android/Firebase cần cấu hình test và hai hộ. |
+
+- #58 `a7b0e16` đã nằm trong lịch sử #92. UAT-09 đã đạt theo cách chấm BA. UAT-10 đạt tạm theo 17 vector BA.
+- #107 kiểm tỷ lệ sáu ngành, không bao phủ nhiều ngành hoặc khấu trừ số đã khai. TV-14, TV-16, TV-17 dựa trên bộ BA `b56116e`. Chênh lệch phạm vi trên 3 tỷ giữa quyết toán năm và chuyển phương pháp giữa năm cần BA xác nhận trước khi đổi logic.
+- Các mục cũ phía dưới lưu bằng chứng theo checkpoint. Dùng bảng này để quyết định bàn giao hiện tại.
+
 ## BA vòng 2
 
 - UAT-09 đạt trên bộ QA theo cách chấm BA. Đề xuất đúng trước bước xác nhận chia toàn bộ dòng, kể cả nhiễu. Kết quả 7.919/8.314 (95,25%), 0 sai, 395 xử lý thủ công. Bộ QA gốc trùng ngày bán. Ca lệch một ngày được kiểm riêng.
@@ -16,7 +29,7 @@ Nhánh: `codex/integration-ledger-tax-reports`
 
 - **UAT-09 PASS** theo xác nhận của Ngọc Thái. Chấm số đề xuất đúng trước xác nhận trên toàn bộ dòng, kể cả dòng nhiễu. 7.919/8.314 (95,25%), 0 đề xuất sai, 395 dòng thủ công và 0 tự chốt. [Benchmark](LEDGER_BENCHMARK.md).
 - **UAT-10 PASS cho 17 vector BA** tại `b56116e` ở phạm vi engine VAT/PIT, khung và kỳ dự thảo. Kiểm tra PDF/XLSX/CSV trên fixture sandbox riêng. Bảng Gate 3 của giảng viên và phê duyệt pháp lý còn mở.
-- **Tax chính thức còn chặn.** OpenAPI mô tả hợp đồng thành công dự kiến. Runtime vẫn trả `TAX_POLICY_UNAPPROVED` cho tính/chốt chính thức. Luồng OWNER draft đọc Ledger, nhưng tạm dừng INCOME khi thiếu dữ liệu xác minh chi phí và tạm dừng khi kỳ trước đã chốt mà chưa có nguồn số đã khai.
+- **Tax chính thức còn chặn.** Runtime trả `TAX_POLICY_UNAPPROVED` cho tính/chốt chính thức. OWNER/ACCOUNTANT tính nháp từ Ledger và kỳ nhập lịch sử. Phiếu INCOME thiếu chứng từ xuất hiện trong `expense_review`. Kỳ trước đã vượt ngưỡng mà thiếu dữ liệu khai trả `TAX_INPUT_UNAVAILABLE`.
 
 ## Quyết định bàn giao sau checkpoint `5f92e6f` (lịch sử)
 
@@ -38,14 +51,14 @@ Thứ tự đề xuất là review #92 theo hợp đồng Backend và CI hiện 
 | Truy vết | Trạng thái | Source, API và bằng chứng |
 |---|---|---|
 | FR-03/05/08–09, BR-01/02/08, UAT-02/05/06 · Sales Posting v2, trả hàng và Ledger | PASS | `modules/sales`, `modules/ledger`, `POST /sync/sales`, Sales cancellation/full-refund, migrations `016`–`025`. PostgreSQL kiểm tra sector snapshot, discount, ngày nghiệp vụ, split payment, retry, rollback, reversal và full refund. Browser thao tác trên Ledger fixture; HTTP suite kiểm tra API Sales và Inventory. |
-| FR-10, UAT-07/08 · Chi phí và OCR | PASS Backend / PARTIAL Mobile | `POST /expenses`, `POST /expenses/{id}/confirm`, `POST /ai/expense-ocr`. PostgreSQL và Browser đạt ghi chi phí, giữ nháp và xác nhận. Smoke OCR đã chạy với #97. Flutter với PostgreSQL xác minh CASH/BANK_TRANSFER và replay cùng key. #101 còn mất key khi quay lại payload cũ sau khi thử phương thức khác. |
-| FR-11, UAT-09 · CSV và đối soát | PASS kỹ thuật trên bộ QA / chờ BA chốt cách chấm | TC-LED-004 chỉ định `sao_ke.csv`. Trên PostgreSQL với 50 hộ, đề xuất đúng 7.919/8.314 (95,25%), precision/recall 100%, 0 đề xuất sai, 395 dòng xử lý thủ công, 0 tự chốt. BA UC-11 yêu cầu chốt/bỏ khớp bằng hành động người dùng. Công thức báo cáo là số đề xuất đúng chia tổng số dòng mẫu, gồm cả dòng nhiễu. Bộ stress riêng giữ tỷ lệ 60%. |
-| FR-12/13/17–18, BR-03–08, UAT-10/11/12 · Engine thuế, kỳ, xuất nháp và audit | PASS sandbox / BLOCKED UAT-10 | `modules/tax`, `config/tax/fixtures/`, `/tax/periods`, `/tax/demo/*`, `/admin/tax-param-sets`, migrations đề xuất cho pin, audit, snapshot và confirm. Sáu ngành, bốn khung, các mốc 1/3/50 tỷ, YTD, null/0, stale, khóa kỳ và PDF/XLSX/CSV đạt. Bộ tham số vẫn `DRAFT_UNVERIFIED`; cần bảng giảng viên và xác nhận BA cho UAT-10. |
+| FR-10, UAT-07/08 · Chi phí và OCR | PASS Backend / #101 APPROVED | `POST /expenses`, `POST /expenses/{id}/confirm`, `POST /ai/expense-ocr`. Flutter với PostgreSQL xác minh CASH/BANK_TRANSFER, giữ nháp và replay cùng key. Các trường BA vòng 2 và nghiệm thu Android nằm ở bước tích hợp Mobile. |
+| FR-11, UAT-09 · CSV và đối soát | PASS theo BA | TC-LED-004 dùng `sao_ke.csv`. Cả bộ gốc và bộ dời ngày đạt 7.919/8.314 đề xuất đúng (95,25%), 0 sai, 395 thủ công, 0 tự chốt. Bộ stress riêng giữ tỷ lệ 60%. |
+| FR-12/13/17–18, BR-03–08, UAT-10/11/12 · Engine thuế, kỳ, xuất nháp và audit | PASS sandbox / UAT-10 đạt tạm | `/tax/periods`, `/tax/demo/*`, snapshot, audit và migration 027. Sáu ngành, bốn khung, YTD, null/0, stale, khóa kỳ và PDF/XLSX/CSV có bằng chứng. Gate 3 và phê duyệt tham số vẫn mở. |
 | FR-14, BR-09, UAT-13 · Cảnh báo và nhắc hạn | PASS sandbox | API `/tax/demo/threshold-alerts` và `/tax/demo/reminders`; Browser xác nhận nhắc 7/3/1, có nguồn, `official=false` và `delivered=false`. Cảnh báo trên thiết bị còn ở phần Mobile QA. |
 | FR-15 · Daily Profit, Top Products, Cashflow | PASS Backend / M-61 chờ tích hợp | `modules/reports`, `/reports/daily-profit`, `/reports/top-products`, `/reports/cashflow`. PostgreSQL và Browser Web đối soát tổng. #102 đã qua kiểm thử ngày 0/0, CSV, retry và giới hạn số nguyên an toàn. |
-| FR-16, UAT-14 · AI Gateway | PASS Backend / PARTIAL AI | `modules/ai-gateway`, `/ai/ask`, `/ai/expense-ocr`, `/ai/suggestions`. JWT, forwarding, 5 MiB, timeout và lỗi đã kiểm thử. UAT-14 chạy thành công với #97 `ae4df0c`. [Review #97](https://github.com/ThaiThanhhh/taxbook-pos/pull/97#pullrequestreview-6521428065) còn chọn sai kỳ, nhãn YTD sandbox và canonical null bị alias ghi đè. |
+| FR-16, UAT-14 · AI Gateway | PASS Backend / PARTIAL AI | `/ai/ask`, `/ai/expense-ocr`, `/ai/suggestions`. JWT, forwarding, 5 MiB, timeout và lỗi đã kiểm. AI `38145de` qua 464 test, còn hai lỗi lọc/gộp reminder. [Review #97](https://github.com/ThaiThanhhh/taxbook-pos/pull/97#pullrequestreview-6522204781) |
 | FR-01, NFR-03/04, UAT-15 · Auth, household và Mobile | PARTIAL | `/auth/login`, `/auth/otp/verify`, `/auth/refresh`, `/households/me`, migrations Auth và Household. Hai hộ dùng verifier test, nhận JWT và cách ly Ledger. Flutter CI cùng API client qua sandbox đã đạt; Android/Firebase E2E và review golden còn mở. |
-| FR-04–07, NFR-01/02, UAT-01/03/04/16 · POS, Sync và hóa đơn | PARTIAL tích hợp | `POST /sync/sales` đạt. `GET /sync/changes` đã được triển khai trên #92 và đạt hai ca QA #104 trên PostgreSQL. Pull chỉ đọc danh mục của hộ trong JWT, gồm sản phẩm vừa ngừng hoạt động, cùng bộ tham số thuế được phép công bố. Kịch bản tải và thời gian trên thiết bị chưa được nghiệm thu trong Task 5. |
+| FR-04–07, NFR-01/02, UAT-01/03/04/16 · POS, Sync và hóa đơn | PASS Backend / PARTIAL tích hợp | #105 đạt Sync HTTP 6/6, 100 đơn trong 1,233 giây và idempotency 8/8 trên PostgreSQL. Pull Sync đã kiểm mốc đồng bộ, thay đổi đồng thời, ngừng kinh doanh bằng `is_active=false` và cách ly hộ. Android chưa nghiệm thu các luồng nghiệp vụ. |
 | NFR-05/07 · Hợp đồng, CI, migration và dependency | PASS kỹ thuật | OpenAPI CI, các workflow Backend, QA và Flutter; PostgreSQL chạy schema sạch và nâng cấp Ledger/Tax cũ. Audit production không có advisory tại lần chạy. |
 | Partial Refund production, luật/biểu mẫu chính thức, nhà cung cấp hóa đơn và payout thật | OUT_OF_SCOPE | Demo giới hạn ở sandbox. Không dùng cổng thật, không nộp hồ sơ và không xác nhận pháp lý. |
 
