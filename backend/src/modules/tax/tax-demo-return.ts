@@ -130,7 +130,7 @@ export function taxDraftExportRows(data: TaxDemoReturnData): ExportRow[] {
   const activityLines = Array.isArray(data.calculation.activity_lines) ? data.calculation.activity_lines as Array<Record<string, unknown>> : [];
   for (const line of activityLines) {
     const revenue = knownAmount(line.period_revenue_vnd);
-    const vat = knownAmount(line.vat_ytd_vnd);
+    const vat = knownAmount('vat_period_vnd' in line ? line.vat_period_vnd : line.vat_ytd_vnd);
     const pit = knownAmount(line.pit_ytd_vnd);
     out.push(['ACTIVITY', String(line.industry_group ?? ''), 'Tổng hợp doanh thu/chi phí theo ngành',
       `Doanh thu kỳ ${formatVnd(revenue)}; doanh thu lũy kế ${formatVnd(knownAmount(line.revenue_ytd_vnd))}; chi phí đủ điều kiện lũy kế ${formatVnd(knownAmount(line.eligible_expense_ytd_vnd))}; GTGT ${formatVnd(vat)}; TNCN ${formatVnd(pit)}`,

@@ -17,7 +17,9 @@ export interface TaxCalculationPolicy {
   status: 'DRAFT_UNVERIFIED';
   rounding: 'FLOOR' | 'HALF_UP';
   threshold_transition: 'RECOMPUTE_YTD_SUBTRACT_DECLARED';
-  threshold_allocation: 'PRO_RATA_NET_REVENUE' | 'LOWEST_ACTIVITY_CODE_FIRST' | 'REJECT_MULTI_ACTIVITY';
+  vat_transition?: 'CURRENT_PERIOD_FROM_CROSSING';
+  real_estate_rental_scope?: 'PURE_UP_TO_RATIO_BRACKET';
+  threshold_allocation: 'PRO_RATA_NET_REVENUE' | 'LOWEST_ACTIVITY_CODE_FIRST' | 'REJECT_MULTI_ACTIVITY' | 'HIGHEST_PIT_RATE_FIRST';
   unallocated_revenue: 'PRO_RATA_GROSS_CLASSIFIED' | 'HIGHEST_CONFIGURED_RATE' | 'MAP_TO_OTHER' | 'REJECT';
   unallocated_expense: 'PRO_RATA_NET_REVENUE' | 'MAP_TO_OTHER' | 'REJECT';
   negative_profit: 'FLOOR_ZERO' | 'CARRY_FORWARD_WITHIN_ACTIVITY';

@@ -39,6 +39,7 @@ export interface ActivityTaxLine {
   period_revenue_vnd: number;
   eligible_expense_ytd_vnd: number;
   allocated_threshold_vnd: number;
+  vat_period_vnd?: number | null;
   vat_ytd_vnd: number | null;
   pit_base_ytd_vnd: number | null;
   pit_ytd_vnd: number | null;
@@ -114,11 +115,15 @@ function thresholdShares(parameter: V2TaxParameter, revenue: BigMap, threshold: 
   if (parameter.calculation_policy.threshold_allocation === 'REJECT_MULTI_ACTIVITY' && active.length > 1) {
     throw new Error('Threshold allocation across multiple activities is not configured');
   }
-  if (parameter.calculation_policy.threshold_allocation === 'LOWEST_ACTIVITY_CODE_FIRST') {
+  const allocation = parameter.calculation_policy.threshold_allocation;
+  if (allocation === 'LOWEST_ACTIVITY_CODE_FIRST' || allocation === 'HIGHEST_PIT_RATE_FIRST') {
+    const ordered = allocation === 'LOWEST_ACTIVITY_CODE_FIRST' ? active.sort() : active.sort((a, b) =>
+      parameter.industry_groups[b].pit_ratio - parameter.industry_groups[a].pit_ratio ||
+      positive[b] - positive[a]);
     let remaining = threshold;
     const result = newMap();
-    for (const group of [...active].sort()) {
-      const share = positive[group] < output(remaining, 'remaining threshold') ? BigInt(positive[group]) : remaining;
+    for (const group of ordered) {
+      const share = revenue[group] < remaining ? revenue[group] : remaining;
       result[group] = share; remaining -= share;
       if (remaining <= 0n) break;
     }
@@ -168,7 +173,11 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
   validatePeriod(parameter, input.as_of);
   const declaredVat = amount(input.previously_declared_vat_vnd, 'previously_declared_vat_vnd', true);
   const declaredPit = amount(input.previously_declared_pit_vnd, 'previously_declared_pit_vnd', true);
+  const currentPeriodVat = parameter.calculation_policy.vat_transition === 'CURRENT_PERIOD_FROM_CROSSING';
   const revenueByGroup = newMap();
+  const activityNetRevenue = new Map<string, bigint>();
+  const trackActivity = (code: string, value: bigint) =>
+    activityNetRevenue.set(code, (activityNetRevenue.get(code) ?? 0n) + value);
   const periodRevenueByGroup = newMap();
   const grossWeights = newMap();
   const vatBaseByGroupAndRate = new Map<string, { group: string; rate: number | null; amount: bigint }>();
@@ -188,7 +197,8 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
     const previous = amount(value, `${activity}.ytd_revenue_vnd`);
     const group = groupFor(parameter, activity);
     add(revenueByGroup, group, previous);
-    addVatBase(group, activity, previous);
+    trackActivity(activity, previous);
+    if (!currentPeriodVat) addVatBase(group, activity, previous);
     if (previous > 0n) add(grossWeights, group, previous);
   }
   for (const event of input.period_revenue_events) {
@@ -208,6 +218,7 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
     if (event.activity_code) {
       const group = groupFor(parameter, event.activity_code);
       add(periodRevenueByGroup, group, signed);
+      trackActivity(event.activity_code, signed);
       addVatBase(group, event.activity_code, signed);
       if (event.kind === 'SALE') add(grossWeights, group, value);
     } else {
@@ -241,6 +252,18 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
   const totalExpense = INDUSTRY_GROUPS.reduce((sum, group) => sum + eligibleYtdExpense[group], unallocatedEligibleExpense);
   const bracket = bracketFor(parameter, totalRevenue);
   const bracketCode = String(bracket.code);
+  if (parameter.calculation_policy.real_estate_rental_scope) {
+    if (activityNetRevenue.get('RENTAL_AGENT')) {
+      throw new Error('RENTAL_AGENT requires an activity code distinguishing property rental from agency revenue');
+    }
+    if (activityNetRevenue.get('PROPERTY_RENTAL')) {
+      const mixed = [...activityNetRevenue].some(([code, net]) => code !== 'PROPERTY_RENTAL' && net !== 0n);
+      if (mixed || unallocatedRevenue !== 0n || !['B0', 'B1'].includes(bracketCode)) {
+        throw new Error('Mixed property rental or property rental above the ratio bracket is outside sandbox scope');
+      }
+      if (input.pit_method !== 'RATIO') throw new Error('Property rental requires ratio PIT');
+    }
+  }
   const vatFormula = bracket.vat_formula as Record<string, unknown>;
   const pitFormula = bracket.pit_formula as Record<string, unknown>;
   const vatLines = newMap();
@@ -256,7 +279,10 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
     }
   }
   const vatKnownTotal = INDUSTRY_GROUPS.reduce((sum, group) => sum + vatLines[group], 0n);
-  const vatTotal = vatUnspecified.length ? null : output(vatKnownTotal, 'VAT total', true);
+  const vatDue = vatUnspecified.length ? null : output(
+    currentPeriodVat ? vatKnownTotal : vatKnownTotal - declaredVat, 'VAT due', true);
+  const vatTotal = vatUnspecified.length ? null : output(
+    currentPeriodVat ? declaredVat + vatKnownTotal : vatKnownTotal, 'VAT total', true);
 
   let pitMethod: PitMethod | 'NONE' = 'NONE';
   let thresholdByGroup = newMap();
@@ -310,7 +336,6 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
     }
   }
   const pitTotal = pitMethod === 'INCOME' ? householdIncomePit : INDUSTRY_GROUPS.reduce((sum, group) => sum + pitLines[group], 0n);
-  const vatDue = vatTotal === null ? null : output(BigInt(vatTotal) - declaredVat, 'VAT due', true);
   const pitDue = output(pitTotal - declaredPit, 'PIT due', true);
   const lines = INDUSTRY_GROUPS.map(group => ({
     industry_group: group,
@@ -318,7 +343,10 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
     period_revenue_vnd: output(periodRevenueByGroup[group], `${group} period revenue`, true),
     eligible_expense_ytd_vnd: output(eligibleYtdExpense[group], `${group} expense`),
     allocated_threshold_vnd: output(thresholdByGroup[group], `${group} threshold`),
-    vat_ytd_vnd: vatUnspecified.includes(group) ? null : output(vatLines[group], `${group} VAT`, true),
+    ...(currentPeriodVat ? { vat_period_vnd: vatUnspecified.includes(group) ? null : output(vatLines[group], `${group} period VAT`, true) } : {}),
+    // Prior declarations contain only household totals, so a sector YTD total cannot be reconstructed.
+    vat_ytd_vnd: vatUnspecified.includes(group) || (currentPeriodVat && declaredVat !== 0n)
+      ? null : output(vatLines[group], `${group} VAT`, true),
     pit_base_ytd_vnd: pitMethod === 'INCOME' ? null : output(profitBases[group], `${group} PIT base`),
     pit_ytd_vnd: pitMethod === 'INCOME' ? null : output(pitLines[group], `${group} PIT`, true),
     loss_ytd_vnd: output(lossByGroup[group], `${group} loss`),

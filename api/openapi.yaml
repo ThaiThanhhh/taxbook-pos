@@ -3476,7 +3476,14 @@ components:
         revenue_ytd_vnd: { type: integer }
         eligible_expense_ytd_vnd: { $ref: '#/components/schemas/Money' }
         allocated_threshold_vnd: { $ref: '#/components/schemas/Money' }
-        vat_ytd_vnd: { type: integer, nullable: true }
+        vat_period_vnd:
+          type: integer
+          nullable: true
+          description: Present under the sandbox current-period VAT policy. Null when an applicable sector rate is unknown.
+        vat_ytd_vnd:
+          type: integer
+          nullable: true
+          description: Null when the sector rate is unknown or earlier declared VAT cannot be allocated to sectors.
         pit_base_ytd_vnd:
           type: integer
           nullable: true

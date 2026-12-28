@@ -1,6 +1,6 @@
 import Ajv2020, { AnySchema } from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
-import { parseV2TaxParameter, V2TaxParameter } from './tax-parameter-config';
+import { INDUSTRY_GROUPS, parseV2TaxParameter, TaxCalculationPolicy, V2TaxParameter } from './tax-parameter-config';
 
 type JsonObject = Record<string, unknown>;
 
@@ -86,7 +86,7 @@ export function adaptBaTaxParameterV2(source: unknown): V2TaxParameter {
   const rates = object(raw.rates, 'rates');
   const methods = object(raw.pit_methods, 'pit_methods');
   const bracketSources = array(raw.brackets, 'brackets').map((item, index) => object(item, `brackets[${index}]`));
-  const sectorNames = ['GOODS_DISTRIBUTION', 'SERVICE', 'PRODUCTION_TRANSPORT', 'RENTAL_AGENT', 'DIGITAL_CONTENT', 'OTHER'];
+  const sectorNames: readonly string[] = INDUSTRY_GROUPS;
   if (sectorNames.some(name => !sectors[name] || !rates[name])) throw new Error('BA v2 source must define all six industry groups');
   if (bracketSources.length !== 4 || ['B0', 'B1', 'B2', 'B3'].some(code => !bracketSources.some(bracket => bracket.id === code))) {
     throw new Error('BA v2 source must define B0, B1, B2 and B3 exactly once');
@@ -170,6 +170,34 @@ export function adaptBaTaxParameterV2(source: unknown): V2TaxParameter {
   });
   const questions = array(raw.open_questions, 'open_questions').map((item, index) => text(item, `open_questions[${index}]`));
   const version = text(raw.version, 'version');
+  const transition = object(raw.mid_year_crossing, 'mid_year_crossing');
+  const allocation = object(methods.RATIO_OVER_THRESHOLD, 'pit_methods.RATIO_OVER_THRESHOLD').deduction_allocation;
+  const currentPeriodVat = transition.vat_rule === 'CURRENT_PERIOD_FROM_CROSSING';
+  const legacyVat = transition.vat_rule === 'CUMULATIVE_CATCH_UP';
+  if (!(currentPeriodVat && transition.pit_rule === 'CUMULATIVE_MINUS_DECLARED') &&
+      !(legacyVat && transition.pit_rule === 'CUMULATIVE_CATCH_UP')) {
+    throw new Error('Unsupported BA mid-year VAT/PIT policy');
+  }
+  let thresholdAllocation: TaxCalculationPolicy['threshold_allocation'];
+  if (allocation === 'HIGHEST_PIT_RATE_FIRST') {
+    thresholdAllocation = allocation;
+    if (sectorNames.some((name, index) => object(sectors[name], name).order !== index + 1)) {
+      throw new Error('BA sector order differs from the configured threshold allocation order');
+    }
+  } else if (allocation === 'PROPORTIONAL_TO_REVENUE') {
+    thresholdAllocation = 'PRO_RATA_NET_REVENUE';
+  } else {
+    throw new Error('Unsupported BA threshold allocation');
+  }
+  const rental = raw.real_estate_rental === undefined ? undefined : object(raw.real_estate_rental, 'real_estate_rental');
+  if (rental) {
+    if (rental.engine_scope !== 'OUT_OF_SCOPE_WHEN_MIXED_OR_OVER_3B' || rental.profit_method_allowed !== false ||
+        rental.offset_with_other_sectors !== false || rental.vat !== industryGroups.RENTAL_AGENT.vat_rate ||
+        industryGroups.RENTAL_AGENT.pit_ratio !== 0.05) {
+      throw new Error('Unsupported BA real estate rental policy');
+    }
+    activityCodes.PROPERTY_RENTAL = { industry_group: 'RENTAL_AGENT' };
+  }
   const normalized = {
     schema_version: 2,
     version,
@@ -185,7 +213,9 @@ export function adaptBaTaxParameterV2(source: unknown): V2TaxParameter {
       status: 'DRAFT_UNVERIFIED',
       rounding: object(raw.rounding, 'rounding').mode,
       threshold_transition: 'RECOMPUTE_YTD_SUBTRACT_DECLARED',
-      threshold_allocation: object(methods.RATIO_OVER_THRESHOLD, 'pit_methods.RATIO_OVER_THRESHOLD').deduction_allocation === 'PROPORTIONAL_TO_REVENUE' ? 'PRO_RATA_NET_REVENUE' : 'REJECT_MULTI_ACTIVITY',
+      threshold_allocation: thresholdAllocation,
+      ...(currentPeriodVat ? { vat_transition: 'CURRENT_PERIOD_FROM_CROSSING' } : {}),
+      ...(rental ? { real_estate_rental_scope: 'PURE_UP_TO_RATIO_BRACKET' } : {}),
       unallocated_revenue: raw.unsplit_revenue_rule === 'HIGHEST_RATE_SECTOR' ? 'HIGHEST_CONFIGURED_RATE' : 'REJECT',
       unallocated_expense: 'REJECT',
       negative_profit: 'FLOOR_ZERO',
@@ -198,7 +228,7 @@ export function adaptBaTaxParameterV2(source: unknown): V2TaxParameter {
       },
     },
     fixture_context: {
-      source_document: `Ngọc Thái BA branch ${version} JSON; source commit e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9; DRAFT_UNVERIFIED`,
+      source_document: `Ngọc Thái BA branch ${version} JSON; source commit ${currentPeriodVat ? '40f3f69d790340057eb4ce8d19f140f237c94db3' : 'e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9'}; DRAFT_UNVERIFIED`,
       verified: false,
       assumptions: [
         `BA decisions: ${sourceDecisions.join('; ')}. PROPOSED decisions remain draft policy only.`,
