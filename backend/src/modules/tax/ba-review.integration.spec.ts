@@ -368,12 +368,14 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
       sector_code: 'RENTAL_AGENT', payments: [{ method: 'CASH', amount_vnd: 1_500_000_000 }],
     });
 
-    expect(await call(route(id, 'calculate'), 'OWNER', home, method)).toMatchObject({
-      status: 422,
-      body: { error: { code: 'VALIDATION_FAILED', message: expect.any(String),
-        details: [{ field: 'pit_method', reason: expect.stringContaining('RENTAL_AGENT requires an activity code') }],
-        trace_id: expect.any(String) } },
-    });
+    for (const action of ['calculate', 'confirm'] as const) {
+      expect(await call(route(id, action), 'OWNER', home, method)).toMatchObject({
+        status: 422,
+        body: { error: { code: 'VALIDATION_FAILED', message: expect.any(String),
+          details: [{ field: 'pit_method', reason: expect.stringContaining('RENTAL_AGENT requires an activity code') }],
+          trace_id: expect.any(String) } },
+      });
+    }
   });
 
   test('imports historical declarations once, secures overlap and retains negative tax due', async () => {

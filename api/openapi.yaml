@@ -1431,6 +1431,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '422':
+          description: Invalid confirmation input or method for the revenue bracket, or Ledger RENTAL_AGENT without an activity classification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '503': { description: Local sandbox demo is disabled or unavailable }
   /tax/periods/{period_id}/parameter:
     post:
