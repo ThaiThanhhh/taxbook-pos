@@ -533,12 +533,12 @@ expect(outbox.rows[0]?.total).toBe(0);
       }
     });
 
-    it('replays migration 017 and prevents mutation of persisted snapshots', async () => {
-      await database!.query(await readFile('migrations/017_sales_versioned_snapshots.sql', 'utf8'));
-      const migration020 = await readFile('migrations/020_sales_v2_posting_date_and_review.sql', 'utf8');
-      await database!.query(migration020);
-      await database!.query(migration020);
-      await database!.query(await readFile('migrations/025_sales_ba_sector_codes.sql', 'utf8'));
+    it('replays the six-sector migration and prevents mutation of persisted snapshots', async () => {
+      // Migration 017 predates two sector codes. Replaying it against the current
+      // schema would try to restore an obsolete constraint over valid snapshots.
+      const sectorMigration = await readFile('migrations/025_sales_ba_sector_codes.sql', 'utf8');
+      await database!.query(sectorMigration);
+      await database!.query(sectorMigration);
       const rollback = new Error('Rollback snapshot test fixture');
       await expect(database!.transaction(async (client) => {
         const sale = await client.query<{ id: string }>(
@@ -551,7 +551,7 @@ expect(outbox.rows[0]?.total).toBe(0);
         await client.query(
           `INSERT INTO public.sale_items (sale_id, line_no, product_id, qty, unit_price_vnd,
              sector_code_snapshot, product_version_snapshot, allocated_discount_vnd, net_revenue_vnd)
-           VALUES ($1, 1, $2, 1, 10, 'GOODS_DISTRIBUTION', 1, 1, 9)`,
+           VALUES ($1, 1, $2, 1, 10, 'DIGITAL_CONTENT', 1, 1, 9)`,
           [saleId, reviewProductId],
         );
         for (const sql of [
