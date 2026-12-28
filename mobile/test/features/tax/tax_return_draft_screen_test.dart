@@ -13,6 +13,7 @@ class _FakeSandboxTaxRepo implements TaxPeriodRepository {
   int failConfirmAttempts;
   final List<String?> confirmKeys = [];
   final List<SandboxPitMethod?> draftPitMethods = [];
+  final List<({TaxPriorDeclarationInput input, String? key})> priorCalls = [];
   int calculateCalls = 0;
 
   @override
@@ -85,6 +86,34 @@ class _FakeSandboxTaxRepo implements TaxPeriodRepository {
     ];
     return TaxDemoCalculationResult.fromConfirmedPeriod(
       periods.firstWhere((p) => p.id == periodId),
+    );
+  }
+
+  @override
+  Future<TaxPriorDeclarationResult> importPriorDeclaration(
+    TaxPriorDeclarationInput input, {
+    String? idempotencyKey,
+  }) async {
+    priorCalls.add((input: input, key: idempotencyKey));
+    const created = TaxPeriodResult(
+      id: 'period-q1',
+      label: '2026-Q1',
+      startDate: '2026-01-01',
+      endDate: '2026-03-31',
+      status: 'DRAFT',
+      confirmationStatus: 'DEMO_CONFIRMED',
+      revenueVnd: 600000000,
+      ytdRevenueVnd: 600000000,
+      vatVnd: 6000000,
+      pitVnd: 3000000,
+    );
+    periods = [created, ...periods];
+    return const TaxPriorDeclarationResult(
+      id: 'period-q1',
+      periodLabel: '2026-Q1',
+      startDate: '2026-01-01',
+      endDate: '2026-03-31',
+      createdAt: '2026-12-29T00:40:00Z',
     );
   }
 
@@ -195,6 +224,60 @@ void main() {
       expect(repo.confirmKeys[0], isNotNull);
       expect(repo.confirmKeys[1], repo.confirmKeys[0]);
       expect(find.text('Đã chốt (demo)'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'nhập kỳ thuế lịch sử từ M-72 gửi đúng payload, chặn số thập phân và cập nhật danh sách kỳ',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = _FakeSandboxTaxRepo(periods: [q3Confirmed, q4Draft]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [taxPeriodRepositoryProvider.overrideWithValue(repo)],
+          child: const MaterialApp(home: TaxReturnDraftScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Nhập kỳ thuế lịch sử'));
+      await tester.tap(find.text('Nhập kỳ thuế lịch sử'));
+      await tester.pumpAndSettle();
+
+      // Chặn doanh thu dạng thập phân 100.5 trước khi gọi repository.
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Doanh thu đã kê khai (₫) *'),
+        '100.5',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Mã / Số tờ khai đã nộp *'),
+        'TK-2026-Q1',
+      );
+      await tester.ensureVisible(find.text('Lưu kỳ thuế lịch sử'));
+      await tester.tap(find.text('Lưu kỳ thuế lịch sử'));
+      await tester.pumpAndSettle();
+      expect(repo.priorCalls, isEmpty);
+
+      // Sửa lại doanh thu hợp lệ và gửi.
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Doanh thu đã kê khai (₫) *'),
+        '600000000',
+      );
+      await tester.ensureVisible(find.text('Lưu kỳ thuế lịch sử'));
+      await tester.tap(find.text('Lưu kỳ thuế lịch sử'));
+      await tester.pumpAndSettle();
+
+      expect(repo.priorCalls, hasLength(1));
+      expect(repo.priorCalls.single.input.revenueBySector, {
+        'GOODS_DISTRIBUTION': 600000000,
+      });
+      expect(repo.priorCalls.single.input.declarationReference, 'TK-2026-Q1');
+      expect(repo.priorCalls.single.key, isNotNull);
+      expect(find.text('2026-Q1 ✓'), findsOneWidget);
     },
   );
 }

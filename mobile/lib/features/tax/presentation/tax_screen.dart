@@ -11,6 +11,7 @@ import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
+import 'package:dt13_pos/features/ledger/presentation/widgets/expense_tax_details_sheet.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_profile.dart';
 import 'package:dt13_pos/features/tax/data/tax_params_repository.dart';
@@ -200,6 +201,20 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _openExpenseTaxDetails(TaxExcludedExpense item) async {
+    if (item.id.trim().isEmpty) return;
+    final updated = await ExpenseTaxDetailsSheet.show(
+      context,
+      expenseId: item.id,
+      expenseTitle: _expenseReasonLabel(item.reason),
+      amountVnd: item.amountVnd,
+    );
+    if (updated == true && mounted) {
+      _refreshServerTax();
+      _showSnack('Đã cập nhật chứng từ chi phí.');
+    }
   }
 
   @override
@@ -433,7 +448,11 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
         ),
         if (review != null && review.hasIssues) ...[
           const SizedBox(height: AppSpacing.padding),
-          _ExpenseReviewCard(review: review),
+          _ExpenseReviewCard(
+            review: review,
+            onUpdateExpenseDetails: (item) =>
+                unawaited(_openExpenseTaxDetails(item)),
+          ),
         ],
         if (calc.activityLines.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.padding),
@@ -931,9 +950,13 @@ class _ServerDemoResultCard extends StatelessWidget {
 }
 
 class _ExpenseReviewCard extends StatelessWidget {
-  const _ExpenseReviewCard({required this.review});
+  const _ExpenseReviewCard({
+    required this.review,
+    required this.onUpdateExpenseDetails,
+  });
 
   final TaxExpenseReview review;
+  final ValueChanged<TaxExcludedExpense> onUpdateExpenseDetails;
 
   @override
   Widget build(BuildContext context) {
@@ -987,10 +1010,80 @@ class _ExpenseReviewCard extends StatelessWidget {
               ),
             ),
           ],
+          if (review.excludedExpenses.isNotEmpty) ...[
+            const Divider(height: 20),
+            for (final item in review.excludedExpenses) ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _expenseReasonLabel(item.reason),
+                            style: AppTypography.bodySmall.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          MoneyFormat.format(item.amountVnd),
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.error,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (item.needsInformation && item.id.trim().isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () => onUpdateExpenseDetails(item),
+                          icon: const Icon(Icons.edit_document, size: 16),
+                          label: const Text('Bổ sung chứng từ'),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
         ],
       ),
     );
   }
+}
+
+String _expenseReasonLabel(String reason) {
+  final normalized = reason.trim().toUpperCase();
+  return switch (normalized) {
+    'MISSING_DOCUMENT' || 'NO_DOCUMENT' => 'Thiếu hóa đơn / chứng từ hợp lệ',
+    'CASH_OVER_LIMIT' ||
+    'CASH_PAYMENT_OVER_5M' => 'Chi tiền mặt từ 5 triệu đồng trở lên',
+    'NOT_BUSINESS_RELATED' ||
+    'PERSONAL_EXPENSE' => 'Chi phí cá nhân / không phục vụ kinh doanh',
+    'FINE' => 'Tiền phạt / vi phạm hành chính',
+    'OWNER_MEMBER_SALARY' => 'Lương chủ hộ / thành viên',
+    'NEEDS_INFORMATION' => 'Cần bổ sung thông tin chứng từ',
+    _ => reason.trim().isEmpty ? 'Khoản chi cần rà soát chứng từ' : reason,
+  };
 }
 
 class _ServerSectorLineCard extends StatelessWidget {

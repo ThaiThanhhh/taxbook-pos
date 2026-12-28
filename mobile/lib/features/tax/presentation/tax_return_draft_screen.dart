@@ -13,6 +13,7 @@ import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
 import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
 import 'package:dt13_pos/features/tax/presentation/providers/tax_provider.dart';
 import 'package:dt13_pos/features/tax/presentation/tax_screen.dart';
+import 'package:dt13_pos/features/tax/presentation/widgets/prior_declaration_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -72,6 +73,20 @@ class _TaxReturnDraftScreenState extends ConsumerState<TaxReturnDraftScreen> {
     );
   }
 
+  Future<void> _openImportPriorDeclaration() async {
+    final result = await PriorDeclarationSheet.show(context);
+    if (result == null || !mounted) return;
+    setState(() => _selectedPeriodId = result.id);
+    ref.invalidate(remoteTaxPeriodsProvider);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Đã lưu kỳ thuế lịch sử ${result.periodLabel}.'),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final periodsAsync = ref.watch(remoteTaxPeriodsProvider);
@@ -100,12 +115,16 @@ class _TaxReturnDraftScreenState extends ConsumerState<TaxReturnDraftScreen> {
                 setState(() => _selectedPeriodId = periodId),
             onSelectMethod: (method) =>
                 setState(() => _selectedMethod = method),
+            onImportPriorDeclaration: () =>
+                unawaited(_openImportPriorDeclaration()),
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => _NoTaxPeriod(
           message: error.toString(),
           onRetry: () => ref.invalidate(remoteTaxPeriodsProvider),
+          onImportPriorDeclaration: () =>
+              unawaited(_openImportPriorDeclaration()),
         ),
       ),
     );
@@ -119,6 +138,7 @@ class _TaxPeriodContent extends ConsumerStatefulWidget {
     required this.selectedMethod,
     required this.onSelectPeriod,
     required this.onSelectMethod,
+    required this.onImportPriorDeclaration,
   });
 
   final List<TaxPeriodResult> periods;
@@ -126,6 +146,7 @@ class _TaxPeriodContent extends ConsumerStatefulWidget {
   final SandboxPitMethod selectedMethod;
   final ValueChanged<String> onSelectPeriod;
   final ValueChanged<SandboxPitMethod> onSelectMethod;
+  final VoidCallback onImportPriorDeclaration;
 
   @override
   ConsumerState<_TaxPeriodContent> createState() => _TaxPeriodContentState();
@@ -251,9 +272,10 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
   Widget build(BuildContext context) {
     final period = widget.period;
     if (period == null) {
-      return const _NoTaxPeriod(
+      return _NoTaxPeriod(
         message:
-            'Chưa có kỳ thuế trên máy chủ. Khi ngoại tuyến, chưa thể chốt kỳ hoặc tải tờ khai.',
+            'Chưa có kỳ thuế trên máy chủ. Bạn có thể nhập kỳ thuế lịch sử trước khi dùng app hoặc thử lại sau.',
+        onImportPriorDeclaration: widget.onImportPriorDeclaration,
       );
     }
 
@@ -465,6 +487,12 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
           isLoading: _isCheckingDraft,
           onPressed: _isCheckingDraft ? null : _checkDraft,
         ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: widget.onImportPriorDeclaration,
+          icon: const Icon(Icons.history_edu_outlined),
+          label: const Text('Nhập kỳ thuế lịch sử'),
+        ),
         if (!isClosed) ...[
           const SizedBox(height: 12),
           PrimaryButton(
@@ -560,10 +588,15 @@ class _SummaryLine extends StatelessWidget {
 }
 
 class _NoTaxPeriod extends StatelessWidget {
-  const _NoTaxPeriod({required this.message, this.onRetry});
+  const _NoTaxPeriod({
+    required this.message,
+    this.onRetry,
+    this.onImportPriorDeclaration,
+  });
 
   final String message;
   final VoidCallback? onRetry;
+  final VoidCallback? onImportPriorDeclaration;
 
   @override
   Widget build(BuildContext context) {
@@ -589,12 +622,26 @@ class _NoTaxPeriod extends StatelessWidget {
                 ),
                 textAlign: TextAlign.center,
               ),
-              if (onRetry != null) ...[
+              if (onRetry != null || onImportPriorDeclaration != null) ...[
                 const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: onRetry,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Thử lại'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    if (onRetry != null)
+                      OutlinedButton.icon(
+                        onPressed: onRetry,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Thử lại'),
+                      ),
+                    if (onImportPriorDeclaration != null)
+                      FilledButton.icon(
+                        onPressed: onImportPriorDeclaration,
+                        icon: const Icon(Icons.history_edu_outlined),
+                        label: const Text('Nhập kỳ thuế lịch sử'),
+                      ),
+                  ],
                 ),
               ],
             ],

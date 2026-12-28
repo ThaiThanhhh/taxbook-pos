@@ -33,6 +33,16 @@ void main() {
       if (request.uri.path.endsWith('/confirm')) {
         return _jsonResponse(_demoConfirmJson());
       }
+      if (request.uri.path.endsWith('/prior-declarations')) {
+        return _jsonResponse({
+          'id': 'prior-2026-q1',
+          'period_label': '2026-Q1',
+          'start_date': '2026-01-01',
+          'end_date': '2026-03-31',
+          'created_at': '2026-12-29T00:40:00Z',
+          'official': false,
+        }, status: HttpStatus.created);
+      }
       return _jsonResponse(_periodJson());
     });
     dio = Dio(BaseOptions(baseUrl: 'https://example.test/api/v1'))
@@ -338,6 +348,98 @@ void main() {
 
       final caught = await error.future.timeout(const Duration(seconds: 5));
       expect(caught, isA<DioException>());
+    },
+  );
+
+  test(
+    'POST /tax/demo/prior-declarations gửi đủ payload, Idempotency-Key và đọc kết quả 201',
+    () async {
+      final result = await repository.importPriorDeclaration(
+        const TaxPriorDeclarationInput(
+          taxYear: 2026,
+          filingPeriod: TaxPriorFilingPeriod.QUARTER,
+          periodNumber: 1,
+          revenueBySector: {'GOODS_DISTRIBUTION': 600000000},
+          eligibleExpenseVnd: 200000000,
+          vatDeclaredVnd: 6000000,
+          pitDeclaredVnd: 3000000,
+          declarationReference: 'TK-2026-Q1-001',
+        ),
+        idempotencyKey: 'prior-key-1',
+      );
+
+      final request = adapter.lastRequest!;
+      expect(request.method, 'POST');
+      expect(request.uri.path, endsWith('/tax/demo/prior-declarations'));
+      expect(request.headers['Idempotency-Key'], 'prior-key-1');
+      expect(_decodePayload(request.data), {
+        'tax_year': 2026,
+        'filing_period': 'QUARTER',
+        'period_number': 1,
+        'revenue_by_sector': {'GOODS_DISTRIBUTION': 600000000},
+        'eligible_expense_vnd': 200000000,
+        'vat_declared_vnd': 6000000,
+        'pit_declared_vnd': 3000000,
+        'declaration_reference': 'TK-2026-Q1-001',
+      });
+      expect(result.id, 'prior-2026-q1');
+      expect(result.periodLabel, '2026-Q1');
+      expect(result.official, isFalse);
+    },
+  );
+
+  test(
+    'POST /tax/demo/prior-declarations dịch 409 TAX_PERIOD_OVERLAP và chặn thiếu mã/ảnh tờ khai',
+    () async {
+      await expectLater(
+        repository.importPriorDeclaration(
+          const TaxPriorDeclarationInput(
+            taxYear: 2026,
+            filingPeriod: TaxPriorFilingPeriod.QUARTER,
+            periodNumber: 1,
+            revenueBySector: {'SERVICE': 100000000},
+            eligibleExpenseVnd: 0,
+            vatDeclaredVnd: 0,
+            pitDeclaredVnd: 0,
+          ),
+        ),
+        throwsA(
+          isA<TaxPeriodRepositoryException>().having(
+            (e) => e.statusCode,
+            'statusCode',
+            422,
+          ),
+        ),
+      );
+
+      adapter.respond = (request) => _jsonResponse({
+        'error': {
+          'code': 'TAX_PERIOD_OVERLAP',
+          'message': 'Overlaps with existing period',
+        },
+      }, status: HttpStatus.conflict);
+
+      await expectLater(
+        repository.importPriorDeclaration(
+          const TaxPriorDeclarationInput(
+            taxYear: 2026,
+            filingPeriod: TaxPriorFilingPeriod.QUARTER,
+            periodNumber: 1,
+            revenueBySector: {'SERVICE': 100000000},
+            eligibleExpenseVnd: 0,
+            vatDeclaredVnd: 0,
+            pitDeclaredVnd: 0,
+            declarationReference: 'TK-01',
+          ),
+        ),
+        throwsA(
+          isA<TaxPeriodRepositoryException>().having(
+            (e) => e.isPeriodOverlap,
+            'isPeriodOverlap',
+            true,
+          ),
+        ),
+      );
     },
   );
 }

@@ -1,6 +1,10 @@
+import 'package:dt13_pos/core/constants/app_env.dart';
+import 'package:dt13_pos/core/network/api_client.dart';
+import 'package:dt13_pos/core/network/token_storage.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
+import 'package:dt13_pos/features/ledger/domain/expense_tax_details.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
 import 'package:dt13_pos/features/tax/data/tax_params_repository.dart';
 import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
@@ -65,10 +69,47 @@ class _FakeTaxPeriodRepository implements TaxPeriodRepository {
   }
 
   @override
+  Future<TaxPriorDeclarationResult> importPriorDeclaration(
+    TaxPriorDeclarationInput input, {
+    String? idempotencyKey,
+  }) async => const TaxPriorDeclarationResult(
+    id: 'prior-1',
+    periodLabel: '2026-Q1',
+    startDate: '2026-01-01',
+    endDate: '2026-03-31',
+    createdAt: '2026-12-29T00:00:00Z',
+  );
+
+  @override
   Future<bool> checkReturnDraftAvailable(
     String periodId, {
     SandboxPitMethod? pitMethod,
   }) async => true;
+}
+
+class _FakeExpenseTaxLedgerRepo extends LedgerRepository {
+  _FakeExpenseTaxLedgerRepo()
+    : super(
+        ApiClient(
+          env: const AppEnv(
+            flavor: Flavor.dev,
+            apiBaseUrl: 'http://localhost',
+            enableHttpLog: false,
+          ),
+          tokenStorage: InMemoryTokenStorage(),
+        ),
+      );
+
+  final List<({String expenseId, ExpenseTaxDetails details})> updated = [];
+
+  @override
+  Future<void> updateExpenseTaxDetails({
+    required String expenseId,
+    required ExpenseTaxDetails details,
+    String? idempotencyKey,
+  }) async {
+    updated.add((expenseId: expenseId, details: details));
+  }
 }
 
 TaxDemoCalculationResult _multiSectorDemoResult({
@@ -171,6 +212,8 @@ void main() {
         ),
       );
 
+      final ledgerRepo = _FakeExpenseTaxLedgerRepo();
+
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -178,6 +221,7 @@ void main() {
             splashMinDurationProvider.overrideWithValue(Duration.zero),
             taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),
             taxPeriodRepositoryProvider.overrideWithValue(repo),
+            ledgerRepositoryProvider.overrideWithValue(ledgerRepo),
             ledgerPageProvider(
               from: DateTime(2026, 10, 1),
               to: DateTime(2026, 12, 31),
@@ -215,13 +259,30 @@ void main() {
       expect(find.text('2.500.000 ₫'), findsOneWidget);
       expect(find.text('53.500.000 ₫'), findsOneWidget);
 
-      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.drag(find.byType(ListView), const Offset(0, -650));
       await tester.pumpAndSettle();
       expect(find.text('Rà soát chứng từ chi phí'), findsOneWidget);
+      expect(find.text('Bổ sung chứng từ'), findsOneWidget);
       expect(
         find.text('Chi tiết theo nhóm ngành (từ máy chủ)'),
         findsOneWidget,
       );
+
+      // Mở BottomSheet bổ sung chứng từ ngay từ thẻ rà soát chi phí.
+      await tester.ensureVisible(find.text('Bổ sung chứng từ'));
+      await tester.tap(find.text('Bổ sung chứng từ'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Số hóa đơn / Chứng từ'),
+        'HD-2026-999',
+      );
+      await tester.tap(find.text('Lưu chứng từ chi phí'));
+      await tester.pumpAndSettle();
+
+      expect(ledgerRepo.updated, hasLength(1));
+      expect(ledgerRepo.updated.single.expenseId, 'exp-1');
+      expect(ledgerRepo.updated.single.details.documentNumber, 'HD-2026-999');
+      expect(repo.calculateCalls.length, greaterThanOrEqualTo(2));
     },
   );
 

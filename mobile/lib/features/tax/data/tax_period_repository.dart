@@ -26,6 +26,12 @@ abstract class TaxPeriodRepository {
     String? idempotencyKey,
   });
 
+  /// Ghi nhận kỳ thuế đã kê khai trước khi dùng app (`POST /tax/demo/prior-declarations`).
+  Future<TaxPriorDeclarationResult> importPriorDeclaration(
+    TaxPriorDeclarationInput input, {
+    String? idempotencyKey,
+  });
+
   Future<bool> checkReturnDraftAvailable(
     String periodId, {
     SandboxPitMethod? pitMethod,
@@ -37,6 +43,7 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
 
   final ApiClient _apiClient;
   static const Uuid _uuid = Uuid();
+  static const int maxSafeMoneyVnd = 9007199254740991;
   static const Duration _requestTimeout = Duration(seconds: 5);
 
   @override
@@ -128,6 +135,84 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
       );
     } on DioException catch (error) {
       throw _mapDioError(error, action: 'chốt kỳ thuế');
+    }
+  }
+
+  @override
+  Future<TaxPriorDeclarationResult> importPriorDeclaration(
+    TaxPriorDeclarationInput input, {
+    String? idempotencyKey,
+  }) async {
+    if (input.taxYear < 2000 || input.taxYear > 2100) {
+      throw const TaxPeriodRepositoryException(
+        'Năm tính thuế phải nằm trong khoảng 2000 đến 2100.',
+        statusCode: 422,
+        errorCode: 'VALIDATION_FAILED',
+      );
+    }
+    if (input.periodNumber < 1 ||
+        input.periodNumber > input.filingPeriod.maxPeriodNumber) {
+      throw TaxPeriodRepositoryException(
+        'Số kỳ không hợp lệ cho ${input.filingPeriod.label.toLowerCase()}.',
+        statusCode: 422,
+        errorCode: 'VALIDATION_FAILED',
+      );
+    }
+    if (input.revenueBySector.isEmpty) {
+      throw const TaxPeriodRepositoryException(
+        'Cần nhập doanh thu ít nhất một nhóm ngành.',
+        statusCode: 422,
+        errorCode: 'VALIDATION_FAILED',
+      );
+    }
+    final allAmounts = <int>[
+      ...input.revenueBySector.values,
+      input.eligibleExpenseVnd,
+      input.vatDeclaredVnd,
+      input.pitDeclaredVnd,
+    ];
+    for (final amount in allAmounts) {
+      if (amount < 0 || amount > maxSafeMoneyVnd) {
+        throw const TaxPeriodRepositoryException(
+          'Số tiền phải là số nguyên không âm và không vượt 9.007.199.254.740.991 ₫.',
+          statusCode: 422,
+          errorCode: 'VALIDATION_FAILED',
+        );
+      }
+    }
+    final hasRef = input.declarationReference?.trim().isNotEmpty == true;
+    final hasUrl = input.declarationImageUrl?.trim().isNotEmpty == true;
+    if (!hasRef && !hasUrl) {
+      throw const TaxPeriodRepositoryException(
+        'Cần nhập mã tờ khai hoặc đường dẫn ảnh tờ khai đã nộp.',
+        statusCode: 422,
+        errorCode: 'VALIDATION_FAILED',
+      );
+    }
+
+    final key = _resolveIdempotencyKey(idempotencyKey);
+    try {
+      final response = await _apiClient
+          .post<dynamic>(
+            '/tax/demo/prior-declarations',
+            data: input.toJson(),
+            options: Options(headers: {'Idempotency-Key': key}),
+          )
+          .timeout(_requestTimeout);
+      final data = response.data;
+      if (data is! Map<String, dynamic>) {
+        throw const FormatException(
+          'Phản hồi lưu kỳ thuế lịch sử không hợp lệ.',
+        );
+      }
+      return TaxPriorDeclarationResult.fromJson(data);
+    } on TimeoutException {
+      throw const TaxPeriodRepositoryException(
+        'Không có kết nối mạng; chưa thể lưu kỳ thuế lịch sử.',
+        isNetworkError: true,
+      );
+    } on DioException catch (error) {
+      throw _mapDioError(error, action: 'lưu kỳ thuế lịch sử');
     }
   }
 
@@ -240,6 +325,13 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
           errorCode: 'SNAPSHOT_STALE',
         );
       }
+      if (code == 'TAX_PERIOD_OVERLAP') {
+        return const TaxPeriodRepositoryException(
+          'Kỳ thuế lịch sử bị trùng với kỳ đã kê khai hoặc khoảng thời gian đã có bút toán trong sổ (TAX_PERIOD_OVERLAP).',
+          statusCode: 409,
+          errorCode: 'TAX_PERIOD_OVERLAP',
+        );
+      }
       return TaxPeriodRepositoryException(
         serverMessage?.isNotEmpty == true
             ? serverMessage!
@@ -323,6 +415,7 @@ class TaxPeriodRepositoryException implements Exception {
   bool get isTaxInputUnavailable => errorCode == 'TAX_INPUT_UNAVAILABLE';
   bool get isExpenseReviewRequired =>
       errorCode == 'TAX_EXPENSE_REVIEW_REQUIRED';
+  bool get isPeriodOverlap => errorCode == 'TAX_PERIOD_OVERLAP';
 
   @override
   String toString() => message;

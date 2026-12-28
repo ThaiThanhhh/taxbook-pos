@@ -35,6 +35,108 @@ enum SandboxPitMethod {
   }
 }
 
+/// Kỳ kê khai cho tờ khai lịch sử trước khi dùng app (`POST /tax/demo/prior-declarations`).
+enum TaxPriorFilingPeriod {
+  MONTH('Theo tháng', 12),
+  QUARTER('Theo quý', 4),
+  YEAR('Theo năm', 1);
+
+  const TaxPriorFilingPeriod(this.label, this.maxPeriodNumber);
+
+  final String label;
+  final int maxPeriodNumber;
+}
+
+/// Dữ liệu đầu vào nhập kỳ thuế lịch sử (`TaxPriorDeclarationInput`).
+@immutable
+class TaxPriorDeclarationInput {
+  const TaxPriorDeclarationInput({
+    required this.taxYear,
+    required this.filingPeriod,
+    required this.periodNumber,
+    required this.revenueBySector,
+    required this.eligibleExpenseVnd,
+    required this.vatDeclaredVnd,
+    required this.pitDeclaredVnd,
+    this.declarationReference,
+    this.declarationImageUrl,
+  });
+
+  final int taxYear;
+  final TaxPriorFilingPeriod filingPeriod;
+  final int periodNumber;
+  final Map<String, int> revenueBySector;
+  final int eligibleExpenseVnd;
+  final int vatDeclaredVnd;
+  final int pitDeclaredVnd;
+  final String? declarationReference;
+  final String? declarationImageUrl;
+
+  Map<String, dynamic> toJson() {
+    final map = <String, dynamic>{
+      'tax_year': taxYear,
+      'filing_period': filingPeriod.name,
+      'period_number': periodNumber,
+      'revenue_by_sector': revenueBySector,
+      'eligible_expense_vnd': eligibleExpenseVnd,
+      'vat_declared_vnd': vatDeclaredVnd,
+      'pit_declared_vnd': pitDeclaredVnd,
+    };
+    final trimmedRef = declarationReference?.trim();
+    if (trimmedRef != null && trimmedRef.isNotEmpty) {
+      map['declaration_reference'] = trimmedRef;
+    }
+    final trimmedUrl = declarationImageUrl?.trim();
+    if (trimmedUrl != null && trimmedUrl.isNotEmpty) {
+      map['declaration_image_url'] = trimmedUrl;
+    }
+    return map;
+  }
+}
+
+/// Kết quả tạo kỳ thuế lịch sử bản demo (`201 Created`).
+@immutable
+class TaxPriorDeclarationResult {
+  const TaxPriorDeclarationResult({
+    required this.id,
+    required this.periodLabel,
+    required this.startDate,
+    required this.endDate,
+    required this.createdAt,
+    this.official = false,
+  });
+
+  factory TaxPriorDeclarationResult.fromJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    final periodLabel = json['period_label'];
+    final startDate = json['start_date'];
+    final endDate = json['end_date'];
+    final createdAt = json['created_at'];
+    if (id is! String ||
+        periodLabel is! String ||
+        startDate is! String ||
+        endDate is! String ||
+        createdAt is! String) {
+      throw const FormatException('Phản hồi lưu kỳ thuế lịch sử không hợp lệ.');
+    }
+    return TaxPriorDeclarationResult(
+      id: id,
+      periodLabel: periodLabel,
+      startDate: startDate,
+      endDate: endDate,
+      createdAt: createdAt,
+      official: json['official'] as bool? ?? false,
+    );
+  }
+
+  final String id;
+  final String periodLabel;
+  final String startDate;
+  final String endDate;
+  final String createdAt;
+  final bool official;
+}
+
 @immutable
 class TaxExcludedExpense {
   const TaxExcludedExpense({
