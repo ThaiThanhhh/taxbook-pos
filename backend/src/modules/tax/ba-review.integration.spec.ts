@@ -38,7 +38,16 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
     base = (await app.getUrl()) + '/api/v1';
   });
 
-  afterEach(() => { process.env.TAX_DEMO_READ_VERSION = version; });
+  let salesHousehold: string | undefined;
+
+  afterEach(async () => {
+    process.env.TAX_DEMO_READ_VERSION = version;
+    if (salesHousehold) {
+      // A later worker integration test must not claim invoices created by this fixture.
+      await db.query('DELETE FROM invoice_outbox WHERE household_id=$1', [salesHousehold]);
+      salesHousehold = undefined;
+    }
+  });
 
   afterAll(async () => { if (app) await app.close(); else await db?.onModuleDestroy(); });
 
@@ -119,6 +128,7 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
     { policy: '2026.3-draft', q3Vat: 8_000_000, q3Pit: 1_000_000, q4Pit: 2_000_000 },
   ])('TV-16/17 ($policy) posts Sales through HTTP and freezes Q3', async ({ policy, q3Vat, q3Pit, q4Pit }) => {
     const home = 'tv17-' + randomUUID();
+    salesHousehold = home;
     const current = policy === '2026.3-draft';
     if (current) {
       const fixture = JSON.parse(await readFile('../config/tax/fixtures/tax-params.2026.3-draft.fixture.json', 'utf8'));
