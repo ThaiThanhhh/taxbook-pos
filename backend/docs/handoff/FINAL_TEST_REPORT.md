@@ -1,5 +1,20 @@
 # Báo cáo kiểm thử cuối — Ledger & Tax
 
+## Kiểm tra điều chỉnh BA ngày 28/12/2026
+
+OpenAPI hợp lệ qua Redocly, 25 cảnh báo hiện có. Regression HTTP qua
+NestJS/PostgreSQL 17 đạt 12/12 ca. HTTP 409 trả đúng `ErrorEnvelope` cho
+`PARAMETER_MISMATCH`, `TAX_INPUT_UNAVAILABLE`, `SNAPSHOT_STALE`,
+`TAX_PERIOD_OVERLAP` và `TAX_EXPENSE_REVIEW_REQUIRED`. Ledger
+`RENTAL_AGENT` thiếu loại hoạt động trả HTTP 422 `VALIDATION_FAILED`.
+Luồng chính thức trả HTTP 409 `TAX_POLICY_UNAPPROVED`.
+
+Suite Tax Engine đạt 67/67 ca, gồm đủ 19 vector `2026.3-draft` từ BA
+`40f3f69`. Qua HTTP, TV-16 (Q3) giữ GTGT 8.000.000 VND và TNCN
+1.000.000 VND. TV-17 (Q4) giữ GTGT 8.000.000 VND và TNCN 2.000.000 VND.
+TV-11 dùng `PROPERTY_RENTAL` tại engine. Phạm vi Ledger `RENTAL_AGENT`
+chỉ nghiệm thu phản hồi từ chối đầu vào mơ hồ.
+
 ## Bằng chứng Sales–Mobile 6A
 
 Flutter analyze đạt theo cờ CI. Bộ non-golden trên bản ghép #92 + 6A +
