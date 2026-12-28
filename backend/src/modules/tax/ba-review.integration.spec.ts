@@ -424,9 +424,15 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
     const ocrPath = `/expenses/${ocr.body.id}/confirm`;
     const ocrBody = { payment_method: 'BANK_TRANSFER', tax_details: details };
     const ocrKey = randomUUID();
+    expect(await call(ocrPath, 'ACCOUNTANT', home, { ...ocrBody, payment_method: 'CARD' }, ocrKey)).toMatchObject({
+      status: 422, body: { error: { code: 'VALIDATION_FAILED', trace_id: expect.any(String) } },
+    });
     const confirmation = await call(ocrPath, 'ACCOUNTANT', home, ocrBody, ocrKey);
     expect(confirmation).toMatchObject({ status: 200, body: { confirmed: true, tax_declared_by: `qa-ACCOUNTANT-${home}` } });
     expect(await call(ocrPath, 'ACCOUNTANT', home, ocrBody, ocrKey)).toEqual(confirmation);
+    expect(await call(ocrPath, 'ACCOUNTANT', home, { ...ocrBody, payment_method: 'CASH' }, ocrKey)).toMatchObject({
+      status: 409, body: { error: { code: 'CONFLICT', trace_id: expect.any(String) } },
+    });
     expect(await call(route(id, 'calculate'), 'OWNER', home, income)).toMatchObject({ status: 200, body: {
       calculation: { eligible_expense_ytd_vnd: 12_000_000 },
       expense_review: { needs_information_count: 1, excluded_expense_total_vnd: 12_000_500, excluded_expenses: expect.arrayContaining(

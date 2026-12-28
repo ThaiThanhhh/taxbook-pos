@@ -841,7 +841,12 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/PeriodLocked'
+          description: Accounting period locked, expense already confirmed with a new request, or Idempotency-Key reused with different input.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /expenses/{expense_id}/tax-details:
     patch:
       tags: [Ledger]
