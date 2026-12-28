@@ -42,8 +42,8 @@ Trang **Snapshot kỳ thuế** cũng gọi Tax API sandbox thật: dùng paramet
 Nút PDF/XLSX tải file do backend tạo. Tất cả đều `official=false`; không gửi thông báo.
 Cluster local dùng đúng tên DB `taxbook_sales_test` theo guard của Tax sandbox.
 
-Cảnh báo và lịch nhắc trên màn thuế đọc cấu hình BA v2 `2026.2-draft` từ
-`tax/tax-params.v1.json`, cộng doanh thu năm ròng của hộ từ Ledger. Demo hiển thị phiên bản,
+Cảnh báo và lịch nhắc trên màn thuế đọc cấu hình BA v2 `2026.3-draft` từ
+`tax/tax-params.2026.3-draft.json`, cộng doanh thu năm ròng của hộ từ Ledger. Demo hiển thị phiên bản,
 khung doanh thu, hạn dự thảo, lịch nhắc 7/3/1 và lịch sử đổi trạng thái. Cấu hình còn
 `DRAFT_UNVERIFIED`; ngày nghỉ chỉ được dùng nếu được truyền vào fixture cấu hình. Không gửi
 thông báo thật và không coi hạn hiển thị là tư vấn pháp lý.
@@ -51,7 +51,7 @@ thông báo thật và không coi hạn hiển thị là tư vấn pháp lý.
 Trang **Doanh thu bán hàng** nhận giao dịch qua Ledger API backend. Chọn Tạp hóa Hoa Mai,
 Quán cơm Bếp Nhà hoặc Tiệm sửa xe Minh Phát; giao dịch nhận đủ sáu mã ngành và chia tổng
 tiền giữa tiền mặt/chuyển khoản. Màn thuế đọc danh mục ngành và ranh giới B0–B3 từ
-`tax/tax-params.v1.json` qua backend sau khi schema v2 được xác thực. Kết quả tính/confirm
+`tax/tax-params.2026.3-draft.json` qua backend sau khi schema v2 được xác thực. Kết quả tính/confirm
 trong demo vẫn dùng parameter fixture, chỉ để trình bày luồng sandbox; không phải phép tính
 chính thức theo file BA, luôn `official=false`.
 Hủy giao dịch tạo reversal toàn phần. Chọn **Hoàn tiền thử nghiệm** và nhập toàn bộ số tiền còn lại để hoàn toàn phần, hoặc nhập số nhỏ hơn để thử hoàn một phần qua Ledger adapter. Demo phân bổ CASH trước rồi QR transfer, ghi điều chỉnh âm theo ngành/phương thức và giữ dòng bán gốc. Backend tích hợp có API Full Refund của Sales ở chế độ payout sandbox; màn Web Demo dùng giao dịch fixture và đi qua Ledger adapter. Hoàn một phần chỉ dùng trong sandbox.

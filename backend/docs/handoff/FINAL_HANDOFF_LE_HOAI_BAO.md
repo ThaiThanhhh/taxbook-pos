@@ -1,5 +1,29 @@
 # Bàn giao cuối — Lê Hoài Bảo · Ledger & Tax
 
+## Nghiệm thu 2026.3-draft
+
+Kết quả hiện hành cho Gate 3 dùng 19 vector BA tại `40f3f69`. Các số liệu
+`2026.2-draft` bên dưới là bằng chứng lịch sử. Giảng viên chấp nhận dữ liệu
+giả định của nhóm để đánh giá đồ án, phạm vi `COURSE_EVALUATION_ONLY`.
+Luồng thuế chính thức vẫn trả `TAX_POLICY_UNAPPROVED`.
+
+Backend chọn `2026.3-draft` khi bật sandbox đọc thuế trên PostgreSQL
+`taxbook_sales_test`. ADMIN cần đăng ký fixture mới bằng
+`POST /admin/tax-param-sets`. Kỳ đã ghim tham số hoặc đã chốt giữ phiên bản
+và kết quả của kỳ đó. Form, cảnh báo và lịch nhắc đi cùng phiên bản BA tương ứng.
+
+TV-14: GTGT 51 triệu, TNCN tỷ lệ 2,5 triệu, TNCN thu nhập 60 triệu.
+TV-16: Q3 GTGT 8 triệu, TNCN 1 triệu. TV-17: Q4 GTGT 8 triệu, TNCN
+2 triệu. VAT lũy kế sau Q4 là 16 triệu. TV-18 và TV-19: TNCN thu nhập
+15 triệu và 0 đồng. TV-11 dùng hoạt động cho thuê thuần có mã rõ ràng,
+cách thu nhập không áp dụng.
+
+Bộ PostgreSQL kiểm kỳ Q1 đến Q4, khóa kỳ đã chốt, retry, đảo giao dịch,
+kỳ tháng sai lịch, đổi ngưỡng 3/50 tỷ, đọc lại bản lịch sử và xuất bản nháp.
+Bản quyết toán TNCN đọc các kỳ đã khai, trừ TNCN đã khai và không phát sinh
+VAT mới. Kỳ đã chốt sandbox giữ nguyên; hiện không có API mở lại kỳ.
+
+
 ## Bàn giao BA vòng 2
 
 - Migration tiến tới 027 giữ nguyên phiếu chi cũ và bổ sung ngay sau các bảng Ledger, Tax và sandbox confirmation. Phiếu cũ thiếu metadata xuất hiện trong mục cần bổ sung của dự thảo INCOME.

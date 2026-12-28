@@ -25,7 +25,7 @@ const manual = { date, amount_vnd: 20000, category: 'supplies' };
 
 async function openSession() {
   const fixture = await sandbox();
-  const baTaxSource = JSON.parse(await readFile(resolve(__dirname, '../../tax/tax-params.v1.json'), 'utf8'));
+  const baTaxSource = JSON.parse(await readFile(resolve(__dirname, '../../tax/tax-params.2026.3-draft.json'), 'utf8'));
   const baTaxParams = adaptBaTaxParameterV2(baTaxSource);
   const taxConfigSummary = {
     schema_version: baTaxParams.schema_version,
@@ -139,12 +139,11 @@ async function openSession() {
       return result;
     }
     const taxParameter = await request('/tax/demo/params', { role: 'ADMIN', method: 'POST', status: 201, body: {
-      version: 'WEB_DEMO_2026.2_DRAFT', effective_from: range.from, effective_to: range.to,
+      version: 'WEB_DEMO_SYNTHETIC_100K', effective_from: range.from, effective_to: range.to,
       threshold_vnd: 100000, vat_base: 'FULL_REVENUE', pit_methods: ['RATIO_REVENUE'],
-      rates: Object.fromEntries(Object.entries(JSON.parse(await readFile(resolve(__dirname,
-        '../../config/tax/fixtures/tax-params.2026.2-draft.fixture.json'), 'utf8')).industry_groups)
+      rates: Object.fromEntries(Object.entries(baTaxParams.industry_groups)
         .map(([group, rate]) => [group, { vat: rate.vat_rate, pit_revenue: rate.pit_ratio }])),
-      filing_period: 'MONTH', legal_basis: ['Ngoc Thai BA 2026.2-draft fixture; sandbox only; not approved'],
+      filing_period: 'MONTH', legal_basis: ['Synthetic 100,000 VND example using BA 2026.3 sandbox rates; not approved'],
     } });
     await db.query('UPDATE tax_period SET param_set_id=$1 WHERE id=$2 AND household_id=$3', [taxParameter.id, period, A]);
     async function postSale(household, posting, fail = false) {

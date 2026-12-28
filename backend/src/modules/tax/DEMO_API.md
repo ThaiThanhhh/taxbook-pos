@@ -10,9 +10,9 @@ Enable them only with `TAX_DEMO_ENABLED=true`, a non-production `NODE_ENV`, and 
 - `POST /tax/demo/confirm-preview` returns `DRAFT_PREVIEW`; it never persists a period or marks a result confirmed.
 - `POST /tax/demo/periods/{period_id}/snapshot` persists the current Ledger inputs and tax parameter fingerprint as an internal draft snapshot.
 - `POST /tax/demo/confirm` persists one `DEMO_CONFIRMED` record for a household and period. It requires a fresh snapshot and the exact unverified parameter version/fingerprint captured by that snapshot. Replays return the same result; changing the request or trying to confirm the period with different inputs is rejected.
-- `GET /tax/demo/periods/{period_id}/return-draft?format=pdf|xlsx|csv` downloads a synthetic return draft from that household's persisted demo confirmation. All formats carry `BẢN NHÁP / DRAFT`, include source/version and available per-sector values, and are ADMIN-only. CSV uses UTF-8 BOM and neutralizes formula-like values. Form selection reads `tax/tax-params.v1.json` schema v2 / `2026.2-draft`; this configuration remains `DRAFT_UNVERIFIED` and is sandbox-only.
+- `GET /tax/demo/periods/{period_id}/return-draft?format=pdf|xlsx|csv` downloads a synthetic return draft from that household's persisted demo confirmation. All formats carry `BẢN NHÁP / DRAFT`, include source/version and available per-sector values, and are ADMIN-only. CSV uses UTF-8 BOM and neutralizes formula-like values. Form selection reads `tax/tax-params.v1.json` schema v2 / `2026.2-draft`; for historical calculations and `tax/tax-params.2026.3-draft.json` for the current configuration. Both remain `DRAFT_UNVERIFIED` and sandbox-only.
 - `POST /tax/demo/threshold-alerts` reads annual net posted revenue from the household Ledger and stores deduplicated alerts for explicit `threshold_ratios_percent` and optional `bracket_boundaries_vnd`. These are request-supplied draft policy values, not fixed defaults. Threshold alerts close when the current revenue no longer meets their configured level. Optional new-household alerts require an explicit establishment date and grace-day policy. `GET /tax/demo/threshold-alerts` is household-scoped; `delivered` is always false.
-- `POST /tax/demo/threshold-alerts/from-ba-config` reads threshold and warning ratios from the checked-in BA v2 file `tax/tax-params.v1.json` (`2026.2-draft`, `DRAFT_UNVERIFIED`) and annual net posted revenue from the current household Ledger. Bracket crossings use each inclusive BA upper bound plus one VND. `GET /tax/demo/threshold-alerts/history` returns household-scoped `CREATED`, `REOPENED`, and `CLOSED` transitions. Both endpoints remain demo-only, `official=false`, `delivered=false`.
+- `POST /tax/demo/threshold-alerts/from-ba-config` reads threshold and warning ratios from the BA draft source corresponding to the parameter version and annual net posted revenue from the current household Ledger. Bracket crossings use each inclusive BA upper bound plus one VND. `GET /tax/demo/threshold-alerts/history` returns household-scoped `CREATED`, `REOPENED`, and `CLOSED` transitions. Both endpoints remain demo-only, `official=false`, `delivered=false`.
 - `POST /tax/demo/reminders` preserves the existing single-schedule response for clients already using it. `POST /tax/demo/reminders/schedule` stores multiple idempotent previews from an explicit due date, configured lead times, and IANA timezone. `days_before_list` can contain the draft-configured 7/3/1 days; no default is applied. Optional holiday dates and a selected adjustment policy are explicit request inputs. `GET /tax/demo/reminders` lists household schedules and status; `POST /tax/demo/reminders/{reminder_id}/complete` closes one reminder for the same household. No reminder is sent.
 - `POST /tax/demo/reminders/from-ba-config` selects B0–B3 from annual net posted Ledger revenue, then reads the monthly, quarterly, annual-notice, annual-settlement, and 7/3/1 reminder rules from that same BA v2 draft file. Weekend handling is automatic per the configured `NEXT_WORKING_DAY` rule; only explicit holiday dates in the request are applied because the BA file does not contain a complete holiday calendar. Confirming a demo tax period automatically completes open reminders with the same household and period label in the same database transaction.
 - `POST /tax/demo/threshold-preview` and `POST /tax/demo/reminder-preview` remain stateless arithmetic previews.
@@ -26,10 +26,10 @@ Current BA decisions are still needed for approved rates, thresholds, sector map
 
 Publish `config/tax/fixtures/tax-params.2026.3-draft.fixture.json` through
 `POST /admin/tax-param-sets` using an ADMIN sandbox JWT and an `Idempotency-Key`.
-Set `TAX_DEMO_READ_VERSION=2026.3-draft` in the local sandbox before opening new
-demo periods. Existing periods and confirmations keep their original parameter
-and amounts. A separate sandbox instance can select the earlier version to
-reproduce the historical calculation.
+The local sandbox selects `2026.3-draft` by default. An explicit
+`TAX_DEMO_READ_VERSION` still selects a different version for new periods and
+parameter reads. Existing periods and confirmations retain their pinned
+parameter and amounts.
 
 The fixture is the normalized form of the unmodified BA JSON at
 `tax/tax-params.2026.3-draft.json` from BA commit
@@ -48,3 +48,10 @@ ambiguous input. The three explicit eligible agency activities retain the VAT
 override. Mixed property rental, property rental above the ratio bracket, and
 filing real tax remain outside Gate 3. The parameter version stays
 `DRAFT_UNVERIFIED` and demo output stays `official=false`.
+
+Ledger-backed previews use complete calendar quarters until the quarter that
+crosses 50 billion has ended. Subsequent filings that year use whole calendar
+months. A 2026.3 annual PIT settlement draft requires the applicable closed
+filings, subtracts previously declared PIT and adds no new VAT. The annual
+settlement is a draft export over those periods. A finalized sandbox filing
+continues to reject recalculation and accepts replay with the original key.

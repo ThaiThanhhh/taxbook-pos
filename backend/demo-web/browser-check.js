@@ -203,9 +203,9 @@ async page => {
   ensure(all.state.reports?.topProducts?.items?.[0]?.name === 'Sản phẩm demo', 'Top Products report missing');
   ensure(all.state.reports?.cashflow?.items?.length > 0, 'Cashflow report missing');
   ensure(all.state.tax_demo.confirmation?.official === false, 'Tax demo was marked official');
-  ensure(all.state.tax_demo.alerts?.policy_version === '2026.2-draft' &&
+  ensure(all.state.tax_demo.alerts?.policy_version === '2026.3-draft' &&
     all.state.tax_demo.alerts?.threshold_vnd === 1000000000, 'Threshold alert did not use the BA v2 draft policy');
-  ensure(all.state.tax_demo.reminder_plan?.policy_version === '2026.2-draft' &&
+  ensure(all.state.tax_demo.reminder_plan?.policy_version === '2026.3-draft' &&
     all.state.tax_demo.reminder_plan?.bracket_code === 'B0', 'Reminder plan did not derive B0 from annual Ledger revenue');
   ensure(all.state.tax_demo.alerts?.items.every(item => item.delivered === false), 'A demo alert was sent');
   ensure(all.state.tax_demo.reminders?.items.every(item => item.delivered === false), 'A demo reminder was sent');
@@ -233,10 +233,10 @@ async page => {
   }
   await view('tax');
   await page.getByText('Tax API sandbox · không chính thức').waitFor();
-  await page.getByText('2026.2-draft', { exact: true }).first().waitFor();
+  await page.getByText('2026.3-draft', { exact: true }).first().waitFor();
   await page.getByText('2027-02-01', { exact: true }).first().waitFor();
   const taxConfig = all.state.tax_config;
-  ensure(taxConfig?.schema_version === 2 && taxConfig.version === '2026.2-draft' &&
+  ensure(taxConfig?.schema_version === 2 && taxConfig.version === '2026.3-draft' &&
     taxConfig.status === 'DRAFT_UNVERIFIED' && taxConfig.sectors.length === 6 && taxConfig.brackets.length === 4,
   'Tax coverage did not come from the validated BA v2 backend config');
   const sectorTable = page.getByRole('table', { name: 'Sáu nhóm ngành trong phạm vi trình bày' });

@@ -284,7 +284,7 @@ function taxCoverageCard(config) {
     return [element('code', row.code), range, vat, pit, row.filing_period];
   });
   const bands = table('Khung doanh thu năm · cấu hình BA', ['Mã khung', 'Doanh thu năm', 'GTGT', 'TNCN', 'Kỳ khai'], bracketRows);
-  const note = element('p', `Nguồn: tax/tax-params.v1.json · schema ${config.schema_version} · ${config.version} · ${config.status}. Thông tin ngành và khung được đọc từ backend. Tính toán sandbox vẫn là BẢN NHÁP, official=false.`, 'muted');
+  const note = element('p', `Nguồn: tax/tax-params.2026.3-draft.json · schema ${config.schema_version} · ${config.version} · ${config.status}. Thông tin ngành và khung được đọc từ backend. Tính toán sandbox vẫn là BẢN NHÁP, official=false.`, 'muted');
   return card('Phạm vi cấu hình thuế demo', industries, bands, note);
 }
 
