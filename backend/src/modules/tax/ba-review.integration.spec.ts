@@ -38,6 +38,8 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
     base = (await app.getUrl()) + '/api/v1';
   });
 
+  afterEach(() => { process.env.TAX_DEMO_READ_VERSION = version; });
+
   afterAll(async () => { if (app) await app.close(); else await db?.onModuleDestroy(); });
 
   async function call(path: string, role: string | null, home = household, body?: object, key = randomUUID()) {
@@ -112,10 +114,27 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
   }
   const route = (id: string, op: 'calculate' | 'confirm') => `/tax/demo/periods/${id}/${op}`;
 
-  test('TV-17 posts Sales through HTTP, freezes Q3 and deducts only its declared amount in Q4', async () => {
+  test.each([
+    { policy: '2026.2-draft', q3Vat: 24_000_000, q3Pit: 1_750_000, q4Pit: 3_500_000 },
+    { policy: '2026.3-draft', q3Vat: 8_000_000, q3Pit: 1_000_000, q4Pit: 2_000_000 },
+  ])('TV-16/17 ($policy) posts Sales through HTTP and freezes Q3', async ({ policy, q3Vat, q3Pit, q4Pit }) => {
     const home = 'tv17-' + randomUUID();
+    const current = policy === '2026.3-draft';
+    if (current) {
+      const fixture = JSON.parse(await readFile('../config/tax/fixtures/tax-params.2026.3-draft.fixture.json', 'utf8'));
+      const publishedVersion = fixture.version + '-test-' + randomUUID();
+      expect(await call('/admin/tax-param-sets', 'ADMIN', home, { ...fixture, version: publishedVersion })).toMatchObject({
+        status: 201, body: { version: publishedVersion, status: 'DRAFT_UNVERIFIED', approved_by: null, official: false },
+      });
+      process.env.TAX_DEMO_READ_VERSION = publishedVersion;
+    }
     const q3 = await quarter(home, 3);
     const q4 = await quarter(home, 4);
+    if (current) {
+      expect(await call('/tax/periods/' + q3 + '/confirm', 'OWNER', home, method)).toMatchObject({
+        status: 409, body: { error: { code: 'TAX_POLICY_UNAPPROVED' } },
+      });
+    }
     await db.query(`INSERT INTO sales_accounting_config (household_id,sector_code,time_zone)
       VALUES ($1,'GOODS_DISTRIBUTION','Asia/Ho_Chi_Minh')`, [home]);
     process.env.SALES_POSTING_V2 = 'true';
@@ -147,7 +166,7 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
     await post('01'); await post('04'); await post('07');
     const preview3 = await call(route(q3, 'calculate'), 'ACCOUNTANT', home, method);
     expect(preview3).toMatchObject({ status: 200, body: { official: false, calculation: {
-      vat_due_vnd: 24_000_000, pit_due_vnd: 1_750_000,
+      vat_due_vnd: q3Vat, pit_due_vnd: q3Pit,
       activity_lines: expect.arrayContaining([
         expect.objectContaining({ industry_group: 'GOODS_DISTRIBUTION', revenue_ytd_vnd: 900_000_000 }),
         expect.objectContaining({ industry_group: 'SERVICE', revenue_ytd_vnd: 300_000_000 }),
@@ -174,11 +193,19 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
     expect(await call(route(q3, 'confirm'), 'ACCOUNTANT', home, closeBody, closeKey)).toEqual(close);
     const frozen = await call(`/tax/periods/${q3}`, 'OWNER', home);
     expect(frozen).toMatchObject({ status: 200, body: { confirmation_status: 'DEMO_CONFIRMED', official: false,
-      ytd_revenue_vnd: 1_200_000_000, vat_vnd: 24_000_000, pit_vnd: 1_750_000 } });
+      ytd_revenue_vnd: 1_200_000_000, vat_vnd: q3Vat, pit_vnd: q3Pit } });
     expect((await call(route(q3, 'calculate'), 'OWNER', home, method)).status).toBe(409);
-    expect(await call(route(q4, 'calculate'), 'OWNER', home, method)).toMatchObject({ status: 200, body: { calculation: {
-      previously_declared_vat_vnd: 24_000_000, previously_declared_pit_vnd: 1_750_000, vat_due_vnd: 8_000_000, pit_due_vnd: 3_500_000,
+    const preview4 = await call(route(q4, 'calculate'), 'OWNER', home, method);
+    expect(preview4).toMatchObject({ status: 200, body: { calculation: {
+      previously_declared_vat_vnd: q3Vat, previously_declared_pit_vnd: q3Pit, vat_due_vnd: 8_000_000, pit_due_vnd: q4Pit,
     } } });
+    if (current) {
+      expect(preview4.body.calculation).toMatchObject({ vat_ytd_vnd: 16_000_000,
+        activity_lines: expect.arrayContaining([expect.objectContaining({
+          industry_group: 'SERVICE', vat_period_vnd: 5_000_000, vat_ytd_vnd: null,
+        })]),
+      });
+    }
     const xlsx = await call(`/tax/periods/${q3}/return-draft?format=xlsx`, 'OWNER', home);
     expect(xlsx.status).toBe(200);
     expect(xlsx.body.subarray(0, 2).toString()).toBe('PK');
