@@ -552,9 +552,13 @@ export class TaxDemoService {
       const revenueThrough = (date: string) => daily.reduce((sum, day) => day.day <= date ? sum + BigInt(day.revenue) : sum, 0n);
       const annualRevenueVnd = Number(revenueThrough(input.period_end));
       if (!Number.isSafeInteger(annualRevenueVnd)) invalid('annual_revenue_vnd', 'Annual total exceeds the safe integer VND range');
+      const { rows: [priorYear] } = await client.query<{ bracket: string }>(`
+        SELECT c.response->'calculation'->>'bracket_code' AS bracket
+          FROM tax_demo_confirmation c JOIN tax_period p ON p.id=c.period_id AND p.household_id=c.household_id
+          WHERE p.household_id=$1 AND p.end_date=make_date($2,12,31) LIMIT 1`, [principal.household_id, year - 1]);
       const quarterlyLimit = BigInt(policy.bracket_boundaries_vnd[2] - 1);
       const filing = policy.policy_version === CURRENT_BA_DRAFT_VERSION
-        ? filingPeriodsThrough(year, input.period_end, quarterlyLimit, revenueThrough).at(-1) : undefined;
+        ? filingPeriodsThrough(year, input.period_end, quarterlyLimit, revenueThrough, priorYear?.bracket === 'B3').at(-1) : undefined;
       const { rows: [previous] } = await client.query<{ method: string }>(`
         SELECT c.response->'calculation'->>'pit_method' AS method
           FROM tax_demo_confirmation c JOIN tax_period p ON p.id=c.period_id AND p.household_id=c.household_id

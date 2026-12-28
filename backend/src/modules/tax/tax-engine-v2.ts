@@ -32,6 +32,7 @@ export interface TaxEngineV2Input {
   period_expenses: readonly ExpenseEvent[];
   vat_threshold_crossed_before_period?: boolean;
   retain_ratio_for_year?: boolean;
+  retain_income_for_year?: boolean;
   annual_pit_settlement?: boolean;
   prior_year_bracket?: 'B2';
   previously_declared_vat_vnd: number;
@@ -300,6 +301,9 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
   const carryForward = newMap();
   let householdIncomePit = 0n;
   if (pitFormula.method !== 'NONE') {
+    if (input.retain_income_for_year && input.pit_method !== 'INCOME') {
+      throw new Error('Keep the elected income PIT method for two consecutive years');
+    }
     if (input.prior_year_bracket) {
       if (input.pit_method !== 'INCOME') throw new Error('Prior-year annual bracket requires income PIT');
       pitMethod = 'INCOME';

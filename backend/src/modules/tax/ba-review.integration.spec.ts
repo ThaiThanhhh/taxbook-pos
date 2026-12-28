@@ -323,6 +323,42 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
     expect((await call(route(nextQ1.body.id, 'calculate'), 'OWNER', home, method)).status).toBe(422);
   });
 
+  test('2026.3 keeps elected income PIT during the second consecutive year', async () => {
+    const home = 'income-choice-' + randomUUID();
+    await publishCurrent(home);
+    const income = { pit_method: 'INCOME' };
+    const q4 = await quarter(home, 4);
+    const post = (day: string) => app.get(LedgerService).recordSale(home, { sale_id: randomUUID(),
+      entry_date: day, amount_vnd: 1_200_000_000, sector_code: 'SERVICE',
+      payments: [{ method: 'CASH', amount_vnd: 1_200_000_000 }] });
+    await post('2026-12-10');
+    expect((await call(route(q4, 'confirm'), 'OWNER', home, income)).status).toBe(200);
+    const next = await call('/tax/periods', 'OWNER', home, { label: '2027-Q1', start_date: '2027-01-01', end_date: '2027-03-31' });
+    await post('2027-03-10');
+    expect((await call(route(next.body.id, 'calculate'), 'OWNER', home, method)).status).toBe(422);
+    expect(await call(route(next.body.id, 'calculate'), 'OWNER', home, income)).toMatchObject({
+      status: 200, body: { calculation: { pit_method: 'INCOME', pit_due_vnd: 180_000_000 } },
+    });
+  });
+
+  test('2026.3 switches to January monthly filing after a December quarter crosses 50 billion', async () => {
+    const home = 'yearly-cadence-' + randomUUID();
+    await publishCurrent(home);
+    const post = (day: string, amount: number) => app.get(LedgerService).recordSale(home, {
+      sale_id: randomUUID(), entry_date: day, amount_vnd: amount, sector_code: 'GOODS_DISTRIBUTION',
+      payments: [{ method: 'CASH', amount_vnd: amount }],
+    });
+    const income = { pit_method: 'INCOME' };
+    const q4 = await quarter(home, 4);
+    await post('2026-12-12', 50_000_000_001);
+    expect((await call(route(q4, 'confirm'), 'OWNER', home, income)).status).toBe(200);
+    await post('2027-01-12', 8_000_000_000);
+    const january = await call('/tax/periods', 'OWNER', home, { label: '2027-01', start_date: '2027-01-01', end_date: '2027-01-31' });
+    expect(await call(route(january.body.id, 'calculate'), 'OWNER', home, income)).toMatchObject({
+      status: 200, body: { calculation: { vat_period_vnd: 80_000_000 } },
+    });
+  });
+
   test('imports historical declarations once, secures overlap and retains negative tax due', async () => {
     const home = 'history-' + randomUUID();
     const id = await quarter(home, 4);

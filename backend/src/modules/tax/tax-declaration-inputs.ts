@@ -25,9 +25,9 @@ export function filingRange(year: number, period: FilingPeriod, number: number) 
 }
 
 /** The quarter that crosses 50 billion remains quarterly. Later periods in that year are monthly. */
-export function filingPeriodsThrough(year: number, end: string, upperQuarterlyVnd: bigint, revenueThrough: (day: string) => bigint) {
+export function filingPeriodsThrough(year: number, end: string, upperQuarterlyVnd: bigint, revenueThrough: (day: string) => bigint, startsMonthly = false) {
   const periods: Array<ReturnType<typeof filingRange> & { cadence: 'MONTH' | 'QUARTER' }> = [];
-  let monthly = false;
+  let monthly = startsMonthly;
   for (let month = 1; month <= 12;) {
     const cadence = monthly ? 'MONTH' : 'QUARTER';
     const range = filingRange(year, cadence, monthly ? month : Math.ceil(month / 3));
@@ -142,8 +142,25 @@ export async function readDeclarationInputs(client: SqlClient, household: string
   const settlement = wholeYear && revenueThrough(period.end_date) > threshold;
   const upperQuarterly = parameter.brackets.find(bracket => bracket.code === 'B2')?.revenue_max_vnd as number;
   const legacyMonthly = period.start_date.slice(0, 7) === period.end_date.slice(0, 7);
+  // Read the last known method per year. Only a filing ending on December
+  // 31 can establish the prior annual bracket for the next year.
+  const { rows: history } = periodVat ? await client.query<{
+    tax_year: number; end_date: string; bracket: string; method: string;
+  }>(`
+    SELECT DISTINCT ON (EXTRACT(YEAR FROM p.end_date)) EXTRACT(YEAR FROM p.end_date)::int AS tax_year,
+      p.end_date::text, c.response->'calculation'->>'bracket_code' AS bracket,
+      c.response->'calculation'->>'pit_method' AS method
+      FROM tax_demo_confirmation c JOIN tax_period p ON p.id=c.period_id AND p.household_id=c.household_id
+      WHERE p.household_id=$1 AND p.end_date >= make_date($2-2,1,1) AND p.end_date < make_date($2,1,1)
+        AND c.response->'calculation'->>'pit_method' IN ('RATIO','INCOME')
+      ORDER BY EXTRACT(YEAR FROM p.end_date), p.end_date DESC`, [household, year]) : { rows: [] };
+  const priorYear = history.find(item => item.tax_year === year - 1);
+  const priorYearBracket = priorYear?.bracket === 'B2' && priorYear.end_date === `${year - 1}-12-31` ? 'B2' : undefined;
+  const priorChoice = priorYear?.bracket === 'B1' && priorYear.method === 'INCOME';
+  const secondYearOfIncomeChoice = priorChoice && !history.some(item => item.tax_year === year - 2 && item.method === 'INCOME');
+  const startsMonthly = priorYear?.bracket === 'B3' && priorYear.end_date === `${year - 1}-12-31`;
   const schedule = periodVat
-    ? filingPeriodsThrough(year, period.end_date, BigInt(upperQuarterly), revenueThrough)
+    ? filingPeriodsThrough(year, period.end_date, BigInt(upperQuarterly), revenueThrough, startsMonthly)
     : Array.from({ length: legacyMonthly ? 12 : 4 }, (_, index) => filingRange(year, legacyMonthly ? 'MONTH' : 'QUARTER', index + 1));
   const priorSchedule = schedule.filter(range => settlement || range.start_date < period.start_date);
   const crossedBefore = periodVat && priorSchedule.some(range => range.end_date < period.start_date && revenueThrough(range.end_date) > threshold);
@@ -186,13 +203,6 @@ export async function readDeclarationInputs(client: SqlClient, household: string
     }
   }
   if ([...opening.values()].some(value => value < 0)) unavailable('Opening Ledger revenue must be nonnegative by sector');
-  // Carry a proven annual bracket from the last closed filing period of the
-  // previous year. Imported totals have no method or annual-bracket evidence.
-  const { rows: [priorYear] } = periodVat ? await client.query<{ bracket: string }>(`
-    SELECT c.response->'calculation'->>'bracket_code' AS bracket
-      FROM tax_demo_confirmation c JOIN tax_period p ON p.id=c.period_id AND p.household_id=c.household_id
-      WHERE p.household_id=$1 AND p.end_date=make_date($2,12,31) LIMIT 1`, [household, year - 1]) : { rows: [] };
-  const priorYearBracket = priorYear?.bracket === 'B2' ? priorYear.bracket : undefined;
   const expenses = method === 'INCOME' ? await readExpenseInputs(client, household, since, period.end_date, parameter) : null;
   const input: TaxEngineV2Input = { as_of: period.end_date, pit_method: method, ytd_revenue_by_activity: Object.fromEntries(opening),
     ytd_eligible_expense_by_activity: {}, period_revenue_events: current,
@@ -201,6 +211,7 @@ export async function readDeclarationInputs(client: SqlClient, household: string
     ...(settlement ? { annual_pit_settlement: true } : {}),
     ...(periodVat && !wholeYear && priorMethods.has('RATIO') ? { retain_ratio_for_year: true } : {}),
     ...(!wholeYear && priorYearBracket ? { prior_year_bracket: priorYearBracket } : {}),
+    ...(!wholeYear && secondYearOfIncomeChoice ? { retain_income_for_year: true } : {}),
     previously_declared_vat_vnd: vat, previously_declared_pit_vnd: pit,
     unallocated_eligible_expense_ytd_vnd: method === 'INCOME' ? money(historicalExpense + (expenses?.unallocated ?? 0)) : 0 };
   return { input, expense_review: expenses?.review };
