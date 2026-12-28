@@ -13,6 +13,9 @@
 
 Ca đối chiếu cuối năm RENTAL_AGENT cho thuê tài sản với doanh thu 3,2 tỷ và chi phí hợp lệ 600 triệu cho VAT 160 triệu và PIT thu nhập 442 triệu. Đây là ca suy ra từ khung B2 của cấu hình dự thảo. BA cần xác nhận cách giữ/chuyển phương pháp trong năm vượt 3 tỷ, đầu vào lũy kế và đã khai, cách áp với cho thuê tài sản và đại lý bán đúng giá, cùng số kỳ vọng tại thời điểm quyết toán. Chờ bảng Gate 3 và xác nhận BA vòng 2.
 
+- AI #97 `772fe6d` có 467 PASS, 0 FAIL, 0 SKIP với Tesseract eng/vie. Gateway và PostgreSQL xác minh Q4 thiếu trả nguồn rỗng, giữ riêng hai kỳ cùng tiêu đề/ngày đến hạn và từ chối Q0/Q5.
+- Android đã boot emulator, build APK debug x64, cài và khởi chạy bản `0557b2a`. Ứng dụng dừng ở bước Firebase vì thiếu build defines của project test. E2E đăng nhập và các luồng nghiệp vụ vẫn chờ.
+
 ## Kiểm thử BA vòng 2
 
 `ba-review.integration.spec.ts` kiểm TV-17 qua HTTP và PostgreSQL, 409 nêu kỳ còn thiếu, khai lịch sử, số thuế âm, cách ly hộ, role OWNER/ACCOUNTANT, chốt đồng thời, rollback, snapshot stale, PDF/XLSX và chi phí nhập tay/OCR. Bộ Ledger/Tax tiếp tục chạy đủ vector BA và migration rehearsal. Sales regression bao phủ đơn legacy thanh toán CASH/QR/CARD. Xem trạng thái workflow trên HEAD mới nhất của PR #92.
