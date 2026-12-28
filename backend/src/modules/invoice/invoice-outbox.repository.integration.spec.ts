@@ -25,6 +25,8 @@ describeWithDatabase('InvoiceOutbox - PostgreSQL', () => {
   let database: Database;
   let repository: InvoiceOutboxRepository;
   let saleId: string;
+  const queueSchema = 'outbox_test_' + randomUUID().replaceAll('-', '');
+  let isolatedQueueReady = false;
 
   const householdId = 'outbox-integration-test-household';
 
@@ -86,6 +88,25 @@ describeWithDatabase('InvoiceOutbox - PostgreSQL', () => {
       );
     }
 
+    // The worker claims across households. Give this suite a real, isolated
+    // queue so it can run before or after Sales suites that leave pending jobs.
+    await database.transaction(async client => {
+      await client.query(`CREATE SCHEMA ${queueSchema}`);
+      await client.query(`CREATE TABLE ${queueSchema}.invoice_outbox (LIKE public.invoice_outbox INCLUDING ALL)`);
+      await client.query(`ALTER TABLE ${queueSchema}.invoice_outbox
+        ADD FOREIGN KEY (sale_id) REFERENCES public.sales(id) ON DELETE RESTRICT`);
+    });
+    isolatedQueueReady = true;
+    await database.onModuleDestroy();
+
+    url.searchParams.set('options', `-c search_path=${queueSchema},public`);
+    try {
+      process.env.DATABASE_URL = url.toString();
+      database = new Database();
+    } finally {
+      process.env.DATABASE_URL = originalUrl;
+    }
+
     repository = new InvoiceOutboxRepository(database);
   }, 20000);
 
@@ -139,7 +160,15 @@ describeWithDatabase('InvoiceOutbox - PostgreSQL', () => {
   }, 20000);
 
   afterAll(async () => {
-    if (database) {
+    if (!database) return;
+    try {
+      if (isolatedQueueReady) {
+        await database.transaction(async client => {
+          await client.query(`DROP TABLE ${queueSchema}.invoice_outbox`);
+          await client.query(`DROP SCHEMA ${queueSchema}`);
+        });
+      }
+    } finally {
       await database.onModuleDestroy();
     }
   }, 20000);
