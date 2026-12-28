@@ -112,11 +112,18 @@ async function openSession() {
       qty integer NOT NULL, unit_price_vnd bigint NOT NULL,
       line_total_vnd bigint GENERATED ALWAYS AS (qty::bigint * unit_price_vnd) STORED
     )`);
+    await db.query(`CREATE TABLE IF NOT EXISTS payments (
+      id text PRIMARY KEY, sale_id text NOT NULL REFERENCES sales(id),
+      method text NOT NULL, amount_vnd bigint NOT NULL
+    )`);
     const reportProductId = 'demo-report-product';
     const reportSaleId = 'demo-report-sale';
     await db.query("INSERT INTO products(id,household_id,name,unit,price_vnd,sector_code) VALUES ($1,$2,'Sản phẩm demo','cái',50000,'GOODS_DISTRIBUTION')", [reportProductId,A]);
     await db.query("INSERT INTO sales(id,household_id,client_op_id,device_id,local_seq,total_vnd,discount_vnd,status,client_created_at) VALUES ($1,$2,$3,$4,1,150000,0,'SYNCED','2026-10-30T03:00:00Z')", [reportSaleId,A,'demo-report-op','demo-report-device']);
     await db.query("INSERT INTO sale_items(id,sale_id,line_no,product_id,qty,unit_price_vnd) VALUES ($1,$2,1,$3,3,50000)", ['demo-report-item',reportSaleId,reportProductId]);
+
+    await db.query("INSERT INTO payments(id,sale_id,method,amount_vnd) VALUES ($1,$2,'QR_TRANSFER',150000)",
+      ['demo-report-payment', reportSaleId]);
 
     function authorization(household, role) {
       return 'Bearer ' + sign({ household_id: household, role }, secret,
