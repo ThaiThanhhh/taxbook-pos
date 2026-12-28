@@ -1,45 +1,200 @@
-import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
-import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
 import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
 import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
 import 'package:dt13_pos/features/tax/presentation/tax_return_draft_screen.dart';
+import 'package:dt13_pos/features/tax/presentation/tax_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-void main() {
-  testWidgets('draft screen explains official confirmation is unavailable', (
-    tester,
-  ) async {
-    final period = TaxPeriodResult(
-      id: 'period-q4',
-      label: '2026-Q4',
-      startDate: '2026-10-01',
-      endDate: '2026-12-31',
-      status: 'DRAFT',
-      revenueVnd: 1000000,
-    );
-    final expensePage = LedgerPage(items: const [], nextCursor: null);
+class _FakeSandboxTaxRepo implements TaxPeriodRepository {
+  _FakeSandboxTaxRepo({required this.periods, this.failConfirmAttempts = 0});
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          remoteTaxPeriodsProvider.overrideWith((ref) async => [period]),
-          ledgerPageProvider(
-            from: DateTime(2026, 10, 1),
-            to: DateTime(2026, 12, 31),
-            book: 'EXPENSE',
-          ).overrideWith((ref) async => expensePage),
-        ],
-        child: const MaterialApp(home: TaxReturnDraftScreen()),
+  List<TaxPeriodResult> periods;
+  int failConfirmAttempts;
+  final List<String?> confirmKeys = [];
+  final List<SandboxPitMethod?> draftPitMethods = [];
+  int calculateCalls = 0;
+
+  @override
+  Future<List<TaxPeriodResult>> listTaxPeriods() async => periods;
+
+  @override
+  Future<TaxDemoCalculationResult> calculateDemoPeriod({
+    required String periodId,
+    required SandboxPitMethod pitMethod,
+    String? idempotencyKey,
+  }) async {
+    calculateCalls++;
+    return TaxDemoCalculationResult(
+      periodId: periodId,
+      status: 'DRAFT_PREVIEW',
+      official: false,
+      sourceRevision: '12',
+      calculation: TaxDraftCalculation(
+        parameterVersion: '2026.3-draft',
+        status: 'DRAFT_UNVERIFIED',
+        official: false,
+        bracketCode: 'B1',
+        pitMethod: pitMethod.name,
+        revenueYtdVnd: 1500000000,
+        eligibleExpenseYtdVnd: 0,
+        pitYtdVnd: 2500000,
+        previouslyDeclaredVatVnd: 0,
+        previouslyDeclaredPitVnd: 0,
+        vatDueVnd: 51000000,
+        pitDueVnd: 2500000,
       ),
     );
-    await tester.pumpAndSettle();
+  }
 
-    expect(
-      find.text('Chốt kỳ chính thức đang tắt vì quy tắc thuế chưa được BA phê duyệt. Kỳ này chỉ được xem ở chế độ bản nháp.'),
-      findsOneWidget,
+  @override
+  Future<TaxDemoCalculationResult> confirmDemoPeriod({
+    required String periodId,
+    required SandboxPitMethod pitMethod,
+    String? sourceRevision,
+    bool acceptExcludedExpenses = false,
+    String? idempotencyKey,
+  }) async {
+    confirmKeys.add(idempotencyKey);
+    if (failConfirmAttempts > 0) {
+      failConfirmAttempts--;
+      throw const TaxPeriodRepositoryException(
+        'Không có kết nối mạng; chưa thể chốt kỳ thuế.',
+        isNetworkError: true,
+      );
+    }
+    periods = [
+      for (final p in periods)
+        if (p.id == periodId)
+          TaxPeriodResult(
+            id: p.id,
+            label: p.label,
+            startDate: p.startDate,
+            endDate: p.endDate,
+            status: 'DRAFT',
+            confirmationStatus: 'DEMO_CONFIRMED',
+            confirmedAt: '2026-12-29T00:30:00Z',
+            revenueVnd: p.revenueVnd,
+            ytdRevenueVnd: 1500000000,
+            vatVnd: 51000000,
+            pitVnd: 2500000,
+            pitMethod: pitMethod.name,
+          )
+        else
+          p,
+    ];
+    return TaxDemoCalculationResult.fromConfirmedPeriod(
+      periods.firstWhere((p) => p.id == periodId),
     );
-    expect(find.text('Chốt kỳ thuế'), findsNothing);
-  });
+  }
+
+  @override
+  Future<bool> checkReturnDraftAvailable(
+    String periodId, {
+    SandboxPitMethod? pitMethod,
+  }) async {
+    draftPitMethods.add(pitMethod);
+    return true;
+  }
+}
+
+void main() {
+  const q3Confirmed = TaxPeriodResult(
+    id: 'period-q3',
+    label: '2026-Q3',
+    startDate: '2026-07-01',
+    endDate: '2026-09-30',
+    status: 'DRAFT',
+    confirmationStatus: 'DEMO_CONFIRMED',
+    confirmedAt: '2026-10-01T08:00:00Z',
+    revenueVnd: 900000000,
+    ytdRevenueVnd: 900000000,
+    vatVnd: 0,
+    pitVnd: 0,
+    pitMethod: 'NONE',
+  );
+  const q4Draft = TaxPeriodResult(
+    id: 'period-q4',
+    label: '2026-Q4',
+    startDate: '2026-10-01',
+    endDate: '2026-12-31',
+    status: 'DRAFT',
+    revenueVnd: 1500000000,
+  );
+
+  testWidgets(
+    'chọn kỳ lịch sử đã chốt demo, kiểm tra PDF kèm pit_method và chốt kỳ demo giữ nguyên Idempotency-Key khi retry',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = _FakeSandboxTaxRepo(
+        periods: [q3Confirmed, q4Draft],
+        failConfirmAttempts: 1,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [taxPeriodRepositoryProvider.overrideWithValue(repo)],
+          child: const MaterialApp(home: TaxReturnDraftScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Nhãn bắt buộc luôn hiển thị.
+      expect(find.text(kTaxDemoDisclaimer), findsOneWidget);
+      expect(find.text('2026-Q3 ✓'), findsOneWidget);
+      expect(find.text('2026-Q4'), findsOneWidget);
+      expect(find.text('51.000.000 ₫'), findsOneWidget);
+      expect(find.text('2.500.000 ₫'), findsOneWidget);
+
+      // Xem kỳ lịch sử đã chốt demo không gọi thêm /calculate.
+      final calcBeforeSwitch = repo.calculateCalls;
+      await tester.tap(find.text('2026-Q3 ✓'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đã chốt (demo)'), findsOneWidget);
+      expect(find.text('Chốt kỳ bản demo'), findsNothing);
+      expect(repo.calculateCalls, calcBeforeSwitch);
+
+      // Quay lại kỳ 2026-Q4 kiểm tra tờ khai PDF và chốt kỳ demo (retry sau lỗi mạng).
+      await tester.tap(find.text('2026-Q4'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Kiểm tra tờ khai PDF'));
+      await tester.tap(find.text('Kiểm tra tờ khai PDF'));
+      await tester.pumpAndSettle();
+      expect(repo.draftPitMethods.single, SandboxPitMethod.RATIO);
+
+      ScaffoldMessenger.of(
+        tester.element(find.byType(Scaffold)),
+      ).hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Chốt kỳ bản demo'));
+      await tester.tap(find.text('Chốt kỳ bản demo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Chốt kỳ demo'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Không có kết nối mạng; chưa thể chốt kỳ thuế.'),
+        findsOneWidget,
+      );
+
+      ScaffoldMessenger.of(
+        tester.element(find.byType(Scaffold)),
+      ).hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Chốt kỳ bản demo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Chốt kỳ demo'));
+      await tester.pumpAndSettle();
+
+      expect(repo.confirmKeys, hasLength(2));
+      expect(repo.confirmKeys[0], isNotNull);
+      expect(repo.confirmKeys[1], repo.confirmKeys[0]);
+      expect(find.text('Đã chốt (demo)'), findsOneWidget);
+    },
+  );
 }

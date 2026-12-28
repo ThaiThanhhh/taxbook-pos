@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
@@ -8,6 +10,7 @@ import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
+import 'package:dt13_pos/core/widgets/primary_button.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_profile.dart';
 import 'package:dt13_pos/features/tax/data/tax_params_repository.dart';
@@ -19,48 +22,207 @@ import 'package:dt13_pos/features/tax/presentation/providers/tax_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:uuid/uuid.dart';
+
+const String kTaxDemoDisclaimer =
+    'Tạm tính, chưa xác minh — không dùng để nộp thuế.';
 
 enum _TaxPeriod {
-  quarter1('Quý 1', 1, 3),
-  quarter2('Quý 2', 4, 6),
-  quarter3('Quý 3', 7, 9),
-  quarter4('Quý 4', 10, 12),
-  year('Cả năm 2026', 1, 12);
+  quarter1('Quý 1', '2026-Q1', 1, 3),
+  quarter2('Quý 2', '2026-Q2', 4, 6),
+  quarter3('Quý 3', '2026-Q3', 7, 9),
+  quarter4('Quý 4', '2026-Q4', 10, 12),
+  year('Cả năm 2026', '2026', 1, 12);
 
-  const _TaxPeriod(this.label, this.startMonth, this.endMonth);
+  const _TaxPeriod(this.label, this.apiLabel, this.startMonth, this.endMonth);
 
   final String label;
+  final String apiLabel;
   final int startMonth;
   final int endMonth;
 
   DateTime get from => DateTime(2026, startMonth, 1);
   DateTime get to => DateTime(2026, endMonth + 1, 0);
+
+  static _TaxPeriod defaultQuarterFor(DateTime date) {
+    final quarter = ((date.month - 1) ~/ 3) + 1;
+    return switch (quarter) {
+      1 => _TaxPeriod.quarter1,
+      2 => _TaxPeriod.quarter2,
+      3 => _TaxPeriod.quarter3,
+      _ => _TaxPeriod.quarter4,
+    };
+  }
+
+  static _TaxPeriod? tryFromApiLabel(String label) {
+    final normalized = label.trim().toUpperCase();
+    for (final item in _TaxPeriod.values) {
+      if (item.apiLabel.toUpperCase() == normalized) return item;
+    }
+    if (normalized.endsWith('Q1')) return _TaxPeriod.quarter1;
+    if (normalized.endsWith('Q2')) return _TaxPeriod.quarter2;
+    if (normalized.endsWith('Q3')) return _TaxPeriod.quarter3;
+    if (normalized.endsWith('Q4')) return _TaxPeriod.quarter4;
+    return null;
+  }
 }
 
 class TaxScreen extends ConsumerStatefulWidget {
-  const TaxScreen({super.key, this.showBottomNav = true});
+  const TaxScreen({super.key, this.showBottomNav = true, this.initialDate});
 
   final bool showBottomNav;
+  final DateTime? initialDate;
 
   @override
   ConsumerState<TaxScreen> createState() => _TaxScreenState();
 }
 
 class _TaxScreenState extends ConsumerState<TaxScreen> {
-  _TaxPeriod _selectedPeriod = _TaxPeriod.year;
+  static const Uuid _uuid = Uuid();
+
+  late _TaxPeriod _selectedPeriod;
+  SandboxPitMethod _selectedMethod = SandboxPitMethod.RATIO;
+  bool _didInitMethodFromProfile = false;
+  bool _isConfirming = false;
+  final Map<String, String> _pendingConfirmKeys = {};
 
   @override
-  Widget build(BuildContext context) {
-    final profile = ref.watch(businessProfileNotifierProvider).value;
+  void initState() {
+    super.initState();
+    // Mặc định xem theo QUÝ (hộ đến 50 tỷ) để tránh lỗi 422 khi gọi cả năm với RATIO.
+    _selectedPeriod = _TaxPeriod.defaultQuarterFor(
+      widget.initialDate ?? DateTime.now(),
+    );
+  }
+
+  void _syncMethodFromProfile(BusinessProfile? profile) {
+    if (_didInitMethodFromProfile || profile == null) return;
+    _didInitMethodFromProfile = true;
+    if (profile.taxMethod == 'PROFIT_BASED') {
+      _selectedMethod = SandboxPitMethod.INCOME;
+    }
+  }
+
+  void _refreshServerTax() {
     final remotePeriodQuery = (
       from: _selectedPeriod.from,
       to: _selectedPeriod.to,
     );
+    final demoQuery = (
+      from: _selectedPeriod.from,
+      to: _selectedPeriod.to,
+      pitMethod: _selectedMethod,
+    );
+    ref.invalidate(remoteTaxPeriodsProvider);
+    ref.invalidate(remoteTaxPeriodProvider(remotePeriodQuery));
+    ref.invalidate(demoTaxCalculationProvider(demoQuery));
+  }
+
+  Future<void> _confirmDemoPeriod(
+    TaxPeriodResult period,
+    TaxDemoCalculationResult demoResult, {
+    bool acceptExcludedExpenses = false,
+  }) async {
+    if (_isConfirming || period.isClosedForDemo) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          acceptExcludedExpenses
+              ? 'Chấp nhận loại trừ chi phí & Chốt kỳ demo'
+              : 'Chốt kỳ bản demo (${period.label})',
+        ),
+        content: Text(
+          acceptExcludedExpenses
+              ? 'Một số khoản chi phí đang thiếu chứng từ sẽ bị loại khỏi chi phí được trừ. '
+                    'Bạn muốn chốt kỳ bản demo với số liệu hiện tại? ($kTaxDemoDisclaimer)'
+              : 'Chốt kỳ bản demo sẽ khóa số liệu kỳ ${period.label} để tính tiếp các quý sau. '
+                    '$kTaxDemoDisclaimer',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Chốt kỳ demo'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final keyFingerprint =
+        '${period.id}|${_selectedMethod.name}|$acceptExcludedExpenses';
+    final idempotencyKey = _pendingConfirmKeys.putIfAbsent(
+      keyFingerprint,
+      _uuid.v4,
+    );
+
+    setState(() => _isConfirming = true);
+    try {
+      await ref
+          .read(taxPeriodRepositoryProvider)
+          .confirmDemoPeriod(
+            periodId: period.id,
+            pitMethod: _selectedMethod,
+            sourceRevision: demoResult.sourceRevision,
+            acceptExcludedExpenses: acceptExcludedExpenses,
+            idempotencyKey: idempotencyKey,
+          );
+      _pendingConfirmKeys.remove(keyFingerprint);
+      if (!mounted) return;
+      _refreshServerTax();
+      _showSnack('Đã chốt kỳ bản demo ${period.label}.');
+    } on TaxPeriodRepositoryException catch (error) {
+      if (!mounted) return;
+      if (error.isExpenseReviewRequired && !acceptExcludedExpenses) {
+        setState(() => _isConfirming = false);
+        await _confirmDemoPeriod(
+          period,
+          demoResult,
+          acceptExcludedExpenses: true,
+        );
+        return;
+      }
+      _showSnack(error.message);
+    } catch (error) {
+      if (!mounted) return;
+      _showSnack('Không thể chốt kỳ bản demo: $error');
+    } finally {
+      if (mounted) setState(() => _isConfirming = false);
+    }
+  }
+
+  void _showSnack(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = ref.watch(businessProfileNotifierProvider).value;
+    _syncMethodFromProfile(profile);
+
+    final remotePeriodQuery = (
+      from: _selectedPeriod.from,
+      to: _selectedPeriod.to,
+    );
+    final demoQuery = (
+      from: _selectedPeriod.from,
+      to: _selectedPeriod.to,
+      pitMethod: _selectedMethod,
+    );
+
     final remotePeriodAsync = ref.watch(
       remoteTaxPeriodProvider(remotePeriodQuery),
     );
+    final demoCalcAsync = ref.watch(demoTaxCalculationProvider(demoQuery));
     final paramsAsync = ref.watch(taxParamsProvider);
-    final calculations = {
+    final offlineCalculations = {
       for (final sector in TaxSector.values)
         sector: ref.watch(
           taxProvider((
@@ -74,6 +236,11 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(),
+        titleSpacing: 4,
+        titleTextStyle: AppTypography.titleSmall.copyWith(
+          fontSize: 19,
+          color: AppColors.onPrimary,
+        ),
         title: const Text('Thuế tạm tính'),
       ),
       bottomNavigationBar: widget.showBottomNav
@@ -87,8 +254,8 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.padding,
                 AppSpacing.padding,
-                0,
                 AppSpacing.padding,
+                8,
               ),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -105,6 +272,34 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
                 ),
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.padding,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SegmentedButton<SandboxPitMethod>(
+                      segments: const [
+                        ButtonSegment(
+                          value: SandboxPitMethod.RATIO,
+                          label: Text('Tỷ lệ (RATIO)'),
+                        ),
+                        ButtonSegment(
+                          value: SandboxPitMethod.INCOME,
+                          label: Text('Thu nhập (INCOME)'),
+                        ),
+                      ],
+                      selected: {_selectedMethod},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (selection) {
+                        setState(() => _selectedMethod = selection.first);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
             Align(
               alignment: Alignment.centerLeft,
               child: Padding(
@@ -119,19 +314,12 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
               ),
             ),
             Expanded(
-              child: _buildPeriodContent(
-                calculations,
-                profile,
-                paramsAsync.value ?? TaxParams.offlineFallback,
-                remotePeriodAsync.value,
-                remotePeriodAsync.error,
-                remotePeriodAsync.isLoading,
-                () {
-                  ref.invalidate(remoteTaxPeriodsProvider);
-                  ref.invalidate(
-                    remoteTaxPeriodProvider(remotePeriodQuery),
-                  );
-                },
+              child: _buildBody(
+                profile: profile,
+                params: paramsAsync.value ?? TaxParams.offlineFallback,
+                remotePeriodAsync: remotePeriodAsync,
+                demoCalcAsync: demoCalcAsync,
+                offlineCalculations: offlineCalculations,
               ),
             ),
           ],
@@ -140,20 +328,259 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
     );
   }
 
-  Widget _buildPeriodContent(
-    Map<TaxSector, AsyncValue<TaxCalculation>> calculations,
-    BusinessProfile? profile,
-    TaxParams params,
-    TaxPeriodResult? remotePeriod,
-    Object? remotePeriodError,
-    bool isRemoteRefreshing,
-    VoidCallback onRefreshRemotePeriod,
-  ) {
+  Widget _buildBody({
+    required BusinessProfile? profile,
+    required TaxParams params,
+    required AsyncValue<TaxPeriodResult?> remotePeriodAsync,
+    required AsyncValue<TaxDemoCalculationResult?> demoCalcAsync,
+    required Map<TaxSector, AsyncValue<TaxCalculation>> offlineCalculations,
+  }) {
+    final remotePeriod = remotePeriodAsync.value;
+    final demoResult = demoCalcAsync.value;
+
+    // 1. Có số liệu chính xác từ Backend sandbox (#92) -> ưu tiên hiển thị 100% số từ máy chủ.
+    if (demoResult != null) {
+      return _buildServerDemoBody(
+        profile: profile,
+        params: params,
+        period: remotePeriod,
+        demoResult: demoResult,
+        isRefreshing: demoCalcAsync.isLoading || remotePeriodAsync.isLoading,
+      );
+    }
+
+    // 2. Đang tải số từ máy chủ (khi kỳ máy chủ có tồn tại hoặc chưa load xong danh sách kỳ).
+    if (remotePeriodAsync.isLoading ||
+        (remotePeriod != null && demoCalcAsync.isLoading)) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    // 3. Backend trả lỗi nghiệp vụ cụ thể (409 TAX_INPUT_UNAVAILABLE, 422, 403...) -> hiển thị rõ ràng!
+    if (demoCalcAsync.hasError) {
+      final error = demoCalcAsync.error;
+      if (error is TaxPeriodRepositoryException && !error.isNetworkError) {
+        return _buildServerBusinessErrorBody(
+          profile: profile,
+          params: params,
+          period: remotePeriod,
+          error: error,
+        );
+      }
+    }
+
+    // 4. Fallback ngoại tuyến khi không gọi được máy chủ hoặc chưa có kỳ trên máy chủ.
+    return _buildOfflineFallbackBody(
+      profile: profile,
+      params: params,
+      serverError: remotePeriodAsync.error ?? demoCalcAsync.error,
+      calculations: offlineCalculations,
+    );
+  }
+
+  Widget _buildServerDemoBody({
+    required BusinessProfile? profile,
+    required TaxParams params,
+    required TaxPeriodResult? period,
+    required TaxDemoCalculationResult demoResult,
+    required bool isRefreshing,
+  }) {
+    final calc = demoResult.calculation;
+    final review = demoResult.expenseReview;
+    final versionLabel = calc.parameterVersion.isNotEmpty
+        ? calc.parameterVersion
+        : params.version;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.padding,
+        0,
+        AppSpacing.padding,
+        AppSpacing.padding,
+      ),
+      children: [
+        _LegalStatusBar(
+          versionLabel: versionLabel,
+          isServerSynced: true,
+          isOfflineFallback: false,
+        ),
+        const SizedBox(height: 12),
+        const _DemoDisclaimerBanner(),
+        if (profile != null) ...[
+          const SizedBox(height: 12),
+          _BusinessProfileBanner(profile: profile),
+        ],
+        const SizedBox(height: AppSpacing.padding),
+        _ServerDemoResultCard(
+          periodLabel: period?.label ?? _selectedPeriod.label,
+          period: period,
+          demoResult: demoResult,
+          selectedMethod: _selectedMethod,
+          isRefreshing: isRefreshing,
+          isConfirming: _isConfirming,
+          onRefresh: _refreshServerTax,
+          onConfirm: period != null && !period.isClosedForDemo
+              ? () => unawaited(_confirmDemoPeriod(period, demoResult))
+              : null,
+        ),
+        const SizedBox(height: AppSpacing.padding),
+        _ThresholdProgressCard(
+          totalRevenue: calc.revenueYtdVnd,
+          totalExpense: calc.eligibleExpenseYtdVnd,
+          params: params,
+          revenueLabel: 'Doanh thu lũy kế năm (YTD)',
+          expenseLabel: 'Chi phí hợp lệ lũy kế',
+          bracketCode: calc.bracketCode,
+        ),
+        if (review != null && review.hasIssues) ...[
+          const SizedBox(height: AppSpacing.padding),
+          _ExpenseReviewCard(review: review),
+        ],
+        if (calc.activityLines.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.padding),
+          const Text(
+            'Chi tiết theo nhóm ngành (từ máy chủ)',
+            style: AppTypography.titleSmall,
+          ),
+          const SizedBox(height: 12),
+          for (final line in calc.activityLines) ...[
+            _ServerSectorLineCard(line: line),
+            const SizedBox(height: 12),
+          ],
+        ],
+        Text(
+          'Số liệu tính từ dữ liệu sổ đã ghi nhận trên máy chủ. $kTaxDemoDisclaimer',
+          style: AppTypography.bodySmall.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildServerBusinessErrorBody({
+    required BusinessProfile? profile,
+    required TaxParams params,
+    required TaxPeriodResult? period,
+    required TaxPeriodRepositoryException error,
+  }) {
+    final missingLabels = error.missingPeriodLabels;
+    final firstMissing = missingLabels.isNotEmpty ? missingLabels.first : null;
+    final targetQuarter = firstMissing != null
+        ? _TaxPeriod.tryFromApiLabel(firstMissing)
+        : null;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.padding,
+        0,
+        AppSpacing.padding,
+        AppSpacing.padding,
+      ),
+      children: [
+        _LegalStatusBar(
+          versionLabel: params.version,
+          isServerSynced: true,
+          isOfflineFallback: false,
+        ),
+        const SizedBox(height: 12),
+        const _DemoDisclaimerBanner(),
+        const SizedBox(height: AppSpacing.padding),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.warning_amber_rounded,
+                    color: AppColors.warning,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      error.isTaxInputUnavailable
+                          ? 'Cần chốt kỳ trước để tính kỳ ${period?.label ?? _selectedPeriod.label}'
+                          : 'Chưa thể tính thuế cho kỳ ${period?.label ?? _selectedPeriod.label}',
+                      style: AppTypography.titleSmall.copyWith(
+                        color: AppColors.error,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(error.message, style: AppTypography.bodyMedium),
+              if (error.isTaxInputUnavailable && missingLabels.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Kỳ chưa chốt: ${missingLabels.join(', ')}',
+                  style: AppTypography.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+              if (error.statusCode == 422 &&
+                  _selectedPeriod == _TaxPeriod.year &&
+                  _selectedMethod == SandboxPitMethod.RATIO) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Hộ vượt mốc 1 tỷ cần xem thuế theo từng quý hoặc chọn phương pháp Thu nhập (INCOME) khi quyết toán năm.',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (targetQuarter != null)
+                    FilledButton.icon(
+                      onPressed: () =>
+                          setState(() => _selectedPeriod = targetQuarter),
+                      icon: const Icon(Icons.arrow_forward),
+                      label: Text('Chuyển sang kỳ $firstMissing'),
+                    ),
+                  if (error.statusCode == 422 &&
+                      _selectedMethod == SandboxPitMethod.RATIO)
+                    OutlinedButton(
+                      onPressed: () => setState(
+                        () => _selectedMethod = SandboxPitMethod.INCOME,
+                      ),
+                      child: const Text('Đổi sang Thu nhập (INCOME)'),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: _refreshServerTax,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Thử lại'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (profile != null) ...[
+          const SizedBox(height: 12),
+          _BusinessProfileBanner(profile: profile),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildOfflineFallbackBody({
+    required BusinessProfile? profile,
+    required TaxParams params,
+    required Object? serverError,
+    required Map<TaxSector, AsyncValue<TaxCalculation>> calculations,
+  }) {
     if (calculations.values.any((value) => value.hasError)) {
       final error = calculations.values.firstWhere((value) => value.hasError);
       return ErrorState(
         message: error.error.toString(),
         onRetry: () {
+          _refreshServerTax();
           ref.invalidate(taxParamsProvider);
           for (final sector in TaxSector.values) {
             ref.invalidate(
@@ -176,11 +603,10 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
       for (final entry in calculations.entries)
         entry.key: entry.value.requireValue,
     };
-    if (remotePeriod == null &&
-        data.values.every(
-          (calculation) =>
-              calculation.annualRevenue == 0 && calculation.totalExpense == 0,
-        )) {
+    if (data.values.every(
+      (calculation) =>
+          calculation.annualRevenue == 0 && calculation.totalExpense == 0,
+    )) {
       return const EmptyState(
         title: 'Chưa có dữ liệu thuế',
         message: 'Chưa có doanh thu hoặc chi phí trong kỳ đã chọn.',
@@ -195,32 +621,13 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
       0,
       (total, calculation) => total + calculation.totalExpense,
     );
-    final revenueRatioTax = _sumOptional(
-      data.values.map((calculation) => calculation.tncnCach1),
-    );
-    final totalGtgt = data.values.fold<int>(
-      0,
-      (total, calculation) => total + calculation.gtgt,
-    );
-    final totalProfitTax = data.values.fold<int>(
-      0,
-      (total, calculation) => total + calculation.tncnLoiNhuan,
-    );
-
-    final orderedSectors = [
-      if (profile != null) profile.primarySector,
+    final activeSectors = [
       for (final sector in TaxSector.values)
-        if (profile == null || sector != profile.primarySector) sector,
+        if (data[sector]!.annualRevenue > 0 ||
+            data[sector]!.totalExpense > 0 ||
+            profile?.primarySector == sector)
+          sector,
     ];
-    final activeSectors = orderedSectors.where((sector) {
-      final calc = data[sector]!;
-      return calc.annualRevenue > 0 ||
-          calc.totalExpense > 0 ||
-          profile?.primarySector == sector;
-    }).toList();
-    final inactiveSectors = orderedSectors
-        .where((sector) => !activeSectors.contains(sector))
-        .toList();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -230,56 +637,52 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
         AppSpacing.padding,
       ),
       children: [
-        _LegalStatusBar(params: params, remotePeriod: remotePeriod),
-        if (remotePeriodError != null) ...[
+        _LegalStatusBar(
+          versionLabel: params.version,
+          isServerSynced: false,
+          isOfflineFallback: true,
+        ),
+        const SizedBox(height: 12),
+        const _DemoDisclaimerBanner(),
+        if (serverError != null) ...[
           const SizedBox(height: 12),
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Không tải được kỳ thuế từ máy chủ. Số liệu bên dưới vẫn là bản nháp tính trên thiết bị.',
+                  'Chưa kết nối được máy chủ tính thuế. Số liệu bên dưới chỉ là thống kê sổ thu chi trên thiết bị; cần kết nối máy chủ để tính chính xác lũy kế nhiều ngành.',
                 ),
+                const SizedBox(height: 4),
                 TextButton.icon(
-                  onPressed: onRefreshRemotePeriod,
+                  onPressed: _refreshServerTax,
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Thử tải lại kỳ thuế'),
+                  label: const Text('Thử tải lại từ máy chủ'),
                 ),
               ],
             ),
           ),
         ],
-        if (remotePeriod != null) ...[
-          const SizedBox(height: AppSpacing.padding),
-          _ServerTaxPeriodCard(
-            period: remotePeriod,
-            isRefreshing: isRemoteRefreshing,
-            onRefresh: onRefreshRemotePeriod,
-          ),
-        ],
-        const SizedBox(height: 12),
         if (profile != null) ...[
+          const SizedBox(height: 12),
           _BusinessProfileBanner(profile: profile),
-          const SizedBox(height: AppSpacing.padding),
         ],
+        const SizedBox(height: AppSpacing.padding),
         _ThresholdProgressCard(
           totalRevenue: totalRevenue,
           totalExpense: totalExpense,
           params: params,
+          revenueLabel: 'Tổng doanh thu kỳ (ngoại tuyến)',
+          expenseLabel: 'Tổng chi phí kỳ (ngoại tuyến)',
         ),
         const SizedBox(height: AppSpacing.padding),
-        _OverviewCard(
-          totalRevenue: totalRevenue,
-          gtgt: totalGtgt,
-          tncnCach1: revenueRatioTax,
-          tncnLoiNhuan: totalProfitTax,
-          params: params,
+        const Text(
+          'Phát sinh theo ngành nghề',
+          style: AppTypography.titleSmall,
         ),
-        const SizedBox(height: AppSpacing.padding),
-        const Text('Chi tiết theo ngành nghề', style: AppTypography.titleSmall),
         const SizedBox(height: 12),
         for (final sector in activeSectors) ...[
-          _SectorCard(
+          _OfflineSectorCard(
             sector: sector,
             rate: params.rateFor(sector),
             calculation: data[sector]!,
@@ -287,49 +690,21 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
           ),
           const SizedBox(height: 12),
         ],
-        if (inactiveSectors.isNotEmpty) ...[
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: ExpansionTile(
-              title: Text(
-                'Nhóm ngành khác chưa phát sinh (${inactiveSectors.length})',
-                style: AppTypography.bodyMedium.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              children: [
-                for (final sector in inactiveSectors)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: _SectorCard(
-                      sector: sector,
-                      rate: params.rateFor(sector),
-                      calculation: data[sector]!,
-                      isPrimary: false,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        Text(
-          'Số liệu ước tính dựa trên dữ liệu sổ thu chi đã ghi nhận.',
-          style: AppTypography.bodySmall.copyWith(
-            color: AppColors.textSecondary,
-          ),
-        ),
       ],
     );
   }
 }
 
 class _LegalStatusBar extends StatelessWidget {
-  const _LegalStatusBar({required this.params, required this.remotePeriod});
+  const _LegalStatusBar({
+    required this.versionLabel,
+    required this.isServerSynced,
+    required this.isOfflineFallback,
+  });
 
-  final TaxParams params;
-  final TaxPeriodResult? remotePeriod;
+  final String versionLabel;
+  final bool isServerSynced;
+  final bool isOfflineFallback;
 
   @override
   Widget build(BuildContext context) {
@@ -337,21 +712,20 @@ class _LegalStatusBar extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        if (params.isDraftUnverified)
-          const _StatusPill(
-            icon: Icons.info_outline,
-            label: 'Tạm tính, chưa xác minh',
-            backgroundColor: AppColors.warningContainer,
-            foregroundColor: AppColors.warning,
-          ),
-        if (remotePeriod != null)
+        const _StatusPill(
+          icon: Icons.info_outline,
+          label: 'Tạm tính, chưa xác minh',
+          backgroundColor: AppColors.warningContainer,
+          foregroundColor: AppColors.warning,
+        ),
+        if (isServerSynced)
           _StatusPill(
             icon: Icons.cloud_done_outlined,
             label: 'Đồng bộ từ máy chủ',
             backgroundColor: AppColors.success.withValues(alpha: 0.12),
             foregroundColor: AppColors.success,
           ),
-        if (remotePeriod == null || params.isOfflineFallback)
+        if (isOfflineFallback)
           const _StatusPill(
             icon: Icons.cloud_off_outlined,
             label: 'Ước tính offline',
@@ -360,7 +734,7 @@ class _LegalStatusBar extends StatelessWidget {
           ),
         _StatusPill(
           icon: Icons.tune_outlined,
-          label: 'Tham số ${params.version}',
+          label: 'Tham số $versionLabel',
           backgroundColor: AppColors.primaryContainer,
           foregroundColor: AppColors.primary,
         ),
@@ -369,74 +743,288 @@ class _LegalStatusBar extends StatelessWidget {
   }
 }
 
-class _ServerTaxPeriodCard extends StatelessWidget {
-  const _ServerTaxPeriodCard({
-    required this.period,
-    required this.isRefreshing,
-    required this.onRefresh,
-  });
-
-  final TaxPeriodResult period;
-  final bool isRefreshing;
-  final VoidCallback onRefresh;
+class _DemoDisclaimerBanner extends StatelessWidget {
+  const _DemoDisclaimerBanner();
 
   @override
   Widget build(BuildContext context) {
-    final methodLabel = switch (period.method) {
-      PitMethodApi.PROFIT_15 => 'Theo lợi nhuận 15%',
-      PitMethodApi.RATIO_REVENUE => 'Tỷ lệ phần vượt',
-      null => null,
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.warningContainer,
+        borderRadius: BorderRadius.circular(AppSpacing.radius),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.warning_amber_rounded,
+            color: AppColors.warning,
+            size: 20,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              kTaxDemoDisclaimer,
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ServerDemoResultCard extends StatelessWidget {
+  const _ServerDemoResultCard({
+    required this.periodLabel,
+    required this.period,
+    required this.demoResult,
+    required this.selectedMethod,
+    required this.isRefreshing,
+    required this.isConfirming,
+    required this.onRefresh,
+    required this.onConfirm,
+  });
+
+  final String periodLabel;
+  final TaxPeriodResult? period;
+  final TaxDemoCalculationResult demoResult;
+  final SandboxPitMethod selectedMethod;
+  final bool isRefreshing;
+  final bool isConfirming;
+  final VoidCallback onRefresh;
+  final VoidCallback? onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final calc = demoResult.calculation;
+    final isClosed =
+        demoResult.isDemoConfirmed || (period?.isClosedForDemo ?? false);
+    final methodLabel = switch (calc.pitMethod) {
+      'INCOME' => SandboxPitMethod.INCOME.label,
+      'RATIO' => SandboxPitMethod.RATIO.label,
+      'NONE' => 'Miễn thuế (dưới ngưỡng 1 tỷ)',
+      _ => selectedMethod.label,
     };
 
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Kỳ thuế trên máy chủ (${period.label})',
-            style: AppTypography.titleSmall,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Thuế phải nộp kỳ $periodLabel',
+                  style: AppTypography.titleSmall,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: isClosed
+                      ? AppColors.success.withValues(alpha: 0.12)
+                      : AppColors.primaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  isClosed ? 'Đã chốt (demo)' : 'Bản nháp',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: isClosed ? AppColors.success : AppColors.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: period.isLocked
-                  ? AppColors.success.withValues(alpha: 0.12)
-                  : AppColors.background,
-              borderRadius: BorderRadius.circular(20),
+          const SizedBox(height: 6),
+          Text(
+            'Phương pháp: $methodLabel • Khung ${calc.bracketCode}',
+            style: AppTypography.bodySmall.copyWith(
+              color: AppColors.textSecondary,
             ),
-            child: Text(
-              period.isLocked ? 'Đã chốt' : 'Đang mở (DRAFT)',
+          ),
+          if (calc.annualPitSettlement) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Chế độ quyết toán TNCN năm trên các kỳ đã chốt.',
               style: AppTypography.bodySmall.copyWith(
-                color: period.isLocked
-                    ? AppColors.success
-                    : AppColors.textSecondary,
+                color: AppColors.primary,
+                fontWeight: FontWeight.w500,
               ),
             ),
-          ),
-          if (methodLabel != null) ...[
-            const SizedBox(height: 8),
-            Text(methodLabel, style: AppTypography.bodyMedium),
           ],
-          const SizedBox(height: 8),
-          _DetailLine(label: 'Doanh thu ghi nhận', amount: period.revenueVnd),
-          _DetailLine(label: 'Thuế GTGT', amount: period.vatVnd),
-          _DetailLine(label: 'Thuế TNCN', amount: period.pitVnd),
-          _DetailLine(label: 'Tổng thuế theo kỳ', amount: period.totalTaxVnd),
-          if (!period.isLocked) ...[
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: isRefreshing ? null : onRefresh,
-              icon: isRefreshing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.refresh),
-              label: const Text('Làm mới kỳ trên máy chủ'),
+          const Divider(height: 20),
+          _DetailLine(
+            label: 'Thuế GTGT phải nộp kỳ này',
+            amount: calc.vatDueVnd,
+            nullText: 'Chưa xác định',
+          ),
+          _DetailLine(
+            label: 'Thuế TNCN phải nộp kỳ này',
+            amount: calc.pitDueVnd,
+          ),
+          if (calc.previouslyDeclaredVatVnd > 0 ||
+              calc.previouslyDeclaredPitVnd > 0) ...[
+            const SizedBox(height: 4),
+            _DetailLine(
+              label: 'GTGT đã kê khai kỳ trước',
+              amount: calc.previouslyDeclaredVatVnd,
+            ),
+            _DetailLine(
+              label: 'TNCN đã kê khai kỳ trước',
+              amount: calc.previouslyDeclaredPitVnd,
             ),
           ],
+          const Divider(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Tổng thuế phải nộp kỳ này',
+                  style: AppTypography.titleSmall.copyWith(
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+              Text(
+                MoneyFormat.format(calc.totalDueVnd),
+                style: AppTypography.titleSmall.copyWith(
+                  color: AppColors.primary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (onConfirm != null) ...[
+            PrimaryButton(
+              label: 'Chốt kỳ bản demo',
+              isLoading: isConfirming,
+              onPressed: isConfirming ? null : onConfirm,
+            ),
+            const SizedBox(height: 8),
+          ],
+          OutlinedButton.icon(
+            onPressed: isRefreshing ? null : onRefresh,
+            icon: isRefreshing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
+            label: const Text('Tính lại từ máy chủ'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExpenseReviewCard extends StatelessWidget {
+  const _ExpenseReviewCard({required this.review});
+
+  final TaxExpenseReview review;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.fact_check_outlined,
+                color: AppColors.warning,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Rà soát chứng từ chi phí',
+                  style: AppTypography.titleSmall.copyWith(
+                    color: AppColors.warning,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (review.hasNoRecordedExpensesWarning)
+            Text(
+              'Chưa ghi nhận chi phí hợp lệ trong kỳ. Nếu tính theo thu nhập, nên bổ sung chi phí có chứng từ.',
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textPrimary,
+              ),
+            ),
+          if (review.needsInformationCount > 0) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Có ${review.needsInformationCount} khoản chi phí thiếu chứng từ / cần bổ sung thông tin '
+              '(tổng loại trừ: ${MoneyFormat.format(review.excludedExpenseTotalVnd)}).',
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ] else if (review.excludedExpenses.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Có ${review.excludedExpenses.length} khoản chi phí không được trừ '
+              '(tổng: ${MoneyFormat.format(review.excludedExpenseTotalVnd)}).',
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ServerSectorLineCard extends StatelessWidget {
+  const _ServerSectorLineCard({required this.line});
+
+  final TaxSectorCalculation line;
+
+  @override
+  Widget build(BuildContext context) {
+    final sector = TaxSector.tryFromCode(line.industryGroup);
+    final label = sector != null ? _sectorLabel(sector) : line.industryGroup;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: AppTypography.titleSmall),
+          const SizedBox(height: 8),
+          _DetailLine(label: 'Doanh thu kỳ này', amount: line.periodRevenueVnd),
+          _DetailLine(
+            label: 'Doanh thu lũy kế năm',
+            amount: line.revenueYtdVnd,
+          ),
+          if (line.allocatedThresholdVnd > 0)
+            _DetailLine(
+              label: 'Ngưỡng miễn phân bổ',
+              amount: line.allocatedThresholdVnd,
+            ),
+          if (line.vatPeriodVnd != null)
+            _DetailLine(label: 'GTGT kỳ này', amount: line.vatPeriodVnd)
+          else if (line.vatYtdVnd != null)
+            _DetailLine(label: 'GTGT lũy kế', amount: line.vatYtdVnd),
+          if (line.pitYtdVnd != null)
+            _DetailLine(label: 'TNCN lũy kế', amount: line.pitYtdVnd),
         ],
       ),
     );
@@ -520,11 +1108,17 @@ class _ThresholdProgressCard extends StatelessWidget {
     required this.totalRevenue,
     required this.totalExpense,
     required this.params,
+    required this.revenueLabel,
+    required this.expenseLabel,
+    this.bracketCode,
   });
 
   final int totalRevenue;
   final int totalExpense;
   final TaxParams params;
+  final String revenueLabel;
+  final String expenseLabel;
+  final String? bracketCode;
 
   @override
   Widget build(BuildContext context) {
@@ -574,11 +1168,11 @@ class _ThresholdProgressCard extends StatelessWidget {
     } else if (totalRevenue <= tier3Limit) {
       nextBracketTarget = tier3Limit;
       bracketLabel =
-          'Khung > 3–50 tỷ (Bắt buộc tính TNCN theo lợi nhuận ${params.tier2ProfitRatePercent.toInt()}%)';
+          'Khung > 3–50 tỷ (Bắt buộc tính TNCN theo thu nhập ${params.tier2ProfitRatePercent.toInt()}%)';
     } else {
       nextBracketTarget = totalRevenue;
       bracketLabel =
-          'Khung > 50 tỷ (Tính TNCN theo lợi nhuận ${params.tier3ProfitRatePercent.toInt()}%)';
+          'Khung > 50 tỷ (Tính TNCN theo thu nhập ${params.tier3ProfitRatePercent.toInt()}%)';
     }
 
     final progressValue = nextBracketTarget > 0
@@ -600,7 +1194,9 @@ class _ThresholdProgressCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  statusTitle,
+                  bracketCode != null
+                      ? '$statusTitle ($bracketCode)'
+                      : statusTitle,
                   style: AppTypography.titleSmall.copyWith(color: statusColor),
                 ),
               ),
@@ -635,188 +1231,20 @@ class _ThresholdProgressCard extends StatelessWidget {
             ),
           ),
           const Divider(height: 20),
-          _DetailLine(label: 'Tổng doanh thu kỳ', amount: totalRevenue),
-          _DetailLine(label: 'Tổng chi phí hợp lệ', amount: totalExpense),
+          _DetailLine(label: revenueLabel, amount: totalRevenue),
+          _DetailLine(label: expenseLabel, amount: totalExpense),
         ],
       ),
     );
   }
 }
 
-int? _sumOptional(Iterable<int?> values) {
-  var total = 0;
-  for (final value in values) {
-    if (value == null) return null;
-    total += value;
-  }
-  return total;
-}
-
-String _sectorLabel(TaxSector sector) => switch (sector) {
-  TaxSector.GOODS_DISTRIBUTION => 'Phân phối, cung cấp hàng hóa',
-  TaxSector.SERVICE => 'Dịch vụ',
-  TaxSector.PRODUCTION_TRANSPORT => 'Sản xuất, vận tải, ăn uống',
-  TaxSector.RENTAL_AGENT => 'Cho thuê tài sản, đại lý',
-  TaxSector.DIGITAL_CONTENT => 'Nội dung thông tin số',
-  TaxSector.OTHER => 'Hoạt động kinh doanh khác',
-};
-
-class _OverviewCard extends StatelessWidget {
-  const _OverviewCard({
-    required this.totalRevenue,
-    required this.gtgt,
-    required this.tncnCach1,
-    required this.tncnLoiNhuan,
-    required this.params,
-  });
-
-  final int totalRevenue;
-  final int gtgt;
-  final int? tncnCach1;
-  final int tncnLoiNhuan;
-  final TaxParams params;
-
-  @override
-  Widget build(BuildContext context) {
-    final isOverExempt = totalRevenue > params.exemptThresholdVnd;
-    final total1 = tncnCach1 == null ? null : gtgt + tncnCach1!;
-    final total2 = gtgt + tncnLoiNhuan;
-
-    String? badgeMethod1;
-    String? badgeMethod2;
-
-    if (isOverExempt) {
-      if (total1 == null) {
-        badgeMethod2 = 'Bắt buộc áp dụng (> 3 tỷ)';
-      } else if (total1 < total2) {
-        badgeMethod1 =
-            'Phương pháp có lợi hơn • Tiết kiệm ${MoneyFormat.format(total2 - total1)}';
-      } else if (total2 < total1) {
-        badgeMethod2 =
-            'Phương pháp có lợi hơn • Tiết kiệm ${MoneyFormat.format(total1 - total2)}';
-      } else {
-        badgeMethod1 = 'Hai phương pháp tương đương';
-      }
-    }
-
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Tổng số thuế tạm tính', style: AppTypography.titleSmall),
-          const SizedBox(height: AppSpacing.padding),
-          _TaxMethodTotal(
-            title: 'Thuế tính theo tỷ lệ phần vượt',
-            gtgt: gtgt,
-            tncn: tncnCach1,
-            recommendationBadge: badgeMethod1,
-            isRecommended: badgeMethod1 != null,
-          ),
-          const Divider(height: 24),
-          _TaxMethodTotal(
-            title: 'Thuế tính theo lợi nhuận',
-            gtgt: gtgt,
-            tncn: tncnLoiNhuan,
-            recommendationBadge: badgeMethod2,
-            isRecommended: badgeMethod2 != null,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TaxMethodTotal extends StatelessWidget {
-  const _TaxMethodTotal({
-    required this.title,
-    required this.gtgt,
-    required this.tncn,
-    this.recommendationBadge,
-    this.isRecommended = false,
-  });
-
-  final String title;
-  final int gtgt;
-  final int? tncn;
-  final String? recommendationBadge;
-  final bool isRecommended;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: isRecommended ? const EdgeInsets.all(12) : EdgeInsets.zero,
-      decoration: isRecommended
-          ? BoxDecoration(
-              color: AppColors.primaryContainer.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(AppSpacing.radius),
-              border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.35),
-              ),
-            )
-          : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: AppTypography.bodyMedium.copyWith(
-              fontWeight: isRecommended ? FontWeight.w600 : FontWeight.w400,
-            ),
-          ),
-          if (recommendationBadge != null) ...[
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                recommendationBadge!,
-                style: AppTypography.bodySmall.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 8),
-          _DetailLine(label: 'Thuế GTGT', amount: gtgt),
-          const SizedBox(height: 4),
-          _DetailLine(label: 'Thuế TNCN', amount: tncn),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Tổng cộng',
-                  style: AppTypography.titleSmall.copyWith(
-                    color: AppColors.primary,
-                  ),
-                ),
-              ),
-              Text(
-                tncn == null
-                    ? 'Không áp dụng'
-                    : MoneyFormat.format(gtgt + tncn!),
-                style: AppTypography.titleSmall.copyWith(
-                  color: AppColors.primary,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectorCard extends StatelessWidget {
-  const _SectorCard({
+class _OfflineSectorCard extends StatelessWidget {
+  const _OfflineSectorCard({
     required this.sector,
     required this.rate,
     required this.calculation,
-    this.isPrimary = false,
+    required this.isPrimary,
   });
 
   final TaxSector sector;
@@ -831,47 +1259,43 @@ class _SectorCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(_sectorLabel(sector), style: AppTypography.titleSmall),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Thuế suất: GTGT ${rate.formattedVat} • TNCN ${rate.formattedPit}',
-                      style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  _sectorLabel(sector),
+                  style: AppTypography.titleSmall,
                 ),
               ),
               if (isPrimary)
-                Chip(
-                  label: const Text('Ngành chính'),
-                  visualDensity: VisualDensity.compact,
-                  backgroundColor: Theme.of(
-                    context,
-                  ).colorScheme.primaryContainer,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    'Ngành chính',
+                    style: AppTypography.labelSmall.copyWith(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
             ],
           ),
-          const SizedBox(height: 12),
-          _DetailLine(label: 'Doanh thu', amount: calculation.annualRevenue),
-          _DetailLine(label: 'Chi phí', amount: calculation.totalExpense),
-          const Divider(height: 24),
-          _DetailLine(label: 'Thuế GTGT', amount: calculation.gtgt),
-          _DetailLine(
-            label: 'TNCN theo tỷ lệ phần vượt',
-            amount: calculation.tncnCach1,
+          const SizedBox(height: 4),
+          Text(
+            'Thuế suất: GTGT ${rate.formattedVat} • TNCN ${rate.formattedPit}',
+            style: AppTypography.bodySmall.copyWith(
+              color: AppColors.textSecondary,
+            ),
           ),
-          _DetailLine(
-            label: 'TNCN theo lợi nhuận',
-            amount: calculation.tncnLoiNhuan,
-          ),
+          const SizedBox(height: 8),
+          _DetailLine(label: 'Doanh thu kỳ', amount: calculation.annualRevenue),
+          _DetailLine(label: 'Chi phí kỳ', amount: calculation.totalExpense),
         ],
       ),
     );
@@ -879,31 +1303,41 @@ class _SectorCard extends StatelessWidget {
 }
 
 class _DetailLine extends StatelessWidget {
-  const _DetailLine({required this.label, required this.amount});
+  const _DetailLine({
+    required this.label,
+    required this.amount,
+    this.nullText = 'Không áp dụng',
+  });
 
   final String label;
   final int? amount;
+  final String nullText;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         children: [
-          Expanded(
-            child: Text(
-              label,
-              style: AppTypography.bodyMedium.copyWith(
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
+          Expanded(child: Text(label, style: AppTypography.bodyMedium)),
           Text(
-            amount == null ? 'Không áp dụng' : MoneyFormat.format(amount!),
-            style: AppTypography.bodyMedium,
+            amount == null ? nullText : MoneyFormat.format(amount!),
+            style: AppTypography.bodyMedium.copyWith(
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ],
       ),
     );
   }
 }
+
+String _sectorLabel(TaxSector sector) => switch (sector) {
+  TaxSector.GOODS_DISTRIBUTION => 'Phân phối, cung cấp hàng hóa',
+  TaxSector.SERVICE => 'Dịch vụ',
+  TaxSector.PRODUCTION_TRANSPORT => 'Sản xuất, vận tải, ăn uống',
+  TaxSector.RENTAL_AGENT => 'Cho thuê tài sản, đại lý',
+  TaxSector.DIGITAL_CONTENT => 'Nội dung thông tin số',
+  TaxSector.OTHER => 'Hoạt động kinh doanh khác',
+};
