@@ -226,6 +226,30 @@ class _CashflowScreenState extends ConsumerState<CashflowScreen> {
                     0,
                     (sum, d) => sum + d.outflowVnd,
                   );
+                  final totalCashInflow = sortedDays.fold<int>(
+                    0,
+                    (sum, d) => sum + d.cashInflowVnd,
+                  );
+                  final totalCashOutflow = sortedDays.fold<int>(
+                    0,
+                    (sum, d) => sum + d.cashOutflowVnd,
+                  );
+                  final totalBankInflow = sortedDays.fold<int>(
+                    0,
+                    (sum, d) => sum + d.bankInflowVnd,
+                  );
+                  final totalBankOutflow = sortedDays.fold<int>(
+                    0,
+                    (sum, d) => sum + d.bankOutflowVnd,
+                  );
+                  final totalOtherInflow = sortedDays.fold<int>(
+                    0,
+                    (sum, d) => sum + d.otherInflowVnd,
+                  );
+                  final totalOtherOutflow = sortedDays.fold<int>(
+                    0,
+                    (sum, d) => sum + d.otherOutflowVnd,
+                  );
                   final totalNet = totalInflow - totalOutflow;
 
                   return ListView.separated(
@@ -244,6 +268,12 @@ class _CashflowScreenState extends ConsumerState<CashflowScreen> {
                           totalInflow: totalInflow,
                           totalOutflow: totalOutflow,
                           totalNet: totalNet,
+                          cashInflow: totalCashInflow,
+                          cashOutflow: totalCashOutflow,
+                          bankInflow: totalBankInflow,
+                          bankOutflow: totalBankOutflow,
+                          otherInflow: totalOtherInflow,
+                          otherOutflow: totalOtherOutflow,
                         );
                       }
                       if (index == 1) {
@@ -285,11 +315,31 @@ class _CashflowSummaryCard extends StatelessWidget {
     required this.totalInflow,
     required this.totalOutflow,
     required this.totalNet,
+    this.cashInflow = 0,
+    this.cashOutflow = 0,
+    this.bankInflow = 0,
+    this.bankOutflow = 0,
+    this.otherInflow = 0,
+    this.otherOutflow = 0,
   });
 
   final int totalInflow;
   final int totalOutflow;
   final int totalNet;
+  final int cashInflow;
+  final int cashOutflow;
+  final int bankInflow;
+  final int bankOutflow;
+  final int otherInflow;
+  final int otherOutflow;
+
+  bool get _hasBreakdown =>
+      cashInflow > 0 ||
+      cashOutflow > 0 ||
+      bankInflow > 0 ||
+      bankOutflow > 0 ||
+      otherInflow > 0 ||
+      otherOutflow > 0;
 
   @override
   Widget build(BuildContext context) {
@@ -413,8 +463,95 @@ class _CashflowSummaryCard extends StatelessWidget {
               ),
             ],
           ),
+          if (_hasBreakdown) ...[
+            const Divider(height: 22),
+            Text(
+              'Phân bổ theo kênh thanh toán',
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _ChannelSummaryRow(
+              icon: Icons.payments_outlined,
+              label: 'Tiền mặt',
+              inflow: cashInflow,
+              outflow: cashOutflow,
+            ),
+            const SizedBox(height: 6),
+            _ChannelSummaryRow(
+              icon: Icons.account_balance_outlined,
+              label: 'Chuyển khoản',
+              inflow: bankInflow,
+              outflow: bankOutflow,
+            ),
+            if (otherInflow > 0 || otherOutflow > 0) ...[
+              const SizedBox(height: 6),
+              _ChannelSummaryRow(
+                icon: Icons.credit_card_outlined,
+                label: 'Khác / Thẻ',
+                inflow: otherInflow,
+                outflow: otherOutflow,
+              ),
+            ],
+          ],
         ],
       ),
+    );
+  }
+}
+
+class _ChannelSummaryRow extends StatelessWidget {
+  const _ChannelSummaryRow({
+    required this.icon,
+    required this.label,
+    required this.inflow,
+    required this.outflow,
+  });
+
+  final IconData icon;
+  final String label;
+  final int inflow;
+  final int outflow;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: AppColors.textSecondary),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            label,
+            style: AppTypography.bodySmall.copyWith(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        DefaultTextStyle.merge(
+          style: AppTypography.bodySmall.copyWith(
+            color: AppColors.success,
+            fontWeight: FontWeight.w600,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [const Text('+'), MoneyText(inflow)],
+          ),
+        ),
+        const SizedBox(width: 10),
+        DefaultTextStyle.merge(
+          style: AppTypography.bodySmall.copyWith(
+            color: AppColors.error,
+            fontWeight: FontWeight.w600,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [const Text('-'), MoneyText(outflow)],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -533,6 +670,33 @@ class _CashflowDayCard extends StatelessWidget {
               ),
             ],
           ),
+          if (day.hasChannelBreakdown) ...[
+            const SizedBox(height: 10),
+            const Divider(height: 1),
+            const SizedBox(height: 8),
+            _ChannelSummaryRow(
+              icon: Icons.payments_outlined,
+              label: 'Tiền mặt',
+              inflow: day.cashInflowVnd,
+              outflow: day.cashOutflowVnd,
+            ),
+            const SizedBox(height: 4),
+            _ChannelSummaryRow(
+              icon: Icons.account_balance_outlined,
+              label: 'Chuyển khoản',
+              inflow: day.bankInflowVnd,
+              outflow: day.bankOutflowVnd,
+            ),
+            if (day.otherInflowVnd > 0 || day.otherOutflowVnd > 0) ...[
+              const SizedBox(height: 4),
+              _ChannelSummaryRow(
+                icon: Icons.credit_card_outlined,
+                label: 'Khác / Thẻ',
+                inflow: day.otherInflowVnd,
+                outflow: day.otherOutflowVnd,
+              ),
+            ],
+          ],
         ],
       ),
     );

@@ -80,6 +80,31 @@ abstract final class ReportExporter {
     final totalInflow = days.fold<int>(0, (sum, day) => sum + day.inflowVnd);
     final totalOutflow = days.fold<int>(0, (sum, day) => sum + day.outflowVnd);
     final totalNet = totalInflow - totalOutflow;
+    final hasBreakdown = days.any((day) => day.hasChannelBreakdown);
+    final totalCashIn = days.fold<int>(
+      0,
+      (sum, day) => sum + day.cashInflowVnd,
+    );
+    final totalCashOut = days.fold<int>(
+      0,
+      (sum, day) => sum + day.cashOutflowVnd,
+    );
+    final totalBankIn = days.fold<int>(
+      0,
+      (sum, day) => sum + day.bankInflowVnd,
+    );
+    final totalBankOut = days.fold<int>(
+      0,
+      (sum, day) => sum + day.bankOutflowVnd,
+    );
+    final totalOtherIn = days.fold<int>(
+      0,
+      (sum, day) => sum + day.otherInflowVnd,
+    );
+    final totalOtherOut = days.fold<int>(
+      0,
+      (sum, day) => sum + day.otherOutflowVnd,
+    );
 
     final result = StringBuffer()
       ..writeln('BÁO CÁO DÒNG TIỀN')
@@ -89,6 +114,25 @@ abstract final class ReportExporter {
       ..writeln('Tổng tiền vào: ${_formatVnd(totalInflow)}')
       ..writeln('Tổng tiền ra: ${_formatVnd(totalOutflow)}')
       ..write('Dòng tiền ròng: ${_formatVnd(totalNet)}');
+
+    if (hasBreakdown) {
+      result
+        ..writeln()
+        ..write(
+          '  • Tiền mặt: vào ${_formatVnd(totalCashIn)} / ra ${_formatVnd(totalCashOut)}',
+        )
+        ..writeln()
+        ..write(
+          '  • Chuyển khoản: vào ${_formatVnd(totalBankIn)} / ra ${_formatVnd(totalBankOut)}',
+        );
+      if (totalOtherIn > 0 || totalOtherOut > 0) {
+        result
+          ..writeln()
+          ..write(
+            '  • Khác / Thẻ: vào ${_formatVnd(totalOtherIn)} / ra ${_formatVnd(totalOtherOut)}',
+          );
+      }
+    }
 
     if (days.isEmpty) {
       result
@@ -108,15 +152,41 @@ abstract final class ReportExporter {
         ..writeln('   Tiền vào: ${_formatVnd(day.inflowVnd)}')
         ..writeln('   Tiền ra: ${_formatVnd(day.outflowVnd)}')
         ..write('   Dòng tiền ròng: ${_formatVnd(day.netVnd)}');
+      if (day.hasChannelBreakdown) {
+        result
+          ..writeln()
+          ..write(
+            '   Tiền mặt: +${_formatVnd(day.cashInflowVnd)} / -${_formatVnd(day.cashOutflowVnd)}',
+          )
+          ..writeln()
+          ..write(
+            '   Chuyển khoản: +${_formatVnd(day.bankInflowVnd)} / -${_formatVnd(day.bankOutflowVnd)}',
+          );
+        if (day.otherInflowVnd > 0 || day.otherOutflowVnd > 0) {
+          result
+            ..writeln()
+            ..write(
+              '   Khác / Thẻ: +${_formatVnd(day.otherInflowVnd)} / -${_formatVnd(day.otherOutflowVnd)}',
+            );
+        }
+      }
     }
     return result.toString();
   }
 
   static String formatCashflowCsv(List<CashflowDay> days) {
-    final rows = <String>['date,inflow_vnd,outflow_vnd,net_vnd'];
+    final rows = <String>[
+      'date,inflow_vnd,outflow_vnd,net_vnd,'
+          'cash_inflow_vnd,cash_outflow_vnd,'
+          'bank_inflow_vnd,bank_outflow_vnd,'
+          'other_inflow_vnd,other_outflow_vnd',
+    ];
     for (final day in days) {
       rows.add(
-        '${_escapeCsv(day.date)},${day.inflowVnd},${day.outflowVnd},${day.netVnd}',
+        '${_escapeCsv(day.date)},${day.inflowVnd},${day.outflowVnd},${day.netVnd},'
+        '${day.cashInflowVnd},${day.cashOutflowVnd},'
+        '${day.bankInflowVnd},${day.bankOutflowVnd},'
+        '${day.otherInflowVnd},${day.otherOutflowVnd}',
       );
     }
     return rows.join('\n');

@@ -215,4 +215,40 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'Hiển thị phân bổ Tiền mặt, Chuyển khoản và Khác khi có dữ liệu',
+    (tester) async {
+      const days = [
+        CashflowDay(
+          date: '2026-12-20',
+          inflowVnd: 1500000,
+          outflowVnd: 400000,
+          cashInflowVnd: 900000,
+          cashOutflowVnd: 250000,
+          bankInflowVnd: 500000,
+          bankOutflowVnd: 150000,
+          otherInflowVnd: 100000,
+          otherOutflowVnd: 0,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          cashflowProvider(
+            from: from,
+            to: to,
+          ).overrideWith((ref) async => days),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Phân bổ theo kênh thanh toán'), findsOneWidget);
+      expect(find.text('Tiền mặt'), findsWidgets);
+      expect(find.text('Chuyển khoản'), findsWidgets);
+      expect(find.text('Khác / Thẻ'), findsWidgets);
+      expect(find.text('900.000 ₫'), findsWidgets);
+      expect(find.text('500.000 ₫'), findsWidgets);
+    },
+  );
 }

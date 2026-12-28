@@ -114,9 +114,46 @@ void main() {
     );
     expect(
       ReportExporter.formatCashflowCsv(days),
-      'date,inflow_vnd,outflow_vnd,net_vnd\n'
-      '2026-12-20,1500000,400000,1100000\n'
-      '2026-12-21,300000,500000,-200000',
+      'date,inflow_vnd,outflow_vnd,net_vnd,'
+      'cash_inflow_vnd,cash_outflow_vnd,'
+      'bank_inflow_vnd,bank_outflow_vnd,'
+      'other_inflow_vnd,other_outflow_vnd\n'
+      '2026-12-20,1500000,400000,1100000,0,0,0,0,0,0\n'
+      '2026-12-21,300000,500000,-200000,0,0,0,0,0,0',
+    );
+  });
+
+  test('xuất báo cáo dòng tiền mở rộng có Tiền mặt, Chuyển khoản và Khác', () {
+    const days = [
+      CashflowDay(
+        date: '2026-12-20',
+        inflowVnd: 1500000,
+        outflowVnd: 400000,
+        cashInflowVnd: 900000,
+        cashOutflowVnd: 250000,
+        bankInflowVnd: 500000,
+        bankOutflowVnd: 150000,
+        otherInflowVnd: 100000,
+        otherOutflowVnd: 0,
+      ),
+    ];
+
+    final text = ReportExporter.formatCashflowText(
+      days,
+      from: DateTime(2026, 12, 20),
+      to: DateTime(2026, 12, 20),
+    );
+    expect(text, contains('Tiền mặt: vào 900.000 ₫ / ra 250.000 ₫'));
+    expect(text, contains('Chuyển khoản: vào 500.000 ₫ / ra 150.000 ₫'));
+    expect(text, contains('Khác / Thẻ: vào 100.000 ₫ / ra 0 ₫'));
+
+    expect(
+      ReportExporter.formatCashflowCsv(days),
+      'date,inflow_vnd,outflow_vnd,net_vnd,'
+      'cash_inflow_vnd,cash_outflow_vnd,'
+      'bank_inflow_vnd,bank_outflow_vnd,'
+      'other_inflow_vnd,other_outflow_vnd\n'
+      '2026-12-20,1500000,400000,1100000,900000,250000,500000,150000,100000,0',
     );
   });
 }
