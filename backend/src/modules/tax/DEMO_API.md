@@ -20,3 +20,31 @@ Enable them only with `TAX_DEMO_ENABLED=true`, a non-production `NODE_ENV`, and 
 The sandbox proposal records are immutable. Once a demo period is confirmed, the local sandbox trigger rejects Ledger inserts, updates, or deletes whose dates fall inside that period. This is a test-only freeze and does not change the official `tax_period` status or represent a legal filing. The corresponding database proposal must only be installed in the disposable local test database.
 
 Current BA decisions are still needed for approved rates, thresholds, sector mapping, filing periods, official rounding, complete holiday calendars, new-household policy, notification policy, and official return templates. No official calculation or notification is enabled. The BA v2 schedule is a draft preview only; no real message delivery is connected. The generated PDF/XLSX and persisted alert/reminder rows are deliberately generic sandbox records, not statutory forms or approved schedules.
+
+
+## Gate 3 policy 2026.3-draft
+
+Publish `config/tax/fixtures/tax-params.2026.3-draft.fixture.json` through
+`POST /admin/tax-param-sets` using an ADMIN sandbox JWT and an `Idempotency-Key`.
+Set `TAX_DEMO_READ_VERSION=2026.3-draft` in the local sandbox before opening new
+demo periods. Existing periods and confirmations keep their original parameter
+and amounts. A separate sandbox instance can select the earlier version to
+reproduce the historical calculation.
+
+The fixture is the normalized form of the unmodified BA JSON at
+`tax/tax-params.2026.3-draft.json` from BA commit
+`40f3f69d790340057eb4ce8d19f140f237c94db3`. Ratio PIT consumes the yearly
+deduction in descending PIT-rate order, then descending sector revenue, then
+BA sector order. VAT due uses current-period revenue after the household
+crosses the exemption threshold. Household VAT YTD combines prior declared
+VAT with current VAT. Sector `vat_period_vnd` is available independently.
+Sector `vat_ytd_vnd` is null when the earlier declaration has nonzero VAT
+available only at household level.
+
+TV-11 uses explicit `PROPERTY_RENTAL` in the draft engine. The rule covers
+pure property rental within the ratio bracket. Generic Ledger `RENTAL_AGENT`
+does not identify rental versus agency activity, so the new policy rejects that
+ambiguous input. The three explicit eligible agency activities retain the VAT
+override. Mixed property rental, property rental above the ratio bracket, and
+filing real tax remain outside Gate 3. The parameter version stays
+`DRAFT_UNVERIFIED` and demo output stays `official=false`.

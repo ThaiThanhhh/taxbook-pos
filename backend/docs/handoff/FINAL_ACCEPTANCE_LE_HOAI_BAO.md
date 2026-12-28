@@ -1,5 +1,23 @@
 # Nghiệm thu kỹ thuật Ledger & Tax — Lê Hoài Bảo
 
+## Gate 3 — BA 40f3f69
+
+BA ghi nhận giảng viên chấp nhận TV-01…TV-19 của nhóm làm bộ đối chiếu đồ án
+tại mục 10. Backend giữ nguyên `2026.2-draft` để tái hiện checkpoint cũ và
+bổ sung `2026.3-draft` cho sandbox. TV-14 cho GTGT 51 triệu, TNCN tỷ lệ
+2,5 triệu và TNCN thu nhập 60 triệu. TV-16 (Q3) cho GTGT 8 triệu, TNCN
+1 triệu. TV-17 (Q4) cho GTGT 8 triệu, TNCN 2 triệu. TV-18/19 cho TNCN
+thu nhập 15 triệu và 0 đồng. TV-11 dùng activity cho thuê bất động sản
+thuần trong phạm vi BA, Ledger chỉ có mã chung cần nói rõ loại hoạt động
+trước khi tính. Hướng dẫn cấu hình nằm trong [Tax demo API](../../src/modules/tax/DEMO_API.md).
+
+Kết quả Gate 3 thuộc phạm vi đồ án. Cấu hình giữ `DRAFT_UNVERIFIED`,
+kết quả sandbox có `official=false` và luồng chính thức vẫn trả
+`TAX_POLICY_UNAPPROVED` khi thiếu chính sách được duyệt.
+
+Các số liệu 17 vector ở các mục sau thuộc checkpoint `2026.2-draft`.
+
+
 ## Chốt phạm vi sau checkpoint `0557b2a`
 
 | Trạng thái | Kết luận |
