@@ -703,9 +703,9 @@ def test_han_cua_ky_chon_theo_ky_ke_khai(monkeypatch, question, param, ids):
     ("Hạn nộp thuế kỳ 2025 là khi nào?", [R_Q3, R_Q4]), ("Hạn nộp thuế kỳ này là khi nào?", [R_Q3])])
 def test_khong_co_han_cua_ky_thi_bao_thieu(monkeypatch, question, items):
     body = ask_reminders(monkeypatch, items, question)
-    assert body["refused"] is True and body["refusal_reason"].startswith("Chưa có nhắc hạn đang mở cho kỳ")
-    assert body["answer"].startswith(body["refusal_reason"] + " Hạn khác, chỉ để tham khảo: ")
-    assert body["sources"] and all(s["label"].startswith("Tham khảo: ") for s in body["sources"])
+    assert body["status"] == "NO_DATA" and body["refused"] is True and body["sources"] == []
+    assert body["answer"].startswith("Chưa có nhắc hạn đang mở cho kỳ")
+    assert not any(t in body["answer"] for t in ("02/11", "20/01", "31/01", "2026-Q3"))  # không lộ hạn của kỳ khác
 
 
 @pytest.mark.parametrize("question, ids", [
@@ -719,7 +719,24 @@ def test_hoi_han_roi_vao_mot_khoang_thi_loc_theo_ngay(monkeypatch, question, ids
 
 def test_khong_co_han_trong_khoang_thi_noi_ro(monkeypatch):
     body = ask_reminders(monkeypatch, R_ALL, "Tháng này có hạn nộp thuế nào không?")
-    assert body["answer"].startswith("Không có nhắc hạn nào rơi vào tháng 12/2026. Hạn khác, chỉ để tham khảo: ")
+    assert body["answer"].startswith("Không có nhắc hạn nào rơi vào tháng 12/2026.")
+    assert body["status"] == "NO_DATA" and body["sources"] == []
+
+
+# Hai kỳ trùng tiêu đề và ngày đến hạn vẫn là hai hạn khác nhau; các mốc báo trước của cùng một kỳ thì gộp lại
+@pytest.mark.parametrize("order", [1, -1])
+def test_hai_ky_trung_ngay_den_han_khong_bi_gop(monkeypatch, order):
+    items = [reminder(label, "QUARTER", "2027-02-01", id=f"{label}-{days}") for label in ("2026-Q3", "2026-Q4") for days in (7, 3, 1)]
+    for label in ("2026-Q3", "2026-Q4"):
+        body = ask_reminders(monkeypatch, items[::order], f"Hạn nộp thuế kỳ {label} là khi nào?")
+        assert [s["params"]["period_label"] for s in body["sources"]] == [label] and "01/02/2027" in body["answer"]
+    both = ask_reminders(monkeypatch, items[::order], "Hạn nộp thuế nào rơi vào tháng 2/2027?")
+    assert sorted(s["params"]["period_label"] for s in both["sources"]) == ["2026-Q3", "2026-Q4"]
+
+
+def test_danh_sach_chung_bao_con_han_sap_toi(monkeypatch):
+    body = ask_reminders(monkeypatch, R_ALL, "Hạn nộp thuế là khi nào?")
+    assert [s["id"] for s in body["sources"]] == ["2026-Q3", "2026-12"] and "Còn 2 hạn sắp tới nữa" in body["answer"]
 
 
 @pytest.mark.parametrize("when", ["quý 5", "tháng 13", "kỳ 2026-Q5", "kỳ 2026-13", "quý 3 và quý 4", "2 kỳ trước", "tháng 11 và quý 4"])
