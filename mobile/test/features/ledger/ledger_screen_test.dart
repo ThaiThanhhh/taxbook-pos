@@ -185,6 +185,10 @@ void main() {
   testWidgets('Bấm Tải thêm gửi next_cursor và nối giao dịch trang tiếp theo', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(430, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
     addTearDown(() => dio.close(force: true));
     final repo = _PaginatingLedgerRepository(

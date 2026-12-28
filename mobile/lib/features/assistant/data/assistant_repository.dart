@@ -72,8 +72,8 @@ class AssistantRepository {
   }
 
   bool _shouldUseFallback(DioException error) {
-    if (error.response?.statusCode == 404 ||
-        error.response?.statusCode == 501) {
+    final status = error.response?.statusCode;
+    if (status == 404 || status == 501 || status == 502 || status == 503) {
       return true;
     }
 

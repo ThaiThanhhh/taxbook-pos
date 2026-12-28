@@ -26,11 +26,6 @@ class BankStatementsScreen extends ConsumerStatefulWidget {
 }
 
 class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
-  static const _sampleCsv =
-      'date,description,amount_vnd\n'
-      '2026-12-01,Thanh toan don hang mau,1250000\n'
-      '2026-12-02,Mua vat tu mau,-350000\n';
-
   static const Uuid _uuid = Uuid();
   String? _selectedStatus = 'MATCHED';
   bool _isImporting = false;
@@ -40,25 +35,108 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
 
   Future<void> _pickCsv() async {
     try {
-      final file = await openFile(
-        acceptedTypeGroups: [
-          const XTypeGroup(label: 'CSV', extensions: ['csv']),
-        ],
-      );
+      // Trên Android 14/15, bộ chọn file hệ thống nhiều khi khóa xám file .csv
+      // nếu lọc MIME chặt, nên mở thẳng bộ chọn tổng quát để chọn dễ dàng rồi
+      // kiểm tra phần mở rộng / nội dung phía sau.
+      final file = await openFile();
       if (file == null || !mounted) return;
+      final rawName = file.name.trim();
+      final lowerName = rawName.toLowerCase();
+      final hasOtherExtension =
+          lowerName.contains('.') &&
+          !lowerName.endsWith('.csv') &&
+          !lowerName.endsWith('.txt');
+      if (hasOtherExtension) {
+        _showMessage('Vui lòng chọn tệp có đuôi .csv.');
+        return;
+      }
+      final filename = rawName.isEmpty
+          ? 'sao_ke.csv'
+          : (lowerName.endsWith('.csv') ? rawName : '$rawName.csv');
       final bytes = await file.readAsBytes();
-      await _importCsv(bytes, file.name);
+      if (bytes.isEmpty) {
+        if (!mounted) return;
+        _showMessage('Tệp CSV đang trống.');
+        return;
+      }
+      final normalizedBytes = _normalizeCsvBytes(bytes);
+      await _importCsv(normalizedBytes, filename);
     } catch (error) {
       if (!mounted) return;
       _showMessage('Không thể đọc tệp CSV: $error');
     }
   }
 
-  Future<void> _importSample() async {
-    await _importCsv(
-      Uint8List.fromList(utf8.encode(_sampleCsv)),
-      'sao_ke_mau.csv',
-    );
+  /// Chuẩn hóa các sai lệch phổ biến khi tệp CSV bị mở/lưu bằng Excel
+  /// (BOM, dấu phân cách `;`, định dạng ngày `MM/DD/YYYY` hoặc `DD/MM/YYYY`).
+  Uint8List _normalizeCsvBytes(Uint8List rawBytes) {
+    try {
+      var text = utf8.decode(rawBytes, allowMalformed: false);
+      if (text.startsWith('\uFEFF')) text = text.substring(1);
+      final lines = text
+          .replaceAll('\r\n', '\n')
+          .replaceAll('\r', '\n')
+          .split('\n');
+      if (lines.isEmpty) return rawBytes;
+
+      final firstLine = lines.first.trim();
+      final usesSemicolon =
+          !firstLine.contains(',') &&
+          firstLine.split(';').map((s) => s.trim()).join(',') ==
+              'txn_date,amount_vnd,description';
+
+      final normalized = <String>[];
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i].trim();
+        if (line.isEmpty) continue;
+        if (i == 0) {
+          normalized.add(
+            usesSemicolon
+                ? line.split(';').map((s) => s.trim()).join(',')
+                : line,
+          );
+          continue;
+        }
+        var current = usesSemicolon ? line.replaceAll(';', ',') : line;
+        final commaIdx = current.indexOf(',');
+        if (commaIdx > 0) {
+          final rawDate = current.substring(0, commaIdx).trim();
+          final fixedDate = _normalizeSlashDate(rawDate);
+          if (fixedDate != null) {
+            current = '$fixedDate${current.substring(commaIdx)}';
+          }
+        }
+        normalized.add(current);
+      }
+      return Uint8List.fromList(utf8.encode('${normalized.join('\n')}\n'));
+    } catch (_) {
+      return rawBytes;
+    }
+  }
+
+  String? _normalizeSlashDate(String raw) {
+    final match = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{4})$').firstMatch(raw);
+    if (match == null) return null;
+    final a = int.parse(match.group(1)!);
+    final b = int.parse(match.group(2)!);
+    final year = int.parse(match.group(3)!);
+    int month;
+    int day;
+    if (a > 12 && b <= 12) {
+      day = a;
+      month = b;
+    } else if (b > 12 && a <= 12) {
+      month = a;
+      day = b;
+    } else {
+      // Cả hai <= 12: ưu tiên DD/MM/YYYY theo chuẩn Việt Nam.
+      day = a;
+      month = b;
+    }
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    final mm = month.toString().padLeft(2, '0');
+    final dd = day.toString().padLeft(2, '0');
+    return '$year-$mm-$dd';
   }
 
   Future<void> _importCsv(Uint8List bytes, String filename) async {
@@ -70,6 +148,9 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
           .importCsv(bytes, filename);
       if (!mounted) return;
       _showMessage(_importMessage(result));
+      if (!result.isOfflineFallback && result.errorCount > 0) {
+        setState(() => _selectedStatus = 'UNMATCHED');
+      }
       _refreshMatches();
     } catch (error) {
       if (!mounted) return;
@@ -81,7 +162,7 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
 
   String _importMessage(BankImportResult result) {
     if (result.isOfflineFallback) {
-      return 'Đang ngoại tuyến: tệp chưa được tải lên; đang hiển thị sao kê mẫu để demo.';
+      return 'Đang ngoại tuyến: chưa thể tải tệp lên lúc này.';
     }
     return 'Đã nhập ${result.importedCount} dòng; '
         '${result.errorCount} dòng cần xác nhận.';
@@ -213,22 +294,10 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 12),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: _isImporting ? null : _pickCsv,
-                          icon: const Icon(Icons.folder_open_outlined),
-                          label: const Text('Chọn tệp CSV'),
-                        ),
-                        TextButton.icon(
-                          onPressed: _isImporting ? null : _importSample,
-                          icon: const Icon(Icons.science_outlined),
-                          label: const Text('Dùng CSV mẫu'),
-                        ),
-                      ],
+                    OutlinedButton.icon(
+                      onPressed: _isImporting ? null : _pickCsv,
+                      icon: const Icon(Icons.folder_open_outlined),
+                      label: const Text('Chọn tệp CSV'),
                     ),
                     if (_isImporting) ...[
                       const SizedBox(height: 8),

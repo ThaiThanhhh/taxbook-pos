@@ -9,6 +9,7 @@ import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
+import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/features/assistant/data/assistant_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
@@ -506,30 +507,73 @@ class _LedgerDaySummaryCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _SummaryMetric(
-                  label: 'Ghi tăng',
-                  amount: totalIn,
-                  color: AppColors.success,
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _SummaryMetric(
+                    label: 'Ghi tăng',
+                    amount: totalIn,
+                    color: AppColors.success,
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _SummaryMetric(
-                  label: 'Ghi giảm',
-                  amount: -totalOut,
-                  color: AppColors.error,
+                Container(
+                  width: 1,
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 2,
+                  ),
+                  color: AppColors.border,
                 ),
-              ),
-              Expanded(
-                child: _SummaryMetric(
-                  label: 'Chênh lệch',
-                  amount: netAmount,
-                  color: AppColors.primary,
+                Expanded(
+                  child: _SummaryMetric(
+                    label: 'Ghi giảm',
+                    amount: -totalOut,
+                    color: AppColors.error,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: (netAmount < 0 ? AppColors.error : AppColors.primary)
+                  .withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Text(
+                  'Chênh lệch',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      MoneyFormat.format(netAmount),
+                      maxLines: 1,
+                      softWrap: false,
+                      style: AppTypography.titleSmall.copyWith(
+                        color: netAmount < 0
+                            ? AppColors.error
+                            : AppColors.primary,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           if (hasMore) ...[
             const SizedBox(height: 8),
@@ -569,12 +613,19 @@ class _SummaryMetric extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        DefaultTextStyle.merge(
-          style: AppTypography.bodyMedium.copyWith(
-            color: color,
-            fontWeight: FontWeight.w600,
+        SizedBox(
+          width: double.infinity,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: DefaultTextStyle.merge(
+              style: AppTypography.bodyMedium.copyWith(
+                color: color,
+                fontWeight: FontWeight.w600,
+              ),
+              child: MoneyText(amount),
+            ),
           ),
-          child: MoneyText(amount),
         ),
       ],
     );

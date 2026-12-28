@@ -607,7 +607,7 @@ class _ConfirmationNotice extends StatelessWidget {
                   if (isEmptyDraft) ...[
                     const SizedBox(height: 4),
                     Text(
-                      'Khi ngoại tuyến hoặc chưa kết nối máy chủ AI OCR, bạn có thể xem ảnh hóa đơn và nhập tay để xác nhận ghi sổ.',
+                      'Khi ngoại tuyến hoặc dịch vụ nhận diện đang tạm gián đoạn, bạn có thể xem ảnh hóa đơn và nhập tay để xác nhận ghi sổ.',
                       style: AppTypography.bodySmall.copyWith(
                         color: AppColors.onPrimaryContainer,
                       ),

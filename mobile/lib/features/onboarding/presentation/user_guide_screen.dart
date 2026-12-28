@@ -47,7 +47,7 @@ class UserGuideScreen extends StatelessWidget {
     _GuideQuestion(
       question: 'Mất kết nối Internet có bán hàng được không?',
       answer:
-          'Có. Ứng dụng lưu đơn hàng cục bộ trên thiết bị (Offline-first) '
+          'Có. Ứng dụng lưu đơn hàng ngay trên thiết bị khi ngoại tuyến '
           'để bạn tiếp tục bán hàng. Khi có mạng trở lại, dữ liệu sẽ tự '
           'đồng bộ lên hệ thống.',
     ),

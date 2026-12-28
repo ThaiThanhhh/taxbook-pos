@@ -210,26 +210,15 @@ void main() {
     expect(find.text('Đã chốt khớp.'), findsOneWidget);
   });
 
-  testWidgets('bấm Dùng CSV mẫu gọi API import và báo số dòng đã nhập', (
+  testWidgets('chỉ hiển thị nút Chọn tệp CSV và không còn nút Dùng CSV mẫu', (
     tester,
   ) async {
-    final (repo, adapter) = _buildRepo((options) {
-      if (options.path == '/bank-statements/import') {
-        return _json({'imported': 2, 'unmatched': 1}, status: 201);
-      }
-      return _json({'items': <Object>[]});
-    });
+    final (repo, _) = _buildRepo((options) => _json({'items': <Object>[]}));
 
     await tester.pumpWidget(_buildScreen(repo));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Dùng CSV mẫu'));
-    await tester.pumpAndSettle();
-
-    expect(
-      adapter.requests.any((r) => r.path == '/bank-statements/import'),
-      isTrue,
-    );
-    expect(find.text('Đã nhập 2 dòng; 1 dòng cần xác nhận.'), findsOneWidget);
+    expect(find.text('Chọn tệp CSV'), findsOneWidget);
+    expect(find.text('Dùng CSV mẫu'), findsNothing);
   });
 }

@@ -391,7 +391,7 @@ class _MessageBubble extends StatelessWidget {
                       Chip(
                         visualDensity: VisualDensity.compact,
                         label: Text(
-                          'Tra cứu nhanh offline',
+                          'Tra cứu nhanh ngoại tuyến',
                           style: AppTypography.labelSmall.copyWith(
                             color: AppColors.textSecondary,
                           ),

@@ -9,7 +9,6 @@ import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
-import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/features/reports/data/reports_providers.dart';
 import 'package:dt13_pos/features/reports/data/reports_repository.dart';
 import 'package:dt13_pos/features/reports/domain/cashflow_day.dart';
@@ -252,6 +251,12 @@ class _CashflowScreenState extends ConsumerState<CashflowScreen> {
                     (sum, d) => sum + d.otherOutflowVnd,
                   );
                   final totalNet = totalInflow - totalOutflow;
+                  final showDailyBreakdown = sortedDays.length > 1;
+                  final singleDayLabel = sortedDays.length == 1
+                      ? (sortedDays.first.parsedDate != null
+                            ? dateFormat.format(sortedDays.first.parsedDate!)
+                            : sortedDays.first.date)
+                      : null;
 
                   return ListView.separated(
                     padding: EdgeInsets.fromLTRB(
@@ -260,12 +265,15 @@ class _CashflowScreenState extends ConsumerState<CashflowScreen> {
                       AppSpacing.padding,
                       MediaQuery.paddingOf(context).bottom + 24,
                     ),
-                    itemCount: sortedDays.length + 2,
+                    itemCount: showDailyBreakdown ? sortedDays.length + 2 : 1,
                     separatorBuilder: (_, index) =>
                         SizedBox(height: index == 1 ? 8 : 12),
                     itemBuilder: (context, index) {
                       if (index == 0) {
                         return _CashflowSummaryCard(
+                          subtitle: singleDayLabel == null
+                              ? null
+                              : 'Ngày $singleDayLabel',
                           totalInflow: totalInflow,
                           totalOutflow: totalOutflow,
                           totalNet: totalNet,
@@ -316,6 +324,7 @@ class _CashflowSummaryCard extends StatelessWidget {
     required this.totalInflow,
     required this.totalOutflow,
     required this.totalNet,
+    this.subtitle,
     this.cashInflow = 0,
     this.cashOutflow = 0,
     this.bankInflow = 0,
@@ -324,6 +333,7 @@ class _CashflowSummaryCard extends StatelessWidget {
     this.otherOutflow = 0,
   });
 
+  final String? subtitle;
   final int totalInflow;
   final int totalOutflow;
   final int totalNet;
@@ -373,10 +383,24 @@ class _CashflowSummaryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Expanded(
-                child: Text(
-                  'Tổng quan dòng tiền',
-                  style: AppTypography.titleSmall,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Tổng quan dòng tiền',
+                      style: AppTypography.titleSmall,
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               Container(
@@ -395,7 +419,42 @@ class _CashflowSummaryCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: netColor.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Dòng tiền ròng',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    MoneyFormat.format(totalNet),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: AppTypography.titleMedium.copyWith(
+                      color: netColor,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -410,7 +469,7 @@ class _CashflowSummaryCard extends StatelessWidget {
                 Container(
                   width: 1,
                   margin: const EdgeInsets.symmetric(
-                    horizontal: 8,
+                    horizontal: 12,
                     vertical: 2,
                   ),
                   color: AppColors.border,
@@ -420,21 +479,6 @@ class _CashflowSummaryCard extends StatelessWidget {
                     label: 'Tiền ra',
                     amount: totalOutflow,
                     color: AppColors.error,
-                  ),
-                ),
-                Container(
-                  width: 1,
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  color: AppColors.border,
-                ),
-                Expanded(
-                  child: _SummaryMetric(
-                    label: 'Ròng',
-                    amount: totalNet,
-                    color: netColor,
                   ),
                 ),
               ],
@@ -537,41 +581,82 @@ class _ChannelSummaryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: AppColors.textSecondary),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            label,
-            style: AppTypography.bodySmall.copyWith(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w600,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 16, color: AppColors.primary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Vào: +${MoneyFormat.format(inflow)}',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.success,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+                Container(
+                  width: 1,
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 2,
+                  ),
+                  color: AppColors.border,
+                ),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Ra: -${MoneyFormat.format(outflow)}',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.error,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
-        DefaultTextStyle.merge(
-          style: AppTypography.bodySmall.copyWith(
-            color: AppColors.success,
-            fontWeight: FontWeight.w600,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [const Text('+'), MoneyText(inflow)],
-          ),
-        ),
-        const SizedBox(width: 10),
-        DefaultTextStyle.merge(
-          style: AppTypography.bodySmall.copyWith(
-            color: AppColors.error,
-            fontWeight: FontWeight.w600,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [const Text('-'), MoneyText(outflow)],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -648,31 +733,34 @@ class _CashflowDayCard extends StatelessWidget {
                 color: AppColors.textSecondary,
               ),
               const SizedBox(width: 6),
-              Expanded(child: Text(dateLabel, style: AppTypography.titleSmall)),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: netColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Ròng: ',
-                      style: AppTypography.bodySmall.copyWith(
-                        color: netColor,
-                        fontWeight: FontWeight.w600,
+              Text(dateLabel, style: AppTypography.titleSmall),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: netColor.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Ròng: ${MoneyFormat.format(day.netVnd)}',
+                        maxLines: 1,
+                        softWrap: false,
+                        style: AppTypography.bodySmall.copyWith(
+                          color: netColor,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
-                    DefaultTextStyle.merge(
-                      style: AppTypography.bodySmall.copyWith(
-                        color: netColor,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      child: MoneyText(day.netVnd),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ],
