@@ -17,6 +17,20 @@ TOKEN_A = os.environ.get("BACKEND_TOKEN", "")
 TOKEN_B = os.environ.get("BACKEND_TOKEN_B", "")
 
 
+def _tat_ca_so_cai():
+    """Doc toan bo so cai cua ho A qua next_cursor (khong chi trang dau)."""
+    items = []
+    cur = None
+    for _ in range(100):
+        path = "/ledger?limit=200" + ("&cursor=" + cur if cur else "")
+        _, p = goi("GET", path, TOKEN_A)
+        items += p["items"]
+        cur = p.get("next_cursor")
+        if not cur:
+            break
+    return items
+
+
 class BoQua(unittest.SkipTest):
     pass
 
@@ -108,7 +122,7 @@ class NghiemThuMobileBackend(unittest.TestCase):
         # Backend chi goi y/khop voi dong DOANH THU (don ban), khong khop voi khoan chi
         # (da kiem tra 24/12: khop thu cong voi dong chi -> 404). Nen tao don QR that.
         so = so_tien_duy_nhat()
-        don = {"device_id": "qa-bank", "sales": [{
+        don = {"device_id": "qa-bank-" + uuid.uuid4().hex[:8], "sales": [{
             "client_op_id": str(uuid.uuid4()), "local_seq": 1,
             "client_created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "items": [{"product_id": _os.environ.get("QA_PRODUCT_ID", "p-001"), "qty": 1, "unit_price_vnd": so}],
@@ -116,7 +130,7 @@ class NghiemThuMobileBackend(unittest.TestCase):
         s0, _ = goi("POST", "/sync/sales", TOKEN_A, don)
         if s0 not in (200, 201, 202):
             raise BoQua("khong tao duoc don QR qua /sync/sales (HTTP %s)" % s0)
-        _, sc = goi("GET", "/ledger?limit=200", TOKEN_A)
+        sc = {"items": _tat_ca_so_cai()}
         dt = [r for r in sc["items"] if r.get("type") == "REVENUE" and r.get("amount_vnd") == so]
         if not dt:
             raise BoQua("don QR chua ghi vao so cai thanh dong doanh thu")
