@@ -178,6 +178,13 @@ export class TaxPeriodService {
         LIMIT 1`, [household, periodId, period.start_date, period.end_date]);
       if (overlap.length) throw new ConflictException({ code: 'TAX_PERIOD_OVERLAP', message: 'Another confirmation overlaps this period' });
       const draft = await this.evaluateLedgerDraft(client, household, period, method);
+      if (draft.calculation.annual_pit_settlement) throw new ConflictException({
+        code: 'TAX_PERIOD_OVERLAP', message: 'Annual settlement is a draft export over closed filing periods',
+      });
+      if (draft.calculation.vat_period_vnd !== undefined && draft.calculation.bracket_code === 'B0' &&
+          !draft.calculation.vat_threshold_crossed_before_period && (period.start_date.slice(5) !== '01-01' || period.end_date.slice(5) !== '12-31')) {
+        throw new ConflictException({ code: 'PARAMETER_MISMATCH', message: 'Below-threshold revenue notice is an annual filing' });
+      }
       const missing = draft.expense_review?.needs_information_count ?? 0;
       if (missing && !acceptExcluded) throw new ConflictException({ code: 'TAX_EXPENSE_REVIEW_REQUIRED',
         message: 'Resolve expenses needing evidence or explicitly accept their exclusion', details: draft.expense_review?.excluded_expenses });
@@ -225,7 +232,7 @@ export class TaxPeriodService {
     if (!period) throw new NotFoundException('Tax period not found');
     if (period.status !== 'DRAFT' || period.confirmed) throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Confirmed period cannot be recalculated' });
     const version = taxDemoReadVersion();
-    if (period.database !== 'taxbook_sales_test' || !version || period.version !== version || period.param_status !== 'DRAFT_UNVERIFIED') {
+    if (period.database !== 'taxbook_sales_test' || !version || period.param_status !== 'DRAFT_UNVERIFIED') {
       throw new ConflictException({ code: 'TAX_POLICY_UNAPPROVED', message: 'The period must pin the published sandbox parameter version' });
     }
     if (period.start_date.slice(0, 4) !== period.end_date.slice(0, 4)) {

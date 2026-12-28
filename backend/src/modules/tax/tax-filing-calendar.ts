@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { loadBaDraftSource } from './tax-ba-source';
 import { reminderDate } from './reminder-schedule';
 
 type FilingCalendar = {
@@ -38,15 +37,6 @@ export interface DraftFilingReminderPlan {
     due_on: string; days_before: number[]; reminder_dates: string[]; form: string }[];
 }
 
-function loadBaConfig(): BaTaxConfig {
-  const configPath = resolve(__dirname, '../../../../tax/tax-params.v1.json');
-  const config = JSON.parse(readFileSync(configPath, 'utf8')) as BaTaxConfig;
-  if (config.schema_version !== 2 || config.version !== '2026.2-draft' || config.status !== 'DRAFT_UNVERIFIED') {
-    throw new Error(`Draft filing calendar requires BA schema v2 / 2026.2-draft (${configPath})`);
-  }
-  return config;
-}
-
 function isoDate(value: string): Date {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new RangeError('periodEnd must be an ISO calendar date');
   const result = new Date(`${value}T00:00:00.000Z`);
@@ -58,20 +48,20 @@ function lastDayOfMonth(year: number, monthIndex: number): number {
   return new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
 }
 
-function deadline(periodEnd: string, rule: FilingCalendar['deadline_rule'], holidays: readonly string[]): string {
+function deadline(periodEnd: string, rule: FilingCalendar['deadline_rule'], holidays: readonly string[], shift: FilingCalendarConfig['holiday_shift']): string {
   const end = isoDate(periodEnd);
   const firstTargetMonth = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + rule.month_offset_from_period_end, 1));
   const year = firstTargetMonth.getUTCFullYear();
   const month = firstTargetMonth.getUTCMonth();
   const day = rule.day === 'LAST_DAY_OF_MONTH' ? lastDayOfMonth(year, month) : rule.day;
   const raw = new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
-  return loadBaConfig().filing_calendar.holiday_shift === 'NEXT_WORKING_DAY'
+  return shift === 'NEXT_WORKING_DAY'
     ? reminderDate(raw, 0, holidays, 'NEXT_CONFIGURED_BUSINESS_DAY') : raw;
 }
 
 /** Read only the demo alert policy from the same pinned BA draft file used for deadlines. */
-export function baV2ThresholdPolicy() {
-  const config = loadBaConfig();
+export function baV2ThresholdPolicy(parameterVersion?: string) {
+  const { config } = loadBaDraftSource<BaTaxConfig>(parameterVersion);
   const boundaries = config.brackets
     .map(bracket => bracket.revenue_to_inclusive)
     .filter((value): value is number => value !== null);
@@ -89,22 +79,28 @@ export function buildDraftFilingReminderPlan(input: {
   periodEnd: string;
   pitMethod?: 'RATIO' | 'INCOME';
   holidays?: readonly string[];
+  parameterVersion?: string;
+  filingCadence?: 'QUARTER' | 'MONTH';
+  retainedRatio?: boolean;
 }): DraftFilingReminderPlan {
   if (!Number.isSafeInteger(input.annualRevenueVnd) || input.annualRevenueVnd < 0) throw new RangeError('annualRevenueVnd must be a non-negative safe integer VND');
   const end = isoDate(input.periodEnd);
-  const config = loadBaConfig();
+  const { config } = loadBaDraftSource<BaTaxConfig>(input.parameterVersion);
   const bracket = config.brackets.find(item =>
     (item.revenue_from_exclusive === null || input.annualRevenueVnd > item.revenue_from_exclusive) &&
     (item.revenue_to_inclusive === null || input.annualRevenueVnd <= item.revenue_to_inclusive));
   if (!bracket) throw new RangeError('No BA v2 revenue bracket matched');
   const pitMethod = bracket.id === 'B0' ? 'NONE'
-    : bracket.id === 'B1' && input.pitMethod === 'RATIO' ? 'RATIO_OVER_THRESHOLD'
+    : (bracket.id === 'B1' && input.pitMethod === 'RATIO') || input.retainedRatio ? 'RATIO_OVER_THRESHOLD'
       : bracket.id === 'B1' && input.pitMethod === undefined ? config.pit_method_rules.default_in_B1
         : bracket.pit.find(method => method.startsWith('PROFIT_')) ?? bracket.pit[0];
   const calendar = config.filing_calendar;
-  const filingRule = calendar[bracket.filing];
+  const filingKey = bracket.id === 'B0' ? bracket.filing
+    : input.filingCadence === 'QUARTER' ? 'QUARTERLY'
+      : input.filingCadence === 'MONTH' ? 'MONTHLY' : bracket.filing;
+  const filingRule = calendar[filingKey];
   if (!filingRule) throw new Error(`BA filing calendar is missing ${bracket.filing}`);
-  const dueOn = deadline(input.periodEnd, filingRule.deadline_rule, input.holidays ?? []);
+  const dueOn = deadline(input.periodEnd, filingRule.deadline_rule, input.holidays ?? [], calendar.holiday_shift);
   const year = end.getUTCFullYear();
   let periodLabel: string;
   if (filingRule.period === 'YEAR') {
@@ -127,7 +123,7 @@ export function buildDraftFilingReminderPlan(input: {
   if (bracket.annual_settlement === true || (bracket.annual_settlement === 'ONLY_IF_PROFIT_METHOD' && profitMethod)) {
     const settlement = calendar.ANNUAL_SETTLEMENT;
     if (!settlement) throw new Error('BA filing calendar is missing ANNUAL_SETTLEMENT');
-    filing.push(buildItem('ANNUAL_SETTLEMENT', 'YEAR', `${year}-SETTLEMENT`, deadline(`${year}-12-31`, settlement.deadline_rule, input.holidays ?? []),
+    filing.push(buildItem('ANNUAL_SETTLEMENT', 'YEAR', `${year}-SETTLEMENT`, deadline(`${year}-12-31`, settlement.deadline_rule, input.holidays ?? [], calendar.holiday_shift),
       settlement.form ?? bracket.settlement_form ?? '02/CNKD-TNCN-QTT'));
   }
   return { policy_version: config.version, bracket_code: bracket.id, pit_method: pitMethod,

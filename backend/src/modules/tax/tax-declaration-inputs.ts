@@ -5,7 +5,7 @@ import { invalid, type Principal } from '../../common/http';
 import { idempotent, lockHousehold, money } from '../ledger/helpers';
 import type { ExpenseTaxDetails } from '../ledger/dto';
 import { INDUSTRY_GROUPS, type V2TaxParameter } from './tax-parameter-config';
-import type { ExpenseEvent, PitMethod, RevenueEvent } from './tax-engine-v2';
+import type { ExpenseEvent, PitMethod, RevenueEvent, TaxEngineV2Input } from './tax-engine-v2';
 
 type FilingPeriod = 'MONTH' | 'QUARTER' | 'YEAR';
 type Range = { start_date: string; end_date: string };
@@ -14,7 +14,7 @@ export type PriorDeclarationInput = { tax_year: number; filing_period: FilingPer
   vat_declared_vnd: number; pit_declared_vnd: number; declaration_reference?: string; declaration_image_url?: string;
   period_number: number };
 
-function filingRange(year: number, period: FilingPeriod, number: number) {
+export function filingRange(year: number, period: FilingPeriod, number: number) {
   const months = { MONTH: 1, QUARTER: 3, YEAR: 12 }[period];
   if (!months || !Number.isInteger(number) || number < 1 || number > 12 / months) invalid('period_number', 'Invalid number for filing period');
   const month = (number - 1) * months;
@@ -22,6 +22,21 @@ function filingRange(year: number, period: FilingPeriod, number: number) {
   return { start_date: new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10),
     end_date: new Date(Date.UTC(year, month + months, 0)).toISOString().slice(0, 10),
     period_label: period === 'YEAR' ? String(year) : period === 'QUARTER' ? `${year}-Q${number}` : `${year}-${padded}` };
+}
+
+/** The quarter that crosses 50 billion remains quarterly. Later periods in that year are monthly. */
+export function filingPeriodsThrough(year: number, end: string, upperQuarterlyVnd: bigint, revenueThrough: (day: string) => bigint) {
+  const periods: Array<ReturnType<typeof filingRange> & { cadence: 'MONTH' | 'QUARTER' }> = [];
+  let monthly = false;
+  for (let month = 1; month <= 12;) {
+    const cadence = monthly ? 'MONTH' : 'QUARTER';
+    const range = filingRange(year, cadence, monthly ? month : Math.ceil(month / 3));
+    if (range.start_date > end) break;
+    periods.push({ ...range, cadence });
+    if (range.end_date <= end && revenueThrough(range.end_date) > upperQuarterlyVnd) monthly = true;
+    month += cadence === 'MONTH' ? 1 : 3;
+  }
+  return periods;
 }
 
 function unavailable(message: string, details: object[] = []): never {
@@ -65,7 +80,7 @@ export async function importPriorDeclaration(client: SqlClient, user: Principal,
 }
 
 type Declaration = Range & { period_label: string; vat: string | null; pit: string | null;
-  revenue?: Record<string, number>; expense?: string };
+  revenue?: Record<string, number>; expense?: string; method: string | null };
 const nextDay = (day: string) => new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
 
 function covers(range: Range, declarations: Declaration[]) {
@@ -82,26 +97,28 @@ function covers(range: Range, declarations: Declaration[]) {
 export async function readDeclarationInputs(client: SqlClient, household: string, period: Range, method: PitMethod, parameter: V2TaxParameter) {
   const year = Number(period.end_date.slice(0, 4));
   const since = `${year}-01-01`;
+  const periodVat = parameter.calculation_policy.vat_transition === 'CURRENT_PERIOD_FROM_CROSSING';
+  const wholeYear = periodVat && period.start_date === since && period.end_date === `${year}-12-31`;
   const { rows: declared } = await client.query<Declaration>(`SELECT d.start_date::text,d.end_date::text,d.period_label,
     d.vat_declared_vnd::text AS vat,d.pit_declared_vnd::text AS pit,
-    d.revenue_by_sector AS revenue,d.eligible_expense_vnd::text AS expense
-    FROM tax_prior_declaration d WHERE d.household_id=$1 AND d.end_date >= $2 AND d.start_date <= $4
+    d.revenue_by_sector AS revenue,d.eligible_expense_vnd::text AS expense,NULL::text AS method
+    FROM tax_prior_declaration d WHERE d.household_id=$1 AND d.end_date >= $2 AND d.start_date <= $3
     UNION ALL
     SELECT p.start_date::text,p.end_date::text,p.label,
       CASE WHEN c.id IS NULL THEN p.vat_vnd::text ELSE COALESCE(c.response->'calculation'->>'vat_due_vnd',c.response->'calculation'->>'vat_vnd') END,
       CASE WHEN c.id IS NULL THEN p.pit_vnd::text ELSE COALESCE(c.response->'calculation'->>'pit_due_vnd',c.response->'calculation'->>'pit_vnd') END,
-      NULL::jsonb,NULL::text
+      NULL::jsonb,NULL::text,c.response->'calculation'->>'pit_method'
     FROM tax_period p LEFT JOIN tax_demo_confirmation c ON c.household_id=p.household_id AND c.period_id=p.id
-    WHERE p.household_id=$1 AND p.end_date >= $2 AND p.start_date < $3
+    WHERE p.household_id=$1 AND p.end_date >= $2 AND p.start_date <= $3
       AND (p.status='CONFIRMED' OR c.id IS NOT NULL)
-    ORDER BY 1,2`, [household, since, period.start_date, period.end_date]);
+    ORDER BY 1,2`, [household, since, period.end_date]);
   let priorEnd = '';
   let vat = 0;
   let pit = 0;
   let historicalExpense = 0;
   const opening = new Map<string, number>();
   for (const row of declared) {
-    if (row.start_date < since || row.start_date <= priorEnd || row.end_date >= period.start_date) {
+    if (row.start_date < since || row.start_date <= priorEnd || (wholeYear ? row.end_date > period.end_date : row.end_date >= period.start_date)) {
       unavailable('Declared periods overlap or cross the calculation boundary', [{ period_label: row.period_label }]);
     }
     if (row.vat === null || row.pit === null) unavailable('Declared amounts are missing', [{ period_label: row.period_label }]);
@@ -117,19 +134,44 @@ export async function readDeclarationInputs(client: SqlClient, household: string
     `SELECT category,entry_date::text AS day,SUM(amount_vnd)::text AS amount
      FROM ledger_entry WHERE household_id=$1 AND type='REVENUE' AND entry_date BETWEEN $2 AND $3
      GROUP BY category,entry_date ORDER BY entry_date,category`, [household, since, period.end_date]);
-  const monthly = period.start_date.slice(0, 7) === period.end_date.slice(0, 7);
-  const cadence = monthly ? 'MONTH' : 'QUARTER';
+  const revenueThrough = (end: string) => ledger.filter(row => row.day <= end)
+    .reduce((sum, row) => sum + BigInt(row.amount), 0n) +
+    declared.filter(row => row.end_date <= end).reduce((sum, row) =>
+      Object.values(row.revenue ?? {}).reduce((total, amount) => total + BigInt(amount), sum), 0n);
+  const threshold = BigInt(parameter.annual_exemption_threshold_vnd);
+  const settlement = wholeYear && revenueThrough(period.end_date) > threshold;
+  const upperQuarterly = parameter.brackets.find(bracket => bracket.code === 'B2')?.revenue_max_vnd as number;
+  const legacyMonthly = period.start_date.slice(0, 7) === period.end_date.slice(0, 7);
+  const schedule = periodVat
+    ? filingPeriodsThrough(year, period.end_date, BigInt(upperQuarterly), revenueThrough)
+    : Array.from({ length: legacyMonthly ? 12 : 4 }, (_, index) => filingRange(year, legacyMonthly ? 'MONTH' : 'QUARTER', index + 1));
+  const priorSchedule = schedule.filter(range => settlement || range.start_date < period.start_date);
+  const crossedBefore = periodVat && priorSchedule.some(range => range.end_date < period.start_date && revenueThrough(range.end_date) > threshold);
+  const currentRange = schedule.find(range => range.start_date === period.start_date && range.end_date === period.end_date);
+  if (periodVat && !currentRange && !wholeYear) {
+    const expected = schedule.find(range => range.start_date <= period.end_date && range.end_date >= period.end_date);
+    throw new ConflictException({ code: 'PARAMETER_MISMATCH',
+      message: 'Use the complete filing period required by the sandbox policy',
+      details: expected ? [{ period_label: expected.period_label, start_date: expected.start_date, end_date: expected.end_date }] : [] });
+  }
+  if (settlement && method !== 'INCOME') invalid('pit_method', 'Annual settlement uses the income method');
+  const priorMethods = new Set(declared.map(row => row.method).filter(method => method === 'RATIO' || method === 'INCOME'));
+  const ratioCeiling = parameter.brackets.find(bracket => bracket.code === 'B1')?.revenue_max_vnd as number;
+  if (settlement && priorMethods.has('RATIO') && revenueThrough(period.end_date) <= BigInt(ratioCeiling)) {
+    invalid('pit_method', 'A household staying in the ratio bracket does not file annual PIT settlement');
+  }
+  if (periodVat && !wholeYear && (priorMethods.size > 1 || (priorMethods.size && !priorMethods.has(method)))) {
+    throw new ConflictException({ code: 'PARAMETER_MISMATCH', message: 'Keep the previously confirmed PIT method for the rest of this year' });
+  }
   const missing = [];
-  for (let n = 1; n <= (monthly ? 12 : 4); n++) {
-    const range = filingRange(year, cadence, n);
-    if (range.start_date >= period.start_date) break;
-    const end = range.end_date < period.start_date ? range.end_date
+  let pastThreshold = false;
+  for (const range of priorSchedule) {
+    const end = settlement || range.end_date < period.start_date ? range.end_date
       : new Date(Date.parse(period.start_date) - 86_400_000).toISOString().slice(0, 10);
-    const cumulative = ledger.filter(row => row.day <= end).reduce((sum, row) => sum + BigInt(row.amount), 0n) +
-      declared.filter(row => row.end_date <= end).reduce((sum, row) =>
-        Object.values(row.revenue ?? {}).reduce((total, amount) => total + BigInt(amount), sum), 0n);
-    if (cumulative > BigInt(parameter.annual_exemption_threshold_vnd) &&
+    const above = revenueThrough(end) > threshold;
+    if ((above || (periodVat && pastThreshold)) &&
         !covers({ start_date: range.start_date, end_date: end }, declared)) missing.push({ period_label: range.period_label });
+    pastThreshold ||= above;
   }
   if (missing.length) unavailable(`Missing declared tax for ${missing.map(item => item.period_label).join(', ')}`, missing);
   const current: RevenueEvent[] = [];
@@ -144,12 +186,24 @@ export async function readDeclarationInputs(client: SqlClient, household: string
     }
   }
   if ([...opening.values()].some(value => value < 0)) unavailable('Opening Ledger revenue must be nonnegative by sector');
+  // Carry a proven annual bracket from the last closed filing period of the
+  // previous year. Imported totals have no method or annual-bracket evidence.
+  const { rows: [priorYear] } = periodVat ? await client.query<{ bracket: string }>(`
+    SELECT c.response->'calculation'->>'bracket_code' AS bracket
+      FROM tax_demo_confirmation c JOIN tax_period p ON p.id=c.period_id AND p.household_id=c.household_id
+      WHERE p.household_id=$1 AND p.end_date=make_date($2,12,31) LIMIT 1`, [household, year - 1]) : { rows: [] };
+  const priorYearBracket = priorYear?.bracket === 'B2' ? priorYear.bracket : undefined;
   const expenses = method === 'INCOME' ? await readExpenseInputs(client, household, since, period.end_date, parameter) : null;
-  return { input: { as_of: period.end_date, pit_method: method, ytd_revenue_by_activity: Object.fromEntries(opening),
+  const input: TaxEngineV2Input = { as_of: period.end_date, pit_method: method, ytd_revenue_by_activity: Object.fromEntries(opening),
     ytd_eligible_expense_by_activity: {}, period_revenue_events: current,
-    period_expenses: expenses?.events ?? [], previously_declared_vat_vnd: vat, previously_declared_pit_vnd: pit,
-    unallocated_eligible_expense_ytd_vnd: method === 'INCOME' ? money(historicalExpense + (expenses?.unallocated ?? 0)) : 0 },
-    expense_review: expenses?.review };
+    period_expenses: expenses?.events ?? [],
+    ...(crossedBefore ? { vat_threshold_crossed_before_period: true } : {}),
+    ...(settlement ? { annual_pit_settlement: true } : {}),
+    ...(periodVat && !wholeYear && priorMethods.has('RATIO') ? { retain_ratio_for_year: true } : {}),
+    ...(!wholeYear && priorYearBracket ? { prior_year_bracket: priorYearBracket } : {}),
+    previously_declared_vat_vnd: vat, previously_declared_pit_vnd: pit,
+    unallocated_eligible_expense_ytd_vnd: method === 'INCOME' ? money(historicalExpense + (expenses?.unallocated ?? 0)) : 0 };
+  return { input, expense_review: expenses?.review };
 }
 
 async function readExpenseInputs(client: SqlClient, household: string, from: string, to: string, parameter: V2TaxParameter) {

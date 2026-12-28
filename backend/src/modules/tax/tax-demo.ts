@@ -11,6 +11,8 @@ import type { V2TaxParameter } from './tax-parameter-config';
 import type { TaxEngineV2Input } from './tax-engine-v2';
 import { calculateDraftTaxV2 } from './tax-engine-v2';
 import { reminderDate } from './reminder-schedule';
+import { CURRENT_BA_DRAFT_VERSION } from './tax-ba-source';
+import { filingPeriodsThrough } from './tax-declaration-inputs';
 import { baV2ThresholdPolicy, buildDraftFilingReminderPlan } from './tax-filing-calendar';
 
 export function assertTaxDemoEnvironment() {
@@ -27,9 +29,12 @@ export function assertTaxDemoEnvironment() {
 
 export function taxDemoReadVersion() {
   const version = process.env.TAX_DEMO_READ_VERSION?.trim();
-  if (!version || process.env.NODE_ENV === 'production' || process.env.TAX_DEMO_ENABLED !== 'true') return undefined;
+  if (process.env.NODE_ENV === 'production' || process.env.TAX_DEMO_ENABLED !== 'true') return undefined;
+  // Explicit override retains the existing sandbox validation. Do not turn on
+  // read mode merely because an unrelated local demo uses the feature flag.
+  if (!version && !/\/taxbook_sales_test(?:[?#]|$)/.test(process.env.DATABASE_URL ?? '')) return undefined;
   assertTaxDemoEnvironment();
-  return version;
+  return version || CURRENT_BA_DRAFT_VERSION;
 }
 
 @Injectable()
@@ -447,7 +452,13 @@ export class TaxDemoService {
   }
 
   async createBaV2ThresholdAlerts(principal: Principal, input: { parameter_id: string; tax_year: number }) {
-    const policy = baV2ThresholdPolicy();
+    assertTaxDemoEnvironment();
+    if (principal.role !== 'ADMIN') throw new ForbiddenException();
+    uuid(input.parameter_id, 'parameter_id');
+    const { rows: [parameter] } = await this.database.query<{ version: string }>(
+      'SELECT version FROM tax_param_set WHERE id=$1', [input.parameter_id]);
+    if (!parameter) throw new NotFoundException('Tax parameter set not found');
+    const policy = baV2ThresholdPolicy(parameter.version);
     const result = await this.createThresholdAlerts(principal, { ...input, ...policy });
     return { ...result, policy_version: policy.policy_version };
   }
@@ -524,13 +535,41 @@ export class TaxDemoService {
     if (!Number.isInteger(year) || year < 2000 || year > 2100) invalid('period_end', 'Year must be between 2000 and 2100');
     return this.database.transaction(async client => {
       await lockHousehold(client, principal.household_id);
-      const total = await client.query<{ revenue: string }>(`SELECT COALESCE(sum(amount_vnd),0)::text AS revenue
-        FROM ledger_entry WHERE household_id=$1 AND type='REVENUE' AND entry_date >= make_date($2,1,1)
-          AND entry_date < make_date($2+1,1,1)`, [principal.household_id, year]);
-      const annualRevenueVnd = Number(total.rows[0].revenue);
+      date(input.period_end, 'period_end');
+      const { rows: [parameter] } = await client.query<{ status: string; version: string }>(
+        'SELECT status,version FROM tax_param_set WHERE id=$1 FOR SHARE', [input.parameter_id]);
+      if (!parameter) throw new NotFoundException('Tax parameter set not found');
+      if (parameter.status !== 'DRAFT_UNVERIFIED') throw new ForbiddenException('Demo reminders require an unverified parameter');
+      const policy = baV2ThresholdPolicy(parameter.version);
+      const { rows: daily } = await client.query<{ day: string; revenue: string }>(`
+        SELECT entry_date::text AS day, sum(amount_vnd)::text AS revenue FROM ledger_entry
+          WHERE household_id=$1 AND type='REVENUE' AND entry_date BETWEEN make_date($2,1,1) AND $3
+          GROUP BY entry_date
+        UNION ALL
+        SELECT end_date::text, (SELECT sum(value::bigint)::text FROM jsonb_each_text(revenue_by_sector))
+          FROM tax_prior_declaration WHERE household_id=$1 AND start_date >= make_date($2,1,1) AND end_date <= $3`,
+      [principal.household_id, year, input.period_end]);
+      const revenueThrough = (date: string) => daily.reduce((sum, day) => day.day <= date ? sum + BigInt(day.revenue) : sum, 0n);
+      const annualRevenueVnd = Number(revenueThrough(input.period_end));
       if (!Number.isSafeInteger(annualRevenueVnd)) invalid('annual_revenue_vnd', 'Annual total exceeds the safe integer VND range');
-      const plan = buildDraftFilingReminderPlan({ annualRevenueVnd: Math.max(0, annualRevenueVnd), periodEnd: input.period_end,
-        pitMethod: input.pit_method, holidays: input.holidays ?? [] });
+      const quarterlyLimit = BigInt(policy.bracket_boundaries_vnd[2] - 1);
+      const filing = policy.policy_version === CURRENT_BA_DRAFT_VERSION
+        ? filingPeriodsThrough(year, input.period_end, quarterlyLimit, revenueThrough).at(-1) : undefined;
+      const { rows: [previous] } = await client.query<{ method: string }>(`
+        SELECT c.response->'calculation'->>'pit_method' AS method
+          FROM tax_demo_confirmation c JOIN tax_period p ON p.id=c.period_id AND p.household_id=c.household_id
+          WHERE p.household_id=$1 AND p.start_date >= make_date($2,1,1) AND p.end_date < $3
+            AND c.response->'calculation'->>'pit_method' IN ('RATIO','INCOME') ORDER BY p.end_date DESC LIMIT 1`,
+      [principal.household_id, year, filing?.start_date ?? input.period_end]);
+      let plan: ReturnType<typeof buildDraftFilingReminderPlan>;
+      try {
+        plan = buildDraftFilingReminderPlan({ annualRevenueVnd: Math.max(0, annualRevenueVnd), periodEnd: input.period_end,
+          pitMethod: input.pit_method, holidays: input.holidays, parameterVersion: parameter.version,
+          filingCadence: filing?.cadence, retainedRatio: Boolean(filing && previous?.method === 'RATIO') });
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        invalid('period_end', error.message);
+      }
       const schedules = [];
       for (const filing of plan.filing) {
         const result = await this.createReminder(principal, { parameter_id: input.parameter_id,

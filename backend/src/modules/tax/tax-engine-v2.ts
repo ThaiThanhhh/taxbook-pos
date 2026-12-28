@@ -30,6 +30,10 @@ export interface TaxEngineV2Input {
   opening_loss_carryforward_by_activity?: Readonly<Record<string, number>>;
   period_revenue_events: readonly RevenueEvent[];
   period_expenses: readonly ExpenseEvent[];
+  vat_threshold_crossed_before_period?: boolean;
+  retain_ratio_for_year?: boolean;
+  annual_pit_settlement?: boolean;
+  prior_year_bracket?: 'B2';
   previously_declared_vat_vnd: number;
   previously_declared_pit_vnd: number;
 }
@@ -55,6 +59,9 @@ export interface TaxEngineV2Result {
   revenue_ytd_vnd: number;
   eligible_expense_ytd_vnd: number;
   unallocated_eligible_expense_ytd_vnd?: number;
+  annual_pit_settlement?: true;
+  vat_threshold_crossed_before_period?: true;
+  vat_period_vnd?: number | null;
   vat_ytd_vnd: number | null;
   pit_ytd_vnd: number;
   previously_declared_vat_vnd: number;
@@ -268,7 +275,8 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
   const pitFormula = bracket.pit_formula as Record<string, unknown>;
   const vatLines = newMap();
   const vatUnspecified: string[] = [];
-  if (vatFormula.method === 'REVENUE_TIMES_ACTIVITY_RATE') {
+  if (!input.annual_pit_settlement &&
+      (vatFormula.method === 'REVENUE_TIMES_ACTIVITY_RATE' || (currentPeriodVat && input.vat_threshold_crossed_before_period))) {
     for (const group of INDUSTRY_GROUPS) vatLines[group] = 0n;
     for (const { group, rate, amount: rawBase } of vatBaseByGroupAndRate.values()) {
       const base = parameter.calculation_policy.negative_revenue === 'FLOOR_ZERO' && rawBase < 0n ? 0n : rawBase;
@@ -292,7 +300,10 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
   const carryForward = newMap();
   let householdIncomePit = 0n;
   if (pitFormula.method !== 'NONE') {
-    if (pitFormula.method === 'CHOICE') {
+    if (input.prior_year_bracket) {
+      if (input.pit_method !== 'INCOME') throw new Error('Prior-year annual bracket requires income PIT');
+      pitMethod = 'INCOME';
+    } else if (pitFormula.method === 'CHOICE') {
       const alternatives = pitFormula.alternatives as string[];
       if (input.pit_method === 'RATIO' && !alternatives.includes('EXCESS_REVENUE_TIMES_ACTIVITY_RATIO')) throw new Error('Ratio PIT is not configured in this bracket');
       if (input.pit_method === 'INCOME' && !alternatives.includes('PROFIT_TIMES_RATE')) throw new Error('Income PIT is not configured in this bracket');
@@ -301,8 +312,12 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
       if (input.pit_method !== 'RATIO') throw new Error('This bracket requires ratio PIT');
       pitMethod = 'RATIO';
     } else if (pitFormula.method === 'PROFIT_TIMES_RATE') {
-      if (input.pit_method !== 'INCOME') throw new Error('This bracket requires income PIT');
-      pitMethod = 'INCOME';
+      if (currentPeriodVat && input.retain_ratio_for_year && input.pit_method === 'RATIO') {
+        pitMethod = 'RATIO';
+      } else {
+        if (input.pit_method !== 'INCOME') throw new Error('This bracket requires income PIT');
+        pitMethod = 'INCOME';
+      }
     }
     if (pitMethod === 'RATIO') {
       thresholdByGroup = thresholdShares(parameter, revenueByGroup, BigInt(parameter.annual_exemption_threshold_vnd));
@@ -329,8 +344,11 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
           carryForward[group] = 0n;
         }
       }
-      const configuredRate = pitFormula.method === 'CHOICE' ? pitFormula.profit_rate : pitFormula.rate;
-      if (typeof configuredRate !== 'number') throw new Error(`PIT profit rate missing for ${bracketCode}`);
+      const currentRate = pitFormula.method === 'CHOICE' ? pitFormula.profit_rate : pitFormula.rate;
+      if (typeof currentRate !== 'number') throw new Error(`PIT profit rate missing for ${bracketCode}`);
+      const priorFormula = parameter.brackets.find(item => item.code === input.prior_year_bracket)?.pit_formula as
+        Record<string, unknown> | undefined;
+      const configuredRate = typeof priorFormula?.rate === 'number' ? Math.max(currentRate, priorFormula.rate) : currentRate;
       const base = totalRevenue - totalExpense - consumedLoss;
       householdIncomePit = multiplyRate(base > 0n ? base : 0n, configuredRate, parameter.calculation_policy.rounding);
     }
@@ -345,7 +363,7 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
     allocated_threshold_vnd: output(thresholdByGroup[group], `${group} threshold`),
     ...(currentPeriodVat ? { vat_period_vnd: vatUnspecified.includes(group) ? null : output(vatLines[group], `${group} period VAT`, true) } : {}),
     // Prior declarations contain only household totals, so a sector YTD total cannot be reconstructed.
-    vat_ytd_vnd: vatUnspecified.includes(group) || (currentPeriodVat && declaredVat !== 0n)
+    vat_ytd_vnd: vatUnspecified.includes(group) || input.annual_pit_settlement || (currentPeriodVat && declaredVat !== 0n)
       ? null : output(vatLines[group], `${group} VAT`, true),
     pit_base_ytd_vnd: pitMethod === 'INCOME' ? null : output(profitBases[group], `${group} PIT base`),
     pit_ytd_vnd: pitMethod === 'INCOME' ? null : output(pitLines[group], `${group} PIT`, true),
@@ -359,6 +377,9 @@ export function calculateDraftTaxV2(parameter: V2TaxParameter, input: TaxEngineV
     revenue_ytd_vnd: output(totalRevenue, 'YTD revenue', true),
     eligible_expense_ytd_vnd: output(totalExpense, 'YTD eligible expense'),
     ...(unallocatedEligibleExpense ? { unallocated_eligible_expense_ytd_vnd: output(unallocatedEligibleExpense, 'household eligible expense') } : {}),
+    ...(currentPeriodVat ? { vat_period_vnd: vatDue } : {}),
+    ...(input.annual_pit_settlement ? { annual_pit_settlement: true as const } : {}),
+    ...(input.vat_threshold_crossed_before_period ? { vat_threshold_crossed_before_period: true as const } : {}),
     vat_ytd_vnd: vatTotal, pit_ytd_vnd: output(pitTotal, 'PIT total', true),
     previously_declared_vat_vnd: output(declaredVat, 'previously declared VAT', true),
     previously_declared_pit_vnd: output(declaredPit, 'previously declared PIT', true),

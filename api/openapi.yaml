@@ -1613,7 +1613,7 @@ paths:
     post:
       tags: [Tax]
       summary: Create sandbox alerts using the pinned BA v2 draft threshold policy
-      description: Reads threshold and warning ratios from tax/tax-params.v1.json (2026.2-draft, DRAFT_UNVERIFIED); annual revenue is read from the authenticated household Ledger. No notification is delivered and policy is not official.
+      description: Reads threshold and warning ratios from tax/tax-params.2026.3-draft.json (2026.3-draft, DRAFT_UNVERIFIED); annual revenue is read from the authenticated household Ledger. No notification is delivered and policy is not official.
       operationId: createTaxDemoThresholdAlertsFromBaConfig
       requestBody:
         required: true
@@ -1635,7 +1635,7 @@ paths:
                 type: object
                 required: [policy_version, official, delivered, items]
                 properties:
-                  policy_version: { type: string, example: 2026.2-draft }
+                  policy_version: { type: string, example: 2026.3-draft }
                   official: { type: boolean, enum: [false] }
                   delivered: { type: boolean, enum: [false] }
                   items: { type: array, items: { type: object } }
@@ -3505,7 +3505,16 @@ components:
         pit_method: { type: string, enum: [NONE, RATIO, INCOME] }
         revenue_ytd_vnd: { type: integer }
         eligible_expense_ytd_vnd: { $ref: '#/components/schemas/Money' }
-        vat_ytd_vnd: { type: integer, nullable: true }
+        annual_pit_settlement: { type: boolean, enum: [true], description: Draft PIT settlement over closed filings. No additional VAT is calculated. }
+        vat_threshold_crossed_before_period: { type: boolean, enum: [true] }
+        vat_period_vnd:
+          type: integer
+          nullable: true
+          description: Current filing period VAT under the 2026.3 sandbox policy. Omitted for historical calculations.
+        vat_ytd_vnd:
+          type: integer
+          nullable: true
+          description: Under the current-period VAT policy, prior declared VAT plus current-period VAT.
         pit_ytd_vnd: { type: integer }
         previously_declared_vat_vnd: { type: integer }
         previously_declared_pit_vnd: { type: integer }
