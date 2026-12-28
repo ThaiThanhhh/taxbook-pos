@@ -8,6 +8,7 @@ import 'package:dt13_pos/core/network/token_storage.dart';
 import 'package:dt13_pos/core/router/app_router.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/router/auth_redirect.dart';
+import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_user.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
@@ -129,7 +130,10 @@ class _Harness {
     SharedPreferences.setMockInitialValues({
       'onboarding.business_profile': 'invalid legacy',
     });
-    await _store.save(initial ?? _session());
+    final fixture = initial ?? _session();
+    await _store.save(fixture);
+    final pins = MemoryLocalPinStore();
+    await pins.saveHash(fixture.user.phone, 'household-fixture-pin-hash');
     const env = AppEnv(
       flavor: Flavor.dev,
       apiBaseUrl: 'https://example.invalid/api/v1',
@@ -168,6 +172,7 @@ class _Harness {
       overrides: [
         appEnvProvider.overrideWithValue(env),
         sessionStoreProvider.overrideWithValue(_store),
+        localPinStoreProvider.overrideWithValue(pins),
         tokenStorageProvider.overrideWithValue(_store),
         authDioProvider.overrideWithValue(raw),
         splashMinDurationProvider.overrideWithValue(Duration.zero),
@@ -178,7 +183,14 @@ class _Harness {
       container.dispose();
       raw.close(force: true);
     });
-    await container.read(authControllerProvider.future);
+    final restored = await container.read(authControllerProvider.future);
+    expect(restored.localPinVerified, isFalse);
+    // Household tests begin after the PIN screen succeeds. The real desktop
+    // startup route and the correct/incorrect PIN paths have separate tests.
+    controller.markLocalPinVerified(
+      loginId: fixture.loginId,
+      phone: fixture.user.phone,
+    );
     container
         .read(apiClientProvider)
         .dio
