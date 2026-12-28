@@ -359,6 +359,23 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
     });
   });
 
+  test('2026.3 rejects a Ledger RENTAL_AGENT sale without an activity code', async () => {
+    const home = 'rental-scope-' + randomUUID();
+    await publishCurrent(home, true);
+    const id = await quarter(home, 4);
+    await app.get(LedgerService).recordSale(home, {
+      sale_id: randomUUID(), entry_date: '2026-10-15', amount_vnd: 1_500_000_000,
+      sector_code: 'RENTAL_AGENT', payments: [{ method: 'CASH', amount_vnd: 1_500_000_000 }],
+    });
+
+    expect(await call(route(id, 'calculate'), 'OWNER', home, method)).toMatchObject({
+      status: 422,
+      body: { error: { code: 'VALIDATION_FAILED', message: expect.any(String),
+        details: [{ field: 'pit_method', reason: expect.stringContaining('RENTAL_AGENT requires an activity code') }],
+        trace_id: expect.any(String) } },
+    });
+  });
+
   test('imports historical declarations once, secures overlap and retains negative tax due', async () => {
     const home = 'history-' + randomUUID();
     const id = await quarter(home, 4);

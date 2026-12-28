@@ -1330,6 +1330,9 @@ paths:
         This previews posted Ledger inputs for the caller's household and
         uses the published sandbox parameter pinned to the period.
         The separate snapshot request is retained for ADMIN fixtures.
+        A Ledger entry classified only as RENTAL_AGENT does not distinguish
+        property rental from agency activity. The calculation returns HTTP 422
+        for that ambiguous input and this Ledger flow is outside the agreed sandbox demo.
       operationId: calculateTaxPeriodDraft
       parameters:
         - $ref: '#/components/parameters/PeriodId'
@@ -1372,7 +1375,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-        '422': { description: Invalid request or method for the revenue bracket }
+        '422':
+          description: Invalid request or method for the revenue bracket, or Ledger RENTAL_AGENT without an activity classification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '503': { description: Local sandbox demo is disabled or unavailable }
   /tax/demo/periods/{period_id}/confirm:
     post:

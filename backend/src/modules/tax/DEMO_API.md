@@ -44,7 +44,10 @@ available only at household level.
 TV-11 uses explicit `PROPERTY_RENTAL` in the draft engine. The rule covers
 pure property rental within the ratio bracket. Generic Ledger `RENTAL_AGENT`
 does not identify rental versus agency activity, so the new policy rejects that
-ambiguous input. The three explicit eligible agency activities retain the VAT
+ambiguous input with HTTP 422 (VALIDATION_FAILED). BA excludes that Ledger
+flow from the agreed demo. TV-11 verifies the explicit property-rental
+activity at Tax Engine level. Ledger-to-API TV-11 is outside that evidence.
+The three explicit eligible agency activities retain the VAT
 override. Mixed property rental, property rental above the ratio bracket, and
 filing real tax remain outside Gate 3. The parameter version stays
 `DRAFT_UNVERIFIED` and demo output stays `official=false`.
