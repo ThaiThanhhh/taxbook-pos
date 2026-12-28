@@ -87,6 +87,14 @@ export const TAX_PARAMETER_SCHEMA_V2 = {
       type: 'object', additionalProperties: false, required: ['source_document', 'verified', 'assumptions'],
       properties: {
         source_document: { type: 'string', minLength: 1 },
+        lecturer_review: {
+          type: 'object', additionalProperties: false, required: ['scope', 'recorded_at', 'result'],
+          properties: {
+            scope: { const: 'COURSE_EVALUATION_ONLY' },
+            recorded_at: { type: 'string', format: 'date' },
+            result: { type: 'string', minLength: 1 },
+          },
+        },
         verified: { type: 'boolean' },
         assumptions: { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 } },
       },

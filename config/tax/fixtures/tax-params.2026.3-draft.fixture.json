@@ -152,6 +152,11 @@
   "fixture_context": {
     "source_document": "Ngọc Thái BA branch 2026.3-draft JSON; source commit 40f3f69d790340057eb4ce8d19f140f237c94db3; DRAFT_UNVERIFIED",
     "verified": false,
+    "lecturer_review": {
+      "scope": "COURSE_EVALUATION_ONLY",
+      "recorded_at": "2026-12-28",
+      "result": "Giảng viên đồng ý dùng dữ liệu giả định của nhóm để đánh giá đề tài. Đây không phải xác nhận pháp lý, nên status vẫn là DRAFT_UNVERIFIED."
+    },
     "assumptions": [
       "BA decisions: ADR-012: ACCEPTED; ADR-013: ACCEPTED; ADR-017: ACCEPTED; ADR-018: ACCEPTED; ADR-019: ACCEPTED; ADR-020: ACCEPTED; ADR-021: ACCEPTED; ADR-022: ACCEPTED. PROPOSED decisions remain draft policy only.",
       "Open BA question: Chưa đối chiếu toàn văn các văn bản có verified = false. Không chặn việc đánh giá đề tài, nhưng không được dùng số này để nộp thuế thật.",

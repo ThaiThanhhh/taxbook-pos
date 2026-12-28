@@ -198,6 +198,10 @@ export function adaptBaTaxParameterV2(source: unknown): V2TaxParameter {
     }
     activityCodes.PROPERTY_RENTAL = { industry_group: 'RENTAL_AGENT' };
   }
+  const lecturerReview = raw.lecturer_review === undefined ? undefined : object(raw.lecturer_review, 'lecturer_review');
+  if (lecturerReview && lecturerReview.scope !== 'COURSE_EVALUATION_ONLY') {
+    throw new Error('BA lecturer review must be limited to course evaluation');
+  }
   const normalized = {
     schema_version: 2,
     version,
@@ -230,6 +234,11 @@ export function adaptBaTaxParameterV2(source: unknown): V2TaxParameter {
     fixture_context: {
       source_document: `Ngọc Thái BA branch ${version} JSON; source commit ${currentPeriodVat ? '40f3f69d790340057eb4ce8d19f140f237c94db3' : 'e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9'}; DRAFT_UNVERIFIED`,
       verified: false,
+      ...(lecturerReview ? { lecturer_review: {
+        scope: lecturerReview.scope,
+        recorded_at: text(lecturerReview.recorded_at, 'lecturer_review.recorded_at'),
+        result: text(lecturerReview.result, 'lecturer_review.result'),
+      } } : {}),
       assumptions: [
         `BA decisions: ${sourceDecisions.join('; ')}. PROPOSED decisions remain draft policy only.`,
         ...questions.map(question => `Open BA question: ${question}`),
