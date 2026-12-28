@@ -1314,7 +1314,11 @@ paths:
                   official: { type: boolean, enum: [false] }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409':
+          description: TAX_PERIOD_OVERLAP for an overlapping declaration or recorded Ledger activity, or an idempotency conflict
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '503': { description: Sandbox is disabled }
   /tax/demo/periods/{period_id}/calculate:
@@ -1415,7 +1419,11 @@ paths:
                   calculation: { $ref: '#/components/schemas/TaxDraftCalculation' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409':
+          description: PARAMETER_MISMATCH, TAX_INPUT_UNAVAILABLE, SNAPSHOT_STALE, TAX_PERIOD_OVERLAP, TAX_EXPENSE_REVIEW_REQUIRED, PERIOD_LOCKED, TAX_POLICY_UNAPPROVED or an idempotency conflict
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '503': { description: Local sandbox demo is disabled or unavailable }
   /tax/periods/{period_id}/parameter:
     post:
@@ -2394,6 +2402,11 @@ components:
                 - CONFLICT
                 - PERIOD_LOCKED
                 - TAX_POLICY_UNAPPROVED
+                - PARAMETER_MISMATCH
+                - TAX_INPUT_UNAVAILABLE
+                - SNAPSHOT_STALE
+                - TAX_PERIOD_OVERLAP
+                - TAX_EXPENSE_REVIEW_REQUIRED
                 - VALIDATION_FAILED
                 - RATE_LIMITED
                 - PROVIDER_UNAVAILABLE

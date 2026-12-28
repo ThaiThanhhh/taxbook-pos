@@ -371,7 +371,9 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
     expect(saved).toMatchObject({ status: 201, body: { period_label: '2026-Q3', official: false } });
     expect(repeated).toEqual(saved);
     expect((await call(url, 'OWNER', home, input)).status).toBe(409);
-    expect((await call(url, 'OWNER', home, { ...input, filing_period: 'MONTH', period_number: 8 })).status).toBe(409);
+    expect(await call(url, 'OWNER', home, { ...input, filing_period: 'MONTH', period_number: 8 })).toMatchObject({
+      status: 409, body: { error: { code: 'TAX_PERIOD_OVERLAP', message: expect.any(String), trace_id: expect.any(String) } },
+    });
     expect((await call(url, 'ACCOUNTANT', home, { ...input, period_number: 2, pit_declared_vnd: undefined })).status).toBe(422);
     const other = 'other-' + home;
     expect((await call(url, 'ACCOUNTANT', other, { ...input, vat_declared_vnd: 0, pit_declared_vnd: 0 })).status).toBe(201);
