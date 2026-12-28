@@ -2,13 +2,24 @@ import 'package:dt13_pos/core/network/network_providers.dart';
 import 'package:dt13_pos/features/reports/data/reports_repository.dart';
 import 'package:dt13_pos/features/reports/domain/daily_profit.dart';
 import 'package:dt13_pos/features/reports/domain/top_product.dart';
+import 'package:dt13_pos/features/sync/data/sandbox_sales_providers.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'reports_providers.g.dart';
 
+/// The integration fixture books in Asia/Ho_Chi_Minh, not device local time.
+DateTime reportClockNow() {
+  final now = DateTime.now();
+  return sandboxSalesRequested
+      ? now.toUtc().add(const Duration(hours: 7))
+      : now;
+}
+
 @riverpod
-ReportsRepository reportsRepository(Ref ref) =>
-    ReportsRepository(ref.watch(apiClientProvider));
+ReportsRepository reportsRepository(Ref ref) {
+  if (sandboxSalesRequested) ref.watch(sandboxSalesSessionProvider);
+  return ReportsRepository(ref.watch(apiClientProvider));
+}
 
 /// [date] được chuẩn hóa về ngày thuần để cùng một ngày luôn gọi API một lần.
 @riverpod

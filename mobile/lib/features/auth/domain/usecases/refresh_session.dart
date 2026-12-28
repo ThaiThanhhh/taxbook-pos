@@ -15,6 +15,10 @@ final class RefreshSession {
 
   static final _flights = Expando<Map<String, Future<AuthSession>>>();
 
+  /// A restore of the same login must wait for a rotation already in flight,
+  /// including stores that do not persist the tentative rotation marker.
+  Future<AuthSession>? inFlightFor(String loginId) => _flights[_store]?[loginId];
+
   Future<AuthSession> call({String? loginId, String? access}) async {
     final current = await _store.read();
     if (current == null) throw const SessionExpired();
@@ -53,7 +57,12 @@ final class RefreshSession {
         role: rotated.role,
       );
       if (!await _store.replace(pending, fresh)) throw const SessionChanged();
-      return fresh;
+      // The atomic store may have merged a newer profile during rotation.
+      final saved = await _store.read();
+      if (saved == null || saved.loginId != current.loginId) {
+        throw const SessionChanged();
+      }
+      return saved;
     } on SessionExpired {
       if (!await _store.replace(pending, null)) throw const SessionChanged();
       rethrow;

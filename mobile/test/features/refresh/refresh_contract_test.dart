@@ -8,15 +8,18 @@ import 'package:dt13_pos/core/network/network_providers.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/auth/data/dto/auth_dtos.dart';
 import 'package:dt13_pos/features/auth/data/login_api.dart';
+import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
 import 'package:dt13_pos/features/auth/data/token_storage.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_user.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
+import 'package:dt13_pos/features/auth/domain/repositories/session_store.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/refresh_session.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/restore_session.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/onboarding/data/household_providers.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
+import 'package:dt13_pos/features/onboarding/domain/household.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -144,6 +147,30 @@ class _Server implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+// Pause only the handoff to production CAS, never its storage lock.
+class _PendingGate implements AtomicSessionStore {
+  final store = const AuthTokenStorage();
+  final entered = Completer<void>();
+  final resume = Completer<void>();
+  @override
+  Future<AuthSession?> read() => store.read();
+  @override
+  Future<void> clear() => store.clear();
+  @override
+  Future<void> save(AuthSession session) => store.save(session);
+  @override
+  Future<bool> replaceIfCurrent(
+    AuthSession expected,
+    AuthSession? replacement,
+  ) async {
+    if (replacement?.rotationPending == true) {
+      entered.complete();
+      await resume.future;
+    }
+    return store.replaceIfCurrent(expected, replacement);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const env = AppEnv(
@@ -157,17 +184,29 @@ void main() {
   late Dio dio;
   late _Server server;
   late AuthSession original;
+  late MemoryLocalPinStore localPins;
+  _PendingGate? gate;
 
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
+    gate = null;
     original = _login();
+    localPins = MemoryLocalPinStore({
+      original.user.phone: PinHasher.hash('495283'),
+    });
     await store.save(original);
     server = _Server();
     final raw = Dio(BaseOptions(baseUrl: env.apiBaseUrl))
       ..httpClientAdapter = server;
     container = ProviderContainer(
       overrides: [
+        localPinStoreProvider.overrideWithValue(localPins),
         appEnvProvider.overrideWithValue(env),
+        sessionStoreProvider.overrideWithValue(store),
+        refreshSessionProvider.overrideWith(
+          (ref) =>
+              RefreshSession(ref.watch(authRepositoryProvider), gate ?? store),
+        ),
         clockProvider.overrideWithValue(FakeClock(t0)),
         splashMinDurationProvider.overrideWithValue(Duration.zero),
         authDioProvider.overrideWithValue(raw),
@@ -182,9 +221,138 @@ void main() {
     dio = container.read(apiClientProvider).dio..httpClientAdapter = server;
   });
 
+  test('offline cold restore keeps account and requires the matching PIN gate', () async {
+    await store.save(original.copyWith(
+      expiresAt: t0.subtract(const Duration(minutes: 1)),
+    ));
+    server.failure = DioExceptionType.connectionError;
+    container.invalidate(authControllerProvider);
+    final restored = await container.read(authControllerProvider.future);
+    expect(restored.offlineGrace, isTrue);
+    expect(restored.user?.id, original.user.id);
+    expect(restored.householdId, original.householdId);
+    expect(restored.localPinVerified, isFalse);
+    controller = container.read(authControllerProvider.notifier);
+    controller.markLocalPinVerified(loginId: 'previous-login', phone: original.user.phone);
+    expect(container.read(authControllerProvider).requireValue.localPinVerified, isFalse);
+    expect((await store.read())?.rotationPending, isFalse);
+  });
+
+  test('cached real session without a local PIN requires online sign-in', () async {
+    await localPins.clear(original.user.phone);
+    container.invalidate(authControllerProvider);
+    final restored = await container.read(authControllerProvider.future);
+    expect(restored.isSignedIn, isFalse);
+    expect((await store.read())?.loginId, original.loginId);
+  });
+
+  final profile = Household(
+    householdId: 'home',
+    ownerName: 'Demo',
+    shopName: 'Server',
+    address: null,
+    businessPhone: null,
+    taxCode: null,
+    industry: Industry.service,
+    onboardingCompletedAt: t0,
+    householdSetupDone: true,
+    updatedAt: t0,
+  );
+  for (final scenario in [
+    'T05 snapshot before CAS',
+    'T06 pending',
+    'T07 late refresh',
+  ]) {
+    test(scenario, () async {
+      final pendingGate = _PendingGate();
+      if (scenario.startsWith('T05')) {
+        gate = pendingGate;
+        container.invalidate(refreshSessionProvider);
+      }
+      final initial = original.copyWith(
+        user: original.user.copyWith(householdSetupDone: false),
+      );
+      await store.save(initial);
+      controller.activate(initial);
+      server.release = Completer<void>();
+      final replay = dio.get<Object?>('/households/me');
+      if (gate != null) {
+        await pendingGate.entered.future;
+      } else {
+        await server.entered.future;
+        expect((await store.read())!.rotationPending, isTrue);
+      }
+      await controller.completeHouseholdSetup(
+        confirmed: profile,
+        expectedLoginId: initial.loginId,
+      );
+      if (gate != null) {
+        pendingGate.resume.complete();
+        await server.entered.future;
+      }
+      final during = (await store.read())!;
+      expect(during.rotationPending, isTrue);
+      expect(during.user.householdSetupDone, isTrue);
+      if (scenario.startsWith('T07')) {
+        // A later backend decision must win over both earlier snapshots.
+        await controller.reconcileHousehold(
+          Household(
+            householdId: 'home',
+            ownerName: 'Demo',
+            shopName: null,
+            address: null,
+            businessPhone: null,
+            taxCode: null,
+            industry: null,
+            onboardingCompletedAt: null,
+            householdSetupDone: false,
+            updatedAt: t0,
+          ),
+          initial.loginId,
+        );
+      }
+      server.release!.complete();
+      await replay;
+      expect(server.attempts.map((a) => a.renewed), [false, true]);
+      expect(server.bodies.length, 1);
+      final fresh = (await const AuthTokenStorage(
+        storage: FlutterSecureStorage(),
+      ).read())!;
+      expect(fresh.accessToken, _jwt(2));
+      expect(fresh.refreshToken, 'refresh-2');
+      expect(fresh.loginId, original.loginId);
+      expect(fresh.householdId, 'home');
+      expect(fresh.role, 'OWNER');
+      expect(fresh.user.id, 'account');
+      expect(fresh.user.householdSetupDone, !scenario.startsWith('T07'));
+      expect(fresh.householdConfirmed, isTrue);
+      expect(fresh.rotationPending, isFalse);
+      final state = container.read(authControllerProvider).requireValue;
+      expect(state.user, fresh.user);
+      expect(state.householdId, fresh.householdId);
+      expect(state.loginId, fresh.loginId);
+    });
+  }
+  test(
+    'T12 deleted before atomic confirmation cannot resurrect session',
+    () async {
+      final snapshot = (await store.read())!;
+      await store.clear();
+      await expectLater(
+        store.confirmHousehold(snapshot, true),
+        throwsA(isA<SessionChanged>()),
+      );
+      expect(await store.read(), isNull);
+    },
+  );
+
   test(
     'wire JSON, no user, rotated pair persists without resetting PIN or profile',
     () async {
+      controller.markLocalPinVerified(
+        loginId: original.loginId,
+        phone: original.user.phone,
+      );
       expect(await controller.refreshTokens(), isTrue);
       expect(server.bodies, [
         {'refresh_token': 'refresh-1'},
@@ -421,7 +589,7 @@ void main() {
         container.read(authControllerProvider).value!.loginId,
         replacement?.loginId,
       );
-      expect(server.attempts.length, 1);
+      expect(server.attempts.length, mode == 'logout' ? 2 : 1);
     });
   }
   for (final put in [false, true]) {

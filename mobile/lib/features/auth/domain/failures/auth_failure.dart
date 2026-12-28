@@ -50,6 +50,14 @@ final class SessionExpired extends AuthFailure {
   const SessionExpired();
 }
 
+final class AuthServiceUnavailable extends AuthFailure {
+  const AuthServiceUnavailable();
+}
+
+final class PinResetUnavailable extends AuthFailure {
+  const PinResetUnavailable();
+}
+
 final class Unknown extends AuthFailure {
   const Unknown();
 }

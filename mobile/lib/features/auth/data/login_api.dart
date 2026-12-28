@@ -88,6 +88,7 @@ final class LoginVerificationResponse {
     }
 
     return AuthSession(
+      householdConfirmed: true,
       householdId: householdId,
       role: role,
       accessToken: accessToken,

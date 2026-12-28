@@ -27,6 +27,7 @@ import 'package:dt13_pos/features/auth/domain/usecases/reset_pin.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/restore_session.dart';
 import 'package:dt13_pos/features/auth/domain/usecases/verify_otp.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_state.dart';
+import 'package:dt13_pos/features/onboarding/domain/household.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Phiên lưu trong kho khóa hệ điều hành. Test override bằng bản RAM.
@@ -86,6 +87,10 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   }
   return AuthRepositoryImpl(AuthApi(ref.watch(authDioProvider)), clock.nowUtc);
 }, name: 'authRepository');
+
+final fakeAuthActiveProvider = Provider<bool>(
+  (ref) => ref.watch(authRepositoryProvider) is FakeAuthRepository,
+);
 
 /// Thời gian Splash tối thiểu. Test đặt `Duration.zero`.
 final splashMinDurationProvider = Provider<Duration>(
@@ -183,11 +188,23 @@ class AuthController extends AsyncNotifier<AuthState> {
         AuthState.fromSession(
           session,
           offlineGrace: offlineGrace,
+          checkingHousehold:
+              !ref.read(fakeAuthActiveProvider) &&
+              session.user.isOwner &&
+              (!session.householdConfirmed || !session.user.householdSetupDone),
           // Máy này đã đặt PIN thì phải qua /pin/gate; chưa đặt thì vào thẳng
           // (lần đặt PIN gần nhất là lúc đăng ký/quên PIN trên chính máy).
           localPinVerified: !await _hasLocalPin(session),
         ),
     };
+    // A cached backend session alone cannot unlock a device without a PIN.
+    // Keep the stored session/outbox intact and require an online sign-in.
+    if (_revision == revision &&
+        restored.isSignedIn &&
+        restored.localPinVerified &&
+        !ref.read(fakeAuthActiveProvider)) {
+      return const AuthState.signedOut();
+    }
     return _revision == revision
         ? restored
         : state.value ?? const AuthState.signedOut();
@@ -220,14 +237,17 @@ class AuthController extends AsyncNotifier<AuthState> {
   }
 
   /// Người dùng vừa nhập đúng PIN trên thiết bị này → cho vào app.
-  void markLocalPinVerified() {
+  void markLocalPinVerified({required String loginId, required String phone}) {
     final cur = state.value;
-    if (cur == null || !cur.isSignedIn) return;
+    if (cur == null || cur.loginId != loginId || cur.user?.phone != phone) {
+      return;
+    }
     state = AsyncData(
       AuthState(
         user: cur.user,
         loginId: cur.loginId,
         householdId: cur.householdId,
+        checkingHousehold: cur.checkingHousehold,
         offlineGrace: cur.offlineGrace,
         localPinVerified: true,
       ),
@@ -255,7 +275,9 @@ class AuthController extends AsyncNotifier<AuthState> {
       }
       state = AsyncData(
         AuthState.fromSession(
-          fresh,
+          // Refresh supplies credentials, never a replacement UI profile.
+          fresh.copyWith(user: state.value!.user),
+          checkingHousehold: state.value!.checkingHousehold,
           localPinVerified: state.value!.localPinVerified,
         ),
       );
@@ -289,11 +311,92 @@ class AuthController extends AsyncNotifier<AuthState> {
     await logout(loginId: login);
   }
 
-  /// Chủ hộ vừa thiết lập xong (hoặc bỏ qua) → router cho vào /pos.
-  Future<void> completeHouseholdSetup() async {
+  Future<void> reconcileHousehold(Household profile, String login) async {
+    final before = state.value;
+    if (before?.loginId != login ||
+        before?.user?.isOwner != true ||
+        before?.localPinVerified != true ||
+        before?.householdId != profile.householdId ||
+        profile.householdSetupDone != (profile.onboardingCompletedAt != null)) {
+      throw const SessionChanged();
+    }
+    // A verified negative response revokes POS access even if the session
+    // store fails. Keep the retry gate until the durable write succeeds.
+    if (!profile.householdSetupDone) {
+      state = AsyncData(
+        AuthState(
+          user: before!.user!.copyWith(householdSetupDone: false),
+          loginId: login,
+          householdId: before.householdId,
+          localPinVerified: before.localPinVerified,
+          offlineGrace: before.offlineGrace,
+          checkingHousehold: true,
+        ),
+      );
+    }
+    final store = ref.read(sessionStoreProvider);
+    final session = await store.read();
+    if (!ref.mounted ||
+        state.value?.loginId != login ||
+        session == null ||
+        session.loginId != login ||
+        session.user.id != before?.user?.id ||
+        session.householdId != profile.householdId ||
+        session.role != 'OWNER' ||
+        !session.user.isOwner) {
+      throw const SessionChanged();
+    }
+    final done = profile.householdSetupDone;
+    if (store is AuthTokenStorage) {
+      await store.confirmHousehold(session, done);
+    } else if (!await store.replace(
+      session,
+      session.copyWith(
+        householdConfirmed: true,
+        user: session.user.copyWith(householdSetupDone: done),
+      ),
+    )) {
+      throw const SessionChanged();
+    }
+    if (!ref.mounted) throw const SessionChanged();
+    final current = state.value;
+    if (current == null ||
+        current.loginId != login ||
+        current.householdId != profile.householdId ||
+        current.user?.id != session.user.id) {
+      throw const SessionChanged();
+    }
+    state = AsyncData(
+      AuthState(
+        user: current.user!.copyWith(householdSetupDone: done),
+        loginId: login,
+        householdId: current.householdId,
+        localPinVerified: current.localPinVerified,
+        offlineGrace: current.offlineGrace,
+      ),
+    );
+  }
+
+  /// Only Fake Auth can skip setup without a confirmed household.
+  Future<void> completeHouseholdSetup({
+    Household? confirmed,
+    String? expectedLoginId,
+  }) async {
+    final fake = ref.read(fakeAuthActiveProvider);
+    if (!fake) {
+      if (confirmed == null ||
+          !confirmed.householdSetupDone ||
+          expectedLoginId == null) {
+        throw const SessionChanged();
+      }
+      return reconcileHousehold(confirmed, expectedLoginId);
+    }
     final loginId = state.value?.loginId;
     final store = ref.read(sessionStoreProvider);
     final session = await store.read();
+    if (!ref.mounted || state.value?.loginId != loginId) {
+      throw const SessionChanged();
+    }
     if (session != null) {
       if (session.loginId != loginId || session.rotationPending) {
         throw const SessionChanged();
@@ -305,8 +408,11 @@ class AuthController extends AsyncNotifier<AuthState> {
         throw const SessionChanged();
       }
       // Bản giả ghi nhớ để lần đăng nhập sau vào thẳng trang chủ.
-      await ref.read(authRepositoryProvider).markHouseholdSetupDone(session);
+      if (ref.mounted) {
+        await ref.read(authRepositoryProvider).markHouseholdSetupDone(session);
+      }
     }
+    if (!ref.mounted) throw const SessionChanged();
     final current = state.value;
     if (current?.loginId != loginId) throw const SessionChanged();
     final user = current?.user;

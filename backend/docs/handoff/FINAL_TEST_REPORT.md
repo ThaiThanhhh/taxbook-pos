@@ -101,8 +101,8 @@ CI Task 5 chạy lại sau push. Bảng Task 4 phía dưới ghi số liệu ben
 
 ## Bằng chứng trước Task 4
 
-Ngày: 2026-12-23  
-PR: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)  
+Ngày: 2026-12-23
+PR: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)
 Code HEAD có CI dưới đây: `75386abe2e9754daf438d9e48208f64f2a14d05e`
 
 ## GitHub Actions

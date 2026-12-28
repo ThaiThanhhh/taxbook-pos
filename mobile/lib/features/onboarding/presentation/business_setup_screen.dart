@@ -94,12 +94,6 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
       examples: 'Sản phẩm phần mềm, trò chơi, video/nội dung số trên nền tảng',
       rate: 'GTGT 5% • TNCN 5%',
     ),
-    (
-      sector: TaxSector.OTHER,
-      title: 'Hoạt động kinh doanh khác',
-      examples: 'Ngành chưa thuộc các nhóm phân loại còn lại',
-      rate: 'GTGT 2% • TNCN 1%',
-    ),
   ];
 
   @override
@@ -308,7 +302,7 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
               PrimaryButton(
                 label: 'Hoàn tất & Bắt đầu sử dụng',
                 isLoading: _isSaving,
-                onPressed: _isSaving ? null : _submit,
+                onPressed: _isSaving || _effectivePrimarySector == TaxSector.OTHER ? null : _submit,
               ),
               const SizedBox(height: 16),
             ],

@@ -42,15 +42,19 @@ final class RestoreSession {
     if (session == null || session.refreshToken.isEmpty) {
       return const RestoreSignedOut();
     }
-    if (!session.rotationPending && session.isAccessValid(_nowUtc())) {
+    final refresh = RefreshSession(_repository, _store);
+    final inFlight = refresh.inFlightFor(session.loginId);
+    if (inFlight == null &&
+        !session.rotationPending &&
+        session.isAccessValid(_nowUtc())) {
       return RestoreSignedIn(session);
     }
 
     try {
-      final fresh = await RefreshSession(_repository, _store)(
+      final fresh = await (inFlight ?? refresh(
         loginId: session.loginId,
         access: session.accessToken,
-      );
+      ));
       return RestoreSignedIn(fresh);
     } on SessionExpired {
       return const RestoreSignedOut();

@@ -1,8 +1,8 @@
 # Nghiệm thu Auth Golden — Lê Hoài Bảo
 
-Ngày: 2026-12-23  
-Repository: [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)  
-PR: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)  
+Ngày: 2026-12-23
+Repository: [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)
+PR: [#92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92)
 Checkpoint đã kiểm thử: `3520188aea0ea07ddc439530e764db4d9523c83b`
 
 ## Kết luận

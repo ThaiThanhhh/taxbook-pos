@@ -1,3 +1,5 @@
+import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
 /// Nhóm ngành của hộ kinh doanh, theo taxonomy 6 nhóm BA v2 (draft). [code] trùng tên `TaxSector` ở feature
@@ -194,6 +196,7 @@ class BusinessSetupDraft {
 
 /// Draft dùng chung toàn app trong một phiên onboarding.
 /// StateProvider vì đây là state mutable nhỏ, chỉ chạm trong luồng onboarding.
-final businessSetupDraftProvider = StateProvider<BusinessSetupDraft>(
-  (_) => const BusinessSetupDraft(),
-);
+final businessSetupDraftProvider = StateProvider<BusinessSetupDraft>((ref) {
+  ref.watch(authControllerProvider.select((a) => a.value?.loginId));
+  return const BusinessSetupDraft();
+});
