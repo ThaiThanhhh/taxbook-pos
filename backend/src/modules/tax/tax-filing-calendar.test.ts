@@ -4,7 +4,7 @@ import { baV2ThresholdPolicy, buildDraftFilingReminderPlan } from './tax-filing-
 
 test('BA v2 alert policy reads configured threshold ratios and inclusive bracket transitions', () => {
   assert.deepEqual(baV2ThresholdPolicy(), {
-    policy_version: '2026.2-draft',
+    policy_version: '2026.3-draft',
     threshold_vnd: 1_000_000_000,
     threshold_ratios_percent: [80, 100],
     bracket_boundaries_vnd: [1_000_000_001, 3_000_000_001, 50_000_000_001],

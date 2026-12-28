@@ -52,6 +52,7 @@ before(async () => {
   }
   await database.engine.exec(await readFile(resolve('migrations/proposals/tax-draft-snapshot.sql'), 'utf8'));
   await database.engine.exec(await readFile(resolve('migrations/proposals/tax-demo-confirmation.sql'), 'utf8'));
+  await database.engine.exec(await readFile(resolve('migrations/027_tax_declaration_inputs.sql'), 'utf8'));
   await database.query(`INSERT INTO tax_param_set(id,version,effective_from,status,payload)
     VALUES ($1,$2,$3,'DRAFT_UNVERIFIED',$4::jsonb)`,
   [ids.parameter, params.version, params.effective_from, JSON.stringify(params)]);
@@ -214,14 +215,14 @@ test('BA v2 configured alert and reminder APIs use annual Ledger totals and keep
     VALUES ($1,$2,'REVENUE','2026-12-30','REVENUE',1500000000,'SALE','ba-v2-sale')`, [randomUUID(), household]);
   const alerts = await service.createBaV2ThresholdAlerts({ ...principal, household_id: household },
     { parameter_id: ids.parameter, tax_year: 2026 });
-  assert.equal(alerts.policy_version, '2026.2-draft');
+  assert.equal(alerts.policy_version, '2026.3-draft');
   assert.equal(alerts.revenue_vnd, '1500000000');
   assert.equal(alerts.items.some(item => item.alert_level === 'AT_80_PERCENT' && item.status === 'OPEN'), true);
   assert.equal(alerts.items.some(item => item.alert_level === 'AT_100_PERCENT' && item.status === 'OPEN'), true);
   const reminders = await service.createBaV2ReminderSchedule({ ...principal, household_id: household }, {
     parameter_id: ids.parameter, period_end: '2026-12-31', timezone: 'Asia/Ho_Chi_Minh', pit_method: 'RATIO',
   });
-  assert.equal(reminders.policy_version, '2026.2-draft');
+  assert.equal(reminders.policy_version, '2026.3-draft');
   assert.equal(reminders.bracket_code, 'B1');
   assert.equal(reminders.annual_revenue_vnd, '1500000000');
   assert.equal(reminders.schedules[0].due_on, '2027-02-01');
