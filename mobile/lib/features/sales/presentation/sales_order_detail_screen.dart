@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/db/db_values.dart';
 import 'package:dt13_pos/features/sync/data/sandbox_sales_providers.dart';
 import 'package:dt13_pos/core/network/network_status_provider.dart';
@@ -14,10 +15,15 @@ import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/core/widgets/outline_button.dart';
+import 'package:dt13_pos/features/invoice/presentation/invoice_list_provider.dart';
 import 'package:dt13_pos/features/sales/data/cancel_order_provider.dart';
 import 'package:dt13_pos/features/invoice/presentation/sandbox_invoice_status_provider.dart';
+import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
+import 'package:dt13_pos/features/reports/data/reports_providers.dart';
+import 'package:dt13_pos/features/sales/data/sandbox_catalog_writes_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/cancel_order_dialog.dart';
 import 'package:dt13_pos/features/sales/presentation/order_detail_provider.dart';
+import 'package:dt13_pos/features/sales/presentation/order_history_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/sync_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -65,6 +71,16 @@ class _SalesOrderDetailScreenState
     );
     if (!mounted || cancelled != true) return;
     ref.invalidate(orderDetailProvider(widget.orderId));
+    if (sandboxSalesRequested) {
+      ref.invalidate(sandboxCancelEligibleProvider(widget.orderId));
+      ref.invalidate(sandboxOrderInvoiceProvider(widget.orderId));
+      ref.invalidate(sandboxStockProvider);
+      ref.invalidate(dailyProfitProvider);
+      ref.invalidate(topProductsProvider);
+      ref.invalidate(ledgerPageProvider);
+      ref.invalidate(invoiceListProvider);
+      ref.invalidate(orderHistoryPageProvider);
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text(CancelOrderDialog.successMessage)),
     );
@@ -121,11 +137,14 @@ class _SalesOrderDetailScreenState
                         queuing: _queuing,
                         online: ref.watch(networkOnlineProvider).value ?? false,
                         onRetry: _queueRetry,
-                        showCancel:
-                            !sandboxSalesRequested &&
-                            !cancelledLocally &&
-                            value.invoiceStatus == null &&
-                            !value.order.isCancelled,
+                        showCancel: !cancelledLocally &&
+                            !value.order.isCancelled &&
+                            (sandboxSalesRequested
+                                ? ref.watch(networkOnlineProvider).value == true &&
+                                    value.order.outboxState == OutboxState.done &&
+                                    ref.watch(sandboxCancelEligibleProvider(widget.orderId)).value == true
+                                : ref.watch(appEnvProvider).useFakeSync &&
+                                    value.invoiceStatus == null),
                         onCancel: () => unawaited(_openCancel(value)),
                       ),
               ),

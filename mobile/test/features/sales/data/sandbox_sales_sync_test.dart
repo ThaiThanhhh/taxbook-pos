@@ -15,9 +15,11 @@ import 'package:dt13_pos/features/invoice/data/sandbox_invoice_by_sale.dart';
 import 'package:dt13_pos/features/reports/data/reports_repository.dart';
 import 'package:dt13_pos/core/ports/clock.dart';
 import 'package:dt13_pos/core/utils/uuid_v7_id_generator.dart';
+import 'package:dt13_pos/features/sales/data/cancel_order_repository_dio.dart';
 import 'package:dt13_pos/features/sales/data/product_api.dart';
 import 'package:dt13_pos/features/sales/data/product_remote_dto.dart';
 import 'package:dt13_pos/features/sales/data/remote_product_catalog.dart';
+import 'package:dt13_pos/features/sales/domain/cancel_order.dart';
 import 'package:dt13_pos/features/sales/domain/cart_calc.dart';
 import 'package:dt13_pos/features/sales/domain/save_order.dart';
 import 'package:dt13_pos/features/sync/data/drift_outbox_store.dart';
@@ -110,8 +112,14 @@ void main() {
   test(
     'no server product ID means no order or outbox; sandbox rows never go to fake worker',
     () async {
-      final db = AppDatabase(NativeDatabase.memory());
-      addTearDown(db.close);
+      final directory = await Directory.systemTemp.createTemp('sandbox-sales-');
+      final file = File('${directory.path}/sales.sqlite');
+      final db = AppDatabase(NativeDatabase(file));
+      var dbClosed = false;
+      addTearDown(() async {
+        if (!dbClosed) await db.close();
+        await directory.delete(recursive: true);
+      });
       final clock = _Clock();
       final ids = UuidV7IdGenerator(clock);
       final queue = SandboxSalesQueue(
@@ -157,6 +165,14 @@ void main() {
           ],
         ),
       ).listForSale();
+      final offlineCatalog = RemoteProductCatalog(
+        database: db,
+        scope: 'scope',
+        isCurrentSession: () => true,
+        fetch: (_, _) async =>
+            throw const ProductApiException(ProductApiErrorKind.offline),
+      );
+      expect((await offlineCatalog.listForSale()).single.id, 'remote');
       final old = await SaveOrder(
         dao: DriftOrderWriteDao(db),
         clock: clock,
@@ -185,6 +201,104 @@ void main() {
       );
       final payload = jsonDecode(accepted.payloadJson) as Map;
       final sale = (payload['sales'] as List).single as Map;
+      final storage = InMemoryTokenStorage();
+      await storage.saveAccessToken('test-access');
+      final client = ApiClient(
+        env: const AppEnv(
+          flavor: Flavor.dev,
+          apiBaseUrl: 'http://127.0.0.1:1/api/v1',
+          enableHttpLog: false,
+        ),
+        tokenStorage: storage,
+      );
+      addTearDown(client.dio.close);
+      var verified = false;
+      final remote = SandboxSalesRemote(
+        client,
+        queue,
+        loginId: 'current-login',
+        verifySession: () async {
+          verified = true;
+          return false;
+        },
+      );
+      final denied = await remote.send(
+        accepted.payloadJson,
+        accepted.idempotencyKey,
+      );
+      expect(verified, isTrue);
+      expect(denied.statusCode, 401);
+      expect(denied.retryable, isTrue);
+      expect((await scoped.takePending(limit: 10)).single.idempotencyKey,
+          accepted.idempotencyKey);
+      const serverId = 'acknowledged-sale';
+      var online = true;
+      var invoiceStatus = 'PENDING';
+      var attempts = 0;
+      var http = 409;
+      var errorCode = 'CONFLICT';
+      final postedKeys = <String>[];
+      client.dio.interceptors.add(InterceptorsWrapper(onRequest: (request, handler) {
+        if (request.method == 'GET') {
+          final body = request.path.startsWith('/sales/')
+              ? {'id': serverId, 'status': 'SYNCED'}
+              : {
+                  'sale_id': serverId,
+                  'issuance_status': invoiceStatus,
+                  'invoice_id': 'reserved-id',
+                  'attempts': attempts,
+                  'invoice': null,
+                };
+          handler.resolve(Response(requestOptions: request, statusCode: 200, data: body));
+          return;
+        }
+        expect(request.path, '/sales/$serverId/cancel');
+        expect(request.data, {'reason': 'mistake: ghi chú'});
+        final key = request.headers['Idempotency-Key'] as String;
+        expect(Uuid.isValidUUID(fromString: key), isTrue);
+        postedKeys.add(key);
+        if (http == 200) {
+          handler.resolve(Response(requestOptions: request, statusCode: 200,
+            data: {'id': serverId, 'status': 'CANCELED'}));
+          return;
+        }
+        handler.reject(DioException.badResponse(
+          statusCode: http,
+          requestOptions: request,
+          response: Response(requestOptions: request, statusCode: http,
+            data: {'error': {'code': errorCode}}),
+        ));
+      }));
+      CancelOrderRepositoryDio repo() => CancelOrderRepositoryDio(
+        client, queue: queue, loginId: '', isOnline: () => online,
+      );
+      Future<CancelOrderResult> cancel(CancelOrderRepositoryDio adapter) => adapter.cancel(
+        orderId: accepted.orderId, reason: CancelReason.mistake, note: ' ghi chú ',
+      );
+      expect(await repo().canCancel(accepted.orderId), isFalse);
+      expect((await cancel(repo())).errorCode, CancelOrderResult.notEligible);
+      expect(postedKeys, isEmpty);
+      await queue.recordReceipt(accepted.idempotencyKey, status: 'SYNCED', saleId: serverId);
+      expect(await repo().canCancel(accepted.orderId), isTrue);
+      attempts = 1;
+      expect(await repo().canCancel(accepted.orderId), isFalse);
+      attempts = 0;
+      invoiceStatus = 'ISSUED';
+      expect(await repo().canCancel(accepted.orderId), isFalse);
+      online = false;
+      expect((await cancel(repo())).errorCode, CancelOrderResult.network);
+      expect(postedKeys, isEmpty);
+      online = true;
+      final adapter = repo();
+      final first = cancel(adapter);
+      expect((await cancel(adapter)).errorCode, CancelOrderResult.inProgress);
+      expect((await first).errorCode, CancelOrderResult.conflict);
+      errorCode = 'PERIOD_LOCKED';
+      expect((await cancel(repo())).errorCode, CancelOrderResult.periodLocked);
+      http = 200;
+      expect((await cancel(repo())).success, isTrue);
+      expect(postedKeys, hasLength(3));
+      expect(postedKeys.toSet(), hasLength(1));
       expect(sale['client_op_id'], accepted.idempotencyKey);
       expect(sale['payments'], [
         {'method': 'QR_TRANSFER', 'amount_vnd': 135000},
@@ -201,6 +315,27 @@ void main() {
         await queue.hasPendingDependencies(['different-product']),
         isFalse,
       );
+      await db.close();
+      dbClosed = true;
+      final reopened = AppDatabase(NativeDatabase(file));
+      try {
+        expect(
+          (await DriftOutboxStore(
+            reopened,
+            salesScope: queue.scope,
+          ).takePending(limit: 10)).single.idempotencyKey,
+          accepted.idempotencyKey,
+        );
+        expect(
+          await DriftOutboxStore(
+            reopened,
+            salesScope: encodeSalesScope('another-account-and-household'),
+          ).takePending(limit: 10),
+          isEmpty,
+        );
+      } finally {
+        await reopened.close();
+      }
     },
   );
 

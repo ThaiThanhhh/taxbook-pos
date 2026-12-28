@@ -227,7 +227,7 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
     setState(() => _saving = true);
     try {
       if (widget.store == null &&
-          ref.read(sandboxCatalogWriteEnabledProvider) &&
+          ref.read(sandboxCatalogWriteRequestedProvider) &&
           _store is! SandboxProductFormStore) {
         throw const CatalogWriteNeedsReview();
       }
@@ -353,7 +353,7 @@ class _ProductFormPageState extends ConsumerState<ProductFormPage> {
     setState(() => _saving = true);
     try {
       if (widget.store == null &&
-          ref.read(sandboxCatalogWriteEnabledProvider) &&
+          ref.read(sandboxCatalogWriteRequestedProvider) &&
           _store is! SandboxProductFormStore) {
         throw const CatalogWriteNeedsReview();
       }

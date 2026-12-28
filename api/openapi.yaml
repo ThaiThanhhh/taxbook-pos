@@ -2721,6 +2721,9 @@ components:
           type: string
           format: date-time
           nullable: true
+        seller_name: { type: string, nullable: true }
+        business_group: { type: string, nullable: true }
+        tax_code: { type: string, nullable: true }
         items:
           type: array
           items:
@@ -2728,6 +2731,7 @@ components:
             required: [product_id, quantity, line_total_vnd]
             properties:
               product_id: { type: string }
+              name: { type: string, nullable: true }
               quantity: { type: integer, minimum: 1 }
               line_total_vnd:
                 $ref: '#/components/schemas/Money'

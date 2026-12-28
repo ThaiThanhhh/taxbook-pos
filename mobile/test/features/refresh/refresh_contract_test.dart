@@ -8,6 +8,7 @@ import 'package:dt13_pos/core/network/network_providers.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/auth/data/dto/auth_dtos.dart';
 import 'package:dt13_pos/features/auth/data/login_api.dart';
+import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
 import 'package:dt13_pos/features/auth/data/token_storage.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_user.dart';
@@ -183,18 +184,23 @@ void main() {
   late Dio dio;
   late _Server server;
   late AuthSession original;
+  late MemoryLocalPinStore localPins;
   _PendingGate? gate;
 
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
     gate = null;
     original = _login();
+    localPins = MemoryLocalPinStore({
+      original.user.phone: PinHasher.hash('495283'),
+    });
     await store.save(original);
     server = _Server();
     final raw = Dio(BaseOptions(baseUrl: env.apiBaseUrl))
       ..httpClientAdapter = server;
     container = ProviderContainer(
       overrides: [
+        localPinStoreProvider.overrideWithValue(localPins),
         appEnvProvider.overrideWithValue(env),
         sessionStoreProvider.overrideWithValue(store),
         refreshSessionProvider.overrideWith(
@@ -213,6 +219,31 @@ void main() {
     await container.read(authControllerProvider.future);
     controller = container.read(authControllerProvider.notifier);
     dio = container.read(apiClientProvider).dio..httpClientAdapter = server;
+  });
+
+  test('offline cold restore keeps account and requires the matching PIN gate', () async {
+    await store.save(original.copyWith(
+      expiresAt: t0.subtract(const Duration(minutes: 1)),
+    ));
+    server.failure = DioExceptionType.connectionError;
+    container.invalidate(authControllerProvider);
+    final restored = await container.read(authControllerProvider.future);
+    expect(restored.offlineGrace, isTrue);
+    expect(restored.user?.id, original.user.id);
+    expect(restored.householdId, original.householdId);
+    expect(restored.localPinVerified, isFalse);
+    controller = container.read(authControllerProvider.notifier);
+    controller.markLocalPinVerified(loginId: 'previous-login', phone: original.user.phone);
+    expect(container.read(authControllerProvider).requireValue.localPinVerified, isFalse);
+    expect((await store.read())?.rotationPending, isFalse);
+  });
+
+  test('cached real session without a local PIN requires online sign-in', () async {
+    await localPins.clear(original.user.phone);
+    container.invalidate(authControllerProvider);
+    final restored = await container.read(authControllerProvider.future);
+    expect(restored.isSignedIn, isFalse);
+    expect((await store.read())?.loginId, original.loginId);
   });
 
   final profile = Household(
@@ -318,6 +349,10 @@ void main() {
   test(
     'wire JSON, no user, rotated pair persists without resetting PIN or profile',
     () async {
+      controller.markLocalPinVerified(
+        loginId: original.loginId,
+        phone: original.user.phone,
+      );
       expect(await controller.refreshTokens(), isTrue);
       expect(server.bodies, [
         {'refresh_token': 'refresh-1'},

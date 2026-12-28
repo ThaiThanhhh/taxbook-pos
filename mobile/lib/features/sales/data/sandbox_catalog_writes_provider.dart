@@ -11,29 +11,47 @@ import 'package:dt13_pos/features/sales/data/product_api.dart';
 import 'package:dt13_pos/features/sales/data/product_remote_dto.dart';
 import 'package:dt13_pos/features/sales/data/sandbox_catalog_writes.dart';
 import 'package:dt13_pos/features/sales/data/sandbox_product_form_store.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-final sandboxCatalogWriteEnabledProvider = Provider<bool>((ref) {
+final sandboxCatalogWriteRequestedProvider = Provider<bool>((ref) {
   const enable = bool.fromEnvironment('ENABLE_BACKEND_CATALOG_WRITE');
-  const readEnabled = bool.fromEnvironment('ENABLE_BACKEND_CATALOG_READ');
   final env = ref.watch(appEnvProvider);
-  final url = Uri.tryParse(env.apiBaseUrl);
-  return enable &&
-      readEnabled &&
-      env.flavor == Flavor.dev &&
-      !env.useFakeAuth &&
-      !env.useFakeSync &&
-      env.pauseOfflineReplay &&
-      url != null &&
-      url.scheme == 'http' &&
-      const {'127.0.0.1', 'localhost'}.contains(url.host);
+  return enable && env.flavor == Flavor.dev && !env.useFakeAuth && !env.useFakeSync;
 });
+
+final sandboxCatalogWriteEnabledProvider = Provider<bool>((ref) {
+  const readEnabled = bool.fromEnvironment('ENABLE_BACKEND_CATALOG_READ');
+  return ref.watch(sandboxCatalogWriteRequestedProvider) &&
+      readEnabled &&
+      isSandboxCatalogWriteTarget(
+        ref.watch(appEnvProvider),
+        platform: defaultTargetPlatform,
+        isWeb: kIsWeb,
+      );
+});
+
+bool isSandboxCatalogWriteTarget(
+  AppEnv env, {
+  required TargetPlatform platform,
+  required bool isWeb,
+}) {
+  final url = Uri.tryParse(env.apiBaseUrl);
+  if (!env.pauseOfflineReplay || url == null || url.scheme != 'http') {
+    return false;
+  }
+  return const {'127.0.0.1', 'localhost'}.contains(url.host) ||
+      (!isWeb && platform == TargetPlatform.android && url.host == '10.0.2.2');
+}
 
 final sandboxCatalogWritesProvider = Provider<SandboxCatalogWrites?>((ref) {
   if (!ref.watch(sandboxCatalogWriteEnabledProvider)) return null;
   final identity = authControllerProvider.select((state) {
     final auth = state.value;
-    return (auth?.user?.id, auth?.householdId, auth?.loginId);
+    if (auth?.localPinVerified != true || !auth!.householdSetupDone) {
+      return (null, null, null);
+    }
+    return (auth.user?.id, auth.householdId, auth.loginId);
   });
   final (account, household, login) = ref.watch(identity);
   if (account == null || household == null || login == null) return null;

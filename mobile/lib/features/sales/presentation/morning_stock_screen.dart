@@ -55,7 +55,7 @@ class _MorningStockScreenState extends ConsumerState<MorningStockScreen> {
   Future<void> _save(List<Product> products) async {
     if (_saving) return;
     setState(() => _saving = true);
-    final sandbox = ref.read(sandboxCatalogWriteEnabledProvider);
+    final sandbox = ref.read(sandboxCatalogWriteRequestedProvider);
     try {
       final openings = <String, int>{};
       for (final p in products) {
@@ -119,7 +119,7 @@ class _MorningStockScreenState extends ConsumerState<MorningStockScreen> {
   @override
   Widget build(BuildContext context) {
     final products = ref.watch(salesProductsProvider);
-    final sandbox = ref.watch(sandboxCatalogWriteEnabledProvider);
+    final sandbox = ref.watch(sandboxCatalogWriteRequestedProvider);
 
     return Scaffold(
       backgroundColor: AppColors.bg,

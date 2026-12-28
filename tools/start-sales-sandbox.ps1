@@ -1,6 +1,6 @@
 param(
-    [Parameter(Mandatory)]
     [string]$FirebaseDefines,
+    [switch]$BackendOnly,
     [string]$Device = 'emulator-5554'
 )
 
@@ -8,15 +8,48 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $backend = Join-Path $repo 'backend'
 $mobile = Join-Path $repo 'mobile'
-$defines = (Resolve-Path -LiteralPath $FirebaseDefines).Path
+if (!$BackendOnly) {
+    if (!$FirebaseDefines) { throw 'Pass -FirebaseDefines or use -BackendOnly.' }
+    $defines = (Resolve-Path -LiteralPath $FirebaseDefines).Path
+}
+$secretDirectory = 'D:\TaxBookSecrets'
+$env:JWT_SECRET = [IO.File]::ReadAllText((Join-Path $secretDirectory 'taxbook-6a5-jwt-secret.txt')).Trim()
+if ($env:JWT_SECRET -notmatch '^[0-9a-fA-F]{64}$') {
+    throw 'Expected a 32-byte hex signing key in the local sandbox JWT file.'
+}
+$env:AUTH_PIN_PEPPER = [IO.File]::ReadAllText((Join-Path $secretDirectory 'taxbook-6a5-auth-pin-pepper.txt')).Trim()
+$env:GOOGLE_APPLICATION_CREDENTIALS = Join-Path $secretDirectory 'firebase-admin.json'
+$env:FIREBASE_PROJECT_ID = 'taxbook-pos-dev'
+$firebaseAdmin = Get-Content -Raw -LiteralPath $env:GOOGLE_APPLICATION_CREDENTIALS | ConvertFrom-Json
+if ($firebaseAdmin.project_id -ne $env:FIREBASE_PROJECT_ID) {
+    throw 'The Firebase Admin file does not match the sandbox Firebase project.'
+}
+$container = 'taxbook-emulator-6a5'
+$publishedPort = docker port $container '5432/tcp'
+if ($LASTEXITCODE -ne 0 -or @($publishedPort).Count -ne 1 -or $publishedPort -ne '127.0.0.1:55434') {
+    throw 'Expected the existing sandbox container on 127.0.0.1:55434.'
+}
+$containerEnvJson = docker inspect --format '{{json .Config.Env}}' $container
+if ($LASTEXITCODE -ne 0) { throw 'Could not read existing sandbox configuration.' }
+$containerEnv = @{}
+foreach ($entry in ($containerEnvJson | ConvertFrom-Json)) {
+    $name, $value = $entry -split '=', 2
+    $containerEnv[$name] = $value
+}
+if ($containerEnv.POSTGRES_DB -ne 'taxbook_sales_test' -or !$containerEnv.POSTGRES_USER -or !$containerEnv.POSTGRES_PASSWORD) {
+    throw 'The existing container does not match the expected sandbox database configuration.'
+}
+$dbUser = [Uri]::EscapeDataString($containerEnv.POSTGRES_USER)
+$dbPassword = [Uri]::EscapeDataString($containerEnv.POSTGRES_PASSWORD)
+$env:DATABASE_URL = "postgresql://${dbUser}:${dbPassword}@127.0.0.1:55434/taxbook_sales_test"
 $database = [Uri]$env:DATABASE_URL
 if ($database.Scheme -notin @('postgres', 'postgresql') -or
     $database.Host -ne '127.0.0.1' -or $database.Port -ne 55434 -or
     $database.AbsolutePath -ne '/taxbook_sales_test') {
     throw 'DATABASE_URL must target the existing loopback PostgreSQL sandbox on port 55434.'
 }
-if (!$env:FIREBASE_PROJECT_ID -or !$env:JWT_SECRET -or !$env:GOOGLE_APPLICATION_CREDENTIALS) {
-    throw 'Load the existing sandbox FIREBASE_PROJECT_ID, JWT_SECRET and GOOGLE_APPLICATION_CREDENTIALS first.'
+if ($env:AUTH_PIN_PEPPER -notmatch '^[0-9a-fA-F]{64}$') {
+    throw 'Load the existing sandbox AUTH_PIN_PEPPER before starting the authentication backend.'
 }
 if (!(Test-Path -LiteralPath $env:GOOGLE_APPLICATION_CREDENTIALS -PathType Leaf) -or
     $env:FIREBASE_AUTH_EMULATOR_HOST) {
@@ -61,11 +94,17 @@ try {
         Start-Sleep -Seconds 1
     }
     if (!$listening) { throw 'Backend did not listen on port 3000.' }
+    if ($BackendOnly) {
+        Write-Host "Backend ready (PID $($api.Id)); Invoice Worker PID $($worker.Id)."
+        while (!$api.HasExited -and !$worker.HasExited) { Start-Sleep -Seconds 1 }
+        throw 'Backend or Invoice Worker exited.'
+    }
     Set-Location $mobile
     flutter run -d $Device "--dart-define-from-file=$defines" `
         --dart-define=API_BASE_URL=http://10.0.2.2:3000/api/v1 `
         --dart-define=ENABLE_FAKE_AUTH=false `
         --dart-define=ENABLE_FAKE_SYNC=false `
+        --dart-define=PAUSE_OFFLINE_REPLAY=true `
         --dart-define=ENABLE_BACKEND_CATALOG_READ=true `
         --dart-define=ENABLE_BACKEND_CATALOG_WRITE=true `
         --dart-define=ENABLE_BACKEND_SALES_SYNC=true

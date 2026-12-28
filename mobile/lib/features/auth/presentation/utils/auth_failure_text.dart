@@ -23,6 +23,10 @@ String authFailureText(AuthFailure failure, {required DateTime nowUtc}) =>
       Offline() => 'Chưa có mạng. Bạn kiểm tra Wi-Fi hoặc 4G rồi thử lại.',
       PhoneExists() => 'Số này đã có tài khoản. Bạn nhận mã để đăng nhập nhé.',
       PhoneNotFound() => 'Số này chưa có tài khoản. Bạn bấm Đăng ký nhé.',
+      AuthServiceUnavailable() =>
+        'Dịch vụ xác thực đang tạm ngừng. Bạn thử lại sau nhé.',
+      PinResetUnavailable() =>
+        'Máy chủ chưa hỗ trợ đặt lại mã PIN. Bạn liên hệ hỗ trợ nhé.',
       SessionExpired() || Unknown() => 'Chưa làm được. Bạn bấm Thử lại nhé.',
       PinInvalid(:final attemptsLeft) when attemptsLeft > 0 =>
         'Mã PIN chưa đúng. Bạn còn $attemptsLeft lần thử.',

@@ -42,6 +42,20 @@ export type InvoiceRecord = {
   last_error: string | null;
   created_at: Date;
 };
+export type InvoiceDetailRecord = InvoiceRecord & {
+  issuance_mode: 'SANDBOX' | 'UNVERIFIED';
+  total_vnd: number;
+  seller_name: string | null;
+  business_group: string | null;
+  tax_code: string | null;
+  items: Array<{
+    product_id: string;
+    name: string | null;
+    quantity: number;
+    line_total_vnd: number;
+  }>;
+};
+
 export interface IssuedInvoiceInput {
   id: string;
   sale_id: string;
@@ -137,13 +151,21 @@ export class InvoiceRepository {
   }
 
   async findById(household: string, invoiceId: string) {
-    const { rows: [invoice] } = await this.database.query<InvoiceRecord>(
-      `SELECT ${invoiceFields}, COALESCE((
+    // Older sale lines have no name snapshot. Resolve the current catalog name
+    // within the same household; keep the original sale quantity and amounts.
+    const { rows: [invoice] } = await this.database.query<InvoiceDetailRecord>(
+      `SELECT ${invoiceFields}, h.owner_name AS seller_name,
+         h.sector_code AS business_group, h.tax_code, COALESCE((
            SELECT jsonb_agg(jsonb_build_object(
-             'product_id', l.product_id, 'quantity', l.qty, 'line_total_vnd', l.line_total_vnd
-           ) ORDER BY l.line_no) FROM public.sale_items l WHERE l.sale_id=s.id
+             'product_id', l.product_id, 'name', p.name,
+             'quantity', l.qty, 'line_total_vnd', l.line_total_vnd
+           ) ORDER BY l.line_no)
+           FROM public.sale_items l
+           LEFT JOIN public.products p ON p.id=l.product_id AND p.household_id=s.household_id
+           WHERE l.sale_id=s.id
          ), '[]') AS items
        FROM public.invoices i JOIN public.sales s ON s.id=i.sale_id
+       LEFT JOIN public.households h ON h.household_id=s.household_id
        WHERE s.household_id=$1 AND i.id=$2`, [household, invoiceId],
     );
     if (!invoice) throw new NotFoundException('Invoice not found');

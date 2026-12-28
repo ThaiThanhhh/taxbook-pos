@@ -8,6 +8,7 @@ import 'package:dt13_pos/core/network/network_status_provider.dart';
 import 'package:dt13_pos/core/utils/app_logger.dart';
 import 'package:dt13_pos/core/utils/sync_request_hub.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/ledger/data/bank_statement_repository.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/invoice/presentation/invoice_list_provider.dart';
@@ -52,6 +53,9 @@ SyncRemote syncRemote(Ref ref) {
       ref.watch(apiClientProvider),
       session.queue,
       loginId: session.loginId,
+      verifySession: () => ref
+          .read(authControllerProvider.notifier)
+          .refreshTokens(loginId: session.loginId),
       onAccepted: () {
         if (!ref.mounted) return;
         ref.invalidate(dailyProfitProvider);

@@ -197,6 +197,14 @@ class AuthController extends AsyncNotifier<AuthState> {
           localPinVerified: !await _hasLocalPin(session),
         ),
     };
+    // A cached backend session alone cannot unlock a device without a PIN.
+    // Keep the stored session/outbox intact and require an online sign-in.
+    if (_revision == revision &&
+        restored.isSignedIn &&
+        restored.localPinVerified &&
+        !ref.read(fakeAuthActiveProvider)) {
+      return const AuthState.signedOut();
+    }
     return _revision == revision
         ? restored
         : state.value ?? const AuthState.signedOut();
@@ -229,9 +237,11 @@ class AuthController extends AsyncNotifier<AuthState> {
   }
 
   /// Người dùng vừa nhập đúng PIN trên thiết bị này → cho vào app.
-  void markLocalPinVerified() {
+  void markLocalPinVerified({required String loginId, required String phone}) {
     final cur = state.value;
-    if (cur == null || !cur.isSignedIn) return;
+    if (cur == null || cur.loginId != loginId || cur.user?.phone != phone) {
+      return;
+    }
     state = AsyncData(
       AuthState(
         user: cur.user,

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/core/network/auth_interceptor.dart';
+import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/sync/data/sandbox_sales_queue.dart';
 import 'package:dt13_pos/features/sync/domain/sync_remote.dart';
 
@@ -74,6 +75,7 @@ final class SandboxSalesRemote implements SyncRemote {
     this.client,
     this.queue, {
     required this.loginId,
+    this.verifySession,
     this.onStockRefresh,
     this.onAccepted,
   });
@@ -81,6 +83,7 @@ final class SandboxSalesRemote implements SyncRemote {
   final ApiClient client;
   final SandboxSalesQueue queue;
   final String loginId;
+  final Future<bool> Function()? verifySession;
   final void Function(String productId)? onStockRefresh;
   final void Function()? onAccepted;
 
@@ -114,6 +117,11 @@ final class SandboxSalesRemote implements SyncRemote {
     queue.checkSession();
     final Response<Object?> response;
     try {
+      // Refresh checks the server-side session family, not just JWT expiry.
+      if (await verifySession?.call() == false) {
+        return const SyncAck(statusCode: 401, retryable: true);
+      }
+      queue.checkSession();
       response = await client.post<Object?>(
         '/sync/sales',
         data: {'device_id': saved['device_id'], 'sales': sales},
@@ -126,6 +134,9 @@ final class SandboxSalesRemote implements SyncRemote {
           },
         ),
       );
+    } on AuthFailure {
+      // An offline or uncertain refresh must not discard a queued sale.
+      return const SyncAck(statusCode: 503, retryable: true);
     } on DioException catch (error) {
       if (error.response?.statusCode == 401) {
         return const SyncAck(statusCode: 401, retryable: true);
