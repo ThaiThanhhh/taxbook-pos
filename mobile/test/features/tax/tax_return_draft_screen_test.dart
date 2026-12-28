@@ -262,10 +262,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.priorCalls, isEmpty);
 
-      // Sửa lại doanh thu hợp lệ và gửi.
+      // Sửa lại doanh thu hợp lệ, thêm nhóm ngành thứ 2 và gửi.
       await tester.enterText(
-        find.widgetWithText(TextField, 'Doanh thu đã kê khai (₫) *'),
+        find.byKey(const ValueKey('sector-revenue-0')),
         '600000000',
+      );
+      await tester.ensureVisible(find.text('Thêm nhóm ngành'));
+      await tester.tap(find.text('Thêm nhóm ngành'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('sector-revenue-1')),
+        '900000000',
       );
       await tester.ensureVisible(find.text('Lưu kỳ thuế lịch sử'));
       await tester.tap(find.text('Lưu kỳ thuế lịch sử'));
@@ -274,6 +281,7 @@ void main() {
       expect(repo.priorCalls, hasLength(1));
       expect(repo.priorCalls.single.input.revenueBySector, {
         'GOODS_DISTRIBUTION': 600000000,
+        'SERVICE': 900000000,
       });
       expect(repo.priorCalls.single.input.declarationReference, 'TK-2026-Q1');
       expect(repo.priorCalls.single.key, isNotNull);

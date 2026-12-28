@@ -77,15 +77,27 @@ class _ExpenseTaxDetailsSheetState
     if (_isSaving) return;
     FocusManager.instance.primaryFocus?.unfocus();
 
+    final trimmedNumber = _documentNumberController.text.trim();
+    final trimmedImageUrl = _documentImageUrlController.text.trim();
+    if (_documentType != ExpenseDocumentType.NONE &&
+        trimmedNumber.isEmpty &&
+        trimmedImageUrl.isEmpty) {
+      setState(
+        () => _error =
+            'Với hóa đơn hoặc chứng từ khác, cần nhập số chứng từ hoặc đường dẫn ảnh để được tính là chi phí hợp lệ.',
+      );
+      return;
+    }
+
     final details = ExpenseTaxDetails(
       businessRelated: _businessRelated,
       documentType: _documentType,
       documentNumber: _documentType == ExpenseDocumentType.NONE
           ? null
-          : _documentNumberController.text.trim(),
+          : trimmedNumber,
       documentImageUrl: _documentType == ExpenseDocumentType.NONE
           ? null
-          : _documentImageUrlController.text.trim(),
+          : trimmedImageUrl,
       expenseKind: _expenseKind,
       sectorCode: _sector?.name,
     );

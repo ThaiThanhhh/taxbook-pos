@@ -83,6 +83,15 @@ void main() {
       await tester.tap(find.text('Mở form'));
       await tester.pumpAndSettle();
 
+      // Khi chọn Hóa đơn mà để trống cả số chứng từ lẫn link ảnh thì chặn trước khi gọi API.
+      await tester.tap(find.text('Lưu chứng từ chi phí'));
+      await tester.pumpAndSettle();
+      expect(repo.calls, isEmpty);
+      expect(
+        find.textContaining('cần nhập số chứng từ hoặc đường dẫn ảnh'),
+        findsOneWidget,
+      );
+
       await tester.enterText(
         find.widgetWithText(TextField, 'Số hóa đơn / Chứng từ'),
         'HD-001',

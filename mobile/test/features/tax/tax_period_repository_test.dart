@@ -442,6 +442,30 @@ void main() {
       );
     },
   );
+
+  test(
+    'POST /tax/demo/periods/{id}/confirm dịch lỗi 409 PARAMETER_MISMATCH',
+    () async {
+      adapter.respond = (request) => _jsonResponse({
+        'error': {
+          'code': 'PARAMETER_MISMATCH',
+          'message': 'Below-threshold revenue notice is an annual filing',
+        },
+      }, status: HttpStatus.conflict);
+
+      await expectLater(
+        repository.confirmDemoPeriod(
+          periodId: 'period-q4',
+          pitMethod: SandboxPitMethod.RATIO,
+        ),
+        throwsA(
+          isA<TaxPeriodRepositoryException>()
+              .having((e) => e.isParameterMismatch, 'isParameterMismatch', true)
+              .having((e) => e.message, 'message', contains('theo năm')),
+        ),
+      );
+    },
+  );
 }
 
 Map<String, dynamic> _periodJson({

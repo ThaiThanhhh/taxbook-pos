@@ -73,11 +73,21 @@ class _TaxReturnDraftScreenState extends ConsumerState<TaxReturnDraftScreen> {
     );
   }
 
-  Future<void> _openImportPriorDeclaration() async {
+  Future<void> _openImportPriorDeclaration(
+    TaxPeriodResult? activePeriod,
+  ) async {
     final result = await PriorDeclarationSheet.show(context);
     if (result == null || !mounted) return;
-    setState(() => _selectedPeriodId = result.id);
     ref.invalidate(remoteTaxPeriodsProvider);
+    ref.invalidate(demoTaxCalculationProvider);
+    if (activePeriod != null) {
+      ref.invalidate(
+        demoTaxCalculationByIdProvider((
+          periodId: activePeriod.id,
+          pitMethod: _selectedMethod,
+        )),
+      );
+    }
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -116,7 +126,7 @@ class _TaxReturnDraftScreenState extends ConsumerState<TaxReturnDraftScreen> {
             onSelectMethod: (method) =>
                 setState(() => _selectedMethod = method),
             onImportPriorDeclaration: () =>
-                unawaited(_openImportPriorDeclaration()),
+                unawaited(_openImportPriorDeclaration(selected)),
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -124,7 +134,7 @@ class _TaxReturnDraftScreenState extends ConsumerState<TaxReturnDraftScreen> {
           message: error.toString(),
           onRetry: () => ref.invalidate(remoteTaxPeriodsProvider),
           onImportPriorDeclaration: () =>
-              unawaited(_openImportPriorDeclaration()),
+              unawaited(_openImportPriorDeclaration(null)),
         ),
       ),
     );
@@ -290,6 +300,16 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
     final review = demoCalc?.expenseReview;
 
     final isClosed = period.isClosedForDemo;
+    final isWholeYear =
+        period.startDate.endsWith('-01-01') &&
+        period.endDate.endsWith('-12-31');
+    final String? confirmBlockedReason = calc?.annualPitSettlement == true
+        ? 'Quyết toán TNCN năm là bản xuất nháp tổng hợp các kỳ đã chốt, không cần chốt lại.'
+        : (calc?.bracketCode == 'B0' &&
+                  !(calc?.vatThresholdCrossedBeforePeriod ?? false) &&
+                  !isWholeYear
+              ? 'Hộ doanh thu từ 1 tỷ trở xuống kê khai theo năm, không chốt lẻ từng quý.'
+              : null);
     final statusColor = isClosed ? AppColors.success : AppColors.warning;
     final statusBackground = isClosed
         ? AppColors.successContainer
@@ -493,7 +513,7 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
           icon: const Icon(Icons.history_edu_outlined),
           label: const Text('Nhập kỳ thuế lịch sử'),
         ),
-        if (!isClosed) ...[
+        if (!isClosed && confirmBlockedReason == null) ...[
           const SizedBox(height: 12),
           PrimaryButton(
             label: 'Chốt kỳ bản demo',
@@ -505,6 +525,14 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
           const SizedBox(height: 8),
           Text(
             'Lưu ý: Chốt kỳ chính thức đang tắt; thao tác trên chỉ ghi nhận trạng thái chốt bản demo (DEMO_CONFIRMED).',
+            style: AppTypography.bodySmall.copyWith(
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ] else if (!isClosed && confirmBlockedReason != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            confirmBlockedReason,
             style: AppTypography.bodySmall.copyWith(
               color: AppColors.textSecondary,
             ),

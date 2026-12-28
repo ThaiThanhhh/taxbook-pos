@@ -452,4 +452,108 @@ void main() {
       expect(find.text('Chưa có dữ liệu thuế'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'hiển thị nhãn tiếng Việt cho mã lý do Backend #92, ẩn nút chốt ở quý B0 và hỗ trợ kỳ tháng',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const monthlyPeriod = TaxPeriodResult(
+        id: 'period-m11',
+        label: '2026-11',
+        startDate: '2026-11-01',
+        endDate: '2026-11-30',
+        status: 'DRAFT',
+        revenueVnd: 600000000,
+      );
+      final repo = _FakeTaxPeriodRepository(
+        periods: [q4Period, monthlyPeriod],
+        onCalculate: (periodId, pitMethod) async => TaxDemoCalculationResult(
+          periodId: periodId,
+          status: 'DRAFT_PREVIEW',
+          official: false,
+          expenseReview: const TaxExpenseReview(
+            excludedExpenses: [
+              TaxExcludedExpense(
+                id: 'exp-doc',
+                reason: 'MISSING_DOCUMENTATION',
+                needsInformation: false,
+                amountVnd: 300000,
+              ),
+              TaxExcludedExpense(
+                id: 'exp-cash',
+                reason: 'CASH_AT_OR_ABOVE_NON_CASH_THRESHOLD',
+                needsInformation: false,
+                amountVnd: 6000000,
+              ),
+            ],
+            excludedExpenseTotalVnd: 6300000,
+            needsInformationCount: 0,
+            warnings: [],
+          ),
+          calculation: const TaxDraftCalculation(
+            parameterVersion: '2026.3-draft',
+            status: 'DRAFT_UNVERIFIED',
+            official: false,
+            bracketCode: 'B0',
+            pitMethod: 'NONE',
+            revenueYtdVnd: 600000000,
+            eligibleExpenseYtdVnd: 0,
+            pitYtdVnd: 0,
+            previouslyDeclaredVatVnd: 0,
+            previouslyDeclaredPitVnd: 0,
+            vatDueVnd: 0,
+            pitDueVnd: 0,
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
+            taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),
+            taxPeriodRepositoryProvider.overrideWithValue(repo),
+            ledgerPageProvider(
+              from: DateTime(2026, 10, 1),
+              to: DateTime(2026, 12, 31),
+              book: 'REVENUE',
+            ).overrideWith(
+              (ref) async => const LedgerPage(items: [], nextCursor: null),
+            ),
+            ledgerPageProvider(
+              from: DateTime(2026, 10, 1),
+              to: DateTime(2026, 12, 31),
+              book: 'EXPENSE',
+            ).overrideWith(
+              (ref) async => const LedgerPage(items: [], nextCursor: null),
+            ),
+          ],
+          child: MaterialApp(
+            home: TaxScreen(initialDate: DateTime(2026, 12, 29)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Quý B0 <= 1 tỷ ẩn nút Chốt kỳ bản demo và hiện hướng dẫn kê khai theo năm.
+      expect(find.text('Chốt kỳ bản demo'), findsNothing);
+      expect(
+        find.textContaining('kê khai theo năm, không chốt lẻ từng quý'),
+        findsOneWidget,
+      );
+
+      // Hiện chip kỳ tháng từ máy chủ (hộ >50 tỷ).
+      expect(find.text('2026-11'), findsOneWidget);
+
+      await tester.drag(find.byType(ListView), const Offset(0, -450));
+      await tester.pumpAndSettle();
+      expect(find.text('Thiếu hóa đơn / chứng từ hợp lệ'), findsOneWidget);
+      expect(find.text('Chi tiền mặt từ 5 triệu đồng trở lên'), findsOneWidget);
+    },
+  );
 }

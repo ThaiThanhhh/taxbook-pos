@@ -327,9 +327,16 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
       }
       if (code == 'TAX_PERIOD_OVERLAP') {
         return const TaxPeriodRepositoryException(
-          'Kỳ thuế lịch sử bị trùng với kỳ đã kê khai hoặc khoảng thời gian đã có bút toán trong sổ (TAX_PERIOD_OVERLAP).',
+          'Kỳ thuế bị trùng lặp hoặc là kỳ quyết toán năm chỉ dùng xuất nháp (TAX_PERIOD_OVERLAP).',
           statusCode: 409,
           errorCode: 'TAX_PERIOD_OVERLAP',
+        );
+      }
+      if (code == 'PARAMETER_MISMATCH') {
+        return const TaxPeriodRepositoryException(
+          'Kỳ hoặc tham số thuế chưa phù hợp (PARAMETER_MISMATCH). Hộ doanh thu từ 1 tỷ trở xuống kê khai theo năm thay vì chốt lẻ từng quý.',
+          statusCode: 409,
+          errorCode: 'PARAMETER_MISMATCH',
         );
       }
       return TaxPeriodRepositoryException(
@@ -416,6 +423,7 @@ class TaxPeriodRepositoryException implements Exception {
   bool get isExpenseReviewRequired =>
       errorCode == 'TAX_EXPENSE_REVIEW_REQUIRED';
   bool get isPeriodOverlap => errorCode == 'TAX_PERIOD_OVERLAP';
+  bool get isParameterMismatch => errorCode == 'PARAMETER_MISMATCH';
 
   @override
   String toString() => message;

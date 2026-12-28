@@ -12,8 +12,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+class _SectorRevenueRow {
+  _SectorRevenueRow({required this.sector})
+    : controller = TextEditingController();
+
+  TaxSector sector;
+  final TextEditingController controller;
+
+  void dispose() => controller.dispose();
+}
+
 /// BottomSheet nhập tờ khai thuế lịch sử trước khi dùng app
-/// (`POST /tax/demo/prior-declarations`).
+/// (`POST /tax/demo/prior-declarations`), hỗ trợ hộ một hoặc nhiều nhóm ngành.
 class PriorDeclarationSheet extends ConsumerStatefulWidget {
   const PriorDeclarationSheet({this.initialYear, super.key});
 
@@ -43,7 +53,7 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
   );
 
   late final TextEditingController _yearController;
-  final _revenueController = TextEditingController();
+  final List<_SectorRevenueRow> _sectorRows = [];
   final _expenseController = TextEditingController(text: '0');
   final _vatController = TextEditingController(text: '0');
   final _pitController = TextEditingController(text: '0');
@@ -52,7 +62,6 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
 
   TaxPriorFilingPeriod _filingPeriod = TaxPriorFilingPeriod.QUARTER;
   int _periodNumber = 1;
-  TaxSector _sector = TaxSector.GOODS_DISTRIBUTION;
   bool _isSaving = false;
   String? _error;
   final Map<String, String> _pendingKeys = {};
@@ -63,18 +72,40 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
     _yearController = TextEditingController(
       text: '${widget.initialYear ?? DateTime.now().year}',
     );
+    _sectorRows.add(_SectorRevenueRow(sector: TaxSector.GOODS_DISTRIBUTION));
   }
 
   @override
   void dispose() {
     _yearController.dispose();
-    _revenueController.dispose();
+    for (final row in _sectorRows) {
+      row.dispose();
+    }
     _expenseController.dispose();
     _vatController.dispose();
     _pitController.dispose();
     _referenceController.dispose();
     _imageUrlController.dispose();
     super.dispose();
+  }
+
+  void _addSectorRow() {
+    final used = _sectorRows.map((row) => row.sector).toSet();
+    final next = TaxSector.values.firstWhere(
+      (sector) => !used.contains(sector),
+      orElse: () => TaxSector.SERVICE,
+    );
+    setState(() {
+      _sectorRows.add(_SectorRevenueRow(sector: next));
+      _error = null;
+    });
+  }
+
+  void _removeSectorRow(int index) {
+    if (_sectorRows.length <= 1) return;
+    final removed = _sectorRows.removeAt(index);
+    removed.dispose();
+    setState(() => _error = null);
   }
 
   int? _parseNonNegativeVnd(String raw) {
@@ -101,14 +132,26 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
       return;
     }
 
-    final revenue = _parseNonNegativeVnd(_revenueController.text);
-    if (revenue == null) {
-      setState(
-        () => _error =
-            'Doanh thu phải là số nguyên không âm, tối đa 9.007.199.254.740.991 ₫.',
-      );
-      return;
+    final revenueBySector = <String, int>{};
+    for (final row in _sectorRows) {
+      if (revenueBySector.containsKey(row.sector.name)) {
+        setState(
+          () => _error =
+              'Nhóm ngành "${_priorSectorLabel(row.sector)}" đang bị chọn trùng.',
+        );
+        return;
+      }
+      final revenue = _parseNonNegativeVnd(row.controller.text);
+      if (revenue == null) {
+        setState(
+          () => _error =
+              'Doanh thu phải là số nguyên không âm, tối đa 9.007.199.254.740.991 ₫.',
+        );
+        return;
+      }
+      revenueBySector[row.sector.name] = revenue;
     }
+
     final expense = _parseNonNegativeVnd(_expenseController.text);
     if (expense == null) {
       setState(() => _error = 'Chi phí hợp lệ phải là số nguyên không âm.');
@@ -143,7 +186,7 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
       taxYear: year,
       filingPeriod: _filingPeriod,
       periodNumber: _periodNumber,
-      revenueBySector: {_sector.name: revenue},
+      revenueBySector: revenueBySector,
       eligibleExpenseVnd: expense,
       vatDeclaredVnd: vat,
       pitDeclaredVnd: pit,
@@ -302,47 +345,86 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
                     },
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<TaxSector>(
-              initialValue: _sector,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Nhóm ngành doanh thu *',
-                border: OutlineInputBorder(),
-              ),
-              items: [
-                for (final sector in TaxSector.values)
-                  DropdownMenuItem(
-                    value: sector,
-                    child: Text(
-                      _priorSectorLabel(sector),
-                      overflow: TextOverflow.ellipsis,
+            for (var index = 0; index < _sectorRows.length; index++) ...[
+              if (index > 0) const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<TaxSector>(
+                      key: ValueKey('sector-dropdown-$index'),
+                      initialValue: _sectorRows[index].sector,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: _sectorRows.length == 1
+                            ? 'Nhóm ngành doanh thu *'
+                            : 'Nhóm ngành ${index + 1} *',
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: [
+                        for (final sector in TaxSector.values)
+                          DropdownMenuItem(
+                            value: sector,
+                            child: Text(
+                              _priorSectorLabel(sector),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: _isSaving
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setState(() {
+                                  _sectorRows[index].sector = value;
+                                  _error = null;
+                                });
+                              }
+                            },
                     ),
                   ),
-              ],
-              onChanged: _isSaving
-                  ? null
-                  : (value) {
-                      if (value != null) {
-                        setState(() {
-                          _sector = value;
-                          _error = null;
-                        });
-                      }
-                    },
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _revenueController,
-              enabled: !_isSaving,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Doanh thu đã kê khai (₫) *',
-                hintText: 'VD: 600000000',
-                border: OutlineInputBorder(),
+                  if (_sectorRows.length > 1) ...[
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: 'Xóa nhóm ngành',
+                      onPressed: _isSaving
+                          ? null
+                          : () => _removeSectorRow(index),
+                      icon: const Icon(
+                        Icons.remove_circle_outline,
+                        color: AppColors.error,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              onChanged: (_) => setState(() => _error = null),
-            ),
-            const SizedBox(height: 12),
+              const SizedBox(height: 8),
+              TextField(
+                key: ValueKey('sector-revenue-$index'),
+                controller: _sectorRows[index].controller,
+                enabled: !_isSaving,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: _sectorRows.length == 1
+                      ? 'Doanh thu đã kê khai (₫) *'
+                      : 'Doanh thu nhóm ngành ${index + 1} (₫) *',
+                  hintText: 'VD: 600000000',
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() => _error = null),
+              ),
+            ],
+            if (_sectorRows.length < TaxSector.values.length) ...[
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _isSaving ? null : _addSectorRow,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Thêm nhóm ngành'),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
             TextField(
               controller: _expenseController,
               enabled: !_isSaving,

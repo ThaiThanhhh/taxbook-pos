@@ -82,10 +82,94 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
   static const Uuid _uuid = Uuid();
 
   late _TaxPeriod _selectedPeriod;
+  String? _selectedRemotePeriodId;
   SandboxPitMethod _selectedMethod = SandboxPitMethod.RATIO;
   bool _didInitMethodFromProfile = false;
   bool _isConfirming = false;
   final Map<String, String> _pendingConfirmKeys = {};
+
+  DateTime _effectiveNow() => widget.initialDate ?? DateTime.now();
+
+  TaxPeriodResult? _resolveRemotePeriod(List<TaxPeriodResult>? periods) {
+    if (periods == null || periods.isEmpty) return null;
+    if (_selectedRemotePeriodId != null) {
+      for (final item in periods) {
+        if (item.id == _selectedRemotePeriodId) return item;
+      }
+    }
+    // Ưu tiên khớp đúng mốc quý/năm đang chọn trên giao diện.
+    final fromIso = _formatIsoDate(_selectedPeriod.from);
+    final toIso = _formatIsoDate(_selectedPeriod.to);
+    for (final item in periods) {
+      if (item.startDate == fromIso && item.endDate == toIso) {
+        return item;
+      }
+    }
+    // Nếu DB không có mốc 2026 cố định (vd: hộ >50 tỷ khai theo tháng hoặc năm khác),
+    // chọn kỳ hiện hành phù hợp nhất trên máy chủ.
+    final todayIso = _formatIsoDate(_effectiveNow());
+    final activeMonthlyOrQuarterly = periods
+        .where(
+          (item) =>
+              item.startDate.compareTo(todayIso) <= 0 &&
+              item.endDate.compareTo(todayIso) >= 0 &&
+              !(item.startDate.endsWith('-01-01') &&
+                  item.endDate.endsWith('-12-31')),
+        )
+        .toList(growable: false);
+    if (activeMonthlyOrQuarterly.isNotEmpty) {
+      return activeMonthlyOrQuarterly.first;
+    }
+    return periods.last;
+  }
+
+  DateTime _periodStartOf(TaxPeriodResult? remotePeriod) {
+    if (remotePeriod != null) {
+      final parsed = DateTime.tryParse(remotePeriod.startDate);
+      if (parsed != null) return parsed;
+    }
+    return _selectedPeriod.from;
+  }
+
+  DateTime _periodEndOf(TaxPeriodResult? remotePeriod) {
+    if (remotePeriod != null) {
+      final parsed = DateTime.tryParse(remotePeriod.endDate);
+      if (parsed != null) return parsed;
+    }
+    return _selectedPeriod.to;
+  }
+
+  static String _formatIsoDate(DateTime date) {
+    final y = date.year.toString().padLeft(4, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  static bool _isWholeYearPeriod(TaxPeriodResult? period, _TaxPeriod fallback) {
+    if (period != null) {
+      return period.startDate.endsWith('-01-01') &&
+          period.endDate.endsWith('-12-31');
+    }
+    return fallback == _TaxPeriod.year;
+  }
+
+  String? _confirmBlockedReason(
+    TaxPeriodResult? period,
+    TaxDemoCalculationResult demoResult,
+  ) {
+    final calc = demoResult.calculation;
+    if (calc.annualPitSettlement) {
+      return 'Quyết toán TNCN năm là bản xuất nháp tổng hợp từ các kỳ đã chốt, không cần chốt lại.';
+    }
+    final isWholeYear = _isWholeYearPeriod(period, _selectedPeriod);
+    if (calc.bracketCode == 'B0' &&
+        !calc.vatThresholdCrossedBeforePeriod &&
+        !isWholeYear) {
+      return 'Hộ doanh thu từ 1 tỷ trở xuống kê khai theo năm, không chốt lẻ từng quý.';
+    }
+    return null;
+  }
 
   @override
   void initState() {
@@ -104,19 +188,26 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
     }
   }
 
-  void _refreshServerTax() {
-    final remotePeriodQuery = (
-      from: _selectedPeriod.from,
-      to: _selectedPeriod.to,
-    );
-    final demoQuery = (
-      from: _selectedPeriod.from,
-      to: _selectedPeriod.to,
-      pitMethod: _selectedMethod,
-    );
+  void _refreshServerTax([TaxPeriodResult? activePeriod]) {
+    final from = _periodStartOf(activePeriod);
+    final to = _periodEndOf(activePeriod);
     ref.invalidate(remoteTaxPeriodsProvider);
-    ref.invalidate(remoteTaxPeriodProvider(remotePeriodQuery));
-    ref.invalidate(demoTaxCalculationProvider(demoQuery));
+    ref.invalidate(remoteTaxPeriodProvider((from: from, to: to)));
+    ref.invalidate(
+      demoTaxCalculationProvider((
+        from: from,
+        to: to,
+        pitMethod: _selectedMethod,
+      )),
+    );
+    if (activePeriod != null) {
+      ref.invalidate(
+        demoTaxCalculationByIdProvider((
+          periodId: activePeriod.id,
+          pitMethod: _selectedMethod,
+        )),
+      );
+    }
   }
 
   Future<void> _confirmDemoPeriod(
@@ -137,7 +228,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
         content: Text(
           acceptExcludedExpenses
               ? 'Một số khoản chi phí đang thiếu chứng từ sẽ bị loại khỏi chi phí được trừ. '
-                    'Bạn muốn chốt kỳ bản demo với số liệu hiện tại? ($kTaxDemoDisclaimer)'
+                    'Bạn có thể bấm Hủy để bổ sung chứng từ ngay trên màn hình này, hoặc chốt kỳ bản demo với số liệu hiện tại. ($kTaxDemoDisclaimer)'
               : 'Chốt kỳ bản demo sẽ khóa số liệu kỳ ${period.label} để tính tiếp các quý sau. '
                     '$kTaxDemoDisclaimer',
         ),
@@ -175,7 +266,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
           );
       _pendingConfirmKeys.remove(keyFingerprint);
       if (!mounted) return;
-      _refreshServerTax();
+      _refreshServerTax(period);
       _showSnack('Đã chốt kỳ bản demo ${period.label}.');
     } on TaxPeriodRepositoryException catch (error) {
       if (!mounted) return;
@@ -203,7 +294,10 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _openExpenseTaxDetails(TaxExcludedExpense item) async {
+  Future<void> _openExpenseTaxDetails(
+    TaxExcludedExpense item,
+    TaxPeriodResult? activePeriod,
+  ) async {
     if (item.id.trim().isEmpty) return;
     final updated = await ExpenseTaxDetailsSheet.show(
       context,
@@ -212,7 +306,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
       amountVnd: item.amountVnd,
     );
     if (updated == true && mounted) {
-      _refreshServerTax();
+      _refreshServerTax(activePeriod);
       _showSnack('Đã cập nhật chứng từ chi phí.');
     }
   }
@@ -222,29 +316,28 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
     final profile = ref.watch(businessProfileNotifierProvider).value;
     _syncMethodFromProfile(profile);
 
-    final remotePeriodQuery = (
-      from: _selectedPeriod.from,
-      to: _selectedPeriod.to,
-    );
-    final demoQuery = (
-      from: _selectedPeriod.from,
-      to: _selectedPeriod.to,
-      pitMethod: _selectedMethod,
-    );
+    final remotePeriodsAsync = ref.watch(remoteTaxPeriodsProvider);
+    final remotePeriods = remotePeriodsAsync.value;
+    final activeRemotePeriod = _resolveRemotePeriod(remotePeriods);
+    final effectiveFrom = _periodStartOf(activeRemotePeriod);
+    final effectiveTo = _periodEndOf(activeRemotePeriod);
 
-    final remotePeriodAsync = ref.watch(
-      remoteTaxPeriodProvider(remotePeriodQuery),
-    );
-    final demoCalcAsync = ref.watch(demoTaxCalculationProvider(demoQuery));
+    final AsyncValue<TaxDemoCalculationResult?> demoCalcAsync =
+        activeRemotePeriod != null
+        ? ref
+              .watch(
+                demoTaxCalculationByIdProvider((
+                  periodId: activeRemotePeriod.id,
+                  pitMethod: _selectedMethod,
+                )),
+              )
+              .whenData((value) => value)
+        : const AsyncData<TaxDemoCalculationResult?>(null);
     final paramsAsync = ref.watch(taxParamsProvider);
     final offlineCalculations = {
       for (final sector in TaxSector.values)
         sector: ref.watch(
-          taxProvider((
-            sector: sector,
-            from: _selectedPeriod.from,
-            to: _selectedPeriod.to,
-          )),
+          taxProvider((sector: sector, from: effectiveFrom, to: effectiveTo)),
         ),
     };
 
@@ -274,17 +367,47 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
               ),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                child: SegmentedButton<_TaxPeriod>(
-                  segments: [
-                    for (final period in _TaxPeriod.values)
-                      ButtonSegment(value: period, label: Text(period.label)),
-                  ],
-                  selected: {_selectedPeriod},
-                  showSelectedIcon: false,
-                  onSelectionChanged: (selection) {
-                    setState(() => _selectedPeriod = selection.first);
-                  },
-                ),
+                child: remotePeriods != null && remotePeriods.isNotEmpty
+                    ? Row(
+                        children: [
+                          for (var i = 0; i < remotePeriods.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            ChoiceChip(
+                              label: Text(
+                                remotePeriods[i].isClosedForDemo
+                                    ? '${remotePeriods[i].label} ✓'
+                                    : remotePeriods[i].label,
+                              ),
+                              selected:
+                                  remotePeriods[i].id == activeRemotePeriod?.id,
+                              onSelected: (_) => setState(() {
+                                _selectedRemotePeriodId = remotePeriods[i].id;
+                                final preset = _TaxPeriod.tryFromApiLabel(
+                                  remotePeriods[i].label,
+                                );
+                                if (preset != null) _selectedPeriod = preset;
+                              }),
+                            ),
+                          ],
+                        ],
+                      )
+                    : SegmentedButton<_TaxPeriod>(
+                        segments: [
+                          for (final period in _TaxPeriod.values)
+                            ButtonSegment(
+                              value: period,
+                              label: Text(period.label),
+                            ),
+                        ],
+                        selected: {_selectedPeriod},
+                        showSelectedIcon: false,
+                        onSelectionChanged: (selection) {
+                          setState(() {
+                            _selectedPeriod = selection.first;
+                            _selectedRemotePeriodId = null;
+                          });
+                        },
+                      ),
               ),
             ),
             Padding(
@@ -332,7 +455,8 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
               child: _buildBody(
                 profile: profile,
                 params: paramsAsync.value ?? TaxParams.offlineFallback,
-                remotePeriodAsync: remotePeriodAsync,
+                remotePeriodsAsync: remotePeriodsAsync,
+                activeRemotePeriod: activeRemotePeriod,
                 demoCalcAsync: demoCalcAsync,
                 offlineCalculations: offlineCalculations,
               ),
@@ -346,11 +470,11 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
   Widget _buildBody({
     required BusinessProfile? profile,
     required TaxParams params,
-    required AsyncValue<TaxPeriodResult?> remotePeriodAsync,
+    required AsyncValue<List<TaxPeriodResult>> remotePeriodsAsync,
+    required TaxPeriodResult? activeRemotePeriod,
     required AsyncValue<TaxDemoCalculationResult?> demoCalcAsync,
     required Map<TaxSector, AsyncValue<TaxCalculation>> offlineCalculations,
   }) {
-    final remotePeriod = remotePeriodAsync.value;
     final demoResult = demoCalcAsync.value;
 
     // 1. Có số liệu chính xác từ Backend sandbox (#92) -> ưu tiên hiển thị 100% số từ máy chủ.
@@ -358,15 +482,15 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
       return _buildServerDemoBody(
         profile: profile,
         params: params,
-        period: remotePeriod,
+        period: activeRemotePeriod,
         demoResult: demoResult,
-        isRefreshing: demoCalcAsync.isLoading || remotePeriodAsync.isLoading,
+        isRefreshing: demoCalcAsync.isLoading || remotePeriodsAsync.isLoading,
       );
     }
 
     // 2. Đang tải số từ máy chủ (khi kỳ máy chủ có tồn tại hoặc chưa load xong danh sách kỳ).
-    if (remotePeriodAsync.isLoading ||
-        (remotePeriod != null && demoCalcAsync.isLoading)) {
+    if (remotePeriodsAsync.isLoading ||
+        (activeRemotePeriod != null && demoCalcAsync.isLoading)) {
       return const Center(child: CircularProgressIndicator());
     }
 
@@ -377,7 +501,8 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
         return _buildServerBusinessErrorBody(
           profile: profile,
           params: params,
-          period: remotePeriod,
+          periods: remotePeriodsAsync.value ?? const [],
+          period: activeRemotePeriod,
           error: error,
         );
       }
@@ -387,7 +512,8 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
     return _buildOfflineFallbackBody(
       profile: profile,
       params: params,
-      serverError: remotePeriodAsync.error ?? demoCalcAsync.error,
+      activePeriod: activeRemotePeriod,
+      serverError: remotePeriodsAsync.error ?? demoCalcAsync.error,
       calculations: offlineCalculations,
     );
   }
@@ -404,6 +530,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
     final versionLabel = calc.parameterVersion.isNotEmpty
         ? calc.parameterVersion
         : params.version;
+    final confirmBlockedReason = _confirmBlockedReason(period, demoResult);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -432,8 +559,12 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
           selectedMethod: _selectedMethod,
           isRefreshing: isRefreshing,
           isConfirming: _isConfirming,
-          onRefresh: _refreshServerTax,
-          onConfirm: period != null && !period.isClosedForDemo
+          confirmBlockedReason: confirmBlockedReason,
+          onRefresh: () => _refreshServerTax(period),
+          onConfirm:
+              period != null &&
+                  !period.isClosedForDemo &&
+                  confirmBlockedReason == null
               ? () => unawaited(_confirmDemoPeriod(period, demoResult))
               : null,
         ),
@@ -451,7 +582,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
           _ExpenseReviewCard(
             review: review,
             onUpdateExpenseDetails: (item) =>
-                unawaited(_openExpenseTaxDetails(item)),
+                unawaited(_openExpenseTaxDetails(item, period)),
           ),
         ],
         if (calc.activityLines.isNotEmpty) ...[
@@ -479,14 +610,26 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
   Widget _buildServerBusinessErrorBody({
     required BusinessProfile? profile,
     required TaxParams params,
+    required List<TaxPeriodResult> periods,
     required TaxPeriodResult? period,
     required TaxPeriodRepositoryException error,
   }) {
     final missingLabels = error.missingPeriodLabels;
     final firstMissing = missingLabels.isNotEmpty ? missingLabels.first : null;
+    TaxPeriodResult? targetRemotePeriod;
+    if (firstMissing != null) {
+      final normalized = firstMissing.trim().toUpperCase();
+      for (final item in periods) {
+        if (item.label.trim().toUpperCase() == normalized) {
+          targetRemotePeriod = item;
+          break;
+        }
+      }
+    }
     final targetQuarter = firstMissing != null
         ? _TaxPeriod.tryFromApiLabel(firstMissing)
         : null;
+    final isWholeYear = _isWholeYearPeriod(period, _selectedPeriod);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -540,7 +683,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
                 ),
               ],
               if (error.statusCode == 422 &&
-                  _selectedPeriod == _TaxPeriod.year &&
+                  isWholeYear &&
                   _selectedMethod == SandboxPitMethod.RATIO) ...[
                 const SizedBox(height: 8),
                 Text(
@@ -555,10 +698,16 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  if (targetQuarter != null)
+                  if (targetRemotePeriod != null || targetQuarter != null)
                     FilledButton.icon(
-                      onPressed: () =>
-                          setState(() => _selectedPeriod = targetQuarter),
+                      onPressed: () => setState(() {
+                        if (targetRemotePeriod != null) {
+                          _selectedRemotePeriodId = targetRemotePeriod.id;
+                        }
+                        if (targetQuarter != null) {
+                          _selectedPeriod = targetQuarter;
+                        }
+                      }),
                       icon: const Icon(Icons.arrow_forward),
                       label: Text('Chuyển sang kỳ $firstMissing'),
                     ),
@@ -571,7 +720,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
                       child: const Text('Đổi sang Thu nhập (INCOME)'),
                     ),
                   OutlinedButton.icon(
-                    onPressed: _refreshServerTax,
+                    onPressed: () => _refreshServerTax(period),
                     icon: const Icon(Icons.refresh),
                     label: const Text('Thử lại'),
                   ),
@@ -591,24 +740,21 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
   Widget _buildOfflineFallbackBody({
     required BusinessProfile? profile,
     required TaxParams params,
+    required TaxPeriodResult? activePeriod,
     required Object? serverError,
     required Map<TaxSector, AsyncValue<TaxCalculation>> calculations,
   }) {
+    final from = _periodStartOf(activePeriod);
+    final to = _periodEndOf(activePeriod);
     if (calculations.values.any((value) => value.hasError)) {
       final error = calculations.values.firstWhere((value) => value.hasError);
       return ErrorState(
         message: error.error.toString(),
         onRetry: () {
-          _refreshServerTax();
+          _refreshServerTax(activePeriod);
           ref.invalidate(taxParamsProvider);
           for (final sector in TaxSector.values) {
-            ref.invalidate(
-              taxProvider((
-                sector: sector,
-                from: _selectedPeriod.from,
-                to: _selectedPeriod.to,
-              )),
-            );
+            ref.invalidate(taxProvider((sector: sector, from: from, to: to)));
           }
         },
       );
@@ -674,7 +820,7 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
                 ),
                 const SizedBox(height: 4),
                 TextButton.icon(
-                  onPressed: _refreshServerTax,
+                  onPressed: () => _refreshServerTax(activePeriod),
                   icon: const Icon(Icons.refresh),
                   label: const Text('Thử tải lại từ máy chủ'),
                 ),
@@ -808,6 +954,7 @@ class _ServerDemoResultCard extends StatelessWidget {
     required this.isConfirming,
     required this.onRefresh,
     required this.onConfirm,
+    this.confirmBlockedReason,
   });
 
   final String periodLabel;
@@ -816,6 +963,7 @@ class _ServerDemoResultCard extends StatelessWidget {
   final SandboxPitMethod selectedMethod;
   final bool isRefreshing;
   final bool isConfirming;
+  final String? confirmBlockedReason;
   final VoidCallback onRefresh;
   final VoidCallback? onConfirm;
 
@@ -929,6 +1077,14 @@ class _ServerDemoResultCard extends StatelessWidget {
               label: 'Chốt kỳ bản demo',
               isLoading: isConfirming,
               onPressed: isConfirming ? null : onConfirm,
+            ),
+            const SizedBox(height: 8),
+          ] else if (confirmBlockedReason != null && !isClosed) ...[
+            Text(
+              confirmBlockedReason!,
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textSecondary,
+              ),
             ),
             const SizedBox(height: 8),
           ],
@@ -1074,10 +1230,14 @@ class _ExpenseReviewCard extends StatelessWidget {
 String _expenseReasonLabel(String reason) {
   final normalized = reason.trim().toUpperCase();
   return switch (normalized) {
-    'MISSING_DOCUMENT' || 'NO_DOCUMENT' => 'Thiếu hóa đơn / chứng từ hợp lệ',
+    'MISSING_DOCUMENTATION' ||
+    'MISSING_DOCUMENT' ||
+    'NO_DOCUMENT' => 'Thiếu hóa đơn / chứng từ hợp lệ',
+    'CASH_AT_OR_ABOVE_NON_CASH_THRESHOLD' ||
     'CASH_OVER_LIMIT' ||
     'CASH_PAYMENT_OVER_5M' => 'Chi tiền mặt từ 5 triệu đồng trở lên',
     'NOT_BUSINESS_RELATED' ||
+    'PERSONAL' ||
     'PERSONAL_EXPENSE' => 'Chi phí cá nhân / không phục vụ kinh doanh',
     'FINE' => 'Tiền phạt / vi phạm hành chính',
     'OWNER_MEMBER_SALARY' => 'Lương chủ hộ / thành viên',
