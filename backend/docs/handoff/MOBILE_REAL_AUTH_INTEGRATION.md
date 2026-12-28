@@ -2,19 +2,44 @@
 
 Các commit Auth `b3166d6` và `5ca0a21` đã có trong PR #92. Backend hiện hành dùng `POST /auth/login` để kiểm PIN và trả challenge. `POST /auth/otp/verify` nhận challenge cùng Firebase ID token. Đăng ký dùng `/auth/register/start` rồi `/auth/register`. Máy Thành báo đang dùng một checkout cũ gọi `/auth/otp/request`, và file cấu hình LAN của máy Thành vẫn bật Fake Auth và Fake Sync. Cần chuyển sang source có Login Coordinator và Firebase SDK trước khi chạy app với Auth thật.
 
-## Chạy app Android debug qua Wi-Fi
+## Chạy Android trên sandbox 6A
 
-Trong bản cũ, nếu còn vào được app, chọn **Đăng xuất** trước khi đổi cấu hình. Bản integration tự xóa riêng credential `fake-access-*` hoặc `fake-refresh-*` còn lưu khi dùng Auth thật. Giữ nguyên dữ liệu app, database và offline queue. Những đơn của tài khoản trước tiếp tục thuộc tài khoản đó.
+Dùng PostgreSQL riêng `taxbook_sales_test`, Backend NestJS chỉ lắng nghe
+loopback và `REPORTS_MODE=DEMO`. Trên Android Emulator, cấu hình Mobile
+với `API_BASE_URL=http://10.0.2.2:3000/api/v1`. Nếu dùng `adb reverse`,
+chọn `http://127.0.0.1:3000/api/v1` và chuyển tiếp cùng cổng Backend.
 
-Từ thư mục `mobile`, tạo file local rồi điền `API_BASE_URL` với địa chỉ của Bảo, gồm `/api/v1`:
+Trong `mobile/config/env/integration.local.json` đặt:
 
-```powershell
-Copy-Item config/env/integration.example.json config/env/integration.local.json
+```json
+{
+  "API_BASE_URL": "http://10.0.2.2:3000/api/v1",
+  "FLAVOR": "dev",
+  "ENABLE_FAKE_AUTH": "false",
+  "ENABLE_FAKE_SYNC": "false",
+  "PAUSE_OFFLINE_REPLAY": "true",
+  "ENABLE_BACKEND_CATALOG_READ": "true",
+  "ENABLE_BACKEND_CATALOG_WRITE": "true",
+  "ENABLE_BACKEND_SALES_SYNC": "true"
+}
 ```
 
-Giữ `ENABLE_FAKE_AUTH=false` và `ENABLE_FAKE_SYNC=false`. `PAUSE_OFFLINE_REPLAY=true` tạm dừng worker trong build dev này vì checkout hiện tại gửi `/v1/orders`, còn Backend cung cấp hợp đồng `/sync/sales` khác. Hàng đợi được giữ để đồng bộ sau khi hai hợp đồng khớp nhau. `ENABLE_TAX_DEMO_REMINDERS=true` hiển thị lịch nhắc sandbox có nhãn thử nghiệm. Các file `*.local.json` đã được gitignore.
+Ở 6A, `PAUSE_OFFLINE_REPLAY=true` chặn worker cũ và là điều kiện bật
+Catalog Write trong sandbox. Khi ba cờ Catalog Read, Catalog Write và
+Sales Sync cùng bật, app chạy worker Sales theo scope tài khoản và hộ,
+gửi `POST /sync/sales`. Giữ `device_id`, `client_op_id` và payload
+gốc khi retry. Giữ Backend `SALES_POSTING_V2` tắt cho client 6A mặc
+định. Nếu chuyển từ build fake, đăng xuất trước khi đổi cấu hình. App
+loại credential fake cũ và giữ queue theo scope gốc.
 
-Khi có Firebase test, đặt `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_MESSAGING_SENDER_ID` và `FIREBASE_PROJECT_ID` trong `config/env/firebase.local.json` riêng. Full restart để Flutter đọc lại dart-define:
+Quang Dũng phụ trách cấu hình Firebase test. Cần Android app options
+`FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_MESSAGING_SENDER_ID`
+và `FIREBASE_PROJECT_ID` trong `config/env/firebase.local.json`. Backend
+cần cùng `FIREBASE_PROJECT_ID`, quyền ADC trên project test và một
+`AUTH_PIN_PEPPER` sandbox riêng gồm 32 byte dạng hex. Có thể tạo pepper
+cục bộ và giữ cố định trong suốt lượt chạy. Dùng số điện thoại giả định
+`+84` và OTP được đăng ký trong Firebase test, ưu tiên hai số để kiểm
+cách ly hộ. Cấp ADC và dữ liệu test qua kênh riêng của nhóm.
 
 ```powershell
 flutter pub get
@@ -22,7 +47,11 @@ dart run build_runner build
 flutter run --debug --dart-define-from-file=config/env/integration.local.json --dart-define-from-file=config/env/firebase.local.json
 ```
 
-Backend cần `AUTH_PIN_PEPPER`, `FIREBASE_PROJECT_ID` cùng project và Application Default Credentials hợp lệ cho Firebase test. Dùng số điện thoại và OTP test được cấu hình trong Firebase, tránh SMS thật. Verifier LAN hiện hành từ chối Firebase Auth Emulator. Đăng ký mới tạo household riêng. Hộ `report-house-a` chỉ có chủ hộ fixture đang vô hiệu hóa, nên tài khoản đăng nhập thật cần fixture hoặc membership được nhóm cấp sau khi có Firebase test.
+Verifier hiện hành từ chối `FIREBASE_AUTH_EMULATOR_HOST`. Android
+Emulator có thể chạy app kết nối project Firebase test đã cấp. Để dùng
+Firebase Auth Emulator cần cấu hình SDK trỏ vào emulator và verifier
+riêng cho môi trường test được cách ly. Xem
+[Firebase Auth Emulator](https://firebase.google.com/docs/emulator-suite/connect_auth).
 
 ## Thử ngay qua Flutter API client
 
