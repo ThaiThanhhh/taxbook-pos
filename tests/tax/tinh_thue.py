@@ -1,6 +1,7 @@
 # Hàm tính thuế độc lập, dùng để đối chiếu với backend (oracle).
 # Dùng số nguyên VND, không dùng số thực để khỏi lệch đồng.
-# Tỷ lệ lấy từ config/tax/tax-params.v1-draft.json (bản nháp, chưa xác minh).
+# Tỷ lệ theo chuẩn nội bộ của nhóm do BA (Thái) chốt ngày 28/12/2026.
+# Đây là chuẩn TẠM, còn chờ bảng đối chiếu của giảng viên, chưa phải số chính thức.
 
 NGUONG_1_TY = 1_000_000_000
 NGUONG_3_TY = 3_000_000_000
@@ -11,13 +12,18 @@ TY_LE = {
     "GOODS_DISTRIBUTION": {"gtgt": (1, 100), "tncn": (5, 1000)},
     "SERVICE": {"gtgt": (5, 100), "tncn": (2, 100)},
     "PRODUCTION_TRANSPORT": {"gtgt": (3, 100), "tncn": (15, 1000)},
-    
+    "RENTAL_AGENT": {"gtgt": (5, 100), "tncn": (5, 100)},
+    "DIGITAL_CONTENT": {"gtgt": (5, 100), "tncn": (5, 100)},
+    "OTHER": {"gtgt": (2, 100), "tncn": (1, 100)},
+    # Đại lý xổ số, bảo hiểm, đa cấp: GTGT tạm 0%, TNCN 5%.
+    # Đây là khóa riêng của oracle, KHÔNG phải sector_code của backend.
+    "DAI_LY_XO_SO_BH_DA_CAP": {"gtgt": (0, 100), "tncn": (5, 100)},
 }
 
 
 def nhan_ty_le(so_tien, ty_le):
     tu, mau = ty_le
-    # Dùng // để làm tròn xuống (theo TV-05). Chờ Thái chốt quy tắc làm tròn.
+    # Dùng // để làm tròn xuống (theo TV-05 và ADR-017: cắt xuống đồng).
     return so_tien * tu // mau
 
 
