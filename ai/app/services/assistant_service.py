@@ -365,7 +365,7 @@ class LedgerAssistantService:
                                      else cls.SOURCE_FIELDS.get(src["type"], []))
         refused = result["status"] in ("NO_DATA", "OUT_OF_SCOPE")
         result["refused"] = refused
-        result["refusal_reason"] = (result.get("refusal_reason") or result["answer"]) if refused else None
+        result["refusal_reason"] = result["answer"] if refused else None
         return result
 
     # ---- không hiểu khoảng thời gian được hỏi ---------------------------- #
@@ -684,38 +684,35 @@ class LedgerAssistantService:
         if not items:
             return {"status": "NO_DATA", "answer": "Hiện chưa có nhắc hạn kê khai hay nộp thuế nào.",
                     "sources": [{"type": "REMINDER", "label": "Nhắc hạn và thông báo", "screen": "M-74", "params": {}}]}
-        unique: dict[tuple, dict] = {}  # mỗi mốc báo trước (7, 3, 1 ngày) là một nhắc riêng → cùng một hạn chỉ hiện một lần
+        # Mỗi mốc báo trước (7, 3, 1 ngày) là một nhắc riêng → cùng một hạn của cùng một kỳ chỉ hiện một lần
+        unique: dict[tuple, dict] = {}
         for r in sorted(items, key=lambda r: r["due_date"]):
-            unique.setdefault((r["type"], r.get("title"), r["due_date"]), r)
+            unique.setdefault((r["type"], r.get("title"), r["due_date"], r.get("filing_period"), r.get("period_label")), r)
         every = list(unique.values())
         filing = [(r, cls._filing_scope(r, today)) for r in every]
 
         q = _period_text(question)
-        matched, lead, missing, refused = every, "", "", False
+        matched, lead, missing = every, "", ""
         if scope.explicit and cls._asks_due_in_range(question, scope):
             matched = [r for r in every if scope.start <= date.fromisoformat(r["due_date"]) <= scope.end]
             lead, missing = f"Hạn rơi vào {scope.label}: ", f"Không có nhắc hạn nào rơi vào {scope.label}."
         elif scope.explicit:  # hạn của đúng kỳ được hỏi, không lấy hạn của kỳ khác dù ngày đến hạn nằm trong kỳ này
             matched = [r for r, p in filing if p and (p.start, p.end) == (scope.start, scope.end)]
-            missing, refused = f"Chưa có nhắc hạn đang mở cho kỳ {scope.label}.", True
+            missing = f"Chưa có nhắc hạn đang mở cho kỳ {scope.label}."
         elif re.search(r"\bky ketiep\b", q):
             matched = [r for r in every if r["due_date"] >= today.isoformat()]
-            lead, missing, refused = "Hạn sắp tới: ", "Chưa có nhắc hạn sắp tới.", True
+            lead, missing = "Hạn sắp tới: ", "Chưa có nhắc hạn sắp tới."
         elif _asks_previous_period(question):
             last = max(((p.end, p.start) for _, p in filing if p and p.end < today), default=None)
             matched = [r for r, p in filing if p and (p.end, p.start) == last]
-            missing, refused = "Chưa có nhắc hạn đang mở cho kỳ trước.", True
+            missing = "Chưa có nhắc hạn đang mở cho kỳ trước."
         elif re.search(r"\bky (?:nay|hien tai)\b", q):
             matched = [r for r, p in filing if p and p.start <= today <= p.end]
-            missing, refused = "Chưa có nhắc hạn đang mở cho kỳ này.", True
+            missing = "Chưa có nhắc hạn đang mở cho kỳ này."
 
-        narrowed = matched is not every
-        if narrowed and not matched:
-            shown, hidden_late, hidden_next = cls._nearest(every, today, 2)
-            lead = f"{missing} Hạn khác, chỉ để tham khảo: "
-        else:
-            shown, hidden_late, hidden_next = cls._nearest(matched, today, 4 if narrowed else 2)
-            missing, refused = "", False
+        if not matched:  # không đưa ngày hay nguồn của kỳ khác vào câu trả lời
+            return {"status": "NO_DATA", "answer": f"{missing} Bạn xem các hạn khác ở màn Nhắc hạn.", "sources": []}
+        shown, hidden_late, hidden_next = cls._nearest(matched, today, 2 if matched is every else 4)
         lines, sources = [], []
         for r in shown:
             d = date.fromisoformat(r["due_date"])
@@ -726,19 +723,19 @@ class LedgerAssistantService:
                 title += f" (kỳ {r['period_label']})"
             lines.append(f"{title}: {dmy(d)} ({when})")
             keys = ("id", "filing_period", "period_label", "due_date", "official")
-            sources.append({"type": "REMINDER", "label": f"Tham khảo: {title}" if missing else title, "screen": "M-74",
+            sources.append({"type": "REMINDER", "label": title, "screen": "M-74",
                             "params": {k: r[k] for k in keys if r.get(k) is not None}})
         answer = lead + ". ".join(lines) + "."
         if hidden_late:
             answer += f" Còn {hidden_late} hạn khác đã quá ngày, bạn xem ở màn Nhắc hạn."
-        if hidden_next and narrowed and not missing:
-            answer += f" Còn {hidden_next} hạn sau đó, bạn xem ở màn Nhắc hạn."
+        if hidden_next:
+            answer += f" Còn {hidden_next} hạn sắp tới nữa, bạn xem ở màn Nhắc hạn."
         if any(r.get("official") is False for r in shown):
             answer += " Đây là lịch nhắc thử nghiệm (sandbox), chưa phải lịch chính thức của cơ quan thuế."
         elif not all(r.get("official") is True for r in shown):
             answer += DRAFT_NOTE
-        return {"status": "NO_DATA" if refused else "ANSWERED", "answer": answer, "refusal_reason": missing if refused else None,
-                "sources": sources, "tax_unverified": not all(r.get("official") is True for r in shown)}
+        return {"status": "ANSWERED", "answer": answer, "sources": sources,
+                "tax_unverified": not all(r.get("official") is True for r in shown)}
 
     @staticmethod
     def _nearest(deadlines: list[dict], today: date, limit: int) -> tuple[list[dict], int, int]:
