@@ -1,5 +1,50 @@
 # Bàn giao cuối — Lê Hoài Bảo · Ledger & Tax
 
+## Tích hợp Sales–Mobile 6A
+
+Flutter analyze đạt theo cờ CI. Bộ non-golden trên bản ghép #92 + 6A +
+#103 đạt **1.040 PASS, 0 FAIL, 1 SKIP**.
+
+Checkpoint Dũng `bfa6f66` đã ghép vào nền `413d75a`. #58 tại `a7b0e16`
+đã có trong lịch sử. Product API `30d9184` đã có ở Backend, ba file
+client/DTO/test Flutter được phục hồi từ checkpoint. Merge giữ tác giả
+của Dũng và Gia Bảo. Bản 6A nối Catalog, Inventory, POS, Sales Sync,
+Invoice, Home và Reports trên cấu hình sandbox. Rollout Posting v2 giữ
+sau feature flag.
+
+Bản ghép #103 giữ HTTP phone/PIN thật, Firebase OTP và đăng ký có đồng ý
+điều khoản, lưu token nguyên tử, kiểm PIN cục bộ khi khôi phục, xác minh
+household, scope outbox và logout. Chọn điều hướng/UI phù hợp từ #103.
+Giữ `is_active=false` cùng bản ghi sản phẩm, thông tin tồn và snapshot đơn.
+Phần kiểm PIN chạy ở Backend trong luồng thật của #92.
+
+Sáu file Auth/router/onboarding đã đối chiếu khi ghép là `app.dart`,
+`login_controller.dart`, `otp_page.dart`, `register_info_controller.dart`,
+`register_info_page.dart` và `welcome_screen.dart`. Conflict thứ bảy là
+`product_form_page.dart`. Các file Golden giữ ảnh baseline.
+
+PostgreSQL sạch đạt 646 test Backend, 3 ca migration rehearsal và 3 ca
+Reports PostgreSQL. Gateway đạt 4/4. Theo runner HTTP, FR-08 đảo bút toán
+gốc theo ngành và Payment, hoàn kho và làm stale snapshot. Full Refund ghi
+âm Ledger, giữ phương thức thanh toán, cập nhật Sales/Reports, cách ly hộ
+và rollback nếu một phần transaction lỗi. Cả hai chạy với dữ liệu sandbox.
+Tax Engine giữ 19/19 vector 2026.3, luồng chính thức vẫn khóa.
+
+Flutter Dio gọi NestJS/PostgreSQL thật, kiểm tạo/sửa/ngừng bán với stable
+ID và ba revision. Ca offline giả lập mất ACK, đóng/mở SQLite và retry giữ
+một đơn 135.000 VND, một payment và hai bút toán, tồn 100→97, một hóa đơn
+`MOCK-DEMO`, ngày Ledger 28/12/2026 theo giờ Việt Nam.
+
+Dũng ghi Android Offline Sales PASS ở checkpoint 6A.5.5. Bản ghép này có
+emulator Android nhưng thiếu cấu hình Firebase test được cấp cho máy hiện
+tại. Firebase verifier hiện từ chối Auth Emulator. Ca chạy lại Android
+Auth/Offline Sales với #103 còn BLOCKED. Không gửi SMS hay dùng dữ liệu
+Vincent Store. Full Refund đã kiểm qua HTTP runner. Mobile chưa có màn
+full refund trong checkpoint.
+
+Các checkpoint Tax/Reports trước đó được giữ làm bằng chứng lịch sử.
+
+
 ## Nghiệm thu 2026.3-draft
 
 Kết quả hiện hành cho Gate 3 dùng 19 vector BA tại `40f3f69`. Các số liệu

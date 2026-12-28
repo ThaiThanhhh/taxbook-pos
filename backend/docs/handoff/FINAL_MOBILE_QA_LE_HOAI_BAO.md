@@ -1,5 +1,19 @@
 # FINAL MOBILE INTEGRATION & QA — LÊ HOÀI BẢO
 
+## QA Sales–Mobile 6A
+
+Flutter analyze đạt theo cờ CI. Bộ non-golden trên bản ghép #92 + 6A +
+#103 đạt **1.040 PASS, 0 FAIL, 1 SKIP**.
+
+Flutter Dio và SQLite gọi Backend thật. Catalog giữ stable ID và revision
+1/2/3 qua thao tác ẩn bằng `is_active=false`. Replay tồn kho giữ một lần
+nhập. Mất ACK của Sales rồi đóng/mở SQLite và retry giữ một đơn, một
+payment, hai bút toán và một hóa đơn sandbox. Ledger ghi đúng ngày Việt
+Nam. Dũng có bằng chứng Android tại 6A.5.5, còn lượt Android #92/#103
+chờ cấu hình Firebase test trên máy hiện tại. 21 ảnh Golden baseline giữ
+nguyên. Không suy ra nghiệm thu thiết bị từ Flutter runner.
+
+
 ## Hợp đồng Mobile sau BA vòng 2
 
 - M-52 và xác nhận OCR nhận `tax_details` gồm mục đích kinh doanh, loại và số/ảnh chứng từ, nhóm chi phí và mã ngành tùy chọn. Backend ghi tác nhân/thời điểm và tự đánh giá. OCR có thể gửi `payment_method` lúc xác nhận.

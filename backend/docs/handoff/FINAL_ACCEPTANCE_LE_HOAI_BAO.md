@@ -1,5 +1,15 @@
 # Nghiệm thu kỹ thuật Ledger & Tax — Lê Hoài Bảo
 
+## Nghiệm thu Sales–Mobile 6A
+
+- PASS — Product API, Catalog/Inventory, Posting v2, FR-08 và Full Refund qua HTTP/PostgreSQL, Pull Sync, Reports và 19/19 vector BA.
+- PASS — Flutter Dio/SQLite tới Backend thật, mất ACK, mở lại database, retry cùng identity và một hóa đơn sandbox.
+- BLOCKED — Android/Firebase E2E trên bản ghép, cần cấu hình test được cấp cho máy hiện tại. Dũng đã có bằng chứng Android 6A.5.5 trên checkpoint riêng.
+- READY_FOR_REVIEW — đối chiếu phạm vi Backend và UI/Auth ghép. Hoàn tiền thật và phê duyệt thuế chính thức ngoài sandbox.
+
+Xem [bàn giao 6A](FINAL_HANDOFF_LE_HOAI_BAO.md#tích-hợp-salesmobile-6a) và [QA Mobile](FINAL_MOBILE_QA_LE_HOAI_BAO.md).
+
+
 ## Nghiệm thu 2026.3-draft
 
 Kết quả hiện hành cho Gate 3 dùng 19 vector BA tại `40f3f69`. Các số liệu

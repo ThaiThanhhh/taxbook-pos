@@ -1,5 +1,17 @@
 # Báo cáo kiểm thử cuối — Ledger & Tax
 
+## Bằng chứng Sales–Mobile 6A
+
+Flutter analyze đạt theo cờ CI. Bộ non-golden trên bản ghép #92 + 6A +
+#103 đạt **1.040 PASS, 0 FAIL, 1 SKIP**.
+
+PostgreSQL sạch chạy 646/646 ca Backend, migration rehearsal 3/3, Reports
+PostgreSQL 3/3 và Gateway 4/4. Kết quả 19/19 vector BA giữ đúng checksum.
+FR-08 và Full Refund dùng Sales HTTP thật. Regression bao phủ nhiều ngành,
+CASH/QR_TRANSFER/CARD, khóa kỳ, household isolation, retry, đồng thời,
+rollback và freshness Tax Snapshot. Xem [bàn giao 6A](FINAL_HANDOFF_LE_HOAI_BAO.md#tích-hợp-salesmobile-6a).
+
+
 ## Nghiệm thu 2026.3-draft
 
 Kết quả hiện hành cho Gate 3 dùng 19 vector BA tại `40f3f69`. Các số liệu
