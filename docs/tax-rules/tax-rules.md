@@ -1,10 +1,10 @@
-# Quy tắc thuế hộ kinh doanh – v2.0 (DRAFT_UNVERIFIED)
+# Quy tắc thuế hộ kinh doanh – v2.2 (DRAFT_UNVERIFIED)
 
 Chủ: Ngọc Thái (BA). Người đọc chính: Hoài Bảo (backend Tax), Mai Trinh (màn Thuế), Tấn Tài (test).
-Dữ liệu máy đọc: `config/tax/tax-params.v1.json` (version `2026.2-draft`, `schema_version` 2).
-Test vector: `docs/test-plan/tax-test-vectors.csv` (TV-01…TV-17, UTF-8).
+Dữ liệu máy đọc: `config/tax/tax-params.v1.json` (version `2026.3-draft`, `schema_version` 2).
+Test vector: `docs/test-plan/tax-test-vectors.csv` (TV-01…TV-19, UTF-8).
 
-> Toàn bộ nội dung tổng hợp từ bản tóm tắt văn bản trên các trang tư vấn, chưa đối chiếu toàn văn. Trạng thái `DRAFT_UNVERIFIED` chỉ được bỏ khi giảng viên xác nhận các câu hỏi ở mục 10. App chỉ tính **tạm tính** và xuất **tờ khai nháp**, không nộp thuế thật.
+> **Phạm vi sử dụng:** giảng viên đã trả lời 4 câu hỏi và đồng ý dùng dữ liệu giả định của nhóm để đánh giá đề tài (ghi nhận 28/12/2026, mục 10). Đây không phải xác nhận pháp lý: phần lớn nội dung vẫn lấy từ bản tóm tắt, chưa đối chiếu toàn văn, nên tham số giữ nhãn `DRAFT_UNVERIFIED`. App chỉ tính **tạm tính** và xuất **tờ khai nháp**, không nộp thuế thật.
 
 ## 1. Ngưỡng doanh thu và công thức tổng quát
 
@@ -21,15 +21,16 @@ Ngưỡng xét trên **tổng doanh thu năm của cả hộ**, cộng tất c�
 Công thức chi tiết (tiền là số nguyên VND; tỷ lệ tính bằng phân số chính xác, không dùng số thực):
 
 ```
-GTGT          = Σ_ngành floor(DT_ngành × tỷ_lệ_GTGT_ngành)                 khi DT_năm > 1 tỷ
+GTGT của kỳ   = Σ_ngành floor(DT_ngành_trong_kỳ × tỷ_lệ_GTGT_ngành)        từ kỳ có DT lũy kế > 1 tỷ (mục 6.3)
 TNCN tỷ lệ    = Σ_ngành floor(max(0, DT_ngành − mức_trừ_ngành) × tỷ_lệ_TNCN_ngành)
-                với Σ mức_trừ_ngành = 1 tỷ (chia theo tỷ trọng, mục 6.2)
+                với Σ mức_trừ_ngành = 1 tỷ (trừ ngành có tỷ lệ TNCN cao nhất trước, mục 6.2)
 TNCN thu nhập = floor(max(0, DT − chi_phí_được_trừ) × thuế_suất)         thuế_suất 15% / 17% / 20%
 ```
 
-- GTGT tính trên **toàn bộ** doanh thu, không trừ 1 tỷ.
+- GTGT tính trên **toàn bộ** doanh thu của kỳ khai, không trừ 1 tỷ và không tính bù các kỳ trước kỳ vượt ngưỡng.
 - Chỉ cách tỷ lệ của TNCN mới trừ 1 tỷ. Cách thu nhập không trừ 1 tỷ.
-- Thu nhập âm thì TNCN = 0. Không chuyển lỗ sang kỳ sau (chờ xác minh).
+- Cách thu nhập tính trên **cả hộ**: ngành lãi bù cho ngành lỗ trong cùng năm. Tổng thu nhập âm thì TNCN = 0. Không chuyển lỗ sang năm sau (ADR-022, giả định của nhóm). Xem TV-18, TV-19.
+- **Cho thuê bất động sản** (trừ lưu trú) tính riêng: TNCN luôn là 5% phần doanh thu vượt 1 tỷ, không dùng cách thu nhập và không bù lãi lỗ với ngành khác. Đề tài chỉ kiểm hộ cho thuê thuần đến 3 tỷ (TV-11). Hộ vừa bán hàng vừa cho thuê, hoặc cho thuê trên 3 tỷ, nằm ngoài phạm vi.
 
 ### 1.1 Doanh thu tính thuế
 - **Gồm:** tiền bán hàng hóa, dịch vụ (kể cả chưa thu tiền); tiền thưởng, hỗ trợ doanh số, khuyến mại, chiết khấu thanh toán, trợ giá, phụ thu; bồi thường vi phạm hợp đồng.
@@ -59,10 +60,10 @@ TNCN thu nhập = floor(max(0, DT − chi_phí_được_trừ) × thuế_suất)
 - Sản phẩm chưa gán ngành thì dùng `OTHER`.
 - Ánh xạ tạm cho 3 hộ khảo sát:
   - Tạp hóa → `GOODS_DISTRIBUTION`
-  - Quán cơm tấm → `PRODUCTION_TRANSPORT` (chờ Q3)
+  - Quán cơm tấm → `PRODUCTION_TRANSPORT` (GTGT 3%, TNCN 1,5%; giảng viên đã xác nhận)
   - Sửa xe → tiền công `SERVICE`, phụ tùng bán kèm `GOODS_DISTRIBUTION`
 
-> **Thay đổi so với họp 06/12:** họp 06/12 đã bỏ `OTHER` (còn 5 nhóm). Bản này khôi phục `OTHER` để đủ 6 nhóm theo bảng tỷ lệ của nghị định, kèm đề xuất ADR-021. Backend và mobile cần cập nhật enum nếu nhóm đồng ý.
+> **Thay đổi so với họp 06/12:** họp 06/12 đã bỏ `OTHER` (còn 5 nhóm). Bản này khôi phục `OTHER` để đủ 6 nhóm theo bảng tỷ lệ của nghị định, theo ADR-021. Backend đã có đủ 6 nhóm; mobile cần thêm `OTHER` vào enum.
 
 ## 3. Kỳ kê khai, hạn nộp và quyết toán
 
@@ -110,7 +111,7 @@ Lưu ý: ở sát mốc 1 tỷ, GTGT nhảy từ 0 lên tính trên toàn bộ d
 - Tính bằng số nguyên hoặc BigInt và phân số chính xác. Không dùng `double`.
 - Làm tròn **xuống (floor) đến đồng**, **một lần** cho mỗi bộ (sắc thuế × ngành × kỳ). Không làm tròn từng dòng hóa đơn.
 - Số phải nộp của kỳ = tổng các số đã làm tròn theo ngành.
-- Khi tính lũy kế (mục 6.3), số phải nộp kỳ này = floor(lũy kế) − tổng đã khai. Cách này không cộng dồn sai số làm tròn.
+- GTGT: làm tròn trên doanh thu của từng kỳ. TNCN tính lũy kế (mục 6.3): số phải nộp kỳ này = floor(lũy kế) − tổng đã khai, nên không cộng dồn sai số làm tròn.
 - Ví dụ TV-15: DT 1.000.000.333 hàng hóa → GTGT floor(10.000.003,33) = **10.000.003**; TNCN tỷ lệ floor(333 × 0,5%) = floor(1,665) = **1**.
 
 ## 6. Kinh doanh nhiều ngành và vượt ngưỡng giữa năm
@@ -120,35 +121,46 @@ Lưu ý: ở sát mốc 1 tỷ, GTGT nhảy từ 0 lên tính trên toàn bộ d
 - Không tách được (ví dụ nhập tổng tay) thì áp **tỷ lệ ngành cao nhất** trong các ngành hộ có (`unsplit_revenue_rule`).
 - Xét khung (B0–B3) theo **tổng doanh thu cả hộ**.
 
-### 6.2 Chia mức trừ 1 tỷ cho nhiều ngành (đề xuất ADR-019)
-- Mức trừ 1 tỷ của cách tỷ lệ chia cho các ngành theo tỷ trọng doanh thu: `mức_trừ_ngành = floor(1 tỷ × DT_ngành / DT_hộ)`. Phần lẻ đồng dồn vào ngành có doanh thu lớn nhất.
+### 6.2 Trừ 1 tỷ khi có nhiều ngành (ADR-019)
+- **Căn cứ:** khoản 3 Điều 4 NĐ 68/2026 ([bản hợp nhất 25/2026/VBHN-BTC](https://phapluat.gov.vn/legal-documents/e81796a0-9bb2-11f1-99d5-832c0b171152)). Hộ được chọn ngành để trừ theo phương án có lợi nhất, phần chưa trừ hết chuyển sang ngành khác, tổng mức trừ cả hộ không quá 1 tỷ/năm.
+- **Cách app tính** (`HIGHEST_PIT_RATE_FIRST`): xếp ngành theo tỷ lệ TNCN giảm dần. Với từng ngành, `mức_trừ_ngành = min(DT_ngành, phần còn lại của 1 tỷ)`. Hai ngành cùng tỷ lệ thì trừ ngành có doanh thu lớn hơn trước, bằng nhau thì theo thứ tự ở mục 2.
+- Chỉ áp dụng cho TNCN cách tỷ lệ. GTGT và cách thu nhập không trừ 1 tỷ.
 - Ví dụ TV-14: sửa xe, tiền công 900 triệu (`SERVICE`) và phụ tùng 600 triệu (`GOODS_DISTRIBUTION`), DT 1,5 tỷ.
-  - Mức trừ: dịch vụ 600 triệu, hàng hóa 400 triệu.
-  - TNCN = (300tr × 2%) + (200tr × 0,5%) = 6.000.000 + 1.000.000 = **7.000.000**.
+  - Mức trừ: dịch vụ (2%) trừ trước 900 triệu; còn 100 triệu trừ vào hàng hóa (0,5%).
+  - TNCN = (0 × 2%) + (500tr × 0,5%) = **2.500.000**.
   - GTGT = 900tr × 5% + 600tr × 1% = **51.000.000**.
 
-### 6.3 Vượt ngưỡng giữa năm (đề xuất ADR-020)
+### 6.3 Vượt ngưỡng giữa năm (ADR-020)
 - Khung xác định theo **doanh thu lũy kế từ đầu năm** (`CUMULATIVE_REVENUE_YTD`).
 - **Vượt 1 tỷ:**
   - Bắt đầu khai quý từ quý có doanh thu lũy kế vượt 1 tỷ.
-  - GTGT của quý đó tính trên toàn bộ doanh thu lũy kế (nộp bù cho các quý trước).
-  - TNCN tỷ lệ tính trên (lũy kế − 1 tỷ). Các quý sau tính lũy kế rồi trừ số đã khai. Không trừ 1 tỷ lần hai.
+  - **GTGT** của mỗi quý, kể từ quý vượt, tính trên toàn bộ doanh thu của **chính quý đó**. Không tính bù các quý trước, không trừ GTGT đã khai của quý khác.
+  - **TNCN cách tỷ lệ** tính trên (lũy kế − 1 tỷ) rồi trừ số đã khai, nên không trừ 1 tỷ lần hai. Đây không phải tính bù: ở quý vượt, phần vượt 1 tỷ luôn nằm trong doanh thu của quý đó.
+  - **TNCN cách thu nhập** tính trên thu nhập lũy kế từ đầu năm rồi trừ số đã khai, vì lãi lỗ được bù trong cùng năm.
+  - Văn bản chưa nói rõ có tính bù các quý trước hay không, nên đây là **giả định của nhóm**, giảng viên đồng ý dùng để đánh giá.
+  - Hộ đến 50 tỷ phải dùng kỳ **quý**. Nếu chia kỳ theo tháng, GTGT của quý vượt sẽ bị thiếu các tháng đầu quý.
   - Đăng ký HĐĐT trong **30 ngày** kể từ ngày cuối kỳ tính thuế có lũy kế vượt 1 tỷ.
 - **Vượt 3 tỷ:** năm hiện tại giữ phương pháp đang dùng đến hết năm, quyết toán theo khung doanh thu cả năm. Năm sau bắt buộc `PROFIT_17`.
 - **Vượt 50 tỷ:** chuyển sang khai tháng từ tháng tiếp theo kỳ vượt. Quyết toán năm theo `PROFIT_20`.
 - **Khóa phương pháp:** đã chọn cách thu nhập thì giữ **2 năm** liên tiếp.
 - **Cảnh báo trên app:** vàng ở 80% ngưỡng, đỏ ở 100% (BR-09, UC-15).
 
+Quy ước cho test vector: TV-01…TV-15, TV-18 và TV-19 coi toàn bộ doanh thu phát sinh trong **một** kỳ tính. Chỉ TV-16 và TV-17 chia theo quý.
+
 Ví dụ TV-16/TV-17: mỗi quý bán 300 triệu hàng hóa và 100 triệu dịch vụ.
 
-| Quý | Lũy kế | GTGT lũy kế | GTGT nộp kỳ | TNCN lũy kế | TNCN nộp kỳ |
+| Quý | DT quý | DT lũy kế | GTGT nộp kỳ | TNCN lũy kế | TNCN nộp kỳ |
 |---|---|---|---|---|---|
-| Q1 | 400 triệu | 0 | 0 | 0 | 0 |
-| Q2 | 800 triệu | 0 | 0 | 0 | 0 |
-| Q3 | 1,2 tỷ | 24.000.000 | **24.000.000** | 1.750.000 | **1.750.000** |
-| Q4 | 1,6 tỷ | 32.000.000 | **8.000.000** | 5.250.000 | **3.500.000** |
+| Q1 | 400 triệu | 400 triệu | 0 | 0 | 0 |
+| Q2 | 400 triệu | 800 triệu | 0 | 0 | 0 |
+| Q3 | 400 triệu | 1,2 tỷ | **8.000.000** | 1.000.000 | **1.000.000** |
+| Q4 | 400 triệu | 1,6 tỷ | **8.000.000** | 3.000.000 | **2.000.000** |
 
-Cách tính TNCN Q3: mức trừ chia hàng hóa 750 triệu, dịch vụ 250 triệu → (150tr × 0,5%) + (50tr × 2%) = 750.000 + 1.000.000 = 1.750.000.
+Cách tính GTGT mỗi quý từ Q3: 300tr × 1% + 100tr × 5% = 3.000.000 + 5.000.000 = 8.000.000. Cả năm nộp 16.000.000.
+
+Cách tính TNCN lũy kế (mức trừ được tính lại trên doanh thu lũy kế ở mỗi kỳ):
+- Q3: trừ hết 300 triệu dịch vụ, còn 700 triệu trừ vào hàng hóa → 200tr × 0,5% = 1.000.000.
+- Q4: trừ hết 400 triệu dịch vụ, còn 600 triệu trừ vào hàng hóa → 600tr × 0,5% = 3.000.000; trừ 1.000.000 đã khai còn 2.000.000.
 
 ## 7. Mẫu tờ khai và cách app dựng bản nháp
 
@@ -205,21 +217,23 @@ Nguồn thứ cấp đã đọc ngày 21/12/2026:
 | ADR-013 | Backend là nguồn tính thuế duy nhất; app chỉ xem trước khi offline | Đã chốt |
 | ADR-017 | Làm tròn FLOOR theo sắc thuế, ngành, kỳ | Đã chốt |
 | ADR-018 | Cận trên thuộc khung dưới | Đã chốt |
-| ADR-019 | Chia mức trừ 1 tỷ theo tỷ trọng doanh thu ngành | Đề xuất |
-| ADR-020 | Vượt ngưỡng giữa năm: tính lũy kế, trừ số đã khai | Đề xuất |
-| ADR-021 | Khôi phục nhóm `OTHER` (6 nhóm) | Đề xuất |
+| ADR-019 | Trừ 1 tỷ theo phương án có lợi nhất: ngành có tỷ lệ TNCN cao nhất trước (thay đề xuất chia theo tỷ trọng) | Đã chốt 27/12/2026 |
+| ADR-020 | Vượt ngưỡng giữa năm: GTGT tính theo doanh thu của kỳ, từ kỳ vượt, không tính bù; TNCN tính lũy kế, trừ số đã khai | Đã chốt 28/12/2026 (giả định) |
+| ADR-021 | Khôi phục nhóm `OTHER` (6 nhóm) | Đã chốt 28/12/2026 |
+| ADR-022 | Bù lãi lỗ giữa các ngành trong cùng năm, không chuyển lỗ sang năm sau; cho thuê bất động sản tính riêng | Đã chốt 28/12/2026 (giả định) |
 
-## 10. Điểm còn mở (gửi giảng viên)
+## 10. Kết quả hỏi giảng viên (ghi nhận 28/12/2026)
 
-| # | Câu hỏi | Giả định hiện tại |
-|---|---|---|
-| Q1 | Doanh thu đúng 1 tỷ thuộc khung miễn? | Có (ADR-018) |
-| Q2 | Vượt 1 tỷ giữa năm có nộp bù GTGT các quý trước? | Có (ADR-020) |
-| Q3 | Quán ăn thuộc PRODUCTION_TRANSPORT hay SERVICE? | PRODUCTION_TRANSPORT |
-| Q4 | Mức trừ 1 tỷ khi nhiều ngành chia thế nào? | Theo tỷ trọng (ADR-019) |
-| Q5 | Hộ 1–3 tỷ theo cách tỷ lệ có quyết toán năm? | Không |
-| Q6 | Mã mẫu tờ khai chính thức theo TT 18/2026? | 01/CNKD, 01/TKN-CNKD, 02/CNKD-TNCN-QTT |
-| Q7 | Bảng đối chiếu thuế của giảng viên (Gate 3) | Chưa có |
+| # | Câu hỏi | Chốt | Nguồn |
+|---|---|---|---|
+| Q1 | Doanh thu đúng 1 tỷ thuộc khung miễn? | Có (ADR-018) | Dữ liệu giả định của nhóm |
+| Q2 | Vượt 1 tỷ giữa năm có tính bù GTGT các quý trước? | **Không** (ADR-020) | Giảng viên trả lời, ghi là giả định |
+| Q3 | Quán ăn thuộc nhóm nào? | `PRODUCTION_TRANSPORT`, 3% và 1,5% | Giảng viên trả lời |
+| Q4 | Trừ 1 tỷ khi nhiều ngành thế nào? | Ngành có lợi nhất trước (ADR-019) | Giảng viên trả lời; khoản 3 Điều 4 NĐ 68/2026 |
+| Q5 | Hộ 1–3 tỷ theo cách tỷ lệ có quyết toán năm? | Không | Dữ liệu giả định của nhóm |
+| Q6 | Mã mẫu tờ khai theo TT 18/2026? | 01/CNKD, 01/TKN-CNKD, 02/CNKD-TNCN-QTT | Dữ liệu giả định của nhóm |
+| Q7 | Bảng đối chiếu cho Gate 3 | Dùng bộ TV-01…TV-19 của nhóm | Giảng viên đồng ý dùng dữ liệu giả định của nhóm để đánh giá |
+| Q8 | Có bù lãi lỗ giữa các ngành? | Có, trong cùng năm; không chuyển lỗ sang năm sau; cho thuê bất động sản tính riêng (ADR-022) | Giảng viên trả lời, ghi là giả định |
 
 ## 11. Lịch sử thay đổi
 
@@ -227,3 +241,5 @@ Nguồn thứ cấp đã đọc ngày 21/12/2026:
 |---|---|---|
 | 2026-11-01 | v1.1-draft | Ngưỡng 1 tỷ (NĐ 141), thêm khung theo doanh thu, kỳ khai, sổ, HĐĐT |
 | 2026-12-21 | v2.0-draft (`2026.2-draft`) | Đủ 6 nhóm ngành (khôi phục OTHER; RENTAL_AGENT có GTGT 5%, đại lý bán đúng giá miễn GTGT); công thức chi tiết; lịch hạn nộp có lùi ngày nghỉ; quyết toán và mẫu tờ khai; mốc 1/3/50 tỷ; làm tròn; nhiều ngành; vượt ngưỡng giữa năm; căn cứ pháp lý có trạng thái đối chiếu; test vector TV-07…TV-17, đổi CSV sang UTF-8 |
+| 2026-12-27 | v2.1-draft (`2026.3-draft`) | ADR-019: đổi cách trừ 1 tỷ từ chia tỷ trọng sang ngành có lợi nhất trước, theo khoản 3 Điều 4 NĐ 68/2026. TNCN cách tỷ lệ của TV-14, TV-16, TV-17 thay đổi; GTGT và cách thu nhập giữ nguyên |
+| 2026-12-28 | v2.2-draft (`2026.3-draft`) | Theo trả lời của giảng viên. ADR-020: bỏ tính bù GTGT các quý trước (TV-16: GTGT 24.000.000 → 8.000.000). ADR-022: bù lãi lỗ trong năm, cho thuê bất động sản tính riêng (thêm TV-18, TV-19; bỏ số cách thu nhập của TV-11). Chốt ADR-021 và nhóm ngành của quán ăn |
