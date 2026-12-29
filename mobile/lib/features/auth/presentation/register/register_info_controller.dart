@@ -1,10 +1,16 @@
 import 'dart:async';
 
 import 'package:dt13_pos/core/utils/system_clock.dart';
+import 'package:dt13_pos/features/auth/data/firebase_registration_failure.dart';
 import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
+import 'package:dt13_pos/features/auth/data/registration_coordinator.dart';
+import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
+import 'package:dt13_pos/features/auth/domain/entities/auth_user.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/firebase_registration_providers.dart';
+import 'package:dt13_pos/features/auth/presentation/register/auth_register_controller.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +25,8 @@ final class RegisterInfoFormState {
     this.acceptedTermsAt,
     this.busy = false,
     this.failure,
+    this.requiresShopInfo = true,
+    this.restartRequired = false,
   });
 
   final String fullName;
@@ -28,16 +36,28 @@ final class RegisterInfoFormState {
   final DateTime? acceptedTermsAt;
   final bool busy;
   final AuthFailure? failure;
+  final bool requiresShopInfo;
+  final bool restartRequired;
 
   bool get accepted => acceptedTermsAt != null;
 
-  String? get nameError =>
-      fullName.trim().isEmpty ? 'Vui lòng nhập họ và tên' : null;
+  String? get nameError {
+    final name = fullName.trim();
+    if (name.isEmpty) return 'Vui lòng nhập họ và tên';
+    if (!requiresShopInfo && name.length < 2) {
+      return 'Họ và tên phải có ít nhất 2 ký tự';
+    }
+    return null;
+  }
 
   String? get shopNameError =>
       shopName.trim().isEmpty ? 'Vui lòng nhập tên quán' : null;
 
-  bool get isValid => nameError == null && shopNameError == null && accepted;
+  bool get isValid =>
+      nameError == null &&
+      (!requiresShopInfo || shopNameError == null) &&
+      accepted &&
+      !restartRequired;
 
   RegisterInfoFormState copyWith({
     String? fullName,
@@ -49,6 +69,7 @@ final class RegisterInfoFormState {
     bool? busy,
     AuthFailure? failure,
     bool clearFailure = false,
+    bool? restartRequired,
   }) => RegisterInfoFormState(
     fullName: fullName ?? this.fullName,
     shopName: shopName ?? this.shopName,
@@ -59,6 +80,8 @@ final class RegisterInfoFormState {
         : (acceptedTermsAt ?? this.acceptedTermsAt),
     busy: busy ?? this.busy,
     failure: clearFailure ? null : (failure ?? this.failure),
+    requiresShopInfo: requiresShopInfo,
+    restartRequired: restartRequired ?? this.restartRequired,
   );
 }
 
@@ -70,10 +93,13 @@ final registerInfoControllerProvider =
 
 /// Bước cuối luồng đăng ký: nhập fullName, tên quán, địa chỉ, ngành →
 /// gọi `register()` → lưu PIN + setup → `activate(setupDone + pinVerified)`
-/// → router đưa vào /pos (không qua /onboarding).
+/// → fake auth giữ hành vi cũ; Firebase đi qua onboarding theo backend.
 class RegisterInfoController extends Notifier<RegisterInfoFormState> {
   @override
-  RegisterInfoFormState build() => const RegisterInfoFormState();
+  RegisterInfoFormState build() => RegisterInfoFormState(
+    requiresShopInfo:
+        ref.read(registerPendingProvider)?.firebaseVerified == null,
+  );
 
   void setFullName(String v) =>
       state = state.copyWith(fullName: v, clearFailure: true);
@@ -95,11 +121,113 @@ class RegisterInfoController extends Notifier<RegisterInfoFormState> {
     );
   }
 
+  void restartFirebase() {
+    if (state.busy || state.requiresShopInfo) return;
+    ref.read(registrationCoordinatorProvider)?.discard();
+    ref.read(registerPendingProvider.notifier).set(null);
+    ref.read(loginChallengeProvider.notifier).set(null);
+    ref.read(loginDraftProvider.notifier).set(null);
+    ref.read(authRegisterControllerProvider.notifier).clearPhone();
+  }
+
+  Future<void> _submitFirebase(
+    RegisterPending pending,
+    VerifiedRegistrationAttempt verified,
+  ) async {
+    if (!ref.read(loginOnlineProvider)) {
+      state = state.copyWith(failure: const Offline());
+      return;
+    }
+    final form = state;
+    final pin = pending.draft.pin;
+    if (verified.isExpired || pin == null) {
+      state = state.copyWith(
+        failure: const OtpExpired(),
+        restartRequired: true,
+      );
+      return;
+    }
+
+    state = state.copyWith(busy: true, clearFailure: true);
+    try {
+      final response = await runRegistration(
+        () => ref
+            .read(registrationCoordinatorProvider)!
+            .completeVerified(
+              verified: verified,
+              fullName: form.fullName.trim(),
+              pin: pin,
+              acceptedTermsAt: form.acceptedTermsAt!,
+              taxCode: pending.draft.taxCode,
+            ),
+        ref.read(clockProvider).nowUtc(),
+      );
+      if (!ref.mounted) return;
+
+      final session = AuthSession(
+        householdConfirmed: true,
+        householdId: response.householdId,
+        role: response.role,
+        accessToken: response.accessToken,
+        refreshToken: response.refreshToken,
+        expiresAt: ref
+            .read(clockProvider)
+            .nowUtc()
+            .add(Duration(seconds: response.expiresIn)),
+        user: AuthUser(
+          id: response.accountId,
+          phone: pending.phone,
+          fullName: form.fullName.trim(),
+          householdSetupDone: !response.onboardingRequired,
+          isOwner: response.role == 'OWNER',
+        ),
+      );
+
+      await ref
+          .read(localPinStoreProvider)
+          .saveHash(pending.phone, PinHasher.hash(pin));
+      if (!ref.mounted) return;
+      await ref.read(sessionStoreProvider).save(session);
+      if (!ref.mounted) return;
+
+      // The account exists, but onboarding is still required by the backend.
+      // Never mark local onboarding done or call the legacy register use case.
+      state = const RegisterInfoFormState(requiresShopInfo: false);
+      ref.read(registerPendingProvider.notifier).set(null);
+      ref.read(loginChallengeProvider.notifier).set(null);
+      ref.read(loginDraftProvider.notifier).set(null);
+      ref.read(authRegisterControllerProvider.notifier).clearPhone();
+      ref.read(hapticProvider)();
+      ref
+          .read(authControllerProvider.notifier)
+          .activate(session, pinVerified: true);
+    } on Exception catch (error) {
+      if (!ref.mounted) return;
+      state = state.copyWith(
+        busy: false,
+        failure: mapRegistrationError(error, ref.read(clockProvider).nowUtc()),
+        restartRequired: true,
+      );
+    } on StateError catch (error) {
+      if (!ref.mounted) return;
+      state = state.copyWith(
+        busy: false,
+        failure: mapRegistrationError(error, ref.read(clockProvider).nowUtc()),
+        restartRequired: true,
+      );
+    }
+  }
+
   Future<void> submit() async {
     if (state.busy || !state.isValid) return;
     final pending = ref.read(registerPendingProvider);
     if (pending == null) {
       state = state.copyWith(failure: const SessionExpired());
+      return;
+    }
+    final verified = pending.firebaseVerified;
+    if (verified != null) {
+      await _submitFirebase(pending, verified);
       return;
     }
     // Không guard loginOnlineProvider ở đây: fake auth không cần mạng, và
@@ -125,6 +253,15 @@ class RegisterInfoController extends Notifier<RegisterInfoFormState> {
             .read(localPinStoreProvider)
             .saveHash(pending.phone, PinHasher.hash(pin));
         if (!ref.mounted) return;
+      }
+
+      // Only the fake registration form can finish setup without Household API.
+      if (!ref.read(fakeAuthActiveProvider)) {
+        state = const RegisterInfoFormState();
+        ref.read(registerPendingProvider.notifier).set(null);
+        ref.read(loginChallengeProvider.notifier).set(null);
+        ref.read(authControllerProvider.notifier).activate(session);
+        return;
       }
 
       // Lưu thông tin hộ KD vào onboarding prefs.

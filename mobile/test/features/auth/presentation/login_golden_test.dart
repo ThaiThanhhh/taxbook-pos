@@ -2,6 +2,7 @@
 library;
 
 import 'package:dt13_pos/core/router/app_routes.dart';
+import 'package:dt13_pos/core/theme/app_theme.dart';
 import 'package:dt13_pos/features/auth/presentation/widgets/otp_boxes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,8 @@ import '../../../support/login_harness.dart';
 /// Golden so khớp màu token (bg, primary, primarySoft, warning, line...).
 /// Cập nhật: flutter test --update-goldens test/features/auth/presentation/login_golden_test.dart
 void main() {
+  setUpAll(loadAuthGoldenFonts);
+
   testWidgets('golden M-10a: nhập SĐT hợp lệ, phím → bật', (tester) async {
     final h = LoginHarness();
     await pumpLoginApp(tester, h);
@@ -42,9 +45,10 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         debugShowCheckedModeBanner: false,
-        home: Scaffold(
+        theme: AppTheme.light(),
+        home: const Scaffold(
           backgroundColor: Color(0xFFF7F9F8),
           body: Column(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,

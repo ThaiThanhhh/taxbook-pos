@@ -6,9 +6,11 @@ import 'package:dt13_pos/core/utils/vn_time.dart';
 import 'package:dt13_pos/features/sales/domain/cancel_order.dart';
 
 final class DriftOrderHistoryDao implements OrderHistoryDao {
-  const DriftOrderHistoryDao(this._db);
+  const DriftOrderHistoryDao(this._db, {String? salesPattern})
+    : _salesPattern = salesPattern;
 
   final AppDatabase _db;
+  final String? _salesPattern;
 
   @override
   Stream<OrderHistoryPage> watchPage({
@@ -29,6 +31,12 @@ final class DriftOrderHistoryDao implements OrderHistoryDao {
     }
 
     final conditions = <String>[];
+    final scope = _salesPattern;
+    conditions.add(
+      scope == null
+          ? "COALESCE(latest.payload_json,'') NOT LIKE ${bindText('{"sandbox_sales_scope":"%')}"
+          : 'latest.payload_json LIKE ${bindText(scope)}',
+    );
     final (fromVn: from, throughVn: through, :status) = filter.options;
     if (from != null) {
       conditions.add(

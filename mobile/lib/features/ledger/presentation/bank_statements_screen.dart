@@ -2,9 +2,12 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:dt13_pos/core/ports/id_generator.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/utils/system_clock.dart';
+import 'package:dt13_pos/core/utils/uuid_v7_id_generator.dart';
 import 'package:dt13_pos/core/widgets/app_back_button.dart';
 import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
@@ -15,7 +18,6 @@ import 'package:dt13_pos/features/ledger/domain/bank_statement_model.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:uuid/uuid.dart';
 
 class BankStatementsScreen extends ConsumerStatefulWidget {
   const BankStatementsScreen({super.key});
@@ -26,12 +28,18 @@ class BankStatementsScreen extends ConsumerStatefulWidget {
 }
 
 class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
-  static const Uuid _uuid = Uuid();
   String? _selectedStatus = 'MATCHED';
   bool _isImporting = false;
   final Set<String> _matchingLineIds = {};
   final Map<String, BankLine> _offlineLineUpdates = {};
   final Map<String, String> _pendingMatchKeys = {};
+  late final IdGenerator _ids;
+
+  @override
+  void initState() {
+    super.initState();
+    _ids = UuidV7IdGenerator(ref.read(clockProvider));
+  }
 
   Future<void> _pickCsv() async {
     try {
@@ -177,12 +185,10 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
             .value
             ?.isOfflineFallback ==
         true;
-    if (isOfflineDemo) {
+    final matched = line.status != 'MATCHED';
+    if (isOfflineDemo && !repository.isServerKnown(line.id)) {
       try {
-        final updated = repository.matchOfflineLine(
-          line.id,
-          matched: line.status != 'MATCHED',
-        );
+        final updated = repository.matchOfflineLine(line.id, matched: matched);
         if (!mounted) return;
         setState(() => _offlineLineUpdates[line.id] = updated);
         _showMessage('Đã cập nhật tạm trên thiết bị khi ngoại tuyến.');
@@ -192,9 +198,8 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
       }
       return;
     }
-    final matched = line.status != 'MATCHED';
-    final actionKey = '${line.id}:${matched ? 'CONFIRM' : 'UNMATCH'}';
-    final idempotencyKey = _pendingMatchKeys.putIfAbsent(actionKey, _uuid.v4);
+    final actionKey = '${line.id}:$matched';
+    final idempotencyKey = _pendingMatchKeys.putIfAbsent(actionKey, _ids.newId);
     setState(() => _matchingLineIds.add(line.id));
     try {
       final updated = await repository.matchLine(
@@ -202,10 +207,17 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
         matched: matched,
         idempotencyKey: idempotencyKey,
       );
-      _pendingMatchKeys.remove(actionKey);
+      if (!updated.syncPending) _pendingMatchKeys.remove(actionKey);
       if (!mounted) return;
+      if (updated.syncPending) {
+        setState(() => _offlineLineUpdates[line.id] = updated);
+      }
       _showMessage(
-        updated.status == 'MATCHED' ? 'Đã chốt khớp.' : 'Đã bỏ khớp.',
+        updated.syncPending
+            ? 'Đã lưu yêu cầu trên thiết bị; đang chờ máy chủ đồng bộ.'
+            : updated.status == 'MATCHED'
+            ? 'Đã chốt khớp.'
+            : 'Đã bỏ khớp.',
       );
       _refreshMatches();
     } catch (error) {
@@ -349,6 +361,12 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
   }
 
   Widget _buildLines(BankStatementMatchResult result) {
+    if (!result.isOfflineFallback) {
+      final serverIds = result.items.map((line) => line.id).toSet();
+      _offlineLineUpdates.removeWhere(
+        (id, line) => line.syncPending && serverIds.contains(id),
+      );
+    }
     final lines = result.items
         .map(
           (line) => result.isOfflineFallback
@@ -452,6 +470,15 @@ class _BankLineCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(dateLabel, style: AppTypography.labelMedium),
+                    if (line.syncPending) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Chờ máy chủ đồng bộ',
+                        style: AppTypography.labelMedium.copyWith(
+                          color: AppColors.warning,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 4),
                     Text(line.description, style: AppTypography.bodyLarge),
                     if (line.suggestedEntryTitle != null) ...[

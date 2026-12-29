@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Ledger &amp; Tax · TaxBook POS</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Đến nội dung</a>
+  <aside class="sidebar">
+    <a class="brand" href="#overview">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 4h12v16H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M5 17h14M9 8h6m-6 4h6"/></svg>
+      </span>
+      <span>TaxBook POS<small>Ledger &amp; Tax</small></span>
+    </a>
+    <button class="mobile-menu" id="mobile-menu" type="button" aria-controls="navigation" aria-expanded="false">Điều hướng</button>
+    <nav id="navigation" aria-label="Điều hướng demo"></nav>
+    <footer class="sidebar-footer">Lê Hoài Bảo <span>052205001004</span></footer>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <span>Ledger &amp; Tax <span class="topbar-divider">/</span> Demo cá nhân</span>
+      <span class="connection" id="connection" role="status">Đang kết nối</span>
+    </header>
+    <main id="main" tabindex="-1">
+      <header class="page-header">
+        <div><h1 id="title">Tổng quan</h1><p id="description">Hộ A · Kỳ demo tháng 10/2026</p></div>
+        <div class="actions" id="actions"></div>
+      </header>
+      <p class="feedback" id="feedback" role="status" hidden></p>
+      <div id="content"></div>
+      <div id="trace-slot">
+        <details class="inspector" id="inspector" open>
+          <summary>Yêu cầu và phản hồi gần nhất <span id="response-status">Đang tải</span></summary>
+          <div class="trace">
+            <section><h2>Request</h2><pre id="request">GET /state</pre></section>
+            <section><h2>Response</h2><pre id="response">Đang chờ phản hồi…</pre></section>
+          </div>
+        </details>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

@@ -348,9 +348,19 @@ void main() {
   });
 
   testWidgets('f07_many_lines_scroll_no_overflow', (tester) async {
-    await _pumpSales(tester);
+    final container = await _pumpSales(tester);
+    // Mỗi món khác nhau → mỗi món một dòng (cùng món sẽ gộp số lượng).
     for (var i = 0; i < 15; i++) {
-      await tester.tap(_product('tra-da'));
+      container
+          .read(cartProvider.notifier)
+          .add(
+            CartLine(
+              productId: 'mon-$i',
+              name: 'Món $i',
+              unitPriceVnd: 5000,
+              quantity: 1,
+            ),
+          );
     }
     await tester.pump();
     await _showLines(tester);
@@ -426,9 +436,19 @@ void main() {
   });
 
   testWidgets('f07_expanded_list_scrolls', (tester) async {
-    await _pumpSales(tester);
+    final container = await _pumpSales(tester);
+    // Mỗi món khác nhau → mỗi món một dòng (cùng món sẽ gộp số lượng).
     for (var i = 0; i < 20; i++) {
-      await tester.tap(_product('tra-da'));
+      container
+          .read(cartProvider.notifier)
+          .add(
+            CartLine(
+              productId: 'mon-$i',
+              name: 'Món $i',
+              unitPriceVnd: 5000,
+              quantity: 1,
+            ),
+          );
     }
     await tester.pump();
     await _showLines(tester);

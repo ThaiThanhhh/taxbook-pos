@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { Request, Response } from 'express';
 import { verify } from 'jsonwebtoken';
 
-export interface Principal { household_id: string; role: 'OWNER' | 'ACCOUNTANT' | 'ADMIN' }
+export interface Principal { household_id: string; role: 'OWNER' | 'ACCOUNTANT' | 'ADMIN'; sub?: string }
 type AuthRequest = Request & { principal?: Principal };
 
 @Injectable()
@@ -28,7 +28,7 @@ export class LedgerAuthGuard implements CanActivate {
       throw new UnauthorizedException('Token requires household_id and expiry');
     }
     if (!['OWNER', 'ACCOUNTANT', 'ADMIN'].includes(claims.role)) throw new ForbiddenException();
-    request.principal = { household_id: claims.household_id, role: claims.role };
+    request.principal = { household_id: claims.household_id, role: claims.role, sub: claims.sub };
     return true;
   }
 }

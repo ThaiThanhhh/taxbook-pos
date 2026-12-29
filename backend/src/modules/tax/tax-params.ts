@@ -25,7 +25,8 @@ export function validateParams(raw: unknown): TaxParams {
   if (!Array.isArray(p.pit_methods) || !p.pit_methods.length || p.pit_methods.some(m => !['RATIO_REVENUE','PROFIT_15'].includes(m))) {
     throw new Error('Unknown PIT method');
   }
-  for (const sector of sectors) {
+  const extended = ['RENTAL_AGENT','DIGITAL_CONTENT'].filter(sector => Object.hasOwn(p.rates ?? {}, sector));
+  for (const sector of [...sectors, ...extended]) {
     const rate = p.rates?.[sector];
     if (!rate || [rate.vat, rate.pit_revenue].some(r => typeof r !== 'number' || !Number.isFinite(r) || r < 0 || r > 1)) {
       throw new Error(`Invalid rates for ${sector}`);
