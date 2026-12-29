@@ -1,5 +1,32 @@
 # Nghiệm thu kỹ thuật Ledger & Tax — Lê Hoài Bảo
 
+## Ma trận sau khi #92 vào main
+
+Đối chiếu `main` tại `7fdf0d358` với PR #92 `e1a5206`. Backend, OpenAPI
+và các file cấu hình thuế khớp giữa hai SHA. Nguồn phân công và tiêu chí là
+[backlog BA](https://github.com/ThaiThanhhh/taxbook-pos/blob/40f3f69/docs/srs/backlog.csv),
+[SRS](https://github.com/ThaiThanhhh/taxbook-pos/blob/40f3f69/docs/srs/srs-v1.md),
+[ADR](https://github.com/ThaiThanhhh/taxbook-pos/blob/40f3f69/docs/architecture/adr.md)
+và [UAT](https://github.com/ThaiThanhhh/taxbook-pos/blob/40f3f69/docs/test-plan/uat.md).
+Bảng này là trạng thái hiện hành. Các checkpoint bên dưới lưu bằng chứng lịch sử.
+
+| Tiêu chí | Trạng thái | Bằng chứng hoặc phần việc còn lại |
+|---|---|---|
+| FR-08/09, UAT-05/06, US-09/10 | PASS Backend sandbox | Sales Sync ghi Ledger đúng ngày, replay giữ idempotency, FR-08 và Full Refund có reversal và rollback qua PostgreSQL 16. |
+| FR-10, UAT-07/08 | PASS Backend sandbox, PARTIAL Mobile | Chi phí tay, xác nhận OCR và tác động lên Cashflow/Profit đã có test. Trinh đồng bộ #101 và phần OCR/chứng từ trong #108/#109. |
+| FR-11, UAT-09, US-13 | PASS theo BA | Bằng chứng benchmark đã lưu: 7.919/8.314 đề xuất đúng (95,25%), 0 sai, 0 tự chốt. Lượt post-merge chạy regression và giữ kết quả benchmark lịch sử. |
+| FR-12/13/17/18, UAT-10/11/12, US-14/16/17 | PASS sandbox trong phạm vi đồ án | 19/19 vector BA 2026.3, gồm TV-11 tại engine, TV-16/17 qua HTTP, version pin, snapshot, kỳ khóa, export nháp và audit thuế. ADR-019/020/022 áp dụng trong phạm vi đồ án. Luồng chính thức vẫn trả 409 TAX_POLICY_UNAPPROVED. Audit tổng quát thuộc phạm vi toàn nhóm. |
+| FR-14/15, UAT-13, US-15/18 | PASS Backend sandbox, PARTIAL Mobile | Regression Cashflow, Profit, Top Products, ngưỡng và nhắc hạn đạt. CI Mobile trên các nhánh riêng có bằng chứng. Cần nghiệm thu UI trên bản ghép. |
+| FR-16, UAT-14 | PASS Gateway, PROJECT_INTEGRATION_PENDING AI | Gateway trên main qua JWT, forwarding và lỗi provider. AI main còn sai contract Reports và trạng thái sandbox. #97 `da75ac2` ghép sạch với main, 475/475 ca đạt. Thành đồng bộ và chạy CI trước khi merge. |
+| FR-01/04–07, UAT-01–04/15/16, NFR-01–04 | PASS API sandbox, PARTIAL Android | Auth HTTP 27/27 với verifier fixture, Sales và Invoice Outbox qua PostgreSQL 16. Dũng có bằng chứng thiết bị trên checkpoint riêng. Còn chạy Firebase/PIN, cách ly hộ, offline 20 đơn/độ trễ thiết bị và toàn luồng trên bản ghép cuối. |
+| NFR-05/07 | PASS Backend CI, PARTIAL triển khai | OpenAPI và Backend CI main xanh. PostgreSQL 16 sạch áp dụng 29 bước, rehearsal quản lý checksum/upgrade 3/3. Compose hiện có PostgreSQL và Prism. Canonical manifest phát hành, mạng container, cấu hình sandbox và TLS môi trường triển khai còn chờ nhóm. |
+
+**Phạm vi cá nhân** hoàn thành về chức năng Backend sandbox đã giao tại
+checkpoint này. **Nghiệm thu toàn nhóm** còn các hạng mục AI, Mobile,
+Android/Firebase và triển khai. Chấp thuận của BA cho bộ 19 vector dùng
+đánh giá đồ án được ghi theo tin nhắn, giữ `DRAFT_UNVERIFIED`,
+`official=false` và `COURSE_EVALUATION_ONLY`.
+
 ## Xác nhận BA ngày 28/12/2026
 
 Ngọc Thái đã duyệt phần BA qua tin nhắn tại checkpoint `277b97b`, gồm

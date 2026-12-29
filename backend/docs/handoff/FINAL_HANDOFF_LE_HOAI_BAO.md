@@ -1,5 +1,68 @@
 # Bàn giao cuối — Lê Hoài Bảo · Ledger & Tax
 
+## Bàn giao sau merge #92
+
+[PR #92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92) đã merge
+`e1a5206` vào main `7fdf0d358`. [CI/OpenAPI main](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/52500456673)
+và [Backend Ledger/Tax main](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/52500456744)
+đều đạt. Lượt hậu merge trong PostgreSQL 16.16 cô lập áp dụng 29/29 SQL,
+Backend build đạt, Jest 461/461, Node 189/189 (gồm Reports và migration
+rehearsal), Auth HTTP 14/14 và đăng ký 13/13 với verifier fixture.
+Đã dừng PostgreSQL thuộc lượt test. Xem [ma trận](FINAL_ACCEPTANCE_LE_HOAI_BAO.md).
+
+### AI, Mobile và triển khai
+
+- Thành: #97 `da75ac2` ghép sạch với main, suite AI sau ghép 475/475.
+  GitHub hiển thị APPROVED từ review ở `772fe6d`. Đồng bộ main, chạy CI
+  và smoke Tax/Reports trên HEAD mới trước khi merge.
+- Trinh: xử lý #101 `0ac59e7` trước, giữ #102 `7819341` trên nền #101
+  tới khi #101 vào main. Sau đó chuyển base #102 về main và chốt review
+  lại ca chặn số vượt giới hạn. #108 `d7227c4` và #109 `b50515b` tích
+  hợp sau #102, ưu tiên #108 rồi đồng bộ #109 để giữ cả hai nhóm chức năng.
+  CI hiện có của bốn PR xanh trên base hiện tại. #109 đã sửa FAQ.
+- Dũng: Sales Sync gốc `7744cda` và Full Refund gốc `08afdeb` có trong
+  main. Nhánh `feature/QDung-sandbox-api-only` tại `644e0c0` thêm chứng
+  cứ E2E/QA và launcher ở `7aff4c3` và `644e0c0`. Cần xác nhận SHA
+  hai bản sửa mới nếu có, mở PR cho phần code còn thiếu và chạy thiết bị
+  trên bản tích hợp cuối bằng Firebase test của Dũng.
+- Ngọc Thái: tích hợp nhánh BA `40f3f69` sau #92. Ở xung đột giữ
+  `api/openapi.yaml` cùng `tax/tax-params.v1.json` từ main, lấy
+  `docs/test-plan/tax-test-vectors.csv` từ BA. Blob CSV
+  `658ab632b414d962f827c78a19c2a32141f0e231` khớp fixture Backend.
+- Tấn Tài: xác nhận runner và QA toàn hệ thống. #106 `cdf7608` vẫn mở.
+  Chuỗi CI hiện có 29 file SQL. Chạy lại SQL thô dừng ở bước 001 khi bảng
+  đã tồn tại. Cần manifest phát hành có thứ tự, checksum và lịch sử từng
+  bước. Compose main chỉ có PostgreSQL và Prism. Invoice Worker,
+  Reports, Tax sandbox và một số luồng Sales hiện yêu cầu DB loopback
+  nên cấu hình hostname `postgres` cần được xử lý theo thỏa thuận nhóm.
+  Docker chưa chạy được trên máy kiểm thử. Live smoke loopback ở lượt
+  review triển khai đã ghi nhận AI main trả Profit 503, Cashflow thiếu
+  dữ liệu và trạng thái thuế sandbox sai. #97 cung cấp bản sửa contract.
+
+### Xung đột trên các HEAD đã fetch
+
+Các đường dẫn dưới đây tính từ `mobile/`. Ghép thử trực tiếp với main:
+
+- **#101:** `lib/core/router/main_shell_screen.dart`,
+  `lib/features/onboarding/presentation/business_setup_screen.dart`.
+- **#102:** Hai file #101 cùng
+  `lib/features/reports/data/reports_providers.dart` và
+  `lib/features/reports/presentation/reports_hub_screen.dart`.
+- **#108:** Ghép sạch với main hiện tại. Ghép với #102 hiện có bốn file
+  xung đột của nhóm #102, cộng
+  `lib/features/ledger/data/ledger_repository.dart`,
+  `lib/features/tax/presentation/tax_return_draft_screen.dart` và
+  `test/features/ledger/ledger_repository_test.dart`.
+- **#109:** Bốn file #102, cộng
+  `lib/features/ledger/presentation/bank_statements_screen.dart`,
+  `lib/features/tax/presentation/tax_return_draft_screen.dart` và
+  `test/features/tax/tax_return_draft_screen_test.dart`. Khi ghép #108
+  với #109, bảy file này cùng bốn file sau xung đột:
+  `lib/features/ledger/data/ledger_providers.dart`,
+  `lib/features/ledger/data/ledger_repository.dart`,
+  `test/features/assistant/ocr_confirmation_screen_test.dart` và
+  `test/features/ledger/ledger_repository_test.dart`.
+
 ## Chốt BA 2026.3-draft ngày 28/12/2026
 
 Ngọc Thái duyệt phần BA qua tin nhắn tại checkpoint `277b97b`, gồm
