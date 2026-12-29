@@ -74,6 +74,11 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(),
+        titleSpacing: 4,
+        titleTextStyle: AppTypography.titleSmall.copyWith(
+          fontSize: 19,
+          color: AppColors.onPrimary,
+        ),
         title: const Text('Thuế tạm tính'),
       ),
       bottomNavigationBar: widget.showBottomNav

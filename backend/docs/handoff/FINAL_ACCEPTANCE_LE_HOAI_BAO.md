@@ -1,5 +1,22 @@
 # Nghiệm thu kỹ thuật Ledger & Tax — Lê Hoài Bảo
 
+## Cập nhật Final Integration tại main `1fe11a0`
+
+- #101 đã vào main. #102 `90921b6` đã ghép main, đạt 31/31 Reports
+  local và CI Flutter proposal 1.102 đạt, 1 skip. Đủ bằng chứng kỹ
+  thuật để Bảo xác nhận Approve. #108/#109 còn đồng bộ sau #102.
+- #97 `aec84a4` ghép sạch với main có #101, đạt 475/475 AI test và smoke
+  Tax/Reports/OCR qua Gateway/PostgreSQL 16. Đủ bằng chứng kỹ thuật để
+  Bảo xác nhận Approve. Triển khai AI trên main chờ #97 merge sau
+  khi Thành đồng bộ và chạy lại CI.
+- Toàn bộ Firebase, Firebase Android, OTP/PIN, tài khoản test và
+  Android Firebase E2E do Quang Dũng phụ trách. Bằng chứng Android
+  trên bản tích hợp cuối vẫn chờ Dũng. Phần Bảo đã xác minh là
+  Backend sandbox và Gateway.
+- Backend demo đã kiểm chứng qua loopback, giữ dữ liệu giả lập, guard
+  sandbox, `DRAFT_UNVERIFIED` và `official=false`. Xem
+  [cách Trinh chạy local](FINAL_HANDOFF_LE_HOAI_BAO.md#backend-demo-cho-trinh).
+
 ## Ma trận sau khi #92 vào main
 
 Đối chiếu `main` tại `7fdf0d358` với PR #92 `e1a5206`. Backend, OpenAPI

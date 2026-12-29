@@ -1,5 +1,64 @@
 # Bàn giao cuối — Lê Hoài Bảo · Ledger & Tax
 
+## Chốt tích hợp trên main `1fe11a0`
+
+#101 đã vào main tại `1fe11a0`. Hai PR sau đã được kiểm tra ở đúng HEAD:
+
+- **#97 `aec84a4`: READY_TO_APPROVE.** Thay đổi AI so với
+  `da75ac2` chỉ bỏ một dòng trống trong test OCR. Ghép thử với main đã
+  có #101 sạch. AI 475/475 đạt với Tesseract eng/vie. CI hai check
+  đạt. PostgreSQL 16 qua Gateway xác nhận trạng thái DEMO_CONFIRMED,
+  nhãn sandbox, Profit, Cashflow, OCR LOW_QUALITY, 401 và cách ly hộ.
+  Thành đồng bộ main `1fe11a0` và chạy lại CI trước khi merge.
+- **#102 `90921b6`: READY_TO_APPROVE.** Base main `1fe11a0`; lịch
+  sử #101 đã nằm trong base và diff chỉ còn M-61/Reports cùng điều
+  hướng liên quan. Flutter Reports local 31/31 đạt. Flutter CI trên
+  proposal ghi 1.102 đạt, một skip. Bốn job chính đều xanh. Các ca
+  số tiền sát/vượt ngưỡng, `1e20`, null, ngày sai, 0/0, tổng, CSV và
+  retry đạt. Daily Profit gộp trong tab Reports, Top Products giữ,
+  lối Nhập chi phí tay có ở Trang chủ. GitHub còn trạng thái review
+  cũ CHANGES_REQUESTED cho đến khi ghi review mới.
+- Sau #102, Trinh đồng bộ #108 rồi #109. So #108 với #102 còn xung
+  đột tại `mobile/lib/features/ledger/data/ledger_repository.dart`,
+  `mobile/lib/features/tax/presentation/tax_return_draft_screen.dart`
+  và `mobile/test/features/ledger/ledger_repository_test.dart`. #109
+  đang đặt base #102, và ghép thử với HEAD #102 mới còn xung đột ở
+  `mobile/lib/features/ledger/presentation/bank_statements_screen.dart`,
+  `mobile/lib/features/tax/presentation/tax_return_draft_screen.dart`
+  và `mobile/test/features/tax/tax_return_draft_screen_test.dart`.
+  Giữ chức năng tờ khai/chứng từ từ #108 và phân bổ kênh Cashflow
+  từ #109 khi đồng bộ. Chạy lại CI trên HEAD sau khi xử lý.
+
+### Backend demo cho Trinh
+
+Smoke trên Backend từ main, PostgreSQL 16 sandbox và AI #97 ghép thử dùng
+`http://127.0.0.1:50756/api/v1`. Listener này đã dừng sau test. AI
+`GET /ai/health` trả 200. Backend dùng Reports có JWT để kiểm tra sẵn
+sàng vì không khai báo route `/health`. Chưa có URL demo từ xa được cấp.
+
+Khi hai máy ở mạng khác nhau, Trinh chạy Backend local với PostgreSQL
+riêng tên `taxbook_sales_test`, áp đúng 29 SQL trong
+`.github/workflows/backend-sales.yml` vào DB sạch theo thứ tự, rồi bật
+`REPORTS_MODE=DEMO`, `TAX_DEMO_ENABLED=true`, `HOST=127.0.0.1` và
+`PORT=3000`. Cấu hình `DATABASE_URL` loopback, `JWT_SECRET` sandbox và
+`TAX_CONFIG_DIR=../config/tax` trong môi trường local. Chạy
+`npm ci`, `npm run build` rồi `npm run start:prod` từ `backend`
+với `NODE_ENV=development`. Android Emulator trên máy Trinh dùng
+`API_BASE_URL=http://10.0.2.2:3000/api/v1`. Thiết bị USB dùng
+`adb reverse tcp:3000 tcp:3000` và `http://127.0.0.1:3000/api/v1`.
+
+Khi #97 vào main, chạy AI local, đặt `AI_DATA_SOURCE=backend`,
+`BACKEND_API_URL=http://127.0.0.1:3000/api/v1` và
+`AI_SERVICE_URL=http://127.0.0.1:8000` phía Backend. Có thể dùng
+`npm run token:demo -- <household_fixture>` cho API smoke với dữ liệu
+giả lập. Token OWNER chỉ thuộc hộ fixture, hạn 15 phút. Giữ token trên
+máy, ngoài GitHub. Các luồng đăng nhập Mobile dùng cấu hình test riêng.
+
+**Quang Dũng phụ trách toàn bộ Firebase**, gồm Firebase Android, cấu
+hình project, OTP/PIN test, tài khoản test và Android Firebase E2E.
+Trinh nhận thông tin đó qua kênh riêng từ Dũng. Phạm vi Bảo là Backend
+sandbox và hợp đồng tích hợp.
+
 ## Bàn giao sau merge #92
 
 [PR #92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92) đã merge
