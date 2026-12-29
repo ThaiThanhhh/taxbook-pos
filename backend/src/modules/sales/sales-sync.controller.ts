@@ -44,10 +44,11 @@ export class SalesSyncController {
       user.household_id,
       body.device_id,
       body.sales,
-      (sale) =>
+      (sale, receivedAt) =>
         this.accountingContext.resolve(
           user.household_id,
           sale,
+          receivedAt,
         ),
     );
   }

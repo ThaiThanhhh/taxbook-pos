@@ -18,7 +18,7 @@ class ReportsHubScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final now = DateTime.now();
+    final now = reportClockNow();
     final today = DateTime(now.year, now.month, now.day);
     final todayProfitAsync = ref.watch(dailyProfitProvider(today));
 

@@ -4,6 +4,7 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:dt13_pos/features/onboarding/presentation/onboarding_stepper.dart';
 import 'package:flutter/material.dart';
@@ -30,6 +31,8 @@ class IndustryScreen extends ConsumerStatefulWidget {
 
 class _IndustryScreenState extends ConsumerState<IndustryScreen> {
   late Industry _selected;
+  static final _availableIndustries = Industry.values
+      .where((industry) => industry != Industry.other).toList(growable: false);
 
   @override
   void initState() {
@@ -56,6 +59,16 @@ class _IndustryScreenState extends ConsumerState<IndustryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(authControllerProvider.select((s) => s.value?.loginId), (
+      previous,
+      next,
+    ) {
+      if (previous != null && previous != next) {
+        setState(
+          () => _selected = ref.read(businessSetupDraftProvider).industry,
+        );
+      }
+    });
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: const InkAppBar(
@@ -78,10 +91,10 @@ class _IndustryScreenState extends ConsumerState<IndustryScreen> {
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.padding,
               ),
-              itemCount: Industry.values.length,
+              itemCount: _availableIndustries.length,
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (_, index) {
-                final industry = Industry.values[index];
+                final industry = _availableIndustries[index];
                 final isSelected = industry == _selected;
                 return _IndustryCard(
                   industry: industry,
@@ -106,7 +119,7 @@ class _IndustryScreenState extends ConsumerState<IndustryScreen> {
                   height: 54,
                   child: FilledButton(
                     key: IndustryScreen.ctaKey,
-                    onPressed: _confirm,
+                    onPressed: _availableIndustries.contains(_selected) ? _confirm : null,
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: AppColors.onPrimary,

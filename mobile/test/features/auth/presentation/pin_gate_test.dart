@@ -245,6 +245,7 @@ void main() {
         final localPins = MemoryLocalPinStore();
         final container = ProviderContainer(
           overrides: [
+            appEnvProvider.overrideWithValue(_testEnv),
             // authTestOverrides đã bao gồm clock + splashMin + sessionStore + repo + localPin + gateStore.
             ...authTestOverrides(
               store: MemorySessionStore(
@@ -297,6 +298,7 @@ void main() {
       final localPins = MemoryLocalPinStore();
       final container = ProviderContainer(
         overrides: [
+          appEnvProvider.overrideWithValue(_testEnv),
           ...authTestOverrides(
             store: MemorySessionStore(
               session(

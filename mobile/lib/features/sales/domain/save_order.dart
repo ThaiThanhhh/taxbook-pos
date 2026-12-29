@@ -17,6 +17,17 @@ import 'package:dt13_pos/core/ports/sync_trigger.dart';
 import 'package:dt13_pos/core/utils/vn_time.dart';
 import 'package:dt13_pos/features/sales/domain/cart_calc.dart';
 
+typedef SandboxSalePayload =
+    Future<String> Function({
+      required String operationId,
+      required String tempNumber,
+      required List<CartLine> lines,
+      required int discountVnd,
+      required int totalVnd,
+      required PaymentMethod paymentMethod,
+      required String createdAt,
+    });
+
 /// Kết quả lưu một đơn.
 final class SavedOrder {
   const SavedOrder({
@@ -51,7 +62,8 @@ final class SaveOrder {
     required this._ids,
     required this._devicePrefix,
     this._syncTrigger,
-  });
+    SandboxSalePayload? sandboxPayload,
+  }) : _sandboxPayload = sandboxPayload;
 
   final OrderWriteDao _dao;
   final Clock _clock;
@@ -61,6 +73,7 @@ final class SaveOrder {
   /// F12: báo "có đơn mới trong outbox" SAU khi transaction đã commit.
   /// Null trong test F08 cũ.
   final SyncTrigger? _syncTrigger;
+  final SandboxSalePayload? _sandboxPayload;
 
   Future<SavedOrder>? _inFlight;
 
@@ -117,13 +130,23 @@ final class SaveOrder {
         dayKey: dayKey,
       );
       final number = _tempNumber(_devicePrefix, dayKey, seq);
-      final payload = _payloadJson(
-        tempNumber: number,
-        lines: lines,
-        discountVnd: discountVnd,
-        paymentMethod: paymentMethod,
-        createdAt: createdAt,
-      );
+      final payload =
+          await _sandboxPayload?.call(
+            operationId: idempotencyKey,
+            tempNumber: number,
+            lines: lines,
+            discountVnd: discountVnd,
+            totalVnd: totals.totalVnd,
+            paymentMethod: paymentMethod,
+            createdAt: createdAt,
+          ) ??
+          _payloadJson(
+            tempNumber: number,
+            lines: lines,
+            discountVnd: discountVnd,
+            paymentMethod: paymentMethod,
+            createdAt: createdAt,
+          );
       await _dao.insertOrder(
         NewOrder(
           id: orderId,

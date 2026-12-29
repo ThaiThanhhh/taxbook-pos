@@ -70,10 +70,27 @@ class CartNotifier extends _$CartNotifier {
     );
   }
 
-  /// Thêm một dòng mới ở cuối, không gộp với dòng cùng sản phẩm.
+  /// Thêm [line] vào giỏ. Nếu giỏ đã có dòng cùng sản phẩm, cùng ghi chú và
+  /// cùng giảm giá dòng thì cộng dồn số lượng vào dòng đó (1 dòng, số lượng
+  /// tăng); ngược lại thêm dòng mới ở cuối.
   void add(CartLine line) {
     final cutNote = _cutNote(line.note);
     final newLine = cutNote == line.note ? line : line.copyWith(note: cutNote);
+    final index = state.lines.indexWhere(
+      (l) =>
+          l.productId == newLine.productId &&
+          l.unitPriceVnd == newLine.unitPriceVnd &&
+          l.lineDiscountBp == newLine.lineDiscountBp &&
+          l.note == newLine.note,
+    );
+    if (index >= 0) {
+      final existing = state.lines[index];
+      _replaceLine(
+        index,
+        existing.copyWith(quantity: existing.quantity + newLine.quantity),
+      );
+      return;
+    }
     _commit([...state.lines, newLine], state.orderDiscountBp);
   }
 

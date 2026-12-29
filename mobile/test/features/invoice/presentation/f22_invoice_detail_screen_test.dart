@@ -18,6 +18,7 @@ InvoiceDetail _detail({
   required String id,
   required String status,
   String? lookupUrl,
+  String? issuanceMode,
   String? taxCode = 'TCT93B',
 }) => InvoiceDetail(
   id: id,
@@ -31,6 +32,7 @@ InvoiceDetail _detail({
   sellerName: 'Quán Cơm Tấm 68',
   businessGroup: 'Ăn uống / F&B · Nhóm 2',
   lookupUrl: lookupUrl,
+  issuanceMode: issuanceMode,
   items: const [
     InvoiceLineItem(name: 'Cơm sườn', quantity: 2, lineTotalVnd: 70000),
     InvoiceLineItem(name: 'Trà đá', quantity: 1, lineTotalVnd: 35000),
@@ -71,6 +73,27 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('sandbox detail marks mock and does not offer legal export', (tester) async {
+    final repo = FakeInvoiceDetailRepository(
+      delay: Duration.zero,
+      seed: {
+        'inv-1': _detail(
+          id: 'inv-1',
+          status: InvoiceStatuses.issued,
+          issuanceMode: 'SANDBOX',
+          lookupUrl: 'https://example.invalid/invoice',
+        ),
+      },
+    );
+    await _pump(tester, repo: repo);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('không có giá trị pháp lý'), findsOneWidget);
+    expect(find.byKey(const ValueKey('open-lookup')), findsNothing);
+    expect(find.byKey(const ValueKey('invoice-pdf')), findsNothing);
+    expect(find.byKey(const ValueKey('invoice-share')), findsNothing);
+  });
+
   testWidgets('f22_issued_shows_success_banner', (tester) async {
     final repo = FakeInvoiceDetailRepository(
       delay: Duration.zero,

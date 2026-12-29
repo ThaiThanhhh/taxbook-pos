@@ -1,4 +1,5 @@
 import 'package:dt13_pos/core/theme/app_colors.dart';
+import 'package:dt13_pos/core/widgets/double_back_exit.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -45,15 +46,18 @@ class MainShellScreen extends StatelessWidget {
     );
   }
 
+  /// Back hệ thống: đang ở tab khác → về tab Trang chủ; đã ở Trang chủ thì
+  /// bấm hai lần mới thoát (xử lý trong [DoubleBackExit]).
+  bool _onBack() {
+    if (navigationShell.currentIndex == 0) return false;
+    navigationShell.goBranch(0);
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: navigationShell.currentIndex == 0,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && navigationShell.currentIndex != 0) {
-          navigationShell.goBranch(0);
-        }
-      },
+    return DoubleBackExit(
+      onBack: _onBack,
       child: Scaffold(
         body: navigationShell,
         bottomNavigationBar: NavigationBar(

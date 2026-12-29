@@ -49,7 +49,7 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
       _range = _dateOnly(initial);
       _preset = _RangePreset.custom;
     } else {
-      final now = DateTime.now();
+      final now = reportClockNow();
       _range = DateTimeRange(
         start: DateTime(now.year, now.month, 1),
         end: DateTime(now.year, now.month, now.day),
@@ -68,7 +68,7 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
       unawaited(_pickRange());
       return;
     }
-    final now = DateTime.now();
+    final now = reportClockNow();
     final today = DateTime(now.year, now.month, now.day);
     final DateTimeRange nextRange;
     switch (preset) {

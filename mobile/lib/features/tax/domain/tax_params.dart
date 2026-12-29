@@ -9,8 +9,13 @@ class SectorTaxRate {
   });
 
   factory SectorTaxRate.fromJson(Map<String, dynamic> json) {
-    final rawVat = (json['vat'] as num?)?.toDouble() ?? 0;
-    final rawPit = (json['pit_revenue'] as num?)?.toDouble() ?? 0;
+    final vatValue = json['vat'] ?? json['vat_rate'];
+    final pitValue = json['pit_revenue'] ?? json['pit_ratio'];
+    if (vatValue is! num || pitValue is! num) {
+      throw const FormatException('Tax sector is missing a configured VAT or PIT rate');
+    }
+    final rawVat = vatValue.toDouble();
+    final rawPit = pitValue.toDouble();
     return SectorTaxRate(
       vatRatePercent: rawVat < 1 ? rawVat * 100 : rawVat,
       pitRevenueRatePercent: rawPit < 1 ? rawPit * 100 : rawPit,
@@ -57,7 +62,7 @@ class TaxParams {
     Map<String, dynamic> json, {
     bool isOfflineFallback = false,
   }) {
-    final rawRates = json['rates'];
+    final rawRates = json['industry_groups'] ?? json['rates'];
     final parsedRates = Map<TaxSector, SectorTaxRate>.from(defaultSectorRates);
     if (rawRates is Map<String, dynamic>) {
       for (final sector in TaxSector.values) {
@@ -121,7 +126,11 @@ class TaxParams {
     ),
     TaxSector.DIGITAL_CONTENT: SectorTaxRate(
       vatRatePercent: 5,
-      pitRevenueRatePercent: 2,
+      pitRevenueRatePercent: 5,
+    ),
+    TaxSector.OTHER: SectorTaxRate(
+      vatRatePercent: 2,
+      pitRevenueRatePercent: 1,
     ),
   };
 

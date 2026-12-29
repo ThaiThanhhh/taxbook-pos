@@ -85,9 +85,19 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
       final data = response.data;
       return response.statusCode == 200 && data != null && data.isNotEmpty;
     } on TimeoutException {
-      return false;
-    } on DioException {
-      return false;
+      throw const TaxPeriodRepositoryException(
+        'Hết thời gian chờ khi kiểm tra tờ khai nháp.',
+      );
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 404) return false;
+      if (_isNetworkUnavailable(error)) {
+        throw const TaxPeriodRepositoryException(
+          'Không có kết nối mạng để kiểm tra tờ khai nháp.',
+        );
+      }
+      throw TaxPeriodRepositoryException(
+        'Không thể kiểm tra tờ khai nháp (lỗi máy chủ ${error.response?.statusCode ?? "không xác định"}).',
+      );
     }
   }
 
@@ -159,11 +169,5 @@ final taxPeriodRepositoryProvider = Provider<TaxPeriodRepository>((ref) {
 final remoteTaxPeriodsProvider = FutureProvider<List<TaxPeriodResult>>((
   ref,
 ) async {
-  try {
-    return await ref.watch(taxPeriodRepositoryProvider).listTaxPeriods();
-  } on TimeoutException {
-    return const [];
-  } on DioException {
-    return const [];
-  }
+  return ref.watch(taxPeriodRepositoryProvider).listTaxPeriods();
 });

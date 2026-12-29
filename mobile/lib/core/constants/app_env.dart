@@ -18,6 +18,8 @@ class AppEnv {
     this.bankMatchPath = '',
     this.enableFakeSync = false,
     this.enableFakeAuth = false,
+    this.enableTaxDemoReminders = false,
+    this.pauseOfflineReplay = false,
     this.otpVoiceEnabled = false,
   });
 
@@ -28,6 +30,10 @@ class AppEnv {
     const bankMatchPath = String.fromEnvironment('BANK_MATCH_PATH');
     const enableFakeSync = bool.fromEnvironment('ENABLE_FAKE_SYNC');
     const enableFakeAuth = bool.fromEnvironment('ENABLE_FAKE_AUTH');
+    const enableTaxDemoReminders = bool.fromEnvironment(
+      'ENABLE_TAX_DEMO_REMINDERS',
+    );
+    const pauseOfflineReplay = bool.fromEnvironment('PAUSE_OFFLINE_REPLAY');
     const otpVoiceEnabled = bool.fromEnvironment('OTP_VOICE_ENABLED');
     const enableHttpLog = bool.fromEnvironment(
       'ENABLE_HTTP_LOG',
@@ -48,6 +54,8 @@ class AppEnv {
       bankMatchPath: bankMatchPath.trim(),
       enableFakeSync: enableFakeSync,
       enableFakeAuth: enableFakeAuth,
+      enableTaxDemoReminders: enableTaxDemoReminders,
+      pauseOfflineReplay: pauseOfflineReplay,
       otpVoiceEnabled: otpVoiceEnabled,
       enableHttpLog: enableHttpLog && flavor != Flavor.prod,
     )..validateForStartup();
@@ -62,6 +70,8 @@ class AppEnv {
   final String bankMatchPath;
   final bool enableFakeSync;
   final bool enableFakeAuth;
+  final bool enableTaxDemoReminders;
+  final bool pauseOfflineReplay;
 
   /// Hiện lựa chọn "Gọi điện đọc mã" khi máy chủ hỗ trợ (OTP_VOICE_ENABLED).
   final bool otpVoiceEnabled;
@@ -72,6 +82,9 @@ class AppEnv {
 
   /// Đăng nhập giả (OTP luôn 123456). Chỉ flavor dev; staging/prod bỏ qua cờ.
   bool get useFakeAuth => flavor == Flavor.dev && enableFakeAuth;
+  bool get useTaxDemoReminders =>
+      flavor == Flavor.dev && !useFakeAuth && enableTaxDemoReminders;
+  bool get shouldReplayOffline => flavor != Flavor.dev || !pauseOfflineReplay;
 
   /// Gọi trước khi dựng app. Không đưa URL thô vào lỗi/log.
   void validateForStartup() {

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/network/network_providers.dart';
 import 'package:dt13_pos/features/assistant/data/assistant_repository.dart';
 import 'package:dt13_pos/features/assistant/domain/chat_message.dart';
@@ -7,7 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final assistantRepositoryProvider = Provider<AssistantRepository>((ref) {
-  return AssistantRepository(ref.watch(apiClientProvider));
+  return AssistantRepository(
+    ref.watch(apiClientProvider),
+    allowOfflineFallback: ref.watch(appEnvProvider).useFakeAuth,
+  );
 });
 
 class AssistantChatState {

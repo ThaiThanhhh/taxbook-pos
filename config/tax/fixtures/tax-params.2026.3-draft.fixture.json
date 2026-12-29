@@ -1,0 +1,167 @@
+{
+  "schema_version": 2,
+  "version": "2026.3-draft",
+  "status": "DRAFT_UNVERIFIED",
+  "effective_from": "2026-01-01",
+  "effective_to": null,
+  "annual_exemption_threshold_vnd": 1000000000,
+  "industry_groups": {
+    "GOODS_DISTRIBUTION": {
+      "vat_rate": 0.01,
+      "pit_ratio": 0.005
+    },
+    "SERVICE": {
+      "vat_rate": 0.05,
+      "pit_ratio": 0.02
+    },
+    "PRODUCTION_TRANSPORT": {
+      "vat_rate": 0.03,
+      "pit_ratio": 0.015
+    },
+    "RENTAL_AGENT": {
+      "vat_rate": 0.05,
+      "pit_ratio": 0.05
+    },
+    "DIGITAL_CONTENT": {
+      "vat_rate": 0.05,
+      "pit_ratio": 0.05
+    },
+    "OTHER": {
+      "vat_rate": 0.02,
+      "pit_ratio": 0.01
+    }
+  },
+  "activity_codes": {
+    "AGENT_LOTTERY": {
+      "industry_group": "RENTAL_AGENT",
+      "vat_rate_override": 0
+    },
+    "AGENT_INSURANCE": {
+      "industry_group": "RENTAL_AGENT",
+      "vat_rate_override": 0
+    },
+    "AGENT_MULTI_LEVEL": {
+      "industry_group": "RENTAL_AGENT",
+      "vat_rate_override": 0
+    },
+    "PROPERTY_RENTAL": {
+      "industry_group": "RENTAL_AGENT"
+    }
+  },
+  "brackets": [
+    {
+      "code": "B0",
+      "revenue_min_vnd": 0,
+      "revenue_min_inclusive": true,
+      "revenue_max_vnd": 1000000000,
+      "revenue_max_inclusive": true,
+      "vat_formula": {
+        "method": "NONE"
+      },
+      "pit_formula": {
+        "method": "NONE"
+      },
+      "filing_period": "YEARLY_BY_31_JAN",
+      "annual_settlement": "NONE"
+    },
+    {
+      "code": "B1",
+      "revenue_min_vnd": 1000000000,
+      "revenue_min_inclusive": false,
+      "revenue_max_vnd": 3000000000,
+      "revenue_max_inclusive": true,
+      "vat_formula": {
+        "method": "REVENUE_TIMES_ACTIVITY_RATE",
+        "base": "FULL_REVENUE"
+      },
+      "pit_formula": {
+        "method": "CHOICE",
+        "threshold_ref": "annual_exemption_threshold_vnd",
+        "rate_ref": "industry_groups.pit_ratio",
+        "profit_rate": 0.15,
+        "alternatives": [
+          "EXCESS_REVENUE_TIMES_ACTIVITY_RATIO",
+          "PROFIT_TIMES_RATE"
+        ]
+      },
+      "filing_period": "QUARTERLY",
+      "annual_settlement": "PROFIT_METHOD_ONLY"
+    },
+    {
+      "code": "B2",
+      "revenue_min_vnd": 3000000000,
+      "revenue_min_inclusive": false,
+      "revenue_max_vnd": 50000000000,
+      "revenue_max_inclusive": true,
+      "vat_formula": {
+        "method": "REVENUE_TIMES_ACTIVITY_RATE",
+        "base": "FULL_REVENUE"
+      },
+      "pit_formula": {
+        "method": "PROFIT_TIMES_RATE",
+        "rate": 0.17
+      },
+      "filing_period": "QUARTERLY",
+      "annual_settlement": "REQUIRED"
+    },
+    {
+      "code": "B3",
+      "revenue_min_vnd": 50000000000,
+      "revenue_min_inclusive": false,
+      "revenue_max_vnd": null,
+      "revenue_max_inclusive": true,
+      "vat_formula": {
+        "method": "REVENUE_TIMES_ACTIVITY_RATE",
+        "base": "FULL_REVENUE"
+      },
+      "pit_formula": {
+        "method": "PROFIT_TIMES_RATE",
+        "rate": 0.2
+      },
+      "filing_period": "MONTHLY_BY_20TH",
+      "annual_settlement": "REQUIRED"
+    }
+  ],
+  "legal_basis": [
+    "Luật Thuế TNCN số 109/2025/QH15 — Phương pháp tỷ lệ/thu nhập, thuế suất 15/17/20%, khóa phương pháp 2 năm (verified=false)",
+    "Luật Quản lý thuế (sửa đổi) và văn bản hướng dẫn — Kỳ khai, hạn nộp, lùi hạn ngày nghỉ (verified=false)",
+    "Nghị quyết 198/2025/QH15 — Bỏ thuế khoán, bãi bỏ lệ phí môn bài từ 01/01/2026 (verified=false)",
+    "Nghị định 68/2026/NĐ-CP (05/03/2026) — Điều 3 (GTGT), Điều 4 (TNCN), Điều 5 (doanh thu), Điều 6 (chi phí), Điều 8 (kỳ khai, hóa đơn), Điều 12 (xử lý số đã nộp) (verified=false)",
+    "Nghị định 141/2026/NĐ-CP (29/04/2026, hiệu lực 01/01/2026) — Nâng ngưỡng 500 triệu lên 1 tỷ; sửa khoản 5 Điều 8 NĐ 68 về hóa đơn điện tử (verified=false)",
+    "Thông tư 18/2026/TT-BTC — Hồ sơ, mẫu tờ khai 01/CNKD, 01/TKN-CNKD, 02/CNKD-TNCN-QTT, 01/BK-STK (verified=false)",
+    "Thông tư 152/2025/TT-BTC — Mẫu sổ S1a, S2a-S2e, S3a (từ 01/01/2026) (verified=false)"
+  ],
+  "calculation_policy": {
+    "status": "DRAFT_UNVERIFIED",
+    "rounding": "FLOOR",
+    "threshold_transition": "RECOMPUTE_YTD_SUBTRACT_DECLARED",
+    "threshold_allocation": "HIGHEST_PIT_RATE_FIRST",
+    "vat_transition": "CURRENT_PERIOD_FROM_CROSSING",
+    "real_estate_rental_scope": "PURE_UP_TO_RATIO_BRACKET",
+    "unallocated_revenue": "HIGHEST_CONFIGURED_RATE",
+    "unallocated_expense": "REJECT",
+    "negative_profit": "FLOOR_ZERO",
+    "negative_revenue": "FLOOR_ZERO",
+    "null_vat": "REJECT",
+    "deductible_expense": {
+      "require_business_related": true,
+      "require_documentation": true,
+      "non_cash_threshold_vnd": 5000000
+    }
+  },
+  "fixture_context": {
+    "source_document": "Ngọc Thái BA branch 2026.3-draft JSON; source commit 40f3f69d790340057eb4ce8d19f140f237c94db3; DRAFT_UNVERIFIED",
+    "verified": false,
+    "lecturer_review": {
+      "scope": "COURSE_EVALUATION_ONLY",
+      "recorded_at": "2026-12-28",
+      "result": "Giảng viên đồng ý dùng dữ liệu giả định của nhóm để đánh giá đề tài. Đây không phải xác nhận pháp lý, nên status vẫn là DRAFT_UNVERIFIED."
+    },
+    "assumptions": [
+      "BA decisions: ADR-012: ACCEPTED; ADR-013: ACCEPTED; ADR-017: ACCEPTED; ADR-018: ACCEPTED; ADR-019: ACCEPTED; ADR-020: ACCEPTED; ADR-021: ACCEPTED; ADR-022: ACCEPTED. PROPOSED decisions remain draft policy only.",
+      "Open BA question: Chưa đối chiếu toàn văn các văn bản có verified = false. Không chặn việc đánh giá đề tài, nhưng không được dùng số này để nộp thuế thật.",
+      "Unallocated expense is rejected because the BA source does not define an allocation rule.",
+      "HIGHEST_RATE_SECTOR is applied only among active classified sectors, ordered by max(configured VAT, ratio PIT); ties are deterministic by sector code."
+    ]
+  }
+}

@@ -7,9 +7,10 @@ import 'package:dt13_pos/features/assistant/domain/chat_message.dart';
 import 'package:dt13_pos/features/assistant/domain/ocr_invoice_result.dart';
 
 class AssistantRepository {
-  AssistantRepository(this._api);
+  AssistantRepository(this._api, {this.allowOfflineFallback = true});
 
   final ApiClient _api;
+  final bool allowOfflineFallback;
   static const Duration _askTimeout = Duration(seconds: 4);
   static const Duration _ocrTimeout = Duration(seconds: 6);
 
@@ -25,17 +26,26 @@ class AssistantRepository {
 
     try {
       final response = await _api
-          .post<Object?>('/ai/ask', data: {'question': trimmedQuestion})
-          .timeout(_askTimeout);
+          .post<Object?>(
+            '/ai/ask',
+            data: {'question': trimmedQuestion},
+            options: allowOfflineFallback
+                ? null
+                : Options(receiveTimeout: const Duration(seconds: 17)),
+          )
+          .timeout(
+            allowOfflineFallback ? _askTimeout : const Duration(seconds: 18),
+          );
       final data = response.data;
       if (data is! Map<String, dynamic>) {
         throw const FormatException('Phản hồi trợ lý AI không hợp lệ.');
       }
       return AskResponse.fromJson(data);
     } on TimeoutException {
+      if (!allowOfflineFallback) rethrow;
       return _fallbackFor(trimmedQuestion);
     } on DioException catch (error) {
-      if (!_shouldUseFallback(error)) rethrow;
+      if (!allowOfflineFallback || !_shouldUseFallback(error)) rethrow;
       return _fallbackFor(trimmedQuestion);
     }
   }
@@ -55,18 +65,26 @@ class AssistantRepository {
           .post<Object?>(
             '/ai/expense-ocr',
             data: formData,
-            options: Options(contentType: 'multipart/form-data'),
+            options: Options(
+              contentType: 'multipart/form-data',
+              receiveTimeout: allowOfflineFallback
+                  ? null
+                  : const Duration(seconds: 22),
+            ),
           )
-          .timeout(_ocrTimeout);
+          .timeout(
+            allowOfflineFallback ? _ocrTimeout : const Duration(seconds: 23),
+          );
       final data = response.data;
       if (data is! Map<String, dynamic>) {
         throw const FormatException('Phản hồi nhận diện hóa đơn không hợp lệ.');
       }
       return OcrInvoiceResult.fromJson(data, fallbackFilename: filename);
     } on TimeoutException {
+      if (!allowOfflineFallback) rethrow;
       return OcrInvoiceResult(filename: filename, needUserConfirmation: true);
     } on DioException catch (error) {
-      if (!_shouldUseFallback(error)) rethrow;
+      if (!allowOfflineFallback || !_shouldUseFallback(error)) rethrow;
       return OcrInvoiceResult(filename: filename, needUserConfirmation: true);
     }
   }

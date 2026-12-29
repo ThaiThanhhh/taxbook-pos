@@ -1,4 +1,4 @@
-import { lockAndCheckCrossTable } from './sales-cross-table.guard';
+import { assertNoSyncIdentity, lockAndCheckCrossTable, lockSalesSyncHousehold } from './sales-cross-table.guard';
 import {
   BadRequestException,
   ConflictException,
@@ -6,14 +6,22 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 
-import { Database } from '../../common/database';
+import { isUUID } from 'class-validator';
+import { Database, type SqlClient } from '../../common/database';
 import type { SyncSaleDto } from './dto/sync-sales.dto';
+import { prepareVersionedRevenue, salesRequestFingerprint, validateSalesContract } from './sales-versioned-contract';
 
 export type SyncReviewReason =
   | 'CROSS_DAY'
   | 'FUTURE_TIME'
   | 'INVALID_TIME'
-  | 'CLOSED_PERIOD';
+  | 'CLOSED_PERIOD'
+  | 'SECTOR_POSTING_UNSUPPORTED'
+  | 'SECTOR_SNAPSHOT_UNVERIFIED';
+
+function reviewPayload(sale: SyncSaleDto): string {
+  return JSON.stringify(sale.posting_version === 1 ? { ...sale, posting_version: undefined } : sale);
+}
 
 interface ReviewRow {
   id: string;
@@ -28,6 +36,68 @@ interface ReviewRow {
 @Injectable()
 export class SalesSyncReviewRepository {
   constructor(private readonly database: Database) {}
+
+  /**
+   * Internal preflight for one explicitly selected review. The caller owns the
+   * transaction. No accept, status transition or posting is performed here.
+   */
+  async prepareVersionedRetry(
+    client: SqlClient,
+    householdId: string,
+    reviewId: string,
+    expectedFingerprint: string,
+  ) {
+    if (!householdId.trim() || !isUUID(reviewId) || !/^[0-9a-f]{64}$/.test(expectedFingerprint)) {
+      throw new BadRequestException('Household, review ID and request fingerprint are required');
+    }
+    await lockSalesSyncHousehold(client, householdId);
+    const result = await client.query<{
+      device_id: string;
+      client_op_id: string;
+      local_seq: number;
+      status: string;
+      posting_version: number | null;
+      request_fingerprint: string | null;
+      sale_payload: SyncSaleDto;
+    }>(
+      `SELECT device_id, client_op_id, local_seq, status, posting_version,
+              request_fingerprint, sale_payload
+       FROM public.sales_sync_review
+       WHERE household_id = $1 AND id = $2
+       FOR UPDATE`,
+      [householdId, reviewId],
+    );
+    const review = result.rows[0];
+    if (!review) return null;
+
+    const sale = review.sale_payload;
+    if (review.status !== 'PENDING_REVIEW' || review.posting_version !== 2 ||
+        review.request_fingerprint !== expectedFingerprint ||
+        (salesRequestFingerprint(sale) !== expectedFingerprint &&
+          salesRequestFingerprint(sale, true) !== expectedFingerprint) ||
+        review.client_op_id !== sale.client_op_id.toLowerCase() ||
+        review.local_seq !== sale.local_seq) {
+      throw new ConflictException('Review is no longer a matching pending version 2 request');
+    }
+    validateSalesContract(sale);
+    await assertNoSyncIdentity(
+      client, householdId, review.device_id, review.client_op_id, review.local_seq, 'sales',
+    );
+    const projection = await prepareVersionedRevenue(client, householdId, sale);
+    if (!projection) return { kind: 'SNAPSHOT_UNVERIFIED' as const };
+
+    // The original stored payload and fingerprint are left untouched. Any future
+    // acceptance must recheck business date and Ledger capability under this lock.
+    return {
+      kind: 'READY_FOR_POSTING_CHECKS' as const,
+      reviewId,
+      householdId,
+      deviceId: review.device_id,
+      requestFingerprint: expectedFingerprint,
+      sale,
+      projection,
+    };
+  }
 
   async savePending(
     householdId: string,
@@ -62,7 +132,9 @@ export class SalesSyncReviewRepository {
       );
     }
 
-    const payload = JSON.stringify(sale);
+    validateSalesContract(sale);
+    const payload = reviewPayload(sale);
+    const fingerprint = salesRequestFingerprint(sale);
 
     return this.database.transaction(async (client) => {
       // Xác minh database trên chính kết nối sẽ ghi.
@@ -88,6 +160,12 @@ export class SalesSyncReviewRepository {
       );
 
 
+      const projection = fingerprint && reason === 'SECTOR_POSTING_UNSUPPORTED'
+        ? await prepareVersionedRevenue(client, householdId, sale) : null;
+      const reviewReason = fingerprint && reason === 'SECTOR_POSTING_UNSUPPORTED'
+        ? projection ? 'SECTOR_POSTING_UNSUPPORTED' : 'SECTOR_SNAPSHOT_UNVERIFIED'
+        : reason;
+
       // Ghi đơn chờ đối soát nếu chưa tồn tại.
       const inserted = await client.query<{
         id: string;
@@ -100,9 +178,12 @@ export class SalesSyncReviewRepository {
            device_id,
            local_seq,
            sale_payload,
-           reason
+           reason,
+           posting_version,
+           request_fingerprint,
+           revenue_projection
          )
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb)
          ON CONFLICT DO NOTHING
          RETURNING id, status, reason`,
         [
@@ -111,7 +192,10 @@ export class SalesSyncReviewRepository {
           deviceId,
           sale.local_seq,
           payload,
-          reason,
+          reviewReason,
+          fingerprint ? 2 : null,
+          fingerprint,
+          projection ? JSON.stringify(projection) : null,
         ],
       );
 
@@ -135,7 +219,8 @@ export class SalesSyncReviewRepository {
            local_seq,
            status,
            reason,
-           sale_payload = $5::jsonb AS payload_matches
+           ((request_fingerprint IS NOT DISTINCT FROM $6::text OR request_fingerprint = $7::text)
+            AND ($6::text IS NOT NULL OR sale_payload = $5::jsonb)) AS payload_matches
          FROM public.sales_sync_review
          WHERE household_id = $1
            AND (
@@ -148,6 +233,8 @@ export class SalesSyncReviewRepository {
           deviceId,
           sale.local_seq,
           payload,
+          fingerprint,
+          salesRequestFingerprint(sale, true),
         ],
       );
 
@@ -161,7 +248,7 @@ export class SalesSyncReviewRepository {
       const previous = existing.rows[0];
 
       if (
-        previous.client_op_id !== sale.client_op_id ||
+        previous.client_op_id !== (fingerprint ? sale.client_op_id.toLowerCase() : sale.client_op_id) ||
         previous.device_id !== deviceId ||
         Number(previous.local_seq) !== sale.local_seq ||
         !previous.payload_matches
@@ -212,6 +299,7 @@ export class SalesSyncReviewRepository {
       );
     }
 
+    const fingerprint = salesRequestFingerprint(sale);
     return this.database.transaction(async (client) => {
       const check = await client.query<{ db: string }>(
         'SELECT current_database() AS db',
@@ -231,7 +319,8 @@ export class SalesSyncReviewRepository {
            local_seq,
            status,
            reason,
-           sale_payload = $5::jsonb AS payload_matches
+           ((request_fingerprint IS NOT DISTINCT FROM $6::text OR request_fingerprint = $7::text)
+            AND ($6::text IS NOT NULL OR sale_payload = $5::jsonb)) AS payload_matches
          FROM public.sales_sync_review
          WHERE household_id = $1
            AND (
@@ -243,7 +332,9 @@ export class SalesSyncReviewRepository {
           sale.client_op_id,
           deviceId,
           sale.local_seq,
-          JSON.stringify(sale),
+          reviewPayload(sale),
+          fingerprint,
+          salesRequestFingerprint(sale, true),
         ],
       );
 
@@ -260,7 +351,7 @@ export class SalesSyncReviewRepository {
       const existing = result.rows[0];
 
       if (
-        existing.client_op_id !== sale.client_op_id ||
+        existing.client_op_id !== (fingerprint ? sale.client_op_id.toLowerCase() : sale.client_op_id) ||
         existing.device_id !== deviceId ||
         Number(existing.local_seq) !== sale.local_seq ||
         !existing.payload_matches

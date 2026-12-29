@@ -5,6 +5,7 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/core/utils/vn_time.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/app_text_field.dart';
@@ -44,6 +45,7 @@ class _SalesHistoryScreenState extends ConsumerState<SalesHistoryScreen> {
       context: context,
       builder: (_) => OrderHistoryFilterDialog(
         initial: ref.read(orderHistoryQueryProvider).filter.options,
+        nowUtc: ref.read(clockProvider).nowUtc,
       ),
     );
     if (!mounted || options == null) return;
@@ -255,9 +257,7 @@ class _HistoryCard extends StatelessWidget {
               entry.cancelReason != null
                   ? 'Lý do hủy: ${entry.cancelReason!.label}'
                   : 'Đơn đã hủy',
-              style: AppTypography.bodySmall.copyWith(
-                color: AppColors.error,
-              ),
+              style: AppTypography.bodySmall.copyWith(color: AppColors.error),
             ),
           ],
         ],

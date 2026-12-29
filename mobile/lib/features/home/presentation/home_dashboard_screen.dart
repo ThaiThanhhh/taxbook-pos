@@ -276,7 +276,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = reportClockNow();
     final today = DateTime(now.year, now.month, now.day);
     final todayLabel = _formatVietnameseDate(today);
     final dayIndex = DateTime.now().difference(DateTime(2026, 1, 1)).inDays;

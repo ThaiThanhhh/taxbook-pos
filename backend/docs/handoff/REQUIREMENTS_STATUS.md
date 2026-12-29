@@ -1,5 +1,26 @@
 # Đối chiếu yêu cầu và phân loại phần việc Ledger & Tax
 
+## V10 status supplement — 21/12/2026
+
+The status below is historical and must be read with this supplement. On PR #77 HEAD
+`9fc37828bb11c808511c5b129ffdc22f29a7ba09`, demo-only implementations now exist for
+tax confirmation, PDF/XLSX draft export, threshold alerts, and reminders. Their tests
+pass against PostgreSQL; they do not satisfy official tax/business acceptance:
+
+- **Tax confirm:** sandbox workflow covers freshness, version fingerprint, transaction
+  lock, idempotency, concurrency, household isolation, rollback and locked Ledger writes.
+  Official confirm semantics, correction workflow and approved tax parameters are open.
+- **Return draft:** sandbox PDF/XLSX routes and file/access tests exist; official form
+  fields, legal references and filing requirements remain open with BA.
+- **Threshold alerts:** demo service persists levels derived from an explicit caller
+  threshold and suppresses duplicates; approved threshold/year rules and delivery are open.
+- **Reminders:** demo API persists/lists caller-specified dates, lead time and timezone;
+  approved calendar and delivery channel/scheduler are open.
+- Latest PR #77 CI checks for backend, tests and OpenAPI pass. PR #78 targeted CI passes,
+  while its full Flutter suite and its base both fail on missing Auth golden assets.
+- Do not infer Daily Profit, Top Products, Cashflow or official tax APIs are complete
+  from these demo endpoints. Their API/contract status must be verified separately.
+
 Ngày 06/11/2026; implementation 4499d5418a0037ab3869448f8b35557a7be9a779,
 PR #6, base Dũng f09690d. Nguồn phân công:
 [README](../../../README.md), [Ledger README](../../src/modules/ledger/README.md),
