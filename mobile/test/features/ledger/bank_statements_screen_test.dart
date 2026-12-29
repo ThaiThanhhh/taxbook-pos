@@ -221,4 +221,75 @@ void main() {
     expect(find.text('Chọn tệp CSV'), findsOneWidget);
     expect(find.text('Dùng CSV mẫu'), findsNothing);
   });
+
+  group('normalizeBankCsvBytes', () {
+    test(
+      'giữ nguyên 100% byte gốc cho tệp CSV hợp lệ dùng CRLF để không đổi hash khi nhập lặp',
+      () {
+        const csvText =
+            'txn_date,amount_vnd,description\r\n'
+            '2026-12-20,1250000,"Thanh toan; dot 1"\r\n'
+            '2026-12-21,-350000,Mua vat tu\r\n';
+        final rawBytes = Uint8List.fromList(utf8.encode(csvText));
+
+        final first = normalizeBankCsvBytes(rawBytes);
+        final second = normalizeBankCsvBytes(rawBytes);
+
+        expect(first, equals(rawBytes));
+        expect(second, equals(rawBytes));
+      },
+    );
+
+    test(
+      'đổi phân cách dấu chấm phẩy của Excel nhưng giữ nguyên dấu ; bên trong quote và giữ CRLF',
+      () {
+        const excelCsv =
+            'txn_date;amount_vnd;description\r\n'
+            '25/12/2026;1250000;"Thanh toan; dot 1"\r\n'
+            '12/26/2026;-350000;Mua hang, dot 2\r\n';
+        final rawBytes = Uint8List.fromList(utf8.encode(excelCsv));
+
+        final normalized = utf8.decode(normalizeBankCsvBytes(rawBytes));
+
+        expect(
+          normalized,
+          'txn_date,amount_vnd,description\r\n'
+          '2026-12-25,1250000,"Thanh toan; dot 1"\r\n'
+          '2026-12-26,-350000,"Mua hang, dot 2"\r\n',
+        );
+      },
+    );
+
+    test('không tự đoán ngày mơ hồ (cả hai vế <= 12 và khác nhau)', () {
+      const ambiguousCsv =
+          'txn_date,amount_vnd,description\r\n'
+          '03/04/2026,200000,Chuyen khoan\r\n';
+      final rawBytes = Uint8List.fromList(utf8.encode(ambiguousCsv));
+
+      final result = normalizeBankCsvBytes(rawBytes);
+
+      expect(result, equals(rawBytes));
+      expect(utf8.decode(result), contains('03/04/2026'));
+    });
+
+    test(
+      'gỡ UTF-8 BOM, chuẩn hóa ngày rõ ràng và giữ nguyên ngày sai lịch',
+      () {
+        const bomCsv =
+            '\uFEFFtxn_date,amount_vnd,description\r\n'
+            '05/05/2026,100000,Trung ngay thang\r\n'
+            '31/02/2026,200000,Ngay sai lich\r\n';
+        final rawBytes = Uint8List.fromList(utf8.encode(bomCsv));
+
+        final normalized = utf8.decode(normalizeBankCsvBytes(rawBytes));
+
+        expect(
+          normalized,
+          'txn_date,amount_vnd,description\r\n'
+          '2026-05-05,100000,Trung ngay thang\r\n'
+          '31/02/2026,200000,Ngay sai lich\r\n',
+        );
+      },
+    );
+  });
 }
