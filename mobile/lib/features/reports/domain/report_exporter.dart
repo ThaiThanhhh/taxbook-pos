@@ -1,3 +1,4 @@
+import 'package:dt13_pos/features/reports/domain/cashflow_day.dart';
 import 'package:dt13_pos/features/reports/domain/report_models.dart';
 import 'package:intl/intl.dart';
 
@@ -62,6 +63,56 @@ abstract final class ReportExporter {
       rows.add(
         '${index + 1},${_escapeCsv(product.productId)},'
         '${_escapeCsv(product.name)},${product.qty},${product.revenueVnd}',
+      );
+    }
+    return rows.join('\n');
+  }
+
+  static String formatCashflowText(
+    List<CashflowDay> days, {
+    required DateTime from,
+    required DateTime to,
+  }) {
+    final totalInflow = days.fold<int>(0, (sum, day) => sum + day.inflowVnd);
+    final totalOutflow = days.fold<int>(0, (sum, day) => sum + day.outflowVnd);
+    final totalNet = totalInflow - totalOutflow;
+
+    final result = StringBuffer()
+      ..writeln('BÁO CÁO DÒNG TIỀN')
+      ..writeln(
+        'Thời gian: ${_displayDate.format(from)} - ${_displayDate.format(to)}',
+      )
+      ..writeln('Tổng tiền vào: ${_formatVnd(totalInflow)}')
+      ..writeln('Tổng tiền ra: ${_formatVnd(totalOutflow)}')
+      ..write('Dòng tiền ròng: ${_formatVnd(totalNet)}');
+
+    if (days.isEmpty) {
+      result
+        ..writeln()
+        ..write('Không có giao dịch dòng tiền trong khoảng thời gian này.');
+      return result.toString();
+    }
+
+    for (var index = 0; index < days.length; index++) {
+      final day = days[index];
+      final parsed = day.parsedDate;
+      final label = parsed != null ? _displayDate.format(parsed) : day.date;
+      result
+        ..writeln()
+        ..writeln()
+        ..writeln('${index + 1}. $label')
+        ..writeln('   Tiền vào: ${_formatVnd(day.inflowVnd)}')
+        ..writeln('   Tiền ra: ${_formatVnd(day.outflowVnd)}')
+        ..write('   Dòng tiền ròng: ${_formatVnd(day.netVnd)}');
+    }
+    return result.toString();
+  }
+
+  static String formatCashflowCsv(List<CashflowDay> days) {
+    final rows = <String>['date,inflow_vnd,outflow_vnd,net_vnd'];
+    for (final day in days) {
+      rows.add(
+        '${_escapeCsv(day.date)},${day.inflowVnd},${day.outflowVnd},${day.netVnd}',
       );
     }
     return rows.join('\n');
