@@ -6,7 +6,8 @@ import { Pool } from 'pg';
 export interface Migration { id: string; sql: string }
 export async function migrationPlan(): Promise<Migration[]> {
   const files = ['src/modules/ledger/schema.sql', 'src/modules/tax/schema.sql',
-    'migrations/proposals/tax-draft-snapshot.sql', 'migrations/proposals/snapshot-list-index.sql'];
+    'migrations/proposals/tax-draft-snapshot.sql', 'migrations/proposals/snapshot-list-index.sql',
+    'migrations/027_tax_declaration_inputs.sql'];
   return Promise.all(files.map(async (file, i) => ({ id: `rehearsal-${i + 1}-${file.split('/').at(-1)}`,
     sql: (await readFile(resolve(__dirname, '../..', file), 'utf8')).replace(/\r\n/g, '\n') })));
 }

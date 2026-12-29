@@ -21,7 +21,9 @@ import 'package:dt13_pos/features/sync/domain/sync_remote.dart';
 /// Body không đọc được → thử lại, kể cả khi HTTP báo thành công.
 /// Nếu đọc được: 2xx thành công; 422 hoặc cờ false thì dừng gửi.
 OutboxState classifyAck(SyncAck ack) {
-  if (ack.errorCode != null) return OutboxState.failedRetryable;
+  if (ack.errorCode != null && ack.retryable != false) {
+    return OutboxState.failedRetryable;
+  }
   if (ack.statusCode >= 200 && ack.statusCode < 300) {
     return OutboxState.done;
   }

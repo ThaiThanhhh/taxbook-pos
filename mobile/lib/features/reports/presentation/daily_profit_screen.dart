@@ -29,7 +29,7 @@ class _DailyProfitScreenState extends ConsumerState<DailyProfitScreen> {
   @override
   void initState() {
     super.initState();
-    final base = widget.initialDate ?? DateTime.now();
+    final base = widget.initialDate ?? reportClockNow();
     _selectedDate = DateTime(base.year, base.month, base.day);
   }
 

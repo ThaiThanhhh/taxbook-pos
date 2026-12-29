@@ -91,6 +91,7 @@ final class _Rig {
   final _FakeNetwork network;
   final _FakeServer server;
   final SyncRequestHub hub;
+  int auxiliaryReplayCalls = 0;
 
   late final OutboxWorker worker = OutboxWorker(
     store: DriftOutboxStore(db),
@@ -105,6 +106,9 @@ final class _Rig {
     network: network,
     clock: clock,
     saveRequests: hub.requests,
+    replayAuxiliary: () async {
+      auxiliaryReplayCalls++;
+    },
     onError: (error, stackTrace) => fail('Lỗi không mong đợi: $error'),
   );
 
@@ -169,6 +173,14 @@ void main() {
     final row = await rig.outboxRow(saved.idempotencyKey);
     expect(row.state, OutboxState.pending.dbValue);
     expect(row.attemptCount, 0);
+  });
+
+  test('f12_start_replays_durable_auxiliary_queue_when_online', () async {
+    final rig = await _Rig.open(online: true);
+    await rig.coordinator.start();
+    await rig.settle();
+
+    expect(rig.auxiliaryReplayCalls, 1);
   });
 
   test('f12_save_online_triggers_send', () async {

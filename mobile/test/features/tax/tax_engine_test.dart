@@ -74,7 +74,7 @@ void main() {
       revenue: 2000000000,
       expense: 1200000000,
       gtgt: 100000000,
-      tncnCach1: 20000000,
+      tncnCach1: 50000000,
       tncnLoiNhuan: 120000000,
     ),
     (
@@ -148,4 +148,23 @@ void main() {
       expect(result.tncnLoiNhuan, 0);
     },
   );
+
+  test('BA v2 industry mapping recognizes OTHER without remapping it', () {
+    expect(TaxSector.tryFromCode('OTHER'), TaxSector.OTHER);
+    final parsed = TaxParams.fromJson({
+      'schema_version': 2,
+      'version': '2026.2-draft',
+      'status': 'DRAFT_UNVERIFIED',
+      'industry_groups': {
+        for (final sector in TaxSector.values)
+          sector.name: {
+            'vat_rate': sector == TaxSector.OTHER ? 0.02 : 0.05,
+            'pit_ratio': sector == TaxSector.OTHER ? 0.01 : 0.05,
+          },
+      },
+    });
+    expect(parsed.rateFor(TaxSector.OTHER).vatRatePercent, 2);
+    expect(parsed.rateFor(TaxSector.OTHER).pitRevenueRatePercent, 1);
+    expect(parsed.isDraftUnverified, isTrue);
+  });
 }

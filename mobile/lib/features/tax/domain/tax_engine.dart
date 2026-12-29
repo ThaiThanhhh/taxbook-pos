@@ -7,16 +7,13 @@ enum TaxSector {
   SERVICE,
   PRODUCTION_TRANSPORT,
   RENTAL_AGENT,
-  DIGITAL_CONTENT;
+  DIGITAL_CONTENT,
+  OTHER;
 
   static TaxSector? tryFromCode(String? code) {
     if (code == null) return null;
     for (final sector in TaxSector.values) {
       if (sector.name == code) return sector;
-    }
-    // Tương thích dữ liệu cũ trước khi bỏ OTHER (ADR-012)
-    if (code == 'OTHER') {
-      return TaxSector.PRODUCTION_TRANSPORT;
     }
     return null;
   }

@@ -56,7 +56,7 @@ class _WelcomeTourScreenState extends State<WelcomeTourScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed: () => context.go(AppRoutes.onboarding),
+                  onPressed: () => context.push(AppRoutes.onboarding),
                   child: const Text('Bỏ qua', style: AppTypography.labelLarge),
                 ),
               ),
@@ -123,7 +123,7 @@ class _WelcomeTourScreenState extends State<WelcomeTourScreen> {
               if (isLastPage)
                 PrimaryButton(
                   label: 'Khai báo thông tin HKDN',
-                  onPressed: () => context.go(AppRoutes.onboarding),
+                  onPressed: () => context.push(AppRoutes.onboarding),
                 )
               else
                 PrimaryButton(

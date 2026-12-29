@@ -32,6 +32,7 @@ CREATE TABLE tax_draft_snapshot (
   official boolean NOT NULL DEFAULT false CHECK (official=false),
   tax_result jsonb CHECK (tax_result IS NULL),
   FOREIGN KEY (household_id,period_id) REFERENCES tax_period(household_id,id),
+  UNIQUE (household_id,id),
   UNIQUE (household_id,period_id,source_revision,digest)
 );
 CREATE INDEX tax_draft_snapshot_period_idx ON tax_draft_snapshot(household_id,period_id,created_at,id);

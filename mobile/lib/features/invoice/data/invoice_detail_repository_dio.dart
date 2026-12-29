@@ -79,8 +79,8 @@ final class InvoiceDetailRepositoryDio implements InvoiceDetailRepository {
       series: json['series'] as String? ?? json['ky_hieu'] as String?,
       taxCode:
           json['tax_code'] as String? ??
-          json['taxCode'] as String? ??
-          json['provider_ref'] as String?,
+          json['taxCode'] as String?,
+      issuanceMode: json['issuance_mode'] as String?,
       invoiceStatus: _mapStatus(
         '${json['invoice_status'] ?? json['invoiceStatus'] ?? json['status'] ?? ''}',
       ),

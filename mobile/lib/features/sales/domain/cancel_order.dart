@@ -38,6 +38,13 @@ final class CancelOrderResult {
   static const String notFound = 'not_found';
   static const String periodLocked = 'PERIOD_LOCKED';
   static const String network = 'network';
+  static const String notEligible = 'not_eligible';
+  static const String invoiceConflict = 'invoice_conflict';
+  static const String idempotencyConflict = 'idempotency_conflict';
+  static const String conflict = 'conflict';
+  static const String invalidReason = 'invalid_reason';
+  static const String unconfirmed = 'unconfirmed';
+  static const String inProgress = 'in_progress';
 }
 
 /// Hợp đồng hủy đơn qua máy chủ. UI không biết fake hay Dio.
@@ -49,4 +56,3 @@ abstract interface class CancelOrderRepository {
     String? note,
   });
 }
-

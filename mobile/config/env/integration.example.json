@@ -1,0 +1,11 @@
+{
+  "FLAVOR": "dev",
+  "API_BASE_URL": "http://backend-host:3000/api/v1",
+  "ORDERS_PATH": "/v1/orders",
+  "ENABLE_FAKE_SYNC": "false",
+  "ENABLE_FAKE_AUTH": "false",
+  "PAUSE_OFFLINE_REPLAY": "true",
+  "OTP_VOICE_ENABLED": "false",
+  "ENABLE_HTTP_LOG": "false",
+  "ENABLE_TAX_DEMO_REMINDERS": "true"
+}

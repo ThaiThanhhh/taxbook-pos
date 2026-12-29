@@ -3,51 +3,98 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:dt13_pos/core/network/token_storage.dart';
 
-/// Làm mới phiên. Trả `true` khi đã lưu token mới, `false` khi phiên đã chết
-/// (máy chủ từ chối refresh token). Ném lỗi khi chỉ là sự cố tạm (mất mạng):
-/// lúc đó interceptor giữ nguyên phiên, không đăng xuất.
 typedef SessionRefresher = Future<bool> Function();
+typedef ScopedRefresher = Future<bool> Function(BearerSnapshot session);
+typedef BearerCheck = void Function(String? access);
 
-/// Gắn `Authorization: Bearer <token>` cho mọi request (khớp `bearerAuth`
-/// trong api/openapi.yaml). Request không cần token (vd. /auth/*) đặt
-/// `Options(extra: {AuthInterceptor.skipAuthKey: true})`.
-///
-/// Khi nhận 401: làm mới phiên ĐÚNG MỘT LẦN dù nhiều request cùng lỗi
-/// (chúng dùng chung một lần refresh), rồi gửi lại request đó một lần.
-/// Refresh thất bại → [onSessionExpired] (đăng xuất).
 class AuthInterceptor extends Interceptor {
   AuthInterceptor(
     this._tokenStorage, {
     required this._dio,
     this._refresher,
+    this._scopedRefresher,
     this._onSessionExpired,
   });
 
-  static const String skipAuthKey = 'skipAuth';
-  static const String _retriedKey = 'authRetried';
-
+  static const skipAuthKey = 'skipAuth';
+  static const checkKey = 'checkBearer';
+  static const safeReplayKey = 'safeReplay';
+  static const expectedLoginKey = 'expectedLogin';
+  static const _retriedKey = 'authRetried';
+  static const _scopeKey = 'authLoginId';
   final TokenStorage _tokenStorage;
   final Dio _dio;
   final SessionRefresher? _refresher;
+  final ScopedRefresher? _scopedRefresher;
   final void Function()? _onSessionExpired;
-
-  Future<bool>? _refreshing;
-
-  /// Giá trị `Authorization` đã bị từ chối và refresh cũng thất bại.
+  final _flights = <String, Future<bool>>{};
   String? _rejectedAuth;
+
+  bool _skip(RequestOptions options) =>
+      options.extra[skipAuthKey] == true ||
+      options.uri.path.endsWith('/auth/refresh');
+
+  Future<BearerSnapshot?> _snapshot() async {
+    final storage = _tokenStorage;
+    if (storage is ScopedTokenStorage) return storage.readBearer();
+    final token = await storage.readAccessToken();
+    return token == null || token.isEmpty ? null : (access: token, loginId: '');
+  }
 
   @override
   Future<void> onRequest(
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    if (options.extra[skipAuthKey] != true) {
-      final token = await _tokenStorage.readAccessToken();
-      if (token != null && token.isNotEmpty) {
-        options.headers['Authorization'] = 'Bearer $token';
+    if (_skip(options)) return handler.next(options);
+    try {
+      final session = await _snapshot();
+      final expected = options.extra[expectedLoginKey];
+      if (expected != null && session?.loginId != expected) {
+        return handler.reject(
+          DioException(requestOptions: options, type: DioExceptionType.cancel),
+        );
       }
+      final check = options.extra[checkKey] as BearerCheck?;
+      check?.call(session?.access);
+      if (options.extra[_retriedKey] == true &&
+          (session == null ||
+              session.loginId != options.extra[_scopeKey] ||
+              options.headers['Authorization'] == 'Bearer ${session.access}')) {
+        return handler.reject(
+          DioException(requestOptions: options, type: DioExceptionType.cancel),
+        );
+      }
+      if (session != null) {
+        options.extra[_scopeKey] = session.loginId;
+        options.headers['Authorization'] = 'Bearer ${session.access}';
+      }
+      handler.next(options);
+    } on Exception catch (e) {
+      handler.reject(DioException(requestOptions: options, error: e));
     }
-    handler.next(options);
+  }
+
+  bool _safe(RequestOptions options) {
+    final Object? body = options.data;
+    if ((body != null &&
+            body is! String &&
+            body is! Map &&
+            body is! List &&
+            body is! num &&
+            body is! bool) ||
+        options.cancelToken?.isCancelled == true) {
+      return false;
+    }
+    final keyed = options.headers.entries.any(
+      (h) =>
+          h.key.toLowerCase() == 'idempotency-key' &&
+          h.value is String &&
+          (h.value as String).trim().isNotEmpty,
+    );
+    return const {'GET', 'HEAD', 'OPTIONS'}.contains(options.method) ||
+        options.extra[safeReplayKey] == true ||
+        keyed;
   }
 
   @override
@@ -56,49 +103,45 @@ class AuthInterceptor extends Interceptor {
     ErrorInterceptorHandler handler,
   ) async {
     final options = err.requestOptions;
-    final refresher = _refresher;
     if (err.response?.statusCode != 401 ||
-        refresher == null ||
-        options.extra[skipAuthKey] == true ||
-        options.extra[_retriedKey] == true) {
+        _skip(options) ||
+        (_refresher == null && _scopedRefresher == null) ||
+        options.extra[_retriedKey] == true ||
+        !_safe(options)) {
       return handler.next(err);
     }
-
     try {
-      // Request này có thể đã mang token cũ trong lúc một request khác vừa
-      // refresh xong. Khi đó token trong kho đã mới: gửi lại, đừng refresh nữa.
       final sent = options.headers['Authorization'];
-      // Phiên đã bị từ chối cho chính token này: đừng refresh/đăng xuất thêm
-      // lần nữa cho các request đến muộn.
-      if (sent != null && sent == _rejectedAuth) return handler.next(err);
-      final current = await _tokenStorage.readAccessToken();
-      final alreadyRenewed =
-          current != null && current.isNotEmpty && sent != 'Bearer $current';
-
-      if (!alreadyRenewed) {
-        final ok = await _refreshOnce(refresher);
-        if (!ok) {
-          _rejectedAuth = sent as String?;
-          _onSessionExpired?.call();
-          return handler.next(err);
-        }
+      final current = await _snapshot();
+      if (current == null ||
+          current.loginId != options.extra[_scopeKey] ||
+          sent == null ||
+          sent == _rejectedAuth) {
+        return handler.next(err);
       }
+      if (sent == 'Bearer ${current.access}') {
+        final ok = await _flights.putIfAbsent(current.loginId, () async {
+          try {
+            final refreshed =
+                await (_scopedRefresher?.call(current) ?? _refresher!());
+            if (!refreshed) {
+              _rejectedAuth = sent as String;
+              _onSessionExpired?.call();
+            }
+            return refreshed;
+          } finally {
+            _flights.removeWhere((key, _) => key == current.loginId);
+          }
+        });
+        if (!ok) return handler.next(err);
+      }
+      if (options.cancelToken?.isCancelled == true) return handler.next(err);
       options.extra[_retriedKey] = true;
       return handler.resolve(await _dio.fetch<dynamic>(options));
     } on DioException catch (e) {
       return handler.next(e);
-    } on Exception {
-      // Refresh gặp sự cố tạm (mất mạng): trả lại lỗi 401 gốc, giữ phiên.
-      return handler.next(err);
+    } on Exception catch (e) {
+      return handler.next(err.copyWith(error: e));
     }
-  }
-
-  /// Mọi request lỗi cùng lúc chờ chung một Future.
-  Future<bool> _refreshOnce(SessionRefresher refresher) {
-    final running = _refreshing;
-    if (running != null) return running;
-    final future = refresher().whenComplete(() => _refreshing = null);
-    _refreshing = future;
-    return future;
   }
 }

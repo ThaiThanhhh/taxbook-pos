@@ -6,9 +6,11 @@ import 'package:dt13_pos/core/ports/order_history_dao.dart';
 import 'package:dt13_pos/features/sales/domain/cancel_order.dart';
 
 final class DriftOrderDetailDao implements OrderDetailDao {
-  const DriftOrderDetailDao(this._db);
+  const DriftOrderDetailDao(this._db, {String? salesPattern})
+    : _salesPattern = salesPattern;
 
   final AppDatabase _db;
+  final String? _salesPattern;
 
   @override
   Stream<SavedOrderDetail?> watchDetail(String orderId) {
@@ -25,7 +27,15 @@ final class DriftOrderDetailDao implements OrderDetailDao {
               outbox.idempotencyKey.equalsExp(orders.idempotencyKey),
             ),
           ])
-          ..where(orders.id.equals(orderId))
+          ..where(
+            orders.id.equals(orderId) &
+                (_salesPattern == null
+                    ? outbox.payloadJson
+                              .like('{"sandbox_sales_scope":"%')
+                              .not() |
+                          outbox.id.isNull()
+                    : outbox.payloadJson.like(_salesPattern)),
+          )
           ..orderBy([OrderingTerm.asc(items.id)]);
 
     return query.watch().map((rows) {
@@ -89,9 +99,15 @@ final class DriftOrderDetailDao implements OrderDetailDao {
         await (_db.update(_db.outbox)..where(
               (entry) =>
                   entry.idempotencyKey.isInQuery(orderKey) &
+                  (_salesPattern == null
+                      ? entry.payloadJson
+                            .like('{"sandbox_sales_scope":"%')
+                            .not()
+                      : entry.payloadJson.like(_salesPattern)) &
                   entry.state.isIn([
                     OutboxState.failedRetryable.dbValue,
-                    OutboxState.failedPermanent.dbValue,
+                    if (_salesPattern == null)
+                      OutboxState.failedPermanent.dbValue,
                   ]),
             ))
             .write(
