@@ -1,0 +1,83 @@
+name: taxbook-stage2
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: taxbook_stage2
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in external .env.stage2}
+      POSTGRES_DB: taxbook_sales_test
+    ports:
+      - '127.0.0.1:${STAGE2_DB_PORT:-55435}:5432'
+      - '127.0.0.1:${STAGE2_API_PORT:-3000}:3000'
+    volumes:
+      - stage2_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U taxbook_stage2 -d taxbook_sales_test']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    network_mode: service:postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${STAGE2_DATABASE_URL:?loopback taxbook_sales_test DSN required}
+    command: ['node', 'scripts/sales-migrations.cjs']
+    restart: 'no'
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    network_mode: service:postgres
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: ${STAGE2_DATABASE_URL:?loopback taxbook_sales_test DSN required}
+      HOST: 0.0.0.0
+      PORT: 3000
+      TAX_CONFIG_DIR: /app/config/tax
+      AI_SERVICE_URL: http://ai:8000
+      JWT_SECRET: ${JWT_SECRET:?set in external .env.stage2}
+      JWT_ISSUER: taxbook-pos
+      JWT_AUDIENCE: taxbook-pos-api
+    restart: unless-stopped
+
+  invoice-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    network_mode: service:postgres
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: ${STAGE2_DATABASE_URL:?loopback taxbook_sales_test DSN required}
+      INVOICE_MOCK_MODE: ${INVOICE_MOCK_MODE:-DISABLED}
+      JWT_SECRET: ${JWT_SECRET:?set in external .env.stage2}
+      TAX_CONFIG_DIR: /app/config/tax
+    command: ['node', 'dist/modules/invoice/invoice-worker.cli.js', '--watch']
+    profiles: ['invoice-worker']
+    restart: unless-stopped
+
+  ai:
+    build:
+      context: ./ai
+    environment:
+      AI_DATA_SOURCE: backend
+      BACKEND_API_URL: http://postgres:3000/api/v1
+      OCR_LANG: vie+eng
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+volumes:
+  stage2_pgdata:

@@ -61,57 +61,8 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-fund
 
-      - name: Prepare PostgreSQL sandbox
-        env:
-          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
-        run: |
-          set -euo pipefail
-
-          files=(
-            migrations/001_sales_invoice.sql
-            migrations/002_sales_household.sql
-            migrations/003_invoice_outbox.sql
-            migrations/proposals/ledger-tax-sandbox-guard.sql
-            src/modules/ledger/schema.sql
-            src/modules/tax/schema.sql
-            migrations/006_sales_accounting_config.sql
-            migrations/007_sales_sync_review.sql
-            migrations/008_catalog_products.sql
-            migrations/009_inventory.sql
-            migrations/012_auth.sql
-            migrations/013_auth_firebase.sql
-            migrations/014_auth_registration_households.sql
-            migrations/015_sales_accounting_config_backfill.sql
-            migrations/016_catalog_product_revisions.sql
-            migrations/017_sales_versioned_snapshots.sql
-            migrations/018_catalog_product_history_delete_guard.sql
-            migrations/019_ledger_tax_sandbox_compatibility.sql
-            migrations/020_sales_v2_posting_date_and_review.sql
-            migrations/021_sales_cancellation.sql
-            migrations/022_invoice_reconciliation.sql
-            migrations/023_sales_full_refunds.sql
-            migrations/024_sales_payment_layout.sql
-            migrations/025_sales_ba_sector_codes.sql
-            migrations/026_sales_accounting_six_sectors.sql
-            migrations/proposals/tax-draft-snapshot.sql
-            migrations/proposals/snapshot-list-index.sql
-            migrations/proposals/tax-demo-confirmation.sql
-            migrations/027_tax_declaration_inputs.sql
-          )
-
-          for file in "${files[@]}"; do
-            echo "Applying $file"
-
-            docker exec -i "$POSTGRES_CONTAINER" \
-              psql -U dt13 \
-              -d taxbook_sales_test \
-              -v ON_ERROR_STOP=1 < "$file"
-          done
-
-          docker exec "$POSTGRES_CONTAINER" \
-            psql -U dt13 \
-            -d taxbook_sales_test \
-            -c "\dt public.*"
+      - name: Prepare PostgreSQL sandbox with checksums
+        run: npm run db:migrate:sales
 
       - name: Run lint
         run: npm run lint
