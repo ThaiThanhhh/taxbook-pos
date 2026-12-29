@@ -4,8 +4,8 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
-import 'package:dt13_pos/core/utils/app_logger.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:dt13_pos/features/onboarding/data/household_onboarding.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,7 +14,7 @@ import 'package:go_router/go_router.dart';
 /// Màn chào mừng (M-14 / f19). Hiển thị khi người dùng chưa hoàn tất onboarding.
 ///
 /// Nút CTA → đẩy sang M-11 để bắt đầu luồng thiết lập 4 bước.
-/// Link "Bỏ qua" → markDone() rồi vào /sales ngay (người dùng tự điền sau).
+/// Chỉ Fake Auth cho phép bỏ qua bước thiết lập.
 class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key});
 
@@ -29,16 +29,17 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   bool _busy = false;
 
   Future<void> _proceed({required bool skip}) async {
-    if (_busy) return;
+    if (_busy || (skip && !ref.read(fakeAuthActiveProvider))) return;
     setState(() => _busy = true);
     if (skip) {
       try {
         await ref.read(onboardingPrefsProvider).markDone();
+        if (!mounted) return;
         await ref
             .read(authControllerProvider.notifier)
             .completeHouseholdSetup();
-      } catch (e, st) {
-        AppLogger.e('markDone failed', error: e, stackTrace: st);
+      } catch (_) {
+        // Fake Auth keeps its offline skip behavior even without local storage.
       }
       if (!mounted) return;
       context.go(AppRoutes.home);
@@ -51,6 +52,45 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final auth = ref.watch(authControllerProvider).value;
+    if (!ref.watch(fakeAuthActiveProvider) &&
+        (auth?.checkingHousehold == true || auth?.user?.isOwner == false)) {
+      final checking = auth?.checkingHousehold == true;
+      final loading = checking && ref.watch(restoreHouseholdProvider).isLoading;
+      return Scaffold(
+        backgroundColor: AppColors.surface,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    !checking
+                        ? 'Vui lòng chờ chủ hộ hoàn tất thiết lập cửa hàng.'
+                        : loading
+                        ? 'Đang kiểm tra thông tin cửa hàng…'
+                        : 'Chưa thể xác minh trạng thái cửa hàng. Vui lòng thử lại.',
+                    textAlign: TextAlign.center,
+                  ),
+                  if (checking && !loading)
+                    FilledButton(
+                      onPressed: () => ref.invalidate(restoreHouseholdProvider),
+                      child: const Text('Thử lại'),
+                    ),
+                  TextButton(
+                    onPressed: () =>
+                        ref.read(authControllerProvider.notifier).logout(),
+                    child: const Text('Đăng xuất'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: AppColors.surface,
       body: SafeArea(
@@ -130,26 +170,26 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    // Skip link ───────────────────────────────────────────────
-                    Center(
-                      child: TextButton(
-                        key: WelcomeScreen.skipKey,
-                        onPressed: _busy
-                            ? null
-                            : () => unawaited(_proceed(skip: true)),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.textSecondary,
-                          textStyle: AppTypography.labelSmall.copyWith(
-                            fontSize: 12,
+                    if (ref.watch(fakeAuthActiveProvider))
+                      Center(
+                        child: TextButton(
+                          key: WelcomeScreen.skipKey,
+                          onPressed: _busy
+                              ? null
+                              : () => unawaited(_proceed(skip: true)),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.textSecondary,
+                            textStyle: AppTypography.labelSmall.copyWith(
+                              fontSize: 12,
+                            ),
+                            minimumSize: const Size(
+                              AppSpacing.minTapTarget,
+                              AppSpacing.minTapTarget,
+                            ),
                           ),
-                          minimumSize: const Size(
-                            AppSpacing.minTapTarget,
-                            AppSpacing.minTapTarget,
-                          ),
+                          child: const Text('Bỏ qua — tôi tự điền sau'),
                         ),
-                        child: const Text('Bỏ qua — tôi tự điền sau'),
                       ),
-                    ),
                     const SizedBox(height: 8),
                   ],
                 ),

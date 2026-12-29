@@ -8,8 +8,12 @@ library;
 
 /// Phản hồi của server cho một lần gửi.
 final class SyncAck {
-  const SyncAck({required this.statusCode, this.retryable, this.orderId})
-    : errorCode = null;
+  const SyncAck({
+    required this.statusCode,
+    this.retryable,
+    this.orderId,
+    this.errorCode,
+  });
 
   const SyncAck.unparseable(this.statusCode)
     : errorCode = 'UNPARSEABLE',

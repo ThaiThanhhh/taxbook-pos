@@ -50,6 +50,11 @@ AuthFailure mapDioError(DioException error, DateTime nowUtc) {
     ),
     401 => const SessionExpired(),
     404 when code == 'PHONE_NOT_FOUND' => const PhoneNotFound(),
+    404 when code == 'NOT_FOUND' &&
+        (error.requestOptions.path == '/auth/pin/reset/request' ||
+            error.requestOptions.path == '/auth/pin/reset/confirm') =>
+      const PinResetUnavailable(),
+    503 => const AuthServiceUnavailable(),
     409 when code == 'PHONE_EXISTS' => const PhoneExists(),
     410 => const OtpExpired(),
     423 => OtpLocked(retryAt: nowUtc.add(seconds('retryAfterSec'))),

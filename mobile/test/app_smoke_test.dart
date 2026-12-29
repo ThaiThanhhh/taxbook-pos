@@ -7,16 +7,23 @@ import 'package:dt13_pos/core/network/network_providers.dart';
 import 'package:dt13_pos/core/router/app_router.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
+import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
 import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
 import 'package:dt13_pos/features/auth/presentation/phone/phone_page.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/auth/presentation/welcome/welcome_page.dart';
+import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
+import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
+import 'package:dt13_pos/features/onboarding/data/household_providers.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
+import 'package:dt13_pos/features/reports/data/reports_providers.dart';
+import 'package:dt13_pos/features/reports/domain/daily_profit.dart';
 import 'package:dt13_pos/features/sales/data/product_catalog_provider.dart';
 import 'package:dt13_pos/features/sales/domain/product.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show ValueKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -70,11 +77,28 @@ final class _DonePrefs implements OnboardingPrefs {
   );
 }
 
-List<Override> _salesOverrides() => [
-  productCatalogProvider.overrideWithValue(const _InstantCatalog()),
-  onboardingPrefsProvider.overrideWithValue(const _DonePrefs()),
-  loginOnlineProvider.overrideWithValue(true),
-];
+List<Override> _salesOverrides() {
+  final now = reportClockNow();
+  final today = DateTime(now.year, now.month, now.day);
+  return [
+    ledgerPageProvider(
+      from: today,
+      to: today,
+      book: 'REVENUE',
+    ).overrideWith((ref) async => const LedgerPage(items: [])),
+    dailyProfitProvider(today).overrideWith(
+      (ref) async => const DailyProfit(
+        date: '2026-12-28',
+        revenueVnd: 0,
+        expenseVnd: 0,
+        profitVnd: 0,
+      ),
+    ),
+    productCatalogProvider.overrideWithValue(const _InstantCatalog()),
+    onboardingPrefsProvider.overrideWithValue(const _DonePrefs()),
+    loginOnlineProvider.overrideWithValue(true),
+  ];
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -89,11 +113,16 @@ void main() {
       tester.platformDispatcher.defaultRouteNameTestValue = platformRoute;
       addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
       final storage = _PendingSessionStore();
+      final pins = MemoryLocalPinStore();
+      const pin = '135790';
+      await pins.saveHash(user().phone, PinHasher.hash(pin));
       final container = ProviderContainer(
         overrides: [
           ..._salesOverrides(),
           appEnvProvider.overrideWithValue(_testEnv),
           sessionStoreProvider.overrideWithValue(storage),
+          localPinStoreProvider.overrideWithValue(pins),
+          householdRepositoryProvider.overrideWithValue(null),
           splashMinDurationProvider.overrideWithValue(Duration.zero),
           clockProvider.overrideWithValue(FakeClock(t0)),
         ],
@@ -110,8 +139,23 @@ void main() {
       expect(find.byType(PhonePage), findsNothing);
       expect(storage.readCalls, 1);
 
-      storage.read_.complete(session());
-      await tester.pumpAndSettle();
+      storage.read_.complete(
+        session().copyWith(
+          householdId: 'smoke-household',
+          role: 'OWNER',
+          householdConfirmed: true,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(router.state.uri.path, AppRoutes.pinGate);
+      for (final digit in pin.split('')) {
+        await tester.tap(find.byKey(ValueKey('numpad-$digit')));
+        await tester.pump();
+      }
+      for (var frame = 0; frame < 12; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       expect(router.state.uri.path, AppRoutes.home);
       expect(find.byType(PhonePage), findsNothing);
     });

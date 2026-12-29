@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:dt13_pos/core/db/app_database.dart';
 import 'package:dt13_pos/core/db/db_values.dart';
 import 'package:dt13_pos/features/sync/domain/outbox_store.dart';
+import 'package:dt13_pos/features/sync/data/sandbox_sales_queue.dart';
 
 /// [OutboxStore] trên bảng `outbox` (drift).
 ///
@@ -9,9 +10,18 @@ import 'package:dt13_pos/features/sync/domain/outbox_store.dart';
 /// không UPDATE). Mỗi lệnh ghi có điều kiện trạng thái nguồn, nên một mục
 /// không thể nhảy sai bước dù có hai nơi cùng ghi.
 final class DriftOutboxStore implements OutboxStore {
-  const DriftOutboxStore(this._db);
+  const DriftOutboxStore(this._db, {String? salesScope})
+    : _salesScope = salesScope;
 
   final AppDatabase _db;
+  final String? _salesScope;
+
+  Expression<bool> _eligible($OutboxTable row) {
+    final scope = _salesScope;
+    return scope == null
+        ? row.payloadJson.like('$sandboxSalesPrefix%').not()
+        : row.payloadJson.like('$sandboxSalesPrefix$scope",%');
+  }
 
   @override
   Future<int> reclaimStaleSending({
@@ -20,6 +30,7 @@ final class DriftOutboxStore implements OutboxStore {
   }) =>
       (_db.update(_db.outbox)..where(
             (o) =>
+                _eligible(o) &
                 o.state.equals(OutboxState.sending.dbValue) &
                 o.updatedAt.isSmallerThanValue(outboxIso(updatedBeforeUtc)),
           ))
@@ -36,6 +47,7 @@ final class DriftOutboxStore implements OutboxStore {
     final now = outboxIso(nowUtc);
     return (_db.update(_db.outbox)..where(
           (o) =>
+              _eligible(o) &
               o.state.equals(OutboxState.failedRetryable.dbValue) &
               (o.nextAttemptAt.isNull() |
                   o.nextAttemptAt.isSmallerOrEqualValue(now)),
@@ -53,7 +65,10 @@ final class DriftOutboxStore implements OutboxStore {
   Future<List<OutboxItem>> takePending({required int limit}) async {
     final rows =
         await (_db.select(_db.outbox)
-              ..where((o) => o.state.equals(OutboxState.pending.dbValue))
+              ..where(
+                (o) =>
+                    _eligible(o) & o.state.equals(OutboxState.pending.dbValue),
+              )
               ..orderBy([
                 (o) => OrderingTerm.asc(o.createdAt),
                 (o) => OrderingTerm.asc(o.id),
@@ -76,7 +91,9 @@ final class DriftOutboxStore implements OutboxStore {
     final changed =
         await (_db.update(_db.outbox)..where(
               (o) =>
-                  o.id.equals(id) & o.state.equals(OutboxState.pending.dbValue),
+                  _eligible(o) &
+                  o.id.equals(id) &
+                  o.state.equals(OutboxState.pending.dbValue),
             ))
             .write(
               OutboxCompanion(
@@ -98,7 +115,10 @@ final class DriftOutboxStore implements OutboxStore {
     }
     final next = result.nextAttemptAtUtc;
     await (_db.update(_db.outbox)..where(
-          (o) => o.id.equals(id) & o.state.equals(OutboxState.sending.dbValue),
+          (o) =>
+              _eligible(o) &
+              o.id.equals(id) &
+              o.state.equals(OutboxState.sending.dbValue),
         ))
         .write(
           OutboxCompanion(

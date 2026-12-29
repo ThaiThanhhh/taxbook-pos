@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dt13_pos/core/db/app_database_provider.dart';
 import 'package:dt13_pos/core/ports/order_history_dao.dart';
 import 'package:dt13_pos/features/sales/data/drift_order_history_dao.dart';
+import 'package:dt13_pos/features/sync/data/sandbox_sales_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const int orderHistoryPageSize = 30;
@@ -15,7 +16,10 @@ const OrderHistoryQuery _initialQuery = (
 );
 
 final orderHistoryDaoProvider = Provider<OrderHistoryDao>(
-  (ref) => DriftOrderHistoryDao(ref.watch(appDatabaseProvider)),
+  (ref) => DriftOrderHistoryDao(
+    ref.watch(appDatabaseProvider),
+    salesPattern: ref.watch(sandboxSalesPatternProvider),
+  ),
 );
 
 final orderHistoryQueryProvider = NotifierProvider.autoDispose(

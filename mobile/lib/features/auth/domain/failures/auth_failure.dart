@@ -50,8 +50,32 @@ final class SessionExpired extends AuthFailure {
   const SessionExpired();
 }
 
+final class AuthServiceUnavailable extends AuthFailure {
+  const AuthServiceUnavailable();
+}
+
+final class PinResetUnavailable extends AuthFailure {
+  const PinResetUnavailable();
+}
+
 final class Unknown extends AuthFailure {
   const Unknown();
+}
+
+final class RefreshServerFailure extends Unknown {
+  const RefreshServerFailure();
+}
+
+final class RotationUncertain extends Unknown {
+  const RotationUncertain();
+}
+
+final class SessionChanged extends Unknown {
+  const SessionChanged();
+}
+
+final class SessionStorageFailure extends Unknown {
+  const SessionStorageFailure();
 }
 
 /// Sai mã PIN hiện tại khi đổi số (`PIN_INVALID`); còn [attemptsLeft] lần.

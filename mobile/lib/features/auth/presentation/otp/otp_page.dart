@@ -60,6 +60,15 @@ class _OtpPageState extends ConsumerState<OtpPage> {
   Widget build(BuildContext context) {
     ref.listen(otpControllerProvider.select((s) => s.status), (_, status) {
       final phone = ref.read(otpControllerProvider).challenge.phone;
+      if (status is LoginFailure &&
+          status.failure is SessionExpired &&
+          ref.read(otpControllerProvider).challenge.loginAttempt != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Vui lòng đăng nhập lại.')),
+        );
+        context.go(AppRoutes.authLogin);
+        return;
+      }
       if (status is LoginVerified && status.isNewUser) {
         // Đăng nhập bằng số chưa có tài khoản → đưa sang màn đăng ký mới.
         context.go(AppRoutes.authRegister, extra: phone);
@@ -77,7 +86,9 @@ class _OtpPageState extends ConsumerState<OtpPage> {
     final state = ref.watch(otpControllerProvider);
     final controller = ref.read(otpControllerProvider.notifier);
     final online = ref.watch(loginOnlineProvider);
-    final voice = ref.watch(appEnvProvider).otpVoiceEnabled;
+    final voice =
+        ref.watch(appEnvProvider).otpVoiceEnabled &&
+        !state.challenge.isFirebase;
     final nowUtc = ref.read(clockProvider).nowUtc;
     final busy = state.isVerifying || state.resending;
 
@@ -98,7 +109,10 @@ class _OtpPageState extends ConsumerState<OtpPage> {
         : (ref.read(loginDraftProvider) != null
               ? AppRoutes.authLogin
               : AppRoutes.login);
-    void changePhone() => context.go(backTarget);
+    void changePhone() {
+      controller.cancelLogin();
+      context.go(backTarget);
+    }
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -107,10 +121,7 @@ class _OtpPageState extends ConsumerState<OtpPage> {
           children: [
             if (!online) const OfflineBanner(text: OtpPage.offlineText),
             if (registering)
-              RegisterStepHeader(
-                step: 2,
-                onBack: state.isVerifying ? () {} : changePhone,
-              ),
+              RegisterStepHeader(step: 2, onBack: busy ? () {} : changePhone),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
@@ -129,7 +140,9 @@ class _OtpPageState extends ConsumerState<OtpPage> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          'Đã gửi tới ${state.challenge.phoneMasked} · ',
+                          state.challenge.isFirebaseAutomatic
+                              ? 'Xác thực tự động · '
+                              : 'Đã gửi tới ${state.challenge.phoneMasked} · ',
                           style: AppTypography.bodyMedium.copyWith(
                             color: AppColors.muted,
                           ),
@@ -137,7 +150,10 @@ class _OtpPageState extends ConsumerState<OtpPage> {
                         // Đổi số luôn dùng được, kể cả khi đang khóa.
                         _Link(
                           'Đổi số',
-                          onPressed: state.isVerifying ? null : changePhone,
+                          onPressed:
+                              busy && state.challenge.loginAttempt == null
+                              ? null
+                              : changePhone,
                         ),
                       ],
                     ),
@@ -236,7 +252,10 @@ class _OtpPageState extends ConsumerState<OtpPage> {
                         _Link(
                           'Cần giúp đỡ?',
                           icon: Icons.help_outline,
-                          onPressed: () => context.push(AppRoutes.support),
+                          onPressed:
+                              busy && state.challenge.loginAttempt != null
+                              ? null
+                              : () => context.push(AppRoutes.support),
                         ),
                         if (locked)
                           _Link('Đổi số điện thoại', onPressed: changePhone),
@@ -254,7 +273,10 @@ class _OtpPageState extends ConsumerState<OtpPage> {
               actionIcon: Icons.check,
               actionLabel: 'Xác nhận mã',
               actionEnabled:
-                  state.code.length == OtpBoxes.length && online && canType,
+                  (state.code.length == OtpBoxes.length ||
+                      state.challenge.isFirebaseAutomatic) &&
+                  online &&
+                  canType,
               actionLoading: state.isVerifying,
             ),
           ],
