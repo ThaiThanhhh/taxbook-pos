@@ -774,3 +774,18 @@ def test_cau_goi_y_cua_app(monkeypatch):
     assert ocr["refused"] is False and "bấm xác nhận" in ocr["answer"]
     multi = ask("Hộ kinh doanh đa ngành tính thuế thế nào?").json()
     assert multi["intent"] == "TAX_RATES" and "theo ngành của từng sản phẩm" in multi["answer"]
+
+
+# 21. Kỳ đã xác nhận trong sandbox: không ghi "đang mở" hay "còn thay đổi", vẫn giữ nhãn sandbox
+@pytest.mark.parametrize("extra, text, changing", [
+    ({"confirmation_status": "DEMO_CONFIRMED"}, "(đã xác nhận trong sandbox)", False),
+    ({"confirmation_status": "DEMO_CONFIRMED", "status": "CONFIRMED"}, "(đã chốt)", False),
+    ({"confirmation_status": None}, "(đang mở)", True), ({}, "(đang mở)", True)])
+@pytest.mark.parametrize("vat, ytd", [(8000000, 1200000000), (0, 800)])  # có thuế | chưa vượt ngưỡng
+def test_trang_thai_xac_nhan_trong_sandbox(monkeypatch, extra, text, changing, vat, ytd):
+    p = {**period("Q3", "2026-Q3", "2026-07-01", "2026-09-30", 0, vat=vat, pit=0), "ytd_revenue_vnd": ytd, "official": False, **extra}
+    fake_backend(monkeypatch, {"/tax/periods": {"items": [p], "next_cursor": None}, "/tax/params": SANDBOX_PARAMS})
+    monkeypatch.setenv("AI_TODAY", "2026-12-20")
+    answer = ask("Thuế quý 3 bao nhiêu?").json()["answer"]
+    assert text in answer and ("còn thay đổi" in answer) is changing
+    assert "thử nghiệm (sandbox)" in answer and "DRAFT_UNVERIFIED" in answer
