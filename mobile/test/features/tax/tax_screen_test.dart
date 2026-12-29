@@ -553,4 +553,72 @@ void main() {
       expect(find.text('Chi tiền mặt từ 5 triệu đồng trở lên'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'mở lại kỳ DEMO_CONFIRMED TV-17 hiện đúng VAT kỳ 8tr, không bịa 0 cho chi phí và số đã khai',
+    (tester) async {
+      final repo = _FakeTaxPeriodRepository(
+        periods: const [
+          TaxPeriodResult(
+            id: 'period-tv17-q4',
+            label: '2026-Q4',
+            startDate: '2026-10-01',
+            endDate: '2026-12-31',
+            status: 'DRAFT',
+            confirmationStatus: 'DEMO_CONFIRMED',
+            revenueVnd: 800000000,
+            ytdRevenueVnd: 1600000000,
+            vatVnd: 8000000,
+            pitVnd: 2000000,
+            pitMethod: 'RATIO',
+            parameterVersion: '2026.3-draft',
+            paramStatus: 'DRAFT_UNVERIFIED',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
+            taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),
+            taxPeriodRepositoryProvider.overrideWithValue(repo),
+            ledgerPageProvider(
+              from: DateTime(2026, 10, 1),
+              to: DateTime(2026, 12, 31),
+              book: 'REVENUE',
+            ).overrideWith(
+              (ref) async => const LedgerPage(items: [], nextCursor: null),
+            ),
+            ledgerPageProvider(
+              from: DateTime(2026, 10, 1),
+              to: DateTime(2026, 12, 31),
+              book: 'EXPENSE',
+            ).overrideWith(
+              (ref) async => const LedgerPage(items: [], nextCursor: null),
+            ),
+          ],
+          child: MaterialApp(
+            home: TaxScreen(initialDate: DateTime(2026, 12, 29)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(repo.calculateCalls, isEmpty);
+      expect(find.text('Đã chốt tạm'), findsOneWidget);
+      expect(find.text('8.000.000 ₫'), findsOneWidget);
+      expect(find.text('2.000.000 ₫'), findsOneWidget);
+      expect(find.text('10.000.000 ₫'), findsOneWidget);
+      expect(find.text('GTGT đã kê khai kỳ trước'), findsNothing);
+      expect(find.text('TNCN đã kê khai kỳ trước'), findsNothing);
+
+      await tester.drag(find.byType(ListView), const Offset(0, -350));
+      await tester.pumpAndSettle();
+      expect(find.text('Doanh thu lũy kế năm'), findsOneWidget);
+      expect(find.text('1.600.000.000 ₫'), findsOneWidget);
+      expect(find.text('Chi phí hợp lệ lũy kế'), findsNothing);
+    },
+  );
 }

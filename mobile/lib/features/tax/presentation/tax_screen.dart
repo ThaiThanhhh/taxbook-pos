@@ -568,15 +568,17 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
               ? () => unawaited(_confirmDemoPeriod(period, demoResult))
               : null,
         ),
-        const SizedBox(height: AppSpacing.padding),
-        _ThresholdProgressCard(
-          totalRevenue: calc.revenueYtdVnd,
-          totalExpense: calc.eligibleExpenseYtdVnd,
-          params: params,
-          revenueLabel: 'Doanh thu lũy kế năm',
-          expenseLabel: 'Chi phí hợp lệ lũy kế',
-          bracketCode: calc.bracketCode,
-        ),
+        if (calc.revenueYtdVnd != null) ...[
+          const SizedBox(height: AppSpacing.padding),
+          _ThresholdProgressCard(
+            totalRevenue: calc.revenueYtdVnd!,
+            totalExpense: calc.eligibleExpenseYtdVnd,
+            params: params,
+            revenueLabel: 'Doanh thu lũy kế năm',
+            expenseLabel: 'Chi phí hợp lệ lũy kế',
+            bracketCode: calc.bracketCode,
+          ),
+        ],
         if (review != null && review.hasIssues) ...[
           const SizedBox(height: AppSpacing.padding),
           _ExpenseReviewCard(
@@ -976,6 +978,7 @@ class _ServerDemoResultCard extends StatelessWidget {
       'INCOME' => SandboxPitMethod.INCOME.label,
       'RATIO' => SandboxPitMethod.RATIO.label,
       'NONE' => 'Miễn thuế (dưới ngưỡng 1 tỷ)',
+      '' => 'Chưa có thông tin',
       _ => selectedMethod.label,
     };
 
@@ -1014,7 +1017,9 @@ class _ServerDemoResultCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Phương pháp: $methodLabel • Khung ${calc.bracketCode}',
+            calc.bracketCode != null && calc.bracketCode!.isNotEmpty
+                ? 'Phương pháp: $methodLabel • Khung ${calc.bracketCode}'
+                : 'Phương pháp: $methodLabel',
             style: AppTypography.bodySmall.copyWith(
               color: AppColors.textSecondary,
             ),
@@ -1038,18 +1043,21 @@ class _ServerDemoResultCard extends StatelessWidget {
           _DetailLine(
             label: 'Thuế TNCN phải nộp kỳ này',
             amount: calc.pitDueVnd,
+            nullText: '—',
           ),
-          if (calc.previouslyDeclaredVatVnd > 0 ||
-              calc.previouslyDeclaredPitVnd > 0) ...[
+          if ((calc.previouslyDeclaredVatVnd ?? 0) > 0 ||
+              (calc.previouslyDeclaredPitVnd ?? 0) > 0) ...[
             const SizedBox(height: 4),
-            _DetailLine(
-              label: 'GTGT đã kê khai kỳ trước',
-              amount: calc.previouslyDeclaredVatVnd,
-            ),
-            _DetailLine(
-              label: 'TNCN đã kê khai kỳ trước',
-              amount: calc.previouslyDeclaredPitVnd,
-            ),
+            if (calc.previouslyDeclaredVatVnd != null)
+              _DetailLine(
+                label: 'GTGT đã kê khai kỳ trước',
+                amount: calc.previouslyDeclaredVatVnd,
+              ),
+            if (calc.previouslyDeclaredPitVnd != null)
+              _DetailLine(
+                label: 'TNCN đã kê khai kỳ trước',
+                amount: calc.previouslyDeclaredPitVnd,
+              ),
           ],
           const Divider(height: 20),
           Row(
@@ -1063,7 +1071,9 @@ class _ServerDemoResultCard extends StatelessWidget {
                 ),
               ),
               Text(
-                MoneyFormat.format(calc.totalDueVnd),
+                calc.totalDueVnd == null
+                    ? '—'
+                    : MoneyFormat.format(calc.totalDueVnd!),
                 style: AppTypography.titleSmall.copyWith(
                   color: AppColors.primary,
                   fontFeatures: const [FontFeature.tabularFigures()],
@@ -1262,12 +1272,17 @@ class _ServerSectorLineCard extends StatelessWidget {
         children: [
           Text(label, style: AppTypography.titleSmall),
           const SizedBox(height: 8),
-          _DetailLine(label: 'Doanh thu kỳ này', amount: line.periodRevenueVnd),
-          _DetailLine(
-            label: 'Doanh thu lũy kế năm',
-            amount: line.revenueYtdVnd,
-          ),
-          if (line.allocatedThresholdVnd > 0)
+          if (line.periodRevenueVnd != null)
+            _DetailLine(
+              label: 'Doanh thu kỳ này',
+              amount: line.periodRevenueVnd,
+            ),
+          if (line.revenueYtdVnd != null)
+            _DetailLine(
+              label: 'Doanh thu lũy kế năm',
+              amount: line.revenueYtdVnd,
+            ),
+          if ((line.allocatedThresholdVnd ?? 0) > 0)
             _DetailLine(
               label: 'Ngưỡng miễn phân bổ',
               amount: line.allocatedThresholdVnd,
@@ -1367,7 +1382,7 @@ class _ThresholdProgressCard extends StatelessWidget {
   });
 
   final int totalRevenue;
-  final int totalExpense;
+  final int? totalExpense;
   final TaxParams params;
   final String revenueLabel;
   final String expenseLabel;
@@ -1484,7 +1499,8 @@ class _ThresholdProgressCard extends StatelessWidget {
           ),
           const Divider(height: 20),
           _DetailLine(label: revenueLabel, amount: totalRevenue),
-          _DetailLine(label: expenseLabel, amount: totalExpense),
+          if (totalExpense != null)
+            _DetailLine(label: expenseLabel, amount: totalExpense),
         ],
       ),
     );

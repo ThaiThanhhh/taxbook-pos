@@ -213,10 +213,10 @@ class TaxExpenseReview {
 class TaxSectorCalculation {
   const TaxSectorCalculation({
     required this.industryGroup,
-    required this.periodRevenueVnd,
-    required this.revenueYtdVnd,
-    required this.eligibleExpenseYtdVnd,
-    required this.allocatedThresholdVnd,
+    this.periodRevenueVnd,
+    this.revenueYtdVnd,
+    this.eligibleExpenseYtdVnd,
+    this.allocatedThresholdVnd,
     this.vatPeriodVnd,
     this.vatYtdVnd,
     this.pitBaseYtdVnd,
@@ -228,10 +228,10 @@ class TaxSectorCalculation {
   factory TaxSectorCalculation.fromJson(Map<String, dynamic> json) {
     return TaxSectorCalculation(
       industryGroup: json['industry_group'] as String? ?? 'OTHER',
-      periodRevenueVnd: _readInt(json['period_revenue_vnd']) ?? 0,
-      revenueYtdVnd: _readInt(json['revenue_ytd_vnd']) ?? 0,
-      eligibleExpenseYtdVnd: _readInt(json['eligible_expense_ytd_vnd']) ?? 0,
-      allocatedThresholdVnd: _readInt(json['allocated_threshold_vnd']) ?? 0,
+      periodRevenueVnd: _readInt(json['period_revenue_vnd']),
+      revenueYtdVnd: _readInt(json['revenue_ytd_vnd']),
+      eligibleExpenseYtdVnd: _readInt(json['eligible_expense_ytd_vnd']),
+      allocatedThresholdVnd: _readInt(json['allocated_threshold_vnd']),
       vatPeriodVnd: _readInt(json['vat_period_vnd']),
       vatYtdVnd: _readInt(json['vat_ytd_vnd']),
       pitBaseYtdVnd: _readInt(json['pit_base_ytd_vnd']),
@@ -242,10 +242,10 @@ class TaxSectorCalculation {
   }
 
   final String industryGroup;
-  final int periodRevenueVnd;
-  final int revenueYtdVnd;
-  final int eligibleExpenseYtdVnd;
-  final int allocatedThresholdVnd;
+  final int? periodRevenueVnd;
+  final int? revenueYtdVnd;
+  final int? eligibleExpenseYtdVnd;
+  final int? allocatedThresholdVnd;
   final int? vatPeriodVnd;
   final int? vatYtdVnd;
   final int? pitBaseYtdVnd;
@@ -260,15 +260,15 @@ class TaxDraftCalculation {
     required this.parameterVersion,
     required this.status,
     required this.official,
-    required this.bracketCode,
     required this.pitMethod,
-    required this.revenueYtdVnd,
-    required this.eligibleExpenseYtdVnd,
-    required this.pitYtdVnd,
-    required this.previouslyDeclaredVatVnd,
-    required this.previouslyDeclaredPitVnd,
-    required this.vatDueVnd,
-    required this.pitDueVnd,
+    this.bracketCode,
+    this.revenueYtdVnd,
+    this.eligibleExpenseYtdVnd,
+    this.pitYtdVnd,
+    this.previouslyDeclaredVatVnd,
+    this.previouslyDeclaredPitVnd,
+    this.vatDueVnd,
+    this.pitDueVnd,
     this.vatPeriodVnd,
     this.vatYtdVnd,
     this.annualPitSettlement = false,
@@ -292,19 +292,17 @@ class TaxDraftCalculation {
       parameterVersion: json['parameter_version'] as String? ?? '',
       status: json['status'] as String? ?? 'DRAFT_UNVERIFIED',
       official: json['official'] as bool? ?? false,
-      bracketCode: json['bracket_code'] as String? ?? 'B0',
+      bracketCode: json['bracket_code'] as String?,
       pitMethod: json['pit_method'] as String? ?? 'NONE',
-      revenueYtdVnd: _readInt(json['revenue_ytd_vnd']) ?? 0,
-      eligibleExpenseYtdVnd: _readInt(json['eligible_expense_ytd_vnd']) ?? 0,
+      revenueYtdVnd: _readInt(json['revenue_ytd_vnd']),
+      eligibleExpenseYtdVnd: _readInt(json['eligible_expense_ytd_vnd']),
       vatPeriodVnd: _readInt(json['vat_period_vnd']),
       vatYtdVnd: _readInt(json['vat_ytd_vnd']),
-      pitYtdVnd: _readInt(json['pit_ytd_vnd']) ?? 0,
-      previouslyDeclaredVatVnd:
-          _readInt(json['previously_declared_vat_vnd']) ?? 0,
-      previouslyDeclaredPitVnd:
-          _readInt(json['previously_declared_pit_vnd']) ?? 0,
+      pitYtdVnd: _readInt(json['pit_ytd_vnd']),
+      previouslyDeclaredVatVnd: _readInt(json['previously_declared_vat_vnd']),
+      previouslyDeclaredPitVnd: _readInt(json['previously_declared_pit_vnd']),
       vatDueVnd: _readInt(json['vat_due_vnd']),
-      pitDueVnd: _readInt(json['pit_due_vnd']) ?? 0,
+      pitDueVnd: _readInt(json['pit_due_vnd']),
       annualPitSettlement: json['annual_pit_settlement'] as bool? ?? false,
       vatThresholdCrossedBeforePeriod:
           json['vat_threshold_crossed_before_period'] as bool? ?? false,
@@ -315,22 +313,24 @@ class TaxDraftCalculation {
   final String parameterVersion;
   final String status;
   final bool official;
-  final String bracketCode;
+  final String? bracketCode;
   final String pitMethod;
-  final int revenueYtdVnd;
-  final int eligibleExpenseYtdVnd;
+  final int? revenueYtdVnd;
+  final int? eligibleExpenseYtdVnd;
   final int? vatPeriodVnd;
   final int? vatYtdVnd;
-  final int pitYtdVnd;
-  final int previouslyDeclaredVatVnd;
-  final int previouslyDeclaredPitVnd;
+  final int? pitYtdVnd;
+  final int? previouslyDeclaredVatVnd;
+  final int? previouslyDeclaredPitVnd;
   final int? vatDueVnd;
-  final int pitDueVnd;
+  final int? pitDueVnd;
   final bool annualPitSettlement;
   final bool vatThresholdCrossedBeforePeriod;
   final List<TaxSectorCalculation> activityLines;
 
-  int get totalDueVnd => (vatDueVnd ?? 0) + pitDueVnd;
+  int? get totalDueVnd => (vatDueVnd == null && pitDueVnd == null)
+      ? null
+      : (vatDueVnd ?? 0) + (pitDueVnd ?? 0);
 }
 
 @immutable
@@ -377,8 +377,10 @@ class TaxDemoCalculationResult {
   }
 
   factory TaxDemoCalculationResult.fromConfirmedPeriod(TaxPeriodResult period) {
-    final revenueYtd = period.ytdRevenueVnd ?? period.revenueVnd ?? 0;
-    final bracketCode = revenueYtd <= 1000000000
+    final revenueYtd = period.ytdRevenueVnd;
+    final bracketCode = revenueYtd == null
+        ? null
+        : revenueYtd <= 1000000000
         ? 'B0'
         : revenueYtd <= 3000000000
         ? 'B1'
@@ -398,16 +400,11 @@ class TaxDemoCalculationResult {
         status: period.paramStatus ?? 'DRAFT_UNVERIFIED',
         official: period.official,
         bracketCode: bracketCode,
-        pitMethod: period.pitMethod ?? 'NONE',
+        pitMethod: period.pitMethod ?? '',
         revenueYtdVnd: revenueYtd,
-        eligibleExpenseYtdVnd: 0,
         vatPeriodVnd: period.vatVnd,
-        vatYtdVnd: period.vatVnd,
-        pitYtdVnd: period.pitVnd ?? 0,
-        previouslyDeclaredVatVnd: 0,
-        previouslyDeclaredPitVnd: 0,
         vatDueVnd: period.vatVnd,
-        pitDueVnd: period.pitVnd ?? 0,
+        pitDueVnd: period.pitVnd,
         activityLines: period.activityLines,
       ),
     );
@@ -514,6 +511,9 @@ class TaxPeriodResult {
   bool get isClosedForDemo => isLocked || isDemoConfirmed;
 
   int get totalTaxVnd => (vatVnd ?? 0) + (pitVnd ?? 0);
+
+  int? get totalTaxVndOrNull =>
+      (vatVnd == null && pitVnd == null) ? null : (vatVnd ?? 0) + (pitVnd ?? 0);
 }
 
 int? _readInt(Object? raw) {

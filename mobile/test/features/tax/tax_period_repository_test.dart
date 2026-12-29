@@ -466,6 +466,81 @@ void main() {
       );
     },
   );
+
+  test(
+    'fromConfirmedPeriod giữ đúng thuế kỳ TV-17 (8tr), không gán làm VAT lũy kế và không điền 0 cho trường thiếu',
+    () {
+      const confirmedPeriod = TaxPeriodResult(
+        id: 'period-tv17-q4',
+        label: '2026-Q4',
+        startDate: '2026-10-01',
+        endDate: '2026-12-31',
+        status: 'DRAFT',
+        confirmationStatus: 'DEMO_CONFIRMED',
+        revenueVnd: 800000000,
+        ytdRevenueVnd: 1600000000,
+        vatVnd: 8000000,
+        pitVnd: 2000000,
+        pitMethod: 'RATIO',
+        parameterVersion: '2026.3-draft',
+        paramStatus: 'DRAFT_UNVERIFIED',
+        activityLines: [
+          TaxSectorCalculation(
+            industryGroup: 'GOODS_DISTRIBUTION',
+            periodRevenueVnd: 800000000,
+            revenueYtdVnd: 1600000000,
+            vatPeriodVnd: 8000000,
+            vatYtdVnd: 16000000,
+          ),
+        ],
+      );
+
+      final result = TaxDemoCalculationResult.fromConfirmedPeriod(
+        confirmedPeriod,
+      );
+      final calc = result.calculation;
+
+      expect(calc.vatDueVnd, 8000000);
+      expect(calc.vatPeriodVnd, 8000000);
+      expect(calc.vatYtdVnd, isNull);
+      expect(calc.pitDueVnd, 2000000);
+      expect(calc.pitYtdVnd, isNull);
+      expect(calc.revenueYtdVnd, 1600000000);
+      expect(calc.eligibleExpenseYtdVnd, isNull);
+      expect(calc.previouslyDeclaredVatVnd, isNull);
+      expect(calc.previouslyDeclaredPitVnd, isNull);
+      expect(calc.totalDueVnd, 10000000);
+      expect(calc.activityLines.single.vatYtdVnd, 16000000);
+    },
+  );
+
+  test(
+    'fromConfirmedPeriod giữ null khi payload thiếu doanh thu lũy kế và số thuế',
+    () {
+      const sparseConfirmed = TaxPeriodResult(
+        id: 'period-sparse',
+        label: '2026-Q4',
+        startDate: '2026-10-01',
+        endDate: '2026-12-31',
+        status: 'DRAFT',
+        confirmationStatus: 'DEMO_CONFIRMED',
+        revenueVnd: 800000000,
+      );
+
+      final calc = TaxDemoCalculationResult.fromConfirmedPeriod(
+        sparseConfirmed,
+      ).calculation;
+
+      expect(calc.revenueYtdVnd, isNull);
+      expect(calc.bracketCode, isNull);
+      expect(calc.vatDueVnd, isNull);
+      expect(calc.pitDueVnd, isNull);
+      expect(calc.totalDueVnd, isNull);
+      expect(calc.eligibleExpenseYtdVnd, isNull);
+      expect(calc.previouslyDeclaredVatVnd, isNull);
+      expect(calc.previouslyDeclaredPitVnd, isNull);
+    },
+  );
 }
 
 Map<String, dynamic> _periodJson({
