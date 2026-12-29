@@ -56,4 +56,11 @@ Kết quả checkpoint 5I.C trên PostgreSQL cô lập: Jest **439/439**, Node *
 
 Đã nghiệm thu trên emulator với Auth thật và Sales Sync thật: đơn CASH 50.000 VND của Vincent Store được lưu SQLite khi offline, còn nguyên sau force-stop/reopen và mở khóa PIN offline, rồi đồng bộ và nhận hóa đơn sandbox sau khi có mạng. Đối soát: doanh thu 27/12 là 75.000 VND, 28/12 là 50.000 VND, tháng 12 là 125.000 VND, tồn 95, hai đơn `INVOICED` và hai hóa đơn `MOCK-DEMO`. Retry đúng payload trả `duplicate=true`, không ghi thêm hoặc trừ kho lần nữa. Xem [bằng chứng checkpoint](../../OVERNIGHT_REPORT.md#checkpoint-6a55--android-offline-sales-e2e-pass-28122026).
 
-**Phạm vi tiếp theo:** Mục 4 nêu nghiệm thu FR-08 và Full Refund sandbox với fixture đủ điều kiện; tài liệu chưa gán mã `6A.5.6` cho hạng mục cụ thể. Trước khi thực thi, xác nhận fixture riêng đã có sẵn và phạm vi được duyệt; không hủy, refund hoặc sửa hai đơn baseline Vincent Store, không tạo database mới, không mở Refund production. Nếu chưa có fixture phù hợp, dừng ở audit contract và regression không đổi dữ liệu.
+**Ghi chú tại thời điểm 6A.5.5:** Mục 4 nêu nghiệm thu FR-08 và Full Refund sandbox với fixture đủ điều kiện; lúc đó chưa gán mã `6A.5.6` cho hạng mục cụ thể và chưa tạo fixture hoàn tiền.
+
+### Nghiệm thu 6A.5.6D/E — sandbox (PASS, 29/12/2026)
+
+- **6A.5.6D FR-08:** ba đơn thử nghiệm mới do người dùng tạo đã hủy qua Android; PostgreSQL xác nhận `CANCELED`, đảo Ledger, hoàn kho và job hóa đơn `SUPPRESSED`. Hai đơn gốc ngày 27–28/12 không bị hủy/hoàn tiền.
+- **6A.5.6E Full Refund API:** OWNER đăng nhập theo luồng Backend PIN challenge và Firebase Phone OTP; tạo SKU riêng qua Product/Stock-in API, bán 3 × 25.000 VND CASH rồi hoàn toàn bộ 75.000 VND, khai báo trả lại một sản phẩm. Đơn `REFUNDED`, tồn SKU thử nghiệm 10→7→8, Payment/Refund/Ledger và job `SUPPRESSED` đúng; retry cùng khóa không ghi trùng. Khôi phục Invoice Worker và xác nhận job không phát hành. Không có payout thật; chưa triển khai hoặc nghiệm thu Flutter Full Refund UI.
+- Sau nghiệm thu: doanh thu ròng ngày 27/12 là 75.000 VND, 28/12 là 50.000 VND, 29/12 là 0 VND; tháng 12 là 125.000 VND, tồn sản phẩm gốc 95. Chi tiết định danh fixture và kết quả đối soát tại [báo cáo checkpoint](../../OVERNIGHT_REPORT.md#checkpoint-6a56e--full-refund-sandbox-pass-29122026).
+- Còn thiếu: chạy PostgreSQL integration tự động trên môi trường test **cách ly**; xác nhận phạm vi/đầu mối phụ trách Flutter Full Refund UI trước khi triển khai; Invoice Provider và payout production cùng xử lý hóa đơn đã phát hành vẫn ngoài phạm vi sandbox.

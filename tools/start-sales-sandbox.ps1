@@ -1,15 +1,20 @@
 param(
     [string]$FirebaseDefines,
     [switch]$BackendOnly,
-    [string]$Device = 'emulator-5554'
+    [string]$Device = 'emulator-5554',
+    [switch]$ApiOnly
 )
 
 $ErrorActionPreference = 'Stop'
+if ($ApiOnly -and ($BackendOnly -or $PSBoundParameters.ContainsKey('FirebaseDefines') -or
+        $PSBoundParameters.ContainsKey('Device'))) {
+    throw '-ApiOnly cannot be combined with -BackendOnly, -FirebaseDefines, or -Device.'
+}
 $repo = Split-Path -Parent $PSScriptRoot
 $backend = Join-Path $repo 'backend'
 $mobile = Join-Path $repo 'mobile'
-if (!$BackendOnly) {
-    if (!$FirebaseDefines) { throw 'Pass -FirebaseDefines or use -BackendOnly.' }
+if (!$BackendOnly -and !$ApiOnly) {
+    if (!$FirebaseDefines) { throw 'Pass -FirebaseDefines or use -BackendOnly or -ApiOnly.' }
     $defines = (Resolve-Path -LiteralPath $FirebaseDefines).Path
 }
 $secretDirectory = 'D:\TaxBookSecrets'
@@ -85,15 +90,23 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Backend build failed.' }
     $node = (Get-Command node.exe).Source
     $api = Start-Process $node 'dist/main.js' -WorkingDirectory $backend -PassThru -WindowStyle Hidden
-    $worker = Start-Process $node 'dist/modules/invoice/invoice-worker.cli.js --watch' -WorkingDirectory $backend -PassThru -WindowStyle Hidden
+    if (!$ApiOnly) {
+        $worker = Start-Process $node 'dist/modules/invoice/invoice-worker.cli.js --watch' -WorkingDirectory $backend -PassThru -WindowStyle Hidden
+    }
     $listening = $false
     for ($attempt = 0; $attempt -lt 20; $attempt++) {
-        if ($api.HasExited -or $worker.HasExited) { throw 'Backend or Invoice worker exited.' }
+        if ($api.HasExited) { throw 'Backend exited.' }
+        if ($worker -and $worker.HasExited) { throw 'Invoice Worker exited.' }
         if (Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue |
             Where-Object OwningProcess -eq $api.Id) { $listening = $true; break }
         Start-Sleep -Seconds 1
     }
     if (!$listening) { throw 'Backend did not listen on port 3000.' }
+    if ($ApiOnly) {
+        Write-Host "Backend API ready (PID $($api.Id)); API-only mode."
+        Wait-Process -InputObject $api
+        throw 'Backend API exited.'
+    }
     if ($BackendOnly) {
         Write-Host "Backend ready (PID $($api.Id)); Invoice Worker PID $($worker.Id)."
         while (!$api.HasExited -and !$worker.HasExited) { Start-Sleep -Seconds 1 }
