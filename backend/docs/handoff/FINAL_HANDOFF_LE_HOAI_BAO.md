@@ -1,5 +1,32 @@
 # Bàn giao cuối — Lê Hoài Bảo · Ledger & Tax
 
+## Tích hợp sau merge #97 và #102
+
+Main `9e05443` đã gồm #92, #101, #102 (`3cc565b`) và #97 (`9e05443`).
+CI sau merge xanh. Trên main, Backend build, 186 ca Ledger/Tax/Reports,
+16 ca Tax HTTP/Gateway và 475 ca AI đều đạt. PostgreSQL 16 sandbox và
+Gateway thật xác minh Q4 đã xác nhận trong sandbox, `official=false`,
+Daily Profit, Cashflow, OCR `LOW_QUALITY`, JWT 401 và cách ly hộ.
+Tích hợp AI ở phạm vi sandbox đã hoàn tất.
+
+- #108 `15a2f01` — REQUEST_CHANGES. Khi mở lại kỳ `DEMO_CONFIRMED`,
+  Mobile dựng lại kết quả lũy kế từ trường thuế kỳ và gán 0 cho chi phí
+  hợp lệ và số đã khai. Probe TV-17 tái hiện VAT YTD 8 triệu thay vì 16
+  triệu. Hiển thị trường có thật trong payload hoặc để trống khi thiếu.
+  CI proposal 1.114 đạt, 1 skip.
+- #109 `11f0ec9` — chờ sửa và review sau #108. Base hiện đúng nhánh
+  #108 tại `15a2f01`, ghép thử sạch. Normalizer CSV đổi CRLF sang LF
+  trước upload và làm đổi hash import. Tái nhập tệp cũ có thể tạo
+  dòng trùng. Normalizer cũng đổi dấu phân cách bên trong trường có
+  quote và đoán ngày mơ hồ. Giữ nguyên tệp hợp lệ; thêm regression
+  cho import lặp, quote và ngày. CI proposal 1.128 đạt, 1 skip.
+- Trinh xử lý #108 trước, rồi chuyển base #109 về main sau merge và
+  kiểm tra diff/CI. Quang Dũng phụ trách toàn bộ Firebase, Android
+  Firebase E2E, OTP/PIN và tài khoản test.
+- Ngọc Thái tích hợp nhánh BA, giữ OpenAPI và JSON thuế của main,
+  lấy CSV BA 19 vector. Tấn Tài chốt QA hợp nhất và runner migration.
+  Docker Compose và manifest phát hành còn chờ nhóm.
+
 ## Chốt tích hợp trên main `1fe11a0`
 
 #101 đã vào main tại `1fe11a0`. Hai PR sau đã được kiểm tra ở đúng HEAD:

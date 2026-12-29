@@ -1,5 +1,19 @@
 # Nghiệm thu kỹ thuật Ledger & Tax — Lê Hoài Bảo
 
+## Nghiệm thu tại main `9e05443`
+
+| Hạng mục | Trạng thái | Bằng chứng |
+|---|---|---|
+| Ledger, Tax, Reports, Gateway | PASS sandbox | PostgreSQL 16: 186 Node và 16 Jest. Tax Engine giữ 19/19 vector BA, khóa thuế chính thức. |
+| AI/UAT-14 | PASS sandbox sau merge | #97 đã merge, 475 ca AI đạt. Smoke với Gateway, AI thật và PostgreSQL 16 xác minh Tax/Reports/OCR, 401 và cách ly hộ. |
+| Cashflow M-61 | PASS review và merge | #102 vào main tại `3cc565b`. |
+| Thuế/chứng từ Mobile | REQUEST_CHANGES | #108 `15a2f01` sai dữ liệu lũy kế khi mở lại kỳ sandbox đã xác nhận. |
+| Cashflow theo kênh/CSV Mobile | PROJECT_INTEGRATION_PENDING | #109 `11f0ec9` chờ #108 và xử lý thay đổi byte CSV ảnh hưởng import idempotency. |
+| Android/Firebase và triển khai | PROJECT_INTEGRATION_PENDING | Quang Dũng phụ trách Firebase và thiết bị. Tấn Tài còn QA tích hợp và manifest, nhóm còn Compose và nghiệm thu cuối. |
+
+Chưa có lỗi Backend thuộc Lê Hoài Bảo cần sửa sau merge. Các kết quả
+sandbox giữ `DRAFT_UNVERIFIED`, `official=false` và phạm vi đồ án.
+
 ## Cập nhật Final Integration tại main `1fe11a0`
 
 - #101 đã vào main. #102 `90921b6` đã ghép main, đạt 31/31 Reports
