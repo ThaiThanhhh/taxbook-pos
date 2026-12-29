@@ -2,8 +2,9 @@
 
 ## Xác nhận BA ngày 28/12/2026
 
-Theo tin nhắn Ngọc Thái, BA đã xác nhận OpenAPI, cấu hình thuế
-`2026.3-draft`, kết quả 19/19 vector nguồn `40f3f69` và số thuế Q3/Q4.
+Ngọc Thái đã duyệt phần BA qua tin nhắn tại checkpoint `277b97b`, gồm
+OpenAPI, cấu hình thuế `2026.3-draft`, 19/19 vector nguồn `40f3f69` và
+số thuế Q3/Q4.
 Xác nhận áp dụng cho phạm vi đồ án `COURSE_EVALUATION_ONLY`. Tham số vẫn
 là `DRAFT_UNVERIFIED`, kết quả demo có `official=false` và luồng chính
 thức trả HTTP 409 `TAX_POLICY_UNAPPROVED`.
@@ -12,6 +13,14 @@ TV-11 đạt ở Tax Engine với hoạt động `PROPERTY_RENTAL` được xác
 Ledger chỉ có mã `RENTAL_AGENT` trả HTTP 422 và nằm ngoài phạm vi demo
 đã thống nhất. TV-11 vì vậy có bằng chứng cấp engine. Nghiệm thu Android
 E2E vẫn là hạng mục tích hợp riêng. Trạng thái review xem trên PR #92.
+
+Thứ tự merge đã chốt là #92 vào `main` trước, sau đó tích hợp
+`ngoc-thai/BA-lead` (`40f3f69`). Khi xử lý xung đột, giữ nguyên
+`api/openapi.yaml` và `tax/tax-params.v1.json` ở #92, gồm mã ngành
+`OTHER`, năm mã lỗi Tax và response 422 của route xác nhận sandbox.
+Lấy `docs/test-plan/tax-test-vectors.csv` từ BA `40f3f69` (blob Git
+`658ab632b414d962f827c78a19c2a32141f0e231`). Đây là đúng bản 19 vector
+đã nghiệm thu, trùng byte với fixture 2026.3 của Backend.
 
 ## Nghiệm thu Sales–Mobile 6A
 

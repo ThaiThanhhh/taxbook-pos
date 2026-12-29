@@ -841,7 +841,12 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/PeriodLocked'
+          description: Accounting period locked, expense already confirmed with a new request, or Idempotency-Key reused with different input.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /expenses/{expense_id}/tax-details:
     patch:
       tags: [Ledger]
@@ -1428,6 +1433,11 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: PARAMETER_MISMATCH, TAX_INPUT_UNAVAILABLE, SNAPSHOT_STALE, TAX_PERIOD_OVERLAP, TAX_EXPENSE_REVIEW_REQUIRED, PERIOD_LOCKED, TAX_POLICY_UNAPPROVED or an idempotency conflict
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '422':
+          description: Invalid confirmation input or method for the revenue bracket, or Ledger RENTAL_AGENT without an activity classification
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }

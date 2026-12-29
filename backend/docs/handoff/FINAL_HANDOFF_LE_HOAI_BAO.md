@@ -2,21 +2,25 @@
 
 ## Chốt BA 2026.3-draft ngày 28/12/2026
 
-Ngọc Thái xác nhận qua tin nhắn OpenAPI, cấu hình thuế, 19/19 vector từ
-`40f3f69` và số thuế Q3/Q4. Bản demo giữ `DRAFT_UNVERIFIED`,
+Ngọc Thái duyệt phần BA qua tin nhắn tại checkpoint `277b97b`, gồm
+OpenAPI, cấu hình thuế, 19/19 vector từ `40f3f69` và số thuế Q3/Q4. Bản demo giữ `DRAFT_UNVERIFIED`,
 `official=false` và `COURSE_EVALUATION_ONLY`. Kết quả chính thức vẫn
 bị chặn bằng HTTP 409 `TAX_POLICY_UNAPPROVED`. Ledger `RENTAL_AGENT`
 thiếu loại hoạt động trả 422 và nằm ngoài phạm vi demo. TV-11 đã kiểm
 ở engine với `PROPERTY_RENTAL`.
 
-Thứ tự nhóm thống nhất là merge #92 vào `main` trước, sau đó tích hợp
-`ngoc-thai/BA-lead`. Ghép thử với BA `40f3f69` báo xung đột tại
-`api/openapi.yaml`, `docs/test-plan/tax-test-vectors.csv` và
-`tax/tax-params.v1.json`. Khi giải quyết, lấy nguyên file JSON từ #92
-(blob Git `464856f579f78edf5a79dbca2580b746a121254a`) và xác minh
-lại blob trước khi commit. Đối chiếu OpenAPI và CSV với cả hai nhánh
-rồi chạy validation, 19 vector và regression Q3/Q4. Nhóm xác nhận
-review và CI trên HEAD cuối trước khi merge.
+Thứ tự merge đã chốt là #92 vào `main` trước, sau đó tích hợp
+`ngoc-thai/BA-lead` (`40f3f69`). Khi xử lý xung đột, giữ nguyên
+`api/openapi.yaml` và `tax/tax-params.v1.json` ở #92, gồm mã ngành
+`OTHER`, năm mã lỗi Tax và response 422 của route xác nhận sandbox.
+Lấy `docs/test-plan/tax-test-vectors.csv` từ BA `40f3f69` (blob Git
+`658ab632b414d962f827c78a19c2a32141f0e231`). Đây là đúng bản 19 vector
+đã nghiệm thu, trùng byte với fixture 2026.3 của Backend.
+Ghép thử trong worktree riêng đã giải quyết đủ ba xung đột theo quy tắc
+trên. JSON ở #92 giữ blob `464856f579f78edf5a79dbca2580b746a121254a`.
+Kiểm thử HTTP qua PostgreSQL xác nhận cả `/calculate` lẫn `/confirm`
+trả 422 `VALIDATION_FAILED` cho Ledger `RENTAL_AGENT` thiếu loại hoạt
+động. CI và review trên HEAD cuối là điều kiện merge.
 
 ## Tích hợp Sales–Mobile 6A
 

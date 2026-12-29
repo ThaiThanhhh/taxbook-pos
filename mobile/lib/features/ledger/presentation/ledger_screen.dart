@@ -309,6 +309,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.history_rounded),
+            iconSize: 28,
             tooltip: 'Làm mới dữ liệu sổ thu chi',
             onPressed: _refreshLedger,
           ),

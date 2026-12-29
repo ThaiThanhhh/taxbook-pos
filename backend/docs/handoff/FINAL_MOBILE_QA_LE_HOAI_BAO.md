@@ -1,5 +1,22 @@
 # FINAL MOBILE INTEGRATION & QA — LÊ HOÀI BẢO
 
+## Kiểm tra Android/Firebase tại Backend `e05c2a5`
+
+Checkpoint Firebase/Sales của Quang Dũng `bfa6f66` và #58 `a7b0e16`
+đã có trong #92. Flutter 3.50.4 thấy `emulator-5560` chạy Android 14
+(API 34). Lượt Android E2E trên bản tích hợp vẫn **BLOCKED** do máy kiểm
+thử thiếu bốn Firebase client options, quyền ADC cùng project test
+và số/OTP test đã đăng ký. `AUTH_PIN_PEPPER` lấy từ cấu hình sandbox
+cục bộ. Verifier hiện hành từ chối Auth Emulator và Flutter chưa nối
+SDK vào Auth Emulator. Quang Dũng là đầu mối Firebase test.
+
+Kiểm tra riêng trên PostgreSQL 17 cô lập: Auth HTTP 14/14 và đăng ký
+HTTP 13/13 với verifier fixture, Sales/FR-08/Full Refund 5/5 và Tax
+sandbox Q3/Q4 2/2. Verifier unit + Gateway 20/20. Flutter interceptor,
+khôi phục phiên và Sales Sync 19/19 trên test runner. Kết quả thiết bị
+6A.5.5 trước đây của Dũng giữ làm bằng chứng theo đúng checkpoint.
+Xem [cấu hình sandbox và replay](MOBILE_REAL_AUTH_INTEGRATION.md).
+
 ## QA Sales–Mobile 6A
 
 Flutter analyze đạt theo cờ CI. Bộ non-golden trên bản ghép #92 + 6A +

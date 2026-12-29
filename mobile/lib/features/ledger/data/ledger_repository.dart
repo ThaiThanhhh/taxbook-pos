@@ -130,10 +130,98 @@ class LedgerRepository {
     }
   }
 
+  Future<String> createManualExpense({
+    required DateTime date,
+    required int amountVnd,
+    required String category,
+    String? vendor,
+    String? paymentMethod,
+    String? idempotencyKey,
+  }) async {
+    if (amountVnd <= 0) {
+      throw const LedgerException(
+        'Số tiền chi phí phải lớn hơn 0.',
+        kind: LedgerErrorKind.validationFailed,
+      );
+    }
+    if (amountVnd > maxSafeMoneyVnd) {
+      throw const LedgerException(
+        'Số tiền chi phí vượt giới hạn cho phép.',
+        kind: LedgerErrorKind.validationFailed,
+      );
+    }
+    final trimmedCategory = category.trim();
+    if (trimmedCategory.isEmpty) {
+      throw const LedgerException(
+        'Danh mục chi phí là bắt buộc.',
+        kind: LedgerErrorKind.validationFailed,
+      );
+    }
+
+    final payload = <String, dynamic>{
+      'date': _apiDate.format(date),
+      'amount_vnd': amountVnd,
+      'category': trimmedCategory,
+      'source': 'MANUAL',
+    };
+    final trimmedVendor = vendor?.trim();
+    if (trimmedVendor != null && trimmedVendor.isNotEmpty) {
+      payload['vendor'] = trimmedVendor;
+    }
+    final trimmedPaymentMethod = paymentMethod?.trim();
+    if (trimmedPaymentMethod != null && trimmedPaymentMethod.isNotEmpty) {
+      if (!_supportedPaymentMethods.contains(trimmedPaymentMethod)) {
+        throw const LedgerException(
+          'Phương thức thanh toán không hợp lệ (chỉ hỗ trợ CASH hoặc BANK_TRANSFER).',
+          kind: LedgerErrorKind.validationFailed,
+        );
+      }
+      payload['payment_method'] = trimmedPaymentMethod;
+    }
+
+    final key = _resolveIdempotencyKey(idempotencyKey);
+    try {
+      final response = await _api
+          .post<Map<String, dynamic>>(
+            '/expenses',
+            data: payload,
+            options: Options(headers: {'Idempotency-Key': key}),
+          )
+          .timeout(_requestTimeout);
+      final expenseId = response.data?['id'];
+      if (expenseId is! String || expenseId.isEmpty) {
+        throw const LedgerException(
+          'Phản hồi tạo chi phí thiếu mã chi phí.',
+          kind: LedgerErrorKind.other,
+        );
+      }
+      return expenseId;
+    } on TimeoutException {
+      throw const LedgerException(
+        'Cần kết nối mạng để ghi sổ chi phí.',
+        kind: LedgerErrorKind.offline,
+      );
+    } on DioException catch (e) {
+      throw _toLedgerException(e);
+    }
+  }
+
   Future<String> createOcrExpense(
     LedgerEntry entry, {
     String? idempotencyKey,
   }) async {
+    if (entry.amountVnd <= 0) {
+      throw const LedgerException(
+        'Số tiền chi phí phải lớn hơn 0.',
+        kind: LedgerErrorKind.validationFailed,
+      );
+    }
+    if (entry.amountVnd > maxSafeMoneyVnd) {
+      throw const LedgerException(
+        'Số tiền chi phí vượt giới hạn cho phép.',
+        kind: LedgerErrorKind.validationFailed,
+      );
+    }
     final category = entry.category;
     if (category == null || category.isEmpty) {
       throw const LedgerException(

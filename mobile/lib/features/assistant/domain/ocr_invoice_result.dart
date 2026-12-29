@@ -22,9 +22,13 @@ class OcrInvoiceResult {
     if (draft is Map<String, dynamic>) {
       final status = json['status'] as String? ?? 'DRAFT';
       final rawDate = draft['date'] as String?;
+      final rawTaxCode = draft['supplier_tax_code'] as String?;
+      final rawVendor = draft['vendor'] as String?;
       return OcrInvoiceResult(
         filename: filename,
-        taxCode: draft['vendor'] as String?,
+        taxCode: (rawTaxCode != null && rawTaxCode.trim().isNotEmpty)
+            ? rawTaxCode.trim()
+            : rawVendor,
         invoiceDate: _normalizeDateToDisplay(rawDate),
         totalAmount: (draft['amount_vnd'] as num?)?.toDouble(),
         suggestedCategory: draft['category'] as String?,
@@ -64,6 +68,33 @@ class OcrInvoiceResult {
     return trimmed;
   }
 
+  /// Giới hạn số nguyên VND an toàn khớp Backend (`Number.MAX_SAFE_INTEGER`, 2^53 - 1).
+  static const int maxSafeMoneyVnd = 9007199254740991;
+  static const double _maxSafeMoneyVndDouble = 9007199254740991.0;
+
+  /// Kiểm tra số tiền VND phải là số nguyên dương hữu hạn trong `1..maxSafeMoneyVnd`
+  /// trước khi chuyển đổi sang `int`.
+  static int parseSafePositiveVnd(num value) {
+    if (value is int) {
+      if (value <= 0 || value > maxSafeMoneyVnd) {
+        throw const FormatException(
+          'Tổng tiền phải là số nguyên VND từ 1 đến $maxSafeMoneyVnd.',
+        );
+      }
+      return value;
+    }
+    final asDouble = value.toDouble();
+    if (!asDouble.isFinite ||
+        asDouble <= 0 ||
+        asDouble > _maxSafeMoneyVndDouble ||
+        asDouble != asDouble.truncateToDouble()) {
+      throw const FormatException(
+        'Tổng tiền phải là số nguyên VND hữu hạn từ 1 đến $maxSafeMoneyVnd.',
+      );
+    }
+    return asDouble.toInt();
+  }
+
   final String filename;
   final String? taxCode;
   final String? invoiceDate;
@@ -77,6 +108,7 @@ class OcrInvoiceResult {
     if (amount == null) {
       throw StateError('Không thể tạo bút toán khi chưa có tổng tiền hóa đơn.');
     }
+    final amountVnd = parseSafePositiveVnd(amount);
 
     final noteParts = [taxCode, customNote]
         .whereType<String>()
@@ -89,7 +121,7 @@ class OcrInvoiceResult {
       book: 'EXPENSE',
       entryDate: _toEntryDate(),
       type: 'EXPENSE',
-      amountVnd: amount.toInt(),
+      amountVnd: amountVnd,
       refType: 'EXPENSE',
       category: category,
       note: noteParts.isEmpty ? null : noteParts.join(' • '),
