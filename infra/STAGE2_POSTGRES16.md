@@ -7,7 +7,7 @@ port 3000 cũng publish trên loopback của **postgres** vì Backend và invoic
 worker dùng `network_mode: service:postgres`. AI/OCR chạy container riêng trên
 Compose network; không có cổng host, Backend gọi `http://ai:8000`.
 
-1. Copy `.env.stage2.example` thành `.env.stage2` (Git bỏ qua tệp này). Thay
+1. Copy `infra/stage2.env.example` thành `.env.stage2` (Git bỏ qua tệp này). Thay
    password trong cả `POSTGRES_PASSWORD` và `STAGE2_DATABASE_URL` bằng cùng
    một giá trị mạnh, thay `JWT_SECRET`. DSN phải là
    `127.0.0.1:5432/taxbook_sales_test` **bên trong container**.
