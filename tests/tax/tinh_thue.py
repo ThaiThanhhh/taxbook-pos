@@ -1,7 +1,8 @@
 # Hàm tính thuế độc lập, dùng để đối chiếu với backend (oracle).
 # Dùng số nguyên VND, không dùng số thực để khỏi lệch đồng.
-# Tỷ lệ theo chuẩn nội bộ của nhóm do BA (Thái) chốt ngày 28/12/2026.
-# Đây là chuẩn TẠM, còn chờ bảng đối chiếu của giảng viên, chưa phải số chính thức.
+# Tỷ lệ theo bộ dữ liệu giả định của nhóm do BA (Thái) chốt; giảng viên đã đồng ý
+# dùng bộ TV-01 đến TV-19 này để đánh giá (Gate 3).
+from fractions import Fraction
 
 NGUONG_1_TY = 1_000_000_000
 NGUONG_3_TY = 3_000_000_000
@@ -54,3 +55,52 @@ def tinh_thue(nhom, doanh_thu, chi_phi):
     tncn_loi_nhuan = loi_nhuan * thue_suat_loi_nhuan(doanh_thu) // 100
 
     return {"gtgt": gtgt, "tncn_cach1": tncn_cach1, "tncn_loi_nhuan": tncn_loi_nhuan}
+
+
+# ---------------------------------------------------------------------------
+# Nhiều ngành, bù lãi lỗ, tính theo quý (TV-14 đến TV-19, bộ tham số 2026.3-draft)
+# dt = {tên ngành: doanh thu}. Làm tròn xuống một lần cho mỗi sắc thuế và mỗi ngành.
+# ---------------------------------------------------------------------------
+
+def gtgt_nhieu_nganh(dt):
+    """GTGT tính trên toàn bộ doanh thu đã nêu, từng ngành một rồi cộng lại."""
+    return sum(nhan_ty_le(v, TY_LE[n]["gtgt"]) for n, v in dt.items())
+
+
+def tncn_ty_le_nhieu_nganh(dt):
+    """TNCN cách tỷ lệ: trừ 1 tỷ vào ngành có tỷ lệ TNCN cao nhất trước (ADR-019)."""
+    if sum(dt.values()) <= NGUONG_1_TY:
+        return 0
+    con_lai = NGUONG_1_TY
+    tong = 0
+    thu_tu = sorted(dt, key=lambda n: Fraction(*TY_LE[n]["tncn"]), reverse=True)
+    for n in thu_tu:
+        tru = min(con_lai, dt[n])
+        con_lai -= tru
+        tong += nhan_ty_le(dt[n] - tru, TY_LE[n]["tncn"])
+    return tong
+
+
+def tncn_thu_nhap_nhieu_nganh(dt, chi_phi):
+    """TNCN cách thu nhập tính trên cả hộ: ngành lãi bù ngành lỗ, tổng âm thì bằng 0 (ADR-022)."""
+    tong_dt = sum(dt.values())
+    if tong_dt <= NGUONG_1_TY:
+        return 0
+    loi_nhuan = sum(v - chi_phi.get(n, 0) for n, v in dt.items())
+    if loi_nhuan <= 0:
+        return 0
+    return loi_nhuan * thue_suat_loi_nhuan(tong_dt) // 100
+
+
+def tinh_quy(luy_ke, doanh_thu_quy, da_khai_tncn=0):
+    """Quý vượt ngưỡng giữa năm (TV-16, TV-17, ADR-020 bản 28/12).
+
+    GTGT chỉ tính trên doanh thu của quý; không tính bù các quý trước.
+    TNCN tỷ lệ = lũy kế (trừ 1 tỷ theo ADR-019) trừ phần đã khai các quý trước.
+    """
+    if sum(luy_ke.values()) <= NGUONG_1_TY:
+        return {"gtgt": 0, "tncn": 0}
+    return {
+        "gtgt": gtgt_nhieu_nganh(doanh_thu_quy),
+        "tncn": tncn_ty_le_nhieu_nganh(luy_ke) - da_khai_tncn,
+    }
