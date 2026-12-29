@@ -11,6 +11,13 @@ Compose network; không có cổng host, Backend gọi `http://ai:8000`.
    password trong cả `POSTGRES_PASSWORD` và `STAGE2_DATABASE_URL` bằng cùng
    một giá trị mạnh, thay `JWT_SECRET`. DSN phải là
    `127.0.0.1:5432/taxbook_sales_test` **bên trong container**.
+   Trỏ `FIREBASE_ADMIN_JSON_HOST_PATH` và `AUTH_PIN_PEPPER_HOST_PATH` tới hai
+   tệp sandbox Dev ở ngoài repository. Backend bind mount cả hai ở chế độ
+   read-only; `GOOGLE_APPLICATION_CREDENTIALS` trỏ vào JSON trong container,
+   `FIREBASE_PROJECT_ID=taxbook-pos-dev`. Lệnh khởi động local đọc PIN Pepper
+   từ file vào biến môi trường mà không ghi giá trị vào log hoặc image.
+   Tệp `mobile/config/env/firebase.local.json` dành cho Flutter/Trinh chỉ chứa
+   bốn client defines, được Git ignore; không commit tệp này.
 2. Kiểm tra cổng 3000/55435 còn trống và không có project `taxbook-stage2`
    trước khi khởi động. Không chạy `docker compose down -v` trên project cũ.
 3. `docker compose --env-file .env.stage2 -f compose.stage2.yml config --quiet`

@@ -46,9 +46,26 @@ services:
       PORT: 3000
       TAX_CONFIG_DIR: /app/config/tax
       AI_SERVICE_URL: http://ai:8000
+      FIREBASE_PROJECT_ID: taxbook-pos-dev
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/firebase-admin.json
+      AUTH_PIN_PEPPER_FILE: /run/secrets/auth-pin-pepper
       JWT_SECRET: ${JWT_SECRET:?set in external .env.stage2}
       JWT_ISSUER: taxbook-pos
       JWT_AUDIENCE: taxbook-pos-api
+    volumes:
+      - type: bind
+        source: ${FIREBASE_ADMIN_JSON_HOST_PATH:?external Firebase Admin JSON required}
+        target: /run/secrets/firebase-admin.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${AUTH_PIN_PEPPER_HOST_PATH:?external PIN pepper file required}
+        target: /run/secrets/auth-pin-pepper
+        read_only: true
+        bind:
+          create_host_path: false
+    command: ['node', 'scripts/start-backend-local.cjs']
     restart: unless-stopped
 
   invoice-worker:
