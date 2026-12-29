@@ -111,7 +111,7 @@ Tên trường theo `api/openapi.yaml`. Trường bắt buộc bị thiếu ho�
 | `GET /reports/daily-profit?date` | `revenue_vnd`, `expense_vnd`. Gọi từng ngày rồi cộng lại, tối đa 92 ngày một câu hỏi |
 | `GET /reports/top-products?from&to&limit` | `items[].name`, `qty`, `revenue_vnd` |
 | `GET /reports/cashflow?from&to` | `items[].inflow_vnd`, `outflow_vnd`; có thì dùng: `cash_inflow_vnd`, `cash_outflow_vnd`, `bank_inflow_vnd`, `bank_outflow_vnd` |
-| `GET /tax/periods?cursor` | `id`, `label`, `start_date`, `end_date`, `status`; có thì dùng: `vat_vnd`, `pit_vnd`, `ytd_revenue_vnd`, `pit_method` (hoặc `method`), `param_set_id`, `param_status`, `official` |
+| `GET /tax/periods?cursor` | `id`, `label`, `start_date`, `end_date`, `status`; có thì dùng: `vat_vnd`, `pit_vnd`, `ytd_revenue_vnd`, `pit_method` (hoặc `method`), `param_set_id`, `param_status`, `official`, `confirmation_status` (`DEMO_CONFIRMED`: đã xác nhận trong sandbox) |
 | `GET /tax/params?as_of` | `id`, `version`, `status`, `official`, `annual_threshold_vnd`, `sectors[].code/vat_rate/pit_rate`. Không có các trường này thì đọc dạng v2 (`annual_exemption_threshold_vnd`, `industry_groups`) hoặc v1 (`threshold_vnd`, `rates`). Trường có mặt mà `null` là chưa có số, không lấy tên cũ thay thế |
 | `GET /reminders` | `id`, `title`, `due_date`, `kind` (TAX_FILING, TAX_PAYMENT…); có thì dùng: `status`, `filing_period`, `period_label`, `official` |
 | `GET /tax/demo/reminders` | Chỉ dùng khi `/reminders` trả 404: `id`, `filing_period`, `period_label`, `due_on`, `status`, `official` |

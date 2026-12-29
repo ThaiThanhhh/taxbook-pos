@@ -235,6 +235,7 @@ def _map_periods(items: list[dict]) -> list[dict]:
              "start_date": _day(p, "start_date"),
              "end_date": _day(p, "end_date"),
              "status": _text(p, "status"),
+             "confirmation_status": _text(p, "confirmation_status", required=False),
              "vat_vnd": _money(p, "vat_vnd", required=False),
              "pit_vnd": _money(p, "pit_vnd", required=False),
              "ytd_revenue_vnd": _money(p, "ytd_revenue_vnd", required=False),

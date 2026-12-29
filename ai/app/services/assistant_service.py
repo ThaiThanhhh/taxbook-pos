@@ -548,7 +548,9 @@ class LedgerAssistantService:
         if params.get("id") and period.get("param_set_id") and params["id"] != period["param_set_id"]:
             # Kỳ gắn bộ tham số khác: không lấy ngưỡng của bộ hiện tại để giải thích, và chưa chắc bộ kia đã duyệt
             params, note = {}, note or DRAFT_NOTE
-        status_vi = {"DRAFT": "đang mở", "CONFIRMED": "đã chốt"}.get(period.get("status", ""), period.get("status", ""))
+        # Kỳ đã xác nhận trong sandbox vẫn có status DRAFT vì chưa chốt chính thức, nhưng số không còn thay đổi
+        demo_confirmed = period.get("status") == "DRAFT" and period.get("confirmation_status") == "DEMO_CONFIRMED"
+        status_vi = "đã xác nhận trong sandbox" if demo_confirmed else {"DRAFT": "đang mở", "CONFIRMED": "đã chốt"}.get(period.get("status", ""), period.get("status", ""))
         label = period.get("label") or f"{period.get('start_date')} – {period.get('end_date')}"
         vat, pit = int(period["vat_vnd"]), int(period["pit_vnd"])
         ytd = period.get("ytd_revenue_vnd")
@@ -567,7 +569,7 @@ class LedgerAssistantService:
             answer = f"Thuế tính theo kỳ, không theo từng ngày. {answer}"
         elif not scope.explicit and not previous and period["end_date"] < today.isoformat():
             answer = f"Chưa có kỳ thuế cho hôm nay, đây là kỳ gần nhất đã kết thúc. {answer}"
-        if period.get("status") == "DRAFT":
+        if period.get("status") == "DRAFT" and not demo_confirmed:
             answer += " Số này còn thay đổi cho tới khi chốt kỳ."
         answer += note
 
