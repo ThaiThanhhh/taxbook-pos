@@ -452,31 +452,34 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
                   style: AppTypography.titleSmall,
                 ),
                 const SizedBox(height: 12),
-                _SummaryLine(
-                  label: 'Doanh thu lũy kế năm',
-                  amount:
-                      calc?.revenueYtdVnd ??
-                      period.ytdRevenueVnd ??
-                      period.revenueVnd ??
-                      0,
-                ),
-                if (calc != null && calc.eligibleExpenseYtdVnd > 0)
+                if ((calc?.revenueYtdVnd ?? period.ytdRevenueVnd) != null)
+                  _SummaryLine(
+                    label: 'Doanh thu lũy kế năm',
+                    amount: calc?.revenueYtdVnd ?? period.ytdRevenueVnd,
+                  )
+                else if (period.revenueVnd != null)
+                  _SummaryLine(
+                    label: 'Doanh thu kỳ này',
+                    amount: period.revenueVnd,
+                  ),
+                if (calc?.eligibleExpenseYtdVnd != null &&
+                    calc!.eligibleExpenseYtdVnd! > 0)
                   _SummaryLine(
                     label: 'Chi phí hợp lệ lũy kế',
                     amount: calc.eligibleExpenseYtdVnd,
                   ),
                 _SummaryLine(
                   label: 'GTGT phải nộp kỳ này',
-                  amount: calc?.vatDueVnd ?? period.vatVnd ?? 0,
+                  amount: calc?.vatDueVnd ?? period.vatVnd,
                 ),
                 _SummaryLine(
                   label: 'TNCN phải nộp kỳ này',
-                  amount: calc?.pitDueVnd ?? period.pitVnd ?? 0,
+                  amount: calc?.pitDueVnd ?? period.pitVnd,
                 ),
                 const Divider(height: 20),
                 _SummaryLine(
                   label: 'Tổng thuế phải nộp',
-                  amount: calc?.totalDueVnd ?? period.totalTaxVnd,
+                  amount: calc?.totalDueVnd ?? period.totalTaxVndOrNull,
                 ),
                 if (review != null && review.hasIssues) ...[
                   const SizedBox(height: 8),
@@ -598,7 +601,7 @@ class _SummaryLine extends StatelessWidget {
   const _SummaryLine({required this.label, required this.amount});
 
   final String label;
-  final int amount;
+  final int? amount;
 
   @override
   Widget build(BuildContext context) {
@@ -608,7 +611,10 @@ class _SummaryLine extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: Text(label, style: AppTypography.bodyMedium)),
-          Text(MoneyFormat.format(amount), style: AppTypography.money),
+          Text(
+            amount == null ? '—' : MoneyFormat.format(amount!),
+            style: AppTypography.money,
+          ),
         ],
       ),
     );
