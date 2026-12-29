@@ -431,7 +431,6 @@ def test_parse_invoice_confidence_score():
     """
     result = OCRService.parse_invoice_data(mock_text)
     assert result["confidence_score"] == 1.0
-    
 MAU_HOA_DON = [
     ("hoa_don_gtgt_8", "CÔNG TY TNHH A\nCộng tiền hàng: 6.000.000\nTiền thuế GTGT: 480.000\n"
                        "Tổng cộng tiền thanh toán: 6.480.000 VNĐ", 6480000),

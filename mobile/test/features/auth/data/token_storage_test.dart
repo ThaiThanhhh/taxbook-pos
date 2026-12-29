@@ -59,6 +59,25 @@ void main() {
     expect(await native.read(key: 'bank-settings'), 'keep');
   });
 
+  test(
+    'real Auth discards a saved fake session and only its credentials',
+    () async {
+      const native = FlutterSecureStorage();
+      const demoStore = AuthTokenStorage(storage: native, allowFakeAuth: true);
+      const realStore = AuthTokenStorage(storage: native);
+      await native.write(key: 'bank-settings', value: 'keep');
+      final fake = session().copyWith(
+        accessToken: 'fake-access-test',
+        refreshToken: 'fake-refresh-test',
+      );
+      await demoStore.save(fake);
+      expect(await demoStore.readAccessToken(), fake.accessToken);
+      expect(await realStore.readBearer(), isNull);
+      expect(await demoStore.read(), isNull);
+      expect(await native.read(key: 'bank-settings'), 'keep');
+    },
+  );
+
   test('thiếu một mảnh của phiên → coi như chưa đăng nhập', () async {
     const native = FlutterSecureStorage();
     const storage = AuthTokenStorage(storage: native);

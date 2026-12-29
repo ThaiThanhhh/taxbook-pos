@@ -90,8 +90,19 @@ GoRouter appRouter(Ref ref) {
     overridePlatformDefaultLocation: true,
     debugLogDiagnostics: false,
     refreshListenable: refresh,
-    redirect: (_, state) =>
-        authRedirect(ref.read(authControllerProvider), state.uri.path),
+    redirect: (_, state) {
+      final auth = ref.read(authControllerProvider);
+      final path = state.uri.path;
+      final redirect = authRedirect(auth, path);
+      if (redirect != null) return redirect;
+      if (AppRoutes.isOnboarding(path) &&
+          path != AppRoutes.onboarding &&
+          auth.value?.user?.isOwner == false &&
+          !ref.read(fakeAuthActiveProvider)) {
+        return AppRoutes.onboarding;
+      }
+      return null;
+    },
     routes: [
       GoRoute(path: '/', redirect: (_, _) => AppRoutes.splash),
       GoRoute(path: AppRoutes.splash, builder: (_, _) => const SplashPage()),
@@ -362,6 +373,11 @@ GoRouter appRouter(Ref ref) {
           path: AppRoutes.designGallery,
           builder: (_, _) => const DesignGalleryScreen(),
         ),
+      // /pos mở toàn màn từ Trang chủ; không còn nằm trong thanh tab.
+      GoRoute(
+        path: AppRoutes.sales,
+        builder: (_, _) => const SalesScreen(),
+      ),
     ],
     errorBuilder: (_, state) => Scaffold(
       body: Center(child: Text('Không tìm thấy trang: ${state.uri}')),

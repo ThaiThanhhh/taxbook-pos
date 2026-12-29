@@ -73,21 +73,22 @@ test('rehearsal rejects missing/test-unsafe URLs and refuses the public schema b
 
 test('PostgreSQL rehearsal: fresh, tracking, replay, checksum, atomic failure, dry rollback, concurrent runners and legacy upgrade', async () => {
   const plan = await migrationPlan();
+  const upgrade = plan.slice(2);
   const fresh = await sandbox();
   try {
-    assert.equal((await migrate(fresh.pool, plan, true)).applied.length, 4);
+    assert.equal((await migrate(fresh.pool, plan, true)).applied.length, plan.length);
     assert.equal((await fresh.pool.query("SELECT to_regclass('ledger_entry') AS table_name")).rows[0].table_name, null);
     const failure = { id: 'rehearsal-5-failure', sql: 'CREATE TABLE rollback_probe(id int); SELECT * FROM missing_rehearsal_table;' };
     await assert.rejects(migrate(fresh.pool, [...plan, failure]), /missing_rehearsal_table/);
     assert.equal((await fresh.pool.query("SELECT count(*) FROM pg_tables WHERE schemaname=current_schema()")).rows[0].count, '0');
     const results = await Promise.all([migrate(fresh.pool, plan), migrate(fresh.pool, plan)]);
-    assert.deepEqual(results.map(r => r.applied.length).sort(), [0, 4]);
-    assert.equal((await migrate(fresh.pool, plan)).skipped, 4);
-    assert.equal((await migrate(fresh.pool, plan.map(m => ({ ...m, sql: m.sql.replace(/\n/g, '\r\n') })))).skipped, 4);
+    assert.deepEqual(results.map(r => r.applied.length).sort((a, b) => a - b), [0, plan.length]);
+    assert.equal((await migrate(fresh.pool, plan)).skipped, plan.length);
+    assert.equal((await migrate(fresh.pool, plan.map(m => ({ ...m, sql: m.sql.replace(/\n/g, '\r\n') })))).skipped, plan.length);
     await assert.rejects(migrate(fresh.pool, [{ ...plan[0], sql: `${plan[0].sql}\n-- changed` }, ...plan.slice(1)]), /checksum mismatch/);
     await assert.rejects(migrate(fresh.pool, plan.slice(1)), /not a prefix/);
     await assert.rejects(migrate(fresh.pool, [...plan, failure]), /missing_rehearsal_table/);
-    assert.equal((await fresh.pool.query('SELECT count(*) FROM rehearsal_migration')).rows[0].count, '4');
+    assert.equal((await fresh.pool.query('SELECT count(*) FROM rehearsal_migration')).rows[0].count, String(plan.length));
     assert.equal((await fresh.pool.query("SELECT to_regclass('rollback_probe') AS name")).rows[0].name, null);
   } finally { await fresh.close(); }
 
@@ -100,20 +101,24 @@ test('PostgreSQL rehearsal: fresh, tracking, replay, checksum, atomic failure, d
       VALUES ($1,'legacy','REVENUE','2026-10-30','REVENUE',123000,'SALE','old-sale','preserve')`, [id]);
     const period = randomUUID();
     await legacy.pool.query("INSERT INTO tax_period(id,household_id,label,start_date,end_date) VALUES ($1,'legacy','old','2026-10-01','2026-10-31')", [period]);
+    await legacy.pool.query(`INSERT INTO expense(id,household_id,date,amount_vnd,category,source)
+      VALUES ($1,'legacy','2026-10-30',15000,'supplies','MANUAL')`, [randomUUID()]);
     const before = (await legacy.pool.query('SELECT * FROM ledger_entry')).rows;
-    assert.equal((await migrate(legacy.pool, plan.slice(2), true)).applied.length, 2);
+    assert.equal((await migrate(legacy.pool, upgrade, true)).applied.length, upgrade.length);
     assert.equal((await legacy.pool.query("SELECT to_regclass('tax_draft_snapshot') AS name")).rows[0].name, null);
     assert.deepEqual((await legacy.pool.query('SELECT * FROM ledger_entry')).rows, before);
-    await assert.rejects(migrate(legacy.pool, [...plan.slice(2), { id: 'rehearsal-5-upgrade-failure', sql: 'SELECT * FROM missing_upgrade_table' }]), /missing_upgrade_table/);
+    await assert.rejects(migrate(legacy.pool, [...upgrade, { id: 'rehearsal-upgrade-failure', sql: 'SELECT * FROM missing_upgrade_table' }]), /missing_upgrade_table/);
     assert.equal((await legacy.pool.query("SELECT to_regclass('tax_draft_snapshot') AS name")).rows[0].name, null);
     assert.equal((await legacy.pool.query("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='ledger_household_lock' AND column_name='ledger_revision'")).rows[0].count, '0');
     assert.deepEqual((await legacy.pool.query('SELECT * FROM ledger_entry')).rows, before);
-    await migrate(legacy.pool, plan.slice(2));
+    await migrate(legacy.pool, upgrade);
     assert.deepEqual((await legacy.pool.query('SELECT * FROM ledger_entry')).rows, before);
     assert.equal((await legacy.pool.query('SELECT count(*) FROM tax_period')).rows[0].count, '1');
+    assert.deepEqual((await legacy.pool.query('SELECT amount_vnd::text, tax_details FROM expense')).rows,
+      [{ amount_vnd: '15000', tax_details: null }]);
     await legacy.pool.query("UPDATE ledger_entry SET note='after upgrade' WHERE id=$1", [id]);
     assert.equal((await legacy.pool.query("SELECT ledger_revision::text AS revision FROM ledger_household_lock WHERE household_id='legacy'")).rows[0].revision, '1');
-    assert.equal((await migrate(legacy.pool, plan.slice(2))).skipped, 2);
+    assert.equal((await migrate(legacy.pool, upgrade)).skipped, upgrade.length);
     const previous = process.env.DATABASE_URL;
     process.env.DATABASE_URL = legacy.connectionString;
     const database = new Database();

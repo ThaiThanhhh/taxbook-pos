@@ -3,13 +3,18 @@ import 'dart:math' as math;
 
 import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
+import 'package:dt13_pos/features/auth/data/firebase_registration_failure.dart';
 import 'package:dt13_pos/features/auth/data/local_pin_store.dart';
+import 'package:dt13_pos/features/auth/data/login_coordinator.dart';
+import 'package:dt13_pos/features/auth/data/registration_coordinator.dart';
 import 'package:dt13_pos/features/auth/domain/entities/otp_guard.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/auth_repository.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/otp_guard_store.dart';
 import 'package:dt13_pos/features/auth/presentation/login_flow.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/firebase_login_providers.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/firebase_registration_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Trạng thái M-10b / M-10c. `code` bị xóa sau khi kiểm tra xong; riêng khi
@@ -100,6 +105,23 @@ class OtpController extends Notifier<OtpState> {
   Timer? _debounce;
   Timer? _flashTimer;
   bool _busy = false;
+  bool _cancelled = false;
+  LoginChallenge? _ownedLogin;
+  bool get _current =>
+      ref.mounted &&
+      !_cancelled &&
+      identical(ref.read(loginChallengeProvider), state.challenge);
+
+  void cancelLogin() {
+    if (_cancelled || state.challenge.loginAttempt == null) return;
+    if (_current) {
+      ref.read(loginCoordinatorProvider)?.discard();
+      ref.read(loginDraftProvider.notifier).set(null);
+      ref.read(loginChallengeProvider.notifier).set(null);
+    }
+    _cancelled = true;
+    _debounce?.cancel();
+  }
 
   Future<void> _loading = Future<void>.value();
 
@@ -111,8 +133,30 @@ class OtpController extends Notifier<OtpState> {
     });
     // Route /login/otp chỉ mở khi đã có lần xin mã (xem app_router).
     final challenge = ref.read(loginChallengeProvider)!;
+    if (challenge.loginAttempt != null) {
+      _ownedLogin = challenge;
+      final coordinator = ref.read(loginCoordinatorProvider);
+      final challenges = ref.read(loginChallengeProvider.notifier);
+      ref.onCancel(() {
+        if (_cancelled) return;
+        _cancelled = true;
+        final previous = _ownedLogin!;
+        if (coordinator != null &&
+            coordinator.isActive(previous.loginAttempt!)) {
+          coordinator.discard();
+        }
+        scheduleMicrotask(() => challenges.clearLoginIfCurrent(previous));
+      });
+    }
     _loading = _loadGuard(challenge.phone);
+    if (challenge.isFirebaseAutomatic) _scheduleAutomaticVerification();
     return OtpState(challenge: challenge, status: LoginCodeSent(challenge));
+  }
+
+  void _scheduleAutomaticVerification() {
+    scheduleMicrotask(() {
+      if (ref.mounted) unawaited(submit());
+    });
   }
 
   DateTime get _now => ref.read(clockProvider).nowUtc();
@@ -122,6 +166,7 @@ class OtpController extends Notifier<OtpState> {
   bool get _lockedByGuard => state.isLocked(_now);
 
   bool get _inputBlocked =>
+      _cancelled ||
       _working ||
       state.flashing ||
       _lockedByGuard ||
@@ -193,7 +238,10 @@ class OtpController extends Notifier<OtpState> {
   /// Đang khóa thì không bao giờ gọi API.
   Future<void> submit() async {
     _debounce?.cancel();
-    if (state.code.length != 6 || _inputBlocked) return;
+    if ((state.code.length != 6 && !state.challenge.isFirebaseAutomatic) ||
+        _inputBlocked) {
+      return;
+    }
     if (!ref.read(loginOnlineProvider)) return;
 
     _busy = true;
@@ -205,6 +253,17 @@ class OtpController extends Notifier<OtpState> {
       state = state.copyWith(status: const LoginVerifying());
 
       final draft = state.challenge.draft;
+      final login = state.challenge.loginAttempt;
+      if (login != null) {
+        if (_current) await _verifyLogin(login, code);
+        return;
+      }
+      final firebaseAttempt = state.challenge.firebaseAttempt;
+      if (firebaseAttempt != null) {
+        await _verifyFirebase(firebaseAttempt, draft, code);
+        return;
+      }
+
       // Luôn persist: false ở đây; chỉ lưu phiên SAU KHI biết isNewUser và
       // tài khoản thật sự tồn tại (tránh lưu session giả khi số lạ nhập từ
       // màn đăng nhập rồi tắt app giữa chừng → mở lại bị kẹt ở onboarding).
@@ -297,6 +356,107 @@ class OtpController extends Notifier<OtpState> {
     }
   }
 
+  void _restartLogin() {
+    if (!_current) return;
+    cancelLogin();
+    state = state.copyWith(
+      code: '',
+      resending: false,
+      status: const LoginFailure(SessionExpired()),
+    );
+  }
+
+  Future<void> _verifyLogin(LoginAttempt attempt, String code) async {
+    final coordinator = ref.read(loginCoordinatorProvider);
+    final draft = ref.read(loginDraftProvider);
+    if (coordinator == null || draft == null || draft.phone != attempt.phone) {
+      _restartLogin();
+      return;
+    }
+    try {
+      final session = await coordinator.verify(
+        attempt: attempt,
+        smsCode: state.challenge.isFirebaseAutomatic ? null : code,
+      );
+      if (!_current) return;
+      await _store.save(attempt.phone, OtpGuard.empty);
+      if (!_current) return;
+      await ref
+          .read(localPinStoreProvider)
+          .saveHash(attempt.phone, PinHasher.hash(draft.pin));
+      if (!_current) return;
+      final sessions = ref.read(sessionStoreProvider);
+      try {
+        await sessions.save(session);
+      } catch (_) {
+        await sessions.clear();
+        rethrow;
+      }
+      if (!_current) {
+        if ((await sessions.read())?.accessToken == session.accessToken) {
+          await sessions.clear();
+        }
+        return;
+      }
+      ref.read(loginDraftProvider.notifier).set(null);
+      ref.read(loginChallengeProvider.notifier).set(null);
+      state = state.copyWith(
+        code: '',
+        guard: OtpGuard.empty,
+        status: const LoginVerified(isNewUser: false),
+      );
+      ref
+          .read(authControllerProvider.notifier)
+          .activate(session, pinVerified: true);
+      ref.read(hapticProvider)();
+    } catch (error) {
+      if (!_current) return;
+      if (!coordinator.isActive(attempt) || error is OtpExpired) {
+        _restartLogin();
+        return;
+      }
+      await _onVerifyFailure(error is AuthFailure ? error : const Unknown());
+    }
+  }
+
+  Future<void> _verifyFirebase(
+    RegistrationAttempt attempt,
+    RegisterDraft? draft,
+    String code,
+  ) async {
+    if (draft?.pin == null) throw const Unknown();
+
+    final verified = await runRegistration(
+      () => ref
+          .read(registrationCoordinatorProvider)!
+          .verifyOtp(
+            attempt: attempt,
+            smsCode: state.challenge.isFirebaseAutomatic ? null : code,
+          ),
+      _now,
+    );
+    if (!ref.mounted) return;
+    await _store.save(attempt.phone, OtpGuard.empty);
+    if (!ref.mounted) return;
+
+    ref
+        .read(registerPendingProvider.notifier)
+        .set(
+          RegisterPending.firebase(
+            phone: attempt.phone,
+            draft: draft!,
+            verified: verified,
+          ),
+        );
+    ref.read(loginDraftProvider.notifier).set(null);
+    ref.read(hapticProvider)();
+    state = state.copyWith(
+      code: '',
+      guard: OtpGuard.empty,
+      status: const LoginAwaitingInfo(),
+    );
+  }
+
   /// Tính lại bộ đếm sau một lần xác minh thất bại.
   ///
   /// Không tiết lộ SĐT có tồn tại hay không: "không có tài khoản" và "đã có
@@ -309,6 +469,11 @@ class OtpController extends Notifier<OtpState> {
     var f = failure;
     var guard = old;
 
+    if (f is OtpInvalid && state.challenge.isFirebase) {
+      f = OtpInvalid(
+        remaining: math.max(0, OtpPolicy.maxAttempts - old.used - 1),
+      );
+    }
     if (f is PhoneNotFound || f is PhoneExists) {
       f = OtpInvalid(remaining: OtpPolicy.maxAttempts - old.used - 1);
     }
@@ -373,13 +538,18 @@ class OtpController extends Notifier<OtpState> {
   /// đang khóa hoặc mất mạng. Thành công thì đếm lại từ đầu và đặt lại số
   /// lần thử THEO PHẢN HỒI máy chủ.
   Future<bool> resend({OtpChannel channel = OtpChannel.sms}) async {
-    if (_working || state.flashing || _lockedByGuard || state.registerFailed) {
+    if (_cancelled ||
+        _working ||
+        state.flashing ||
+        _lockedByGuard ||
+        state.registerFailed) {
       return false;
     }
     if (!state.canResend(_now)) return false;
     if (!ref.read(loginOnlineProvider)) return false;
     if (channel == OtpChannel.voice &&
-        !ref.read(appEnvProvider).otpVoiceEnabled) {
+        (state.challenge.isFirebase ||
+            !ref.read(appEnvProvider).otpVoiceEnabled)) {
       return false;
     }
 
@@ -387,6 +557,59 @@ class OtpController extends Notifier<OtpState> {
     final phone = state.challenge.phone;
     state = state.copyWith(resending: true);
     try {
+      final attempt = state.challenge.firebaseAttempt;
+      final login = state.challenge.loginAttempt;
+      if (attempt != null || login != null) {
+        await _loading;
+        if (!ref.mounted) return false;
+        if (_lockedByGuard) {
+          state = state.copyWith(resending: false);
+          return false;
+        }
+        final LoginChallenge challenge;
+        if (login != null) {
+          if (!_current) return false;
+          final coordinator = ref.read(loginCoordinatorProvider);
+          if (coordinator == null || !coordinator.isActive(login)) {
+            _restartLogin();
+            return false;
+          }
+          try {
+            final next = await coordinator.resend(login);
+            if (!_current) return false;
+            challenge = LoginChallenge.fromFirebaseLogin(next);
+            _ownedLogin = challenge;
+          } on AuthFailure catch (failure) {
+            if (!_current) return false;
+            if (failure is OtpExpired || !coordinator.isActive(login)) {
+              _restartLogin();
+              return false;
+            }
+            rethrow;
+          }
+        } else {
+          final next = await runRegistration(
+            () => ref.read(registrationCoordinatorProvider)!.resend(attempt!),
+            _now,
+          );
+          if (!ref.mounted) return false;
+          challenge = LoginChallenge.fromFirebase(
+            next,
+            _now,
+            draft: state.challenge.draft!,
+          );
+        }
+        ref.read(loginChallengeProvider.notifier).set(challenge);
+        state = OtpState(
+          challenge: challenge,
+          status: LoginCodeSent(challenge),
+          guard: state.guard,
+          errorVersion: state.errorVersion,
+        );
+        if (challenge.isFirebaseAutomatic) _scheduleAutomaticVerification();
+        return true;
+      }
+
       final response = await ref.read(requestOtpProvider)(
         phone,
         channel: channel,

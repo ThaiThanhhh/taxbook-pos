@@ -50,24 +50,31 @@ final class InvoiceRepositoryDio implements InvoiceRepository {
 
   static Invoice _read(Map<String, dynamic> json) {
     final issuedRaw = json['issued_at'] ?? json['issuedAt'];
+    final number =
+        json['invoice_number'] as String? ??
+        json['invoiceNumber'] as String? ??
+        json['number'] as String?;
     return Invoice(
       id: '${json['id']}',
-      invoiceNumber: json['invoice_number'] as String? ??
-          json['invoiceNumber'] as String? ??
-          json['number'] as String?,
-      taxCode: json['tax_code'] as String? ??
+      invoiceNumber: json['issuance_mode'] == 'SANDBOX' && number != null
+          ? 'MOCK-DEMO $number'
+          : number,
+      taxCode:
+          json['tax_code'] as String? ??
           json['taxCode'] as String? ??
           json['provider_ref'] as String?,
       invoiceStatus: _mapStatus(
         '${json['invoice_status'] ?? json['invoiceStatus'] ?? json['status'] ?? ''}',
       ),
-      totalVnd: (json['total_vnd'] as num?)?.toInt() ??
+      totalVnd:
+          (json['total_vnd'] as num?)?.toInt() ??
           (json['totalVnd'] as num?)?.toInt() ??
           0,
       issuedAt: issuedRaw is String
           ? DateTime.parse(issuedRaw).toUtc()
           : DateTime.now().toUtc(),
-      orderId: '${json['order_id'] ?? json['orderId'] ?? json['sale_id'] ?? ''}',
+      orderId:
+          '${json['order_id'] ?? json['orderId'] ?? json['sale_id'] ?? ''}',
     );
   }
 

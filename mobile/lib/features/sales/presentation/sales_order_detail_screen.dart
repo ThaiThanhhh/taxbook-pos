@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/db/db_values.dart';
+import 'package:dt13_pos/features/sync/data/sandbox_sales_providers.dart';
 import 'package:dt13_pos/core/network/network_status_provider.dart';
 import 'package:dt13_pos/core/ports/order_detail_dao.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
@@ -13,9 +15,15 @@ import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/core/widgets/outline_button.dart';
+import 'package:dt13_pos/features/invoice/presentation/invoice_list_provider.dart';
 import 'package:dt13_pos/features/sales/data/cancel_order_provider.dart';
+import 'package:dt13_pos/features/invoice/presentation/sandbox_invoice_status_provider.dart';
+import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
+import 'package:dt13_pos/features/reports/data/reports_providers.dart';
+import 'package:dt13_pos/features/sales/data/sandbox_catalog_writes_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/cancel_order_dialog.dart';
 import 'package:dt13_pos/features/sales/presentation/order_detail_provider.dart';
+import 'package:dt13_pos/features/sales/presentation/order_history_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/widgets/sync_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,6 +71,16 @@ class _SalesOrderDetailScreenState
     );
     if (!mounted || cancelled != true) return;
     ref.invalidate(orderDetailProvider(widget.orderId));
+    if (sandboxSalesRequested) {
+      ref.invalidate(sandboxCancelEligibleProvider(widget.orderId));
+      ref.invalidate(sandboxOrderInvoiceProvider(widget.orderId));
+      ref.invalidate(sandboxStockProvider);
+      ref.invalidate(dailyProfitProvider);
+      ref.invalidate(topProductsProvider);
+      ref.invalidate(ledgerPageProvider);
+      ref.invalidate(invoiceListProvider);
+      ref.invalidate(orderHistoryPageProvider);
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text(CancelOrderDialog.successMessage)),
     );
@@ -119,8 +137,14 @@ class _SalesOrderDetailScreenState
                         queuing: _queuing,
                         online: ref.watch(networkOnlineProvider).value ?? false,
                         onRetry: _queueRetry,
-                        showCancel:
-                            !cancelledLocally && value.invoiceStatus == null,
+                        showCancel: !cancelledLocally &&
+                            !value.order.isCancelled &&
+                            (sandboxSalesRequested
+                                ? ref.watch(networkOnlineProvider).value == true &&
+                                    value.order.outboxState == OutboxState.done &&
+                                    ref.watch(sandboxCancelEligibleProvider(widget.orderId)).value == true
+                                : ref.watch(appEnvProvider).useFakeSync &&
+                                    value.invoiceStatus == null),
                         onCancel: () => unawaited(_openCancel(value)),
                       ),
               ),
@@ -155,7 +179,7 @@ class _DetailBody extends StatelessWidget {
     final state = order.outboxState;
     final canRetry =
         state == OutboxState.failedRetryable ||
-        state == OutboxState.failedPermanent;
+        (!sandboxSalesRequested && state == OutboxState.failedPermanent);
     final payment = switch (detail.paymentMethod) {
       PaymentMethod.cash => 'Tiền mặt',
       PaymentMethod.bankQr => 'Chuyển khoản',
@@ -192,6 +216,10 @@ class _DetailBody extends StatelessWidget {
         const SizedBox(height: AppSpacing.padding),
         _InvoiceBlock(detail: detail, online: online),
         const SizedBox(height: AppSpacing.padding),
+        if (detail.order.isCancelled) ...[
+          _CancelBlock(detail: detail),
+          const SizedBox(height: AppSpacing.padding),
+        ],
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -263,6 +291,10 @@ class _DetailBody extends StatelessWidget {
     OutboxState.done => 'Đã gửi',
     OutboxState.failedRetryable =>
       'Chưa gửi được. Máy sẽ tự gửi lại khi có mạng.',
+    OutboxState.failedPermanent when sandboxSalesRequested =>
+      errorCode?.startsWith('PENDING_REVIEW:') == true
+          ? 'Đơn chờ đối soát (${errorCode!.split(':').last}). Chưa ghi nhận doanh thu.'
+          : 'Máy chủ từ chối đơn (${errorCode ?? 'REJECTED'}).',
     OutboxState.failedPermanent =>
       'Không gửi được. Bấm Gửi lại hoặc xem mã lỗi.'
           '${errorCode == null || errorCode.isEmpty ? '' : ' ($errorCode)'}',
@@ -272,10 +304,8 @@ class _DetailBody extends StatelessWidget {
 
 /// Khối hóa đơn trên chi tiết đơn. Chỉ hiện dữ liệu đã lưu.
 ///
-/// PR: chờ P2 thêm contract. `openapi.yaml` có `/invoices` và
-/// `/invoices/{invoice_id}`, nhưng không có path hỏi hóa đơn của đơn đang
-/// nằm trên máy. Không gọi path tự đặt, không bịa mã cơ quan thuế.
-class _InvoiceBlock extends StatelessWidget {
+/// Sandbox resolves the accepted server ID; local/fake orders never query it.
+class _InvoiceBlock extends ConsumerWidget {
   const _InvoiceBlock({required this.detail, required this.online});
 
   static const String missingLabel =
@@ -286,7 +316,50 @@ class _InvoiceBlock extends StatelessWidget {
   final bool online;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (sandboxSalesRequested && detail.order.outboxState == OutboxState.done) {
+      final provider = sandboxOrderInvoiceProvider(detail.order.id);
+      final state = ref.watch(provider);
+      return AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Hóa đơn sandbox', style: AppTypography.titleSmall),
+            state.when(
+              loading: () => const Text('Đang đọc trạng thái máy chủ.'),
+              error: (_, _) => OutlineButton(
+                label: 'Chưa đọc được hóa đơn. Thử lại',
+                onPressed: () => ref.invalidate(provider),
+              ),
+              data: (invoice) {
+                final id = invoice?.invoiceId;
+                if (id != null) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(invoice!.code!),
+                      MoneyText(invoice.totalVnd!),
+                      OutlineButton(
+                        label: 'Xem hóa đơn sandbox',
+                        onPressed: () =>
+                            context.push(AppRoutes.invoiceDetailLocation(id)),
+                      ),
+                    ],
+                  );
+                }
+                return Text(switch (invoice?.status) {
+                  'PENDING' || 'PROCESSING' || 'RETRY' => 'Đang chờ phát hành.',
+                  'FAILED' => 'Phát hành thất bại.',
+                  'SUPPRESSED' => 'Yêu cầu phát hành đã dừng.',
+                  'RECONCILIATION_REQUIRED' => 'Kết quả chưa rõ, cần đối soát.',
+                  _ => 'Chưa có yêu cầu phát hành.',
+                });
+              },
+            ),
+          ],
+        ),
+      );
+    }
     final code = detail.invoiceCode;
     final url = detail.lookupUrl;
     final visibleCode = code != null && code.isNotEmpty ? code : null;
@@ -369,4 +442,60 @@ class _Amount extends StatelessWidget {
       Flexible(child: MoneyText(amount)),
     ],
   );
+}
+
+/// Khối lý do hủy trong chi tiết đơn. Chỉ hiện khi đơn đã hủy.
+class _CancelBlock extends StatelessWidget {
+  const _CancelBlock({required this.detail});
+
+  final SavedOrderDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = detail.order;
+    final reason = entry.cancelReason;
+    final note = detail.cancelNote;
+    final at = entry.cancelledAt;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.cancel_outlined,
+                size: 18,
+                color: AppColors.error,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Đơn đã hủy',
+                style: AppTypography.titleSmall.copyWith(
+                  color: AppColors.error,
+                ),
+              ),
+            ],
+          ),
+          if (reason != null) ...[
+            const SizedBox(height: 4),
+            Text('Lý do: ${reason.label}', style: AppTypography.bodyLarge),
+          ],
+          if (note != null && note.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text('Ghi chú: $note', style: AppTypography.bodyLarge),
+          ],
+          if (at != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              'Hủy lúc ${vnTimeLabel(at)}',
+              style: AppTypography.bodyLarge.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }

@@ -31,6 +31,7 @@ final class InvoiceDetail {
     this.sellerName,
     this.businessGroup,
     this.lookupUrl,
+    this.issuanceMode,
   });
 
   final String id;
@@ -47,6 +48,9 @@ final class InvoiceDetail {
   final String orderId;
   final String? sellerName;
   final String? businessGroup;
+  final String? issuanceMode;
+
+  bool get isSandbox => issuanceMode == 'SANDBOX';
 
   /// URL https tra cứu CQT. Null → ẩn card QR.
   final String? lookupUrl;

@@ -1,8 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:dt13_pos/features/auth/data/dto/auth_dtos.dart';
+import 'package:dt13_pos/features/auth/data/dto/refresh_contract.dart';
 
 /// Gọi `/auth/*` bằng một [Dio] trần (không gắn AuthInterceptor: refresh
-/// không được tự gọi lại chính nó). Chỉ ném [DioException]; việc đổi sang
+/// không được tự gọi lại chính nó). Việc đổi lỗi HTTP và lỗi định dạng sang
 /// `AuthFailure` làm ở `AuthRepositoryImpl`.
 class AuthApi {
   const AuthApi(this._dio);
@@ -50,19 +51,21 @@ class AuthApi {
     return VerifyOtpResponseDto.fromJson(_body(res));
   }
 
-  Future<RefreshResponseDto> refresh(String refreshToken) async {
-    final res = await _dio.post<Map<String, dynamic>>(
+  Future<RotatedTokens> refresh(String refreshToken) async {
+    final res = await _dio.post<Object?>(
       '/auth/refresh',
-      data: RefreshRequestDto(refreshToken: refreshToken).toJson(),
+      data: {'refresh_token': refreshToken},
+      options: Options(followRedirects: false),
     );
-    return RefreshResponseDto.fromJson(_body(res));
+    if (res.statusCode != 200) throw const FormatException();
+    return RotatedTokens.fromJson(res.data);
   }
 
   /// 204, không có body.
   Future<void> logout(String refreshToken) async {
     await _dio.post<void>(
       '/auth/logout',
-      data: RefreshRequestDto(refreshToken: refreshToken).toJson(),
+      data: {'refresh_token': refreshToken},
     );
   }
 
@@ -75,9 +78,13 @@ class AuthApi {
     return OtpRequestResponseDto.fromJson(_body(res));
   }
 
-  /// POST /auth/pin/reset/confirm. 204.
-  Future<void> confirmPinReset(PinResetConfirmDto body) async {
-    await _dio.post<void>('/auth/pin/reset/confirm', data: body.toJson());
+  /// POST /auth/pin/reset/confirm. Trả phiên mới cho thiết bị này.
+  Future<VerifyOtpResponseDto> confirmPinReset(PinResetConfirmDto body) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/auth/pin/reset/confirm',
+      data: body.toJson(),
+    );
+    return VerifyOtpResponseDto.fromJson(_body(res));
   }
 
   /// POST /auth/phone/change/request. Bearer là token phiên hiện tại.

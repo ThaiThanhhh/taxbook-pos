@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:dt13_pos/core/ports/order_history_dao.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
+import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
+import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/core/utils/vn_time.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/app_text_field.dart';
@@ -43,6 +45,7 @@ class _SalesHistoryScreenState extends ConsumerState<SalesHistoryScreen> {
       context: context,
       builder: (_) => OrderHistoryFilterDialog(
         initial: ref.read(orderHistoryQueryProvider).filter.options,
+        nowUtc: ref.read(clockProvider).nowUtc,
       ),
     );
     if (!mounted || options == null) return;
@@ -220,11 +223,15 @@ class _HistoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = switch (OrderHistoryStatus.fromOutbox(entry.outboxState)) {
-      OrderHistoryStatus.synced => SyncStatus.synced,
-      OrderHistoryStatus.waiting => SyncStatus.pending,
-      OrderHistoryStatus.error => SyncStatus.failed,
-    };
+    final entry = this.entry;
+    final isCancelled = entry.isCancelled;
+    final status = isCancelled
+        ? SyncStatus.cancelled
+        : switch (OrderHistoryStatus.fromOutbox(entry.outboxState)) {
+            OrderHistoryStatus.synced => SyncStatus.synced,
+            OrderHistoryStatus.waiting => SyncStatus.pending,
+            OrderHistoryStatus.error => SyncStatus.failed,
+          };
     return AppCard(
       onTap: () async {
         await context.push<void>(AppRoutes.historyDetailLocation(entry.id));
@@ -244,6 +251,15 @@ class _HistoryCard extends StatelessWidget {
               Align(widthFactor: 1, child: MoneyText(entry.totalVnd)),
             ],
           ),
+          if (isCancelled) ...[
+            const SizedBox(height: 4),
+            Text(
+              entry.cancelReason != null
+                  ? 'Lý do hủy: ${entry.cancelReason!.label}'
+                  : 'Đơn đã hủy',
+              style: AppTypography.bodySmall.copyWith(color: AppColors.error),
+            ),
+          ],
         ],
       ),
     );

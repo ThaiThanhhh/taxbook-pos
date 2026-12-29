@@ -15,6 +15,16 @@ describe('SalesAccountingContextService', () => {
   const previousUrl = process.env.DATABASE_URL;
   const sale = {} as SyncSaleDto;
 
+  it('books the day the batch was received even if resolving it later', async () => {
+    const { service } = setup();
+    expect(await service.resolve(
+      'invoice-cli-demo', sale, new Date('2026-11-02T16:59:59.999Z'),
+    )).toMatchObject({ entryDate: '2026-11-02' });
+    expect(await service.resolve(
+      'invoice-cli-demo', sale, new Date('2026-11-02T17:00:00.000Z'),
+    )).toMatchObject({ entryDate: '2026-11-03' });
+  });
+
   beforeEach(() => {
     process.env.DATABASE_URL =
       'postgresql://test:test@127.0.0.1:5432/taxbook_sales_test';

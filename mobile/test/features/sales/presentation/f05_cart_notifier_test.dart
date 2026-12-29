@@ -87,18 +87,45 @@ void main() {
     expect(state.totals.totalVnd, 50000);
   });
 
-  test('f05_add_same_product_no_merge', () {
+  test('f05_add_same_product_merges_into_one_line', () {
     final h = _setUp();
     h.notifier
       ..add(_comSuon)
       ..add(_comSuon);
     final state = _state(h);
-    expect(state.lines, hasLength(2));
-    expect(state.lines[0].quantity, 1);
-    expect(state.lines[1].quantity, 1);
+    expect(state.lines, hasLength(1));
+    expect(state.lines.single.quantity, 2);
+    expect(state.itemCount, 2);
     expect(state.totals.totalVnd, 90000);
   });
 
+  test('f05_add_same_product_keeps_other_lines_and_order', () {
+    final h = _setUp();
+    h.notifier
+      ..add(_comSuon)
+      ..add(_traDa)
+      ..add(_comSuon);
+    final state = _state(h);
+    expect(state.lines.map((l) => l.productId), [
+      _comSuon.productId,
+      _traDa.productId,
+    ]);
+    expect(state.lines.first.quantity, 2);
+    expect(state.lines.last.quantity, 1);
+    expect(state.totals.totalVnd, 95000);
+  });
+
+  test('f05_add_same_product_different_note_stays_separate', () {
+    final h = _setUp();
+    h.notifier
+      ..add(_comSuon)
+      ..setLineNote(0, 'ít cơm')
+      ..add(_comSuon);
+    final state = _state(h);
+    expect(state.lines, hasLength(2));
+    expect(state.lines[0].quantity, 1);
+    expect(state.lines[1].quantity, 1);
+  });
   test('f05_increment', () {
     final h = _setUp();
     h.notifier

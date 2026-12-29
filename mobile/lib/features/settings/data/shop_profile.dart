@@ -1,8 +1,14 @@
+import 'dart:convert';
+
 import 'package:dt13_pos/core/db/current_account.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
+import 'package:dt13_pos/features/onboarding/data/onboarding_prefs.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
+import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+part 'scoped_shop_profile_store.dart';
 
 /// Thông tin hộ kinh doanh hiện trên màn Tùy chỉnh. Mỗi tài khoản một bản.
 final class ShopProfile {
@@ -80,7 +86,11 @@ final class MemoryShopProfileStore implements ShopProfileStore {
 
 /// Lưu trong Keystore / Keychain, khóa theo [accountId].
 final class SecureShopProfileStore implements ShopProfileStore {
-  const SecureShopProfileStore(this.accountId);
+  const SecureShopProfileStore(
+    this.accountId, {
+    FlutterSecureStorage storage = _storage,
+  }) : _backend = storage;
+  final FlutterSecureStorage _backend;
 
   final String accountId;
 
@@ -92,11 +102,11 @@ final class SecureShopProfileStore implements ShopProfileStore {
 
   @override
   Future<ShopProfile?> load() async {
-    final name = await _storage.read(key: _k('name'));
-    final owner = await _storage.read(key: _k('owner'));
-    final address = await _storage.read(key: _k('address'));
-    final tax = await _storage.read(key: _k('tax'));
-    final pending = await _storage.read(key: _k('pending_sync'));
+    final name = await _backend.read(key: _k('name'));
+    final owner = await _backend.read(key: _k('owner'));
+    final address = await _backend.read(key: _k('address'));
+    final tax = await _backend.read(key: _k('tax'));
+    final pending = await _backend.read(key: _k('pending_sync'));
     if (name == null && owner == null && address == null && tax == null) {
       return null;
     }
@@ -111,16 +121,19 @@ final class SecureShopProfileStore implements ShopProfileStore {
 
   @override
   Future<void> save(ShopProfile profile) async {
-    await _storage.write(key: _k('name'), value: profile.shopName);
-    await _storage.write(key: _k('owner'), value: profile.ownerName);
-    await _storage.write(key: _k('address'), value: profile.address);
-    await _storage.write(key: _k('tax'), value: profile.taxCode);
-    await _storage.write(key: _k('pending_sync'), value: '1');
+    await _backend.write(key: _k('name'), value: profile.shopName);
+    await _backend.write(key: _k('owner'), value: profile.ownerName);
+    await _backend.write(key: _k('address'), value: profile.address);
+    await _backend.write(key: _k('tax'), value: profile.taxCode);
+    await _backend.write(
+      key: _k('pending_sync'),
+      value: profile.pendingSync ? '1' : '0',
+    );
   }
 
   @override
   Future<void> markSynced() async {
-    await _storage.write(key: _k('pending_sync'), value: '0');
+    await _backend.write(key: _k('pending_sync'), value: '0');
   }
 }
 
@@ -128,7 +141,26 @@ final class SecureShopProfileStore implements ShopProfileStore {
 final shopProfileStoreProvider = Provider<ShopProfileStore>((ref) {
   final accountId = ref.watch(currentAccountIdProvider);
   if (accountId == null) return MemoryShopProfileStore();
-  return SecureShopProfileStore(accountId);
+  if (ref.watch(fakeAuthActiveProvider)) {
+    return SecureShopProfileStore(accountId);
+  }
+  final scope = ref.watch(onboardingScopeProvider);
+  final identity = ref.watch(
+    authControllerProvider.select((a) {
+      final s = a.value;
+      return (s?.user?.id, s?.householdId, s?.loginId);
+    }),
+  );
+  if (scope == null || identity.$3 == null) return MemoryShopProfileStore();
+  return ScopedShopProfileStore(
+    scope: scope,
+    accountId: accountId,
+    active: () {
+      if (!ref.mounted) return false;
+      final s = ref.read(authControllerProvider).value;
+      return (s?.user?.id, s?.householdId, s?.loginId) == identity;
+    },
+  );
 }, name: 'shopProfileStore');
 
 /// Hồ sơ quán hiện tại. Chưa lưu gì → tên chủ hộ lấy từ tài khoản đăng ký,
@@ -140,20 +172,51 @@ final shopProfileProvider =
     );
 
 class ShopProfileNotifier extends AsyncNotifier<ShopProfile> {
+  ShopProfileStore? _source;
+
   @override
   Future<ShopProfile> build() async {
-    final stored = await ref.watch(shopProfileStoreProvider).load();
+    final store = ref.watch(shopProfileStoreProvider);
+    // AsyncLoading otherwise exposes the previous account via .value.
+    if (_source != null && !identical(_source, store)) {
+      state = const AsyncData(ShopProfile());
+    }
+    _source = store;
+    final fake = ref.watch(fakeAuthActiveProvider);
+    final fullName = ref.watch(
+      authControllerProvider.select((a) => a.value?.user?.fullName),
+    );
+    final stored = await store.load();
+    if (!fake || !ref.mounted) {
+      return stored ?? ShopProfile(ownerName: fullName ?? '');
+    }
     if (stored != null && stored.shopName.isNotEmpty) return stored;
 
-    // Migration: shopName chưa có → thử lấy từ businessProfileNotifierProvider
+    // Migration 1: shopName chưa có → đọc bản setup lưu lúc đăng ký
+    // (onboarding prefs, secure storage). Đây là nguồn gốc của tên quán
+    // khi tài khoản vừa đăng ký xong trên thiết bị này.
+    // try/catch: store hỏng (vd. plugin chưa có trong test) không được
+    // làm sập màn hồ sơ — bỏ qua, rơi xuống nguồn fallback sau.
+    BusinessSetup? registered;
+    try {
+      registered = await ref.watch(onboardingPrefsProvider).readSetup();
+    } catch (_) {
+      registered = null;
+    }
+    if (registered != null && registered.shopName.isNotEmpty) {
+      final base = stored ?? const ShopProfile();
+      return base.copyWith(
+        shopName: registered.shopName,
+        address: registered.address ?? base.address,
+      );
+    }
+
+    // Migration 2: thử lấy từ businessProfileNotifierProvider
     // (nguồn duy nhất cho ngành + phương pháp thuế). Dùng valueOrNull để không
     // block khi provider chưa load; khi provider load xong sẽ trigger rebuild.
     final migName =
         ref.watch(businessProfileNotifierProvider).value?.businessName ?? '';
 
-    final fullName = ref.watch(
-      authControllerProvider.select((a) => a.value?.user?.fullName),
-    );
     final base = stored ?? ShopProfile(ownerName: fullName ?? '');
     if (migName.isEmpty) return base;
     return base.copyWith(shopName: migName);
@@ -162,7 +225,10 @@ class ShopProfileNotifier extends AsyncNotifier<ShopProfile> {
   /// Lưu máy + cắm cờ chờ đồng bộ. Khi có server sẽ push ra ngoài đây.
   Future<void> save(ShopProfile profile) async {
     final toSave = profile.copyWith(pendingSync: true);
-    await ref.read(shopProfileStoreProvider).save(toSave);
-    state = AsyncData(toSave);
+    final store = ref.read(shopProfileStoreProvider);
+    await store.save(toSave);
+    if (ref.mounted && identical(store, ref.read(shopProfileStoreProvider))) {
+      state = AsyncData(toSave);
+    }
   }
 }

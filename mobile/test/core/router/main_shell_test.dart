@@ -128,6 +128,14 @@ void main() {
       });
     }
 
+    testWidgets('/pos là toàn màn, không có thanh tab', (t) async {
+      final router = await _pump(t);
+      router.go(AppRoutes.sales);
+      await t.pumpAndSettle();
+      expect(find.text('màn sales'), findsOneWidget);
+      expect(find.byKey(MainShellScreen.barKey), findsNothing);
+    });
+
     testWidgets('chuyển tab rồi quay lại Trang chủ', (t) async {
       final router = await _pump(t);
       Future<void> tapTab(String label) async {

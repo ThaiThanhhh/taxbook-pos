@@ -43,12 +43,20 @@ class CancelOrderDialog extends ConsumerStatefulWidget {
     required String tempNumber,
     required int totalVnd,
     required int itemCount,
-  }) =>
-      '$tempNumber · ${MoneyFormat.group(totalVnd)}đ · $itemCount món';
+  }) => '$tempNumber · ${MoneyFormat.group(totalVnd)}đ · $itemCount món';
 
   static String errorMessageFor(String? code) => switch (code) {
     CancelOrderResult.periodLocked => periodLockedMessage,
     CancelOrderResult.notFound => notFoundMessage,
+    CancelOrderResult.invoiceConflict =>
+      'Hóa đơn đã được xử lý hoặc cần đối soát. Không thể hủy đơn.',
+    CancelOrderResult.notEligible => 'Đơn không còn đủ điều kiện hủy.',
+    CancelOrderResult.idempotencyConflict || CancelOrderResult.conflict =>
+      'Máy chủ từ chối hủy do xung đột. Kiểm tra lại trạng thái đơn.',
+    CancelOrderResult.invalidReason =>
+      'Lý do và ghi chú không được vượt quá 500 ký tự.',
+    CancelOrderResult.unconfirmed =>
+      'Chưa xác nhận được kết quả hủy. Hãy thử lại với cùng lý do và ghi chú.',
     _ => genericErrorMessage,
   };
 
@@ -92,20 +100,37 @@ class _CancelOrderDialogState extends ConsumerState<CancelOrderDialog> {
     if (_submitting) return;
     setState(() => _submitting = true);
     final note = _note.text.trim();
+    final repository = ref.read(cancelOrderRepositoryProvider);
+    final markCancelled = ref.read(markOrderCancelledProvider);
     try {
-      final result = await ref.read(cancelOrderRepositoryProvider).cancel(
-            orderId: widget.orderId,
-            reason: _reason,
-            note: note.isEmpty ? null : note,
-          );
-      if (!mounted) return;
+      final result = await repository.cancel(
+        orderId: widget.orderId,
+        reason: _reason,
+        note: note.isEmpty ? null : note,
+      );
+      if (!mounted ||
+          !identical(ref.read(cancelOrderRepositoryProvider), repository)) {
+        return;
+      }
       if (result.success) {
+        // Ghi vào DB local để lịch sử / chi tiết tự cập nhật qua stream.
+        await markCancelled(
+          orderId: widget.orderId,
+          reason: _reason,
+          note: note.isEmpty ? null : note,
+        );
+        if (!mounted ||
+            !identical(ref.read(cancelOrderRepositoryProvider), repository)) {
+          return;
+        }
         ref.read(locallyCancelledOrdersProvider.notifier).mark(widget.orderId);
         Navigator.of(context).pop(true);
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(CancelOrderDialog.errorMessageFor(result.errorCode))),
+        SnackBar(
+          content: Text(CancelOrderDialog.errorMessageFor(result.errorCode)),
+        ),
       );
     } catch (_) {
       if (!mounted) return;

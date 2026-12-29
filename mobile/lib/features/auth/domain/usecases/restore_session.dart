@@ -2,6 +2,7 @@ import 'package:dt13_pos/features/auth/domain/entities/auth_session.dart';
 import 'package:dt13_pos/features/auth/domain/failures/auth_failure.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/auth_repository.dart';
 import 'package:dt13_pos/features/auth/domain/repositories/session_store.dart';
+import 'package:dt13_pos/features/auth/domain/usecases/refresh_session.dart';
 
 /// Kết quả mở lại app.
 sealed class RestoreResult {
@@ -41,17 +42,29 @@ final class RestoreSession {
     if (session == null || session.refreshToken.isEmpty) {
       return const RestoreSignedOut();
     }
-    if (session.isAccessValid(_nowUtc())) return RestoreSignedIn(session);
+    final refresh = RefreshSession(_repository, _store);
+    final inFlight = refresh.inFlightFor(session.loginId);
+    if (inFlight == null &&
+        !session.rotationPending &&
+        session.isAccessValid(_nowUtc())) {
+      return RestoreSignedIn(session);
+    }
 
     try {
-      final fresh = await _repository.refresh(session);
-      await _store.save(fresh);
+      final fresh = await (inFlight ?? refresh(
+        loginId: session.loginId,
+        access: session.accessToken,
+      ));
       return RestoreSignedIn(fresh);
     } on SessionExpired {
-      await _store.clear();
       return const RestoreSignedOut();
     } on AuthFailure {
-      return RestoreSignedIn(session, offlineGrace: true);
+      final latest = await _store.read();
+      if (latest == null) return const RestoreSignedOut();
+      return RestoreSignedIn(
+        latest,
+        offlineGrace: latest.loginId == session.loginId,
+      );
     }
   }
 }

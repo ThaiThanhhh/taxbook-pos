@@ -14,6 +14,11 @@ enum CancelReason {
 
   /// Chuỗi ổn định gửi API (không phụ thuộc locale UI).
   final String apiValue;
+
+  /// Parse từ DB / API. Không nhận ra → null (đơn hủy từ bản cũ / server lạ).
+  static CancelReason? tryFromApiValue(String? raw) => raw == null
+      ? null
+      : values.where((r) => r.apiValue == raw).firstOrNull;
 }
 
 /// Kết quả một lần gọi hủy đơn.
@@ -33,6 +38,13 @@ final class CancelOrderResult {
   static const String notFound = 'not_found';
   static const String periodLocked = 'PERIOD_LOCKED';
   static const String network = 'network';
+  static const String notEligible = 'not_eligible';
+  static const String invoiceConflict = 'invoice_conflict';
+  static const String idempotencyConflict = 'idempotency_conflict';
+  static const String conflict = 'conflict';
+  static const String invalidReason = 'invalid_reason';
+  static const String unconfirmed = 'unconfirmed';
+  static const String inProgress = 'in_progress';
 }
 
 /// Hợp đồng hủy đơn qua máy chủ. UI không biết fake hay Dio.

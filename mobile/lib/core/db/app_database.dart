@@ -7,7 +7,7 @@ import 'package:dt13_pos/core/ports/outbox_summary.dart';
 
 part 'app_database.g.dart';
 
-/// Implementation drift (SQLite) của [LocalDatabase], schema v3.
+/// Implementation drift (SQLite) của [LocalDatabase], schema v6.
 ///
 /// Executor truyền từ ngoài vào: test dùng `NativeDatabase.memory()`,
 /// app sẽ dùng `NativeDatabase(File(...))` khi nối provider (ngoài F01).
@@ -16,38 +16,110 @@ part 'app_database.g.dart';
 /// trong một [transaction] và không gọi mạng bên trong. Cột enum được chặn
 /// hai lớp: hàm ghi ném [InvalidDbValueException], CHECK constraint chặn cả
 /// chỗ ghi thẳng qua `into(...)`.
-@DriftDatabase(tables: [Products, Orders, OrderItems, Outbox, DeviceCounters])
+@DriftDatabase(
+  tables: [
+    Products,
+    Orders,
+    OrderItems,
+    Outbox,
+    DeviceCounters,
+    BankMatchOutbox,
+  ],
+)
 class AppDatabase extends _$AppDatabase implements LocalDatabase {
   AppDatabase(super.executor);
 
-  /// v1: F01. v2: F08, khóa chính device_counters = (device_prefix, day_key).
-  /// v3: F17 thêm ba cột nullable trên orders. Không giữ schemaVersion 2 cho
-  /// bước này: máy đã mở ở v2 sẽ không chạy onUpgrade nếu số phiên bản không tăng.
+  /// v1: F01. v2: F08. v3: F17. v4: F20 hoặc Ledger Queue. v5: Sync Queue. v6: giữ cả hai hàng đợi.
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onUpgrade: (m, from, to) async {
+    onCreate: (m) async {
+      await m.createAll();
+      await _createBankMatchOutbox();
+    },
+    onUpgrade: (m, from, to) => transaction(() async {
       if (from < 2) {
-        // Dựng lại bảng theo khóa mới rồi chép hàng cũ sang. Hàng v1 đã duy
-        // nhất theo device_prefix nên chắc chắn duy nhất theo cặp khóa mới.
         await m.alterTable(TableMigration(deviceCounters));
       }
       if (from < 3) {
-        // Chỉ ADD COLUMN. Không dựng lại orders, không điền mã hóa đơn.
         await m.addColumn(orders, orders.invoiceStatus);
         await m.addColumn(orders, orders.invoiceCode);
         await m.addColumn(orders, orders.lookupUrl);
       }
-    },
+      if (from < 6) {
+        final orderColumns = await _columns('orders');
+        for (final column in [
+          orders.cancelReason,
+          orders.cancelNote,
+          orders.cancelledAt,
+        ]) {
+          if (!orderColumns.contains(column.$name)) {
+            await m.addColumn(orders, column);
+          }
+        }
+
+        final bankColumns = await _columns('bank_match_outbox');
+        if (bankColumns.contains('line_id')) {
+          // V4 của Ledger dùng cùng tên bảng với Sync Queue của main.
+          await customStatement(
+            'ALTER TABLE bank_match_outbox RENAME TO ledger_bank_match_outbox',
+          );
+        }
+        if (bankColumns.isEmpty || bankColumns.contains('line_id')) {
+          await m.createTable(bankMatchOutbox);
+        }
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_bmo_state_created_at '
+          'ON bank_match_outbox (state, created_at)',
+        );
+        await _createBankMatchOutbox();
+      }
+    }),
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
+
+  Future<Set<String>> _columns(String table) async {
+    final rows = await customSelect('PRAGMA table_info($table)').get();
+    return rows.map((row) => row.read<String>('name')).toSet();
+  }
+
+  Future<void> _createBankMatchOutbox() => customStatement('''
+    CREATE TABLE IF NOT EXISTS ledger_bank_match_outbox (
+      idempotency_key TEXT PRIMARY KEY NOT NULL,
+      line_id TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('PENDING', 'CONFLICT')),
+      created_at TEXT NOT NULL,
+      last_error_code TEXT
+    )
+  ''');
 
   /// drift mở DB lười ở truy vấn đầu tiên; gọi sớm để lỗi mở/migration
   /// lộ ra lúc khởi động chứ không phải lúc đang bán hàng.
   @override
   Future<void> open() => customSelect('SELECT 1').get();
+
+  /// F20 — ghi nhận hủy đơn vào DB local sau khi server xác nhận.  /// Trả false nếu ID không tồn tại hoặc đã có cancelledAt (không ghi đè).
+  Future<bool> markOrderCancelled({
+    required String orderId,
+    required String cancelReason,
+    String? cancelNote,
+    required String cancelledAt,
+  }) async {
+    final changed =
+        await (update(
+          orders,
+        )..where((o) => o.id.equals(orderId) & o.cancelledAt.isNull())).write(
+          OrdersCompanion(
+            cancelReason: Value(cancelReason),
+            cancelNote: Value(cancelNote),
+            cancelledAt: Value(cancelledAt),
+          ),
+        );
+    return changed == 1;
+  }
 
   Future<void> insertOrder(OrdersCompanion row) async {
     if (row.paymentMethod.present) {
@@ -72,9 +144,27 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
     return into(outbox).insert(row);
   }
 
+  /// v5 – ghi một thao tác bank match vào hàng đợi bền.
+  /// Trả về `bank_match_outbox.id` tự tăng.
+  /// [opType] phải là 'match' hoặc 'unmatch'; state luôn ghi `pending`.
+  Future<int> insertBankMatchOutboxEntry(BankMatchOutboxCompanion row) {
+    const validOps = {'match', 'unmatch'};
+    final op = row.opType.present ? row.opType.value : null;
+    if (op == null || !validOps.contains(op)) {
+      throw InvalidDbValueException(
+        column: 'bank_match_outbox.op_type',
+        value: op,
+      );
+    }
+    // Luôn ghi pending, bỏ qua giá trị state caller truyền vào.
+    return into(
+      bankMatchOutbox,
+    ).insert(row.copyWith(state: Value(OutboxState.pending.dbValue)));
+  }
+
   /// F12 – đếm outbox cho banner; phát lại mỗi khi bảng `outbox` đổi.
   /// Chỉ đọc, một câu SELECT, không đụng `orders`.
-  Stream<OutboxSummary> watchOutboxSummary() {
+  Stream<OutboxSummary> watchOutboxSummary({String? salesPattern}) {
     final waitingStates = [
       OutboxState.pending,
       OutboxState.sending,
@@ -87,10 +177,11 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
       'AS waiting, '
       'COALESCE(SUM(CASE WHEN state = ? THEN 1 ELSE 0 END), 0) '
       'AS needs_review '
-      'FROM outbox',
+      'FROM outbox WHERE payload_json ${salesPattern == null ? 'NOT LIKE' : 'LIKE'} ?',
       variables: [
         for (final s in waitingStates) Variable<String>(s.dbValue),
         Variable<String>(OutboxState.failedPermanent.dbValue),
+        Variable(salesPattern ?? '{"sandbox_sales_scope":"%'),
       ],
       readsFrom: {outbox},
     ).watchSingle().map(
@@ -105,7 +196,7 @@ class AppDatabase extends _$AppDatabase implements LocalDatabase {
   ///
   /// State ∈ {pending, sending, failed_retryable, failed_permanent}, sắp theo
   /// `outbox.id` ASC (local_seq). Join `orders` để lấy mã phiếu, tổng, giờ tạo.
-  Stream<List<OutboxQueueEntry>> watchOutboxQueue() {
+  Stream<List<OutboxQueueEntry>> watchOutboxQueue({String? salesPattern}) {
     const states = [
       OutboxState.pending,
       OutboxState.sending,
@@ -124,9 +215,13 @@ SELECT x.id AS local_seq,
 FROM outbox AS x
 INNER JOIN orders AS o ON o.idempotency_key = x.idempotency_key
 WHERE x.state IN ($placeholders)
+  AND x.payload_json ${salesPattern == null ? 'NOT LIKE' : 'LIKE'} ?
 ORDER BY x.id ASC
 ''',
-      variables: [for (final s in states) Variable<String>(s.dbValue)],
+      variables: [
+        for (final s in states) Variable<String>(s.dbValue),
+        Variable(salesPattern ?? '{"sandbox_sales_scope":"%'),
+      ],
       readsFrom: {outbox, orders},
     ).watch().map(
       (rows) => [
@@ -136,7 +231,9 @@ ORDER BY x.id ASC
             orderId: row.read<String>('order_id'),
             tempNumber: row.read<String>('temp_number'),
             totalVnd: row.read<int>('total_vnd'),
-            createdAtUtc: DateTime.parse(row.read<String>('created_at')).toUtc(),
+            createdAtUtc: DateTime.parse(
+              row.read<String>('created_at'),
+            ).toUtc(),
             state: OutboxState.fromDb(row.read<String>('state')),
           ),
       ],

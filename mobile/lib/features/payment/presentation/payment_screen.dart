@@ -16,6 +16,7 @@ import 'package:dt13_pos/features/payment/domain/cash_change.dart';
 import 'package:dt13_pos/features/settings/data/bank_settings_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dt13_pos/features/sync/data/sandbox_sales_providers.dart';
 import 'package:go_router/go_router.dart';
 
 /// Màn thanh toán (F09 + F10): chọn Tiền mặt hoặc Chuyển khoản.
@@ -404,7 +405,9 @@ class _QrPanel extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.padding / 2),
             Text(
-              PaymentScreen.qrHint,
+              sandboxSalesRequested
+                  ? 'Khai báo chuyển khoản cho đơn. Ứng dụng không xác minh tiền đã về.'
+                  : PaymentScreen.qrHint,
               style: AppTypography.bodyLarge.copyWith(
                 color: AppColors.textSecondary,
               ),
@@ -413,7 +416,9 @@ class _QrPanel extends ConsumerWidget {
             const SizedBox(height: 24),
             PrimaryButton(
               key: PaymentScreen.confirmButtonKey,
-              label: PaymentScreen.confirmLabel,
+              label: sandboxSalesRequested
+                  ? 'Lưu khai báo QR'
+                  : PaymentScreen.confirmLabel,
               size: AppButtonSize.large,
               isLoading: confirming,
               onPressed: confirming ? null : onConfirm,

@@ -25,7 +25,8 @@ enum CartError implements Exception {
   negative,
 }
 
-/// Một dòng trong giỏ. Hai dòng cùng [productId] được giữ riêng, không gộp.
+/// Một dòng trong giỏ. Chạm cùng một món nhiều lần được gộp thành một dòng
+/// tăng số lượng (xem `CartNotifier.add`); chỉ khác ghi chú/giảm giá mới tách dòng.
 ///
 /// [note] là ghi chú của dòng (ví dụ "ít cơm"); [calcCart] không dùng tới.
 final class CartLine {

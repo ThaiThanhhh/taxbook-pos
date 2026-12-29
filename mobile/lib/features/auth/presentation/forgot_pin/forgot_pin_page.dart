@@ -40,7 +40,7 @@ class ForgotPinPage extends ConsumerWidget {
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go(AppRoutes.login);
+      context.go(AppRoutes.authLogin);
     }
   }
 
@@ -57,7 +57,7 @@ class ForgotPinPage extends ConsumerWidget {
             backgroundColor: AppColors.success,
           ),
         );
-      context.go(AppRoutes.login);
+      context.go(AppRoutes.authLogin);
     });
 
     final state = ref.watch(provider);

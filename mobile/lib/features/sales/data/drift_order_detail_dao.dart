@@ -3,11 +3,14 @@ import 'package:dt13_pos/core/db/app_database.dart';
 import 'package:dt13_pos/core/db/db_values.dart';
 import 'package:dt13_pos/core/ports/order_detail_dao.dart';
 import 'package:dt13_pos/core/ports/order_history_dao.dart';
+import 'package:dt13_pos/features/sales/domain/cancel_order.dart';
 
 final class DriftOrderDetailDao implements OrderDetailDao {
-  const DriftOrderDetailDao(this._db);
+  const DriftOrderDetailDao(this._db, {String? salesPattern})
+    : _salesPattern = salesPattern;
 
   final AppDatabase _db;
+  final String? _salesPattern;
 
   @override
   Stream<SavedOrderDetail?> watchDetail(String orderId) {
@@ -24,13 +27,22 @@ final class DriftOrderDetailDao implements OrderDetailDao {
               outbox.idempotencyKey.equalsExp(orders.idempotencyKey),
             ),
           ])
-          ..where(orders.id.equals(orderId))
+          ..where(
+            orders.id.equals(orderId) &
+                (_salesPattern == null
+                    ? outbox.payloadJson
+                              .like('{"sandbox_sales_scope":"%')
+                              .not() |
+                          outbox.id.isNull()
+                    : outbox.payloadJson.like(_salesPattern)),
+          )
           ..orderBy([OrderingTerm.asc(items.id)]);
 
     return query.watch().map((rows) {
       if (rows.isEmpty) return null;
       final order = rows.first.readTable(orders);
       final entry = rows.first.readTableOrNull(outbox);
+      final cancelledAt = order.cancelledAt;
       return SavedOrderDetail(
         order: OrderHistoryEntry(
           id: order.id,
@@ -38,6 +50,10 @@ final class DriftOrderDetailDao implements OrderDetailDao {
           totalVnd: order.totalVnd,
           createdAtUtc: DateTime.parse(order.createdAt).toUtc(),
           outboxState: entry == null ? null : OutboxState.fromDb(entry.state),
+          cancelReason: CancelReason.tryFromApiValue(order.cancelReason),
+          cancelledAt: cancelledAt == null
+              ? null
+              : DateTime.parse(cancelledAt).toUtc(),
         ),
         items: List.unmodifiable(
           rows
@@ -60,6 +76,7 @@ final class DriftOrderDetailDao implements OrderDetailDao {
         invoiceStatus: order.invoiceStatus,
         invoiceCode: order.invoiceCode,
         lookupUrl: order.lookupUrl,
+        cancelNote: order.cancelNote,
       );
     });
   }
@@ -82,9 +99,15 @@ final class DriftOrderDetailDao implements OrderDetailDao {
         await (_db.update(_db.outbox)..where(
               (entry) =>
                   entry.idempotencyKey.isInQuery(orderKey) &
+                  (_salesPattern == null
+                      ? entry.payloadJson
+                            .like('{"sandbox_sales_scope":"%')
+                            .not()
+                      : entry.payloadJson.like(_salesPattern)) &
                   entry.state.isIn([
                     OutboxState.failedRetryable.dbValue,
-                    OutboxState.failedPermanent.dbValue,
+                    if (_salesPattern == null)
+                      OutboxState.failedPermanent.dbValue,
                   ]),
             ))
             .write(

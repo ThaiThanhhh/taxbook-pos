@@ -4,6 +4,8 @@ import 'package:dt13_pos/core/widgets/app_button.dart';
 import 'package:dt13_pos/core/widgets/secondary_button.dart';
 import 'package:dt13_pos/features/sales/data/save_order_provider.dart';
 import 'package:dt13_pos/features/sales/presentation/cart_notifier.dart';
+import 'package:dt13_pos/features/sync/data/sandbox_sales_providers.dart';
+import 'package:dt13_pos/features/sync/data/sandbox_sales_queue.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -42,7 +44,12 @@ class _CashExactButtonState extends ConsumerState<CashExactButton> {
             paymentMethod: PaymentMethod.cash,
           );
       if (mounted) ref.read(cartProvider.notifier).clear();
-      message = CashExactButton.savedMessage(saved.tempNumber);
+      message = sandboxSalesRequested
+          ? 'Đã lưu đơn ${saved.tempNumber}, chờ máy chủ xác nhận.'
+          : CashExactButton.savedMessage(saved.tempNumber);
+    } on SalesDependencyMissing {
+      message =
+          'Sản phẩm chưa được máy chủ xác nhận hoặc phiên sandbox chưa sẵn sàng.';
     } catch (error, stackTrace) {
       // Không log giỏ hay payload: chỉ loại lỗi, ở bản debug.
       AppLogger.e('Không lưu được đơn', error: error, stackTrace: stackTrace);

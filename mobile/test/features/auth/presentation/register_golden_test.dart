@@ -1,3 +1,6 @@
+@Tags(['golden'])
+library;
+
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +11,8 @@ import '../../../support/login_harness.dart';
 /// Golden M-10d. Cập nhật:
 /// flutter test --update-goldens test/features/auth/presentation/register_golden_test.dart
 void main() {
+  setUpAll(loadAuthGoldenFonts);
+
   Finder key(String k) => find.byKey(ValueKey(k));
 
   Future<LoginHarness> open(WidgetTester tester) async {

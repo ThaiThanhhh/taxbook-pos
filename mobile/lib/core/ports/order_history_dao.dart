@@ -1,4 +1,5 @@
 import 'package:dt13_pos/core/db/db_values.dart';
+import 'package:dt13_pos/features/sales/domain/cancel_order.dart';
 
 /// Một đơn đã lưu trên máy, kèm trạng thái gửi hiện tại (nếu có outbox).
 final class OrderHistoryEntry {
@@ -8,6 +9,8 @@ final class OrderHistoryEntry {
     required this.totalVnd,
     required this.createdAtUtc,
     required this.outboxState,
+    this.cancelReason,
+    this.cancelledAt,
   });
 
   final String id;
@@ -15,6 +18,14 @@ final class OrderHistoryEntry {
   final int totalVnd;
   final DateTime createdAtUtc;
   final OutboxState? outboxState;
+
+  /// Null = chưa hủy.
+  final CancelReason? cancelReason;
+
+  /// Thời điểm ghi nhận hủy trên máy (UTC). Null = chưa hủy.
+  final DateTime? cancelledAt;
+
+  bool get isCancelled => cancelledAt != null;
 }
 
 final class OrderHistoryPage {

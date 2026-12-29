@@ -95,10 +95,11 @@ Future<AppDatabase> _openLegacy({
 
 Future<void> _expectMigrated(AppDatabase db) async {
   final version = await db.customSelect('PRAGMA user_version').getSingle();
-  expect(version.read<int>('user_version'), 3);
+  expect(version.read<int>('user_version'), db.schemaVersion);
   final row = await db
       .customSelect(
-        'SELECT temp_number, invoice_status, invoice_code, lookup_url '
+        'SELECT temp_number, invoice_status, invoice_code, lookup_url, '
+        'cancel_reason, cancel_note, cancelled_at '
         'FROM orders',
       )
       .getSingle();
@@ -106,11 +107,29 @@ Future<void> _expectMigrated(AppDatabase db) async {
   expect(row.readNullable<String>('invoice_status'), isNull);
   expect(row.readNullable<String>('invoice_code'), isNull);
   expect(row.readNullable<String>('lookup_url'), isNull);
+  expect(row.readNullable<String>('cancel_reason'), isNull);
+  expect(row.readNullable<String>('cancel_note'), isNull);
+  expect(row.readNullable<String>('cancelled_at'), isNull);
   final columns = await db.customSelect('PRAGMA table_info(orders)').get();
   expect(
     columns.map((column) => column.read<String>('name')),
-    containsAll(['invoice_status', 'invoice_code', 'lookup_url']),
+    containsAll([
+      'invoice_status',
+      'invoice_code',
+      'lookup_url',
+      'cancel_reason',
+      'cancel_note',
+      'cancelled_at',
+    ]),
   );
+  // v5: bảng bank_match_outbox tồn tại sau migration.
+  final bankTable = await db
+      .customSelect(
+        'SELECT COUNT(*) AS n FROM sqlite_master '
+        "WHERE type = 'table' AND name = 'bank_match_outbox'",
+      )
+      .getSingle();
+  expect(bankTable.read<int>('n'), 1);
 }
 
 Future<AppDatabase> _seedCurrent({
@@ -167,6 +186,40 @@ Future<void> _pumpDetail(
 }
 
 void main() {
+  test('v4 ledger queue survives alongside the v5 Drift queue', () async {
+    final db = AppDatabase(NativeDatabase.memory(setup: (raw) {
+      _createLegacyOrders(raw.execute, userVersion: 4, compositeCounterKey: true);
+      raw.execute('''
+        ALTER TABLE orders ADD COLUMN invoice_status TEXT;
+        ALTER TABLE orders ADD COLUMN invoice_code TEXT;
+        ALTER TABLE orders ADD COLUMN lookup_url TEXT;
+        CREATE TABLE bank_match_outbox (
+          idempotency_key TEXT PRIMARY KEY NOT NULL,
+          line_id TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          state TEXT NOT NULL CHECK (state IN ('PENDING', 'CONFLICT')),
+          created_at TEXT NOT NULL,
+          last_error_code TEXT
+        );
+        INSERT INTO bank_match_outbox
+          VALUES ('key-1', 'line-1', '{}', 'PENDING', '2026-12-25', NULL);
+      ''');
+    }));
+    addTearDown(db.close);
+    await db.open();
+    await _expectMigrated(db);
+    expect(await db.select(db.bankMatchOutbox).get(), isEmpty);
+    final retained = await db.customSelect(
+      'SELECT idempotency_key, line_id, payload_json, state FROM ledger_bank_match_outbox',
+    ).getSingle();
+    expect(retained.data, {
+      'idempotency_key': 'key-1',
+      'line_id': 'line-1',
+      'payload_json': '{}',
+      'state': 'PENDING',
+    });
+  });
+
   test(
     'f17_migrate: DB v1 lên schema hiện tại, đơn còn, ba cột mới null',
     () async {

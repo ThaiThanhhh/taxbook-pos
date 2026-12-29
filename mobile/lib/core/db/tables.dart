@@ -49,6 +49,14 @@ class Orders extends Table {
   TextColumn get invoiceCode => text().named('invoice_code').nullable()();
   TextColumn get lookupUrl => text().named('lookup_url').nullable()();
 
+  /// F20 schema v4. Null = chưa hủy.
+  /// [cancelReason]: apiValue của [CancelReason] (vd. 'mistake').
+  /// [cancelNote]: ghi chú tùy chọn người dùng nhập trong dialog.
+  /// [cancelledAt]: ISO-8601 UTC lúc ghi nhận hủy trên máy.
+  TextColumn get cancelReason => text().named('cancel_reason').nullable()();
+  TextColumn get cancelNote => text().named('cancel_note').nullable()();
+  TextColumn get cancelledAt => text().named('cancelled_at').nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -91,7 +99,37 @@ class Outbox extends Table {
   TextColumn get updatedAt => text().named('updated_at')();
 }
 
-/// Bộ đếm số phiếu tạm theo thiết bị và ngày (giờ Việt Nam).
+/// Hàng đợi bền cho thao tác ghép nối ngân hàng (bank match / unmatch).
+///
+/// Schema v5. Cấu trúc giống [Outbox]; chạy worker riêng qua cùng
+/// [OutboxStore] interface → không sửa [OutboxWorker].
+/// [opType]: 'match' | 'unmatch' — Dio impl dùng để chọn method HTTP.
+@DataClassName('BankMatchOutboxRow')
+@TableIndex(
+  name: 'idx_bmo_state_created_at',
+  columns: {#state, #createdAt},
+)
+class BankMatchOutbox extends Table {
+  @override
+  String get tableName => 'bank_match_outbox';
+
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get idempotencyKey => text().named('idempotency_key').unique()();
+
+  /// 'match' hoặc 'unmatch'. Dio impl dùng cột này để chọn method.
+  // ignore: recursive_getters
+  TextColumn get opType => text().named('op_type').check(opType.isIn(['match', 'unmatch']))();
+  TextColumn get payloadJson => text().named('payload_json')();
+
+  // ignore: recursive_getters
+  TextColumn get state => text().check(state.isIn(OutboxState.dbValues))();
+  IntColumn get attemptCount =>
+      integer().named('attempt_count').withDefault(const Constant(0))();
+  TextColumn get nextAttemptAt => text().named('next_attempt_at').nullable()();
+  TextColumn get lastErrorCode => text().named('last_error_code').nullable()();
+  TextColumn get createdAt => text().named('created_at')();
+  TextColumn get updatedAt => text().named('updated_at')();
+}
 ///
 /// Schema v2 (F08): khóa chính là (device_prefix, day_key). Mỗi ngày có một
 /// hàng riêng: sang ngày mới thì chèn hàng mới, hàng của ngày cũ giữ nguyên.
