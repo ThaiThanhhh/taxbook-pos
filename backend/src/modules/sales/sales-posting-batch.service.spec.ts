@@ -502,4 +502,32 @@ it('Lỗi Conflict thông thường không được chuyển sang CLOSED_PERIOD'
 
   expect(savePending).not.toHaveBeenCalled();
 });
+it('keeps an accepted sale while routing a locked sale to offline review, including retry', async () => {
+  const { postingService, recordAcceptedSale, savePending, createSale } = setup();
+  const accepted = makeSale(1);
+  const locked = makeSale(2);
+  recordAcceptedSale.mockImplementation(async (_client, saleId) => {
+    if (saleId === 'sale-2') {
+      throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Tax period is locked' });
+    }
+    return { duplicate: false };
+  });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await postingService.syncAcceptedSalesBatch(
+      'household-001', 'dev-001', [accepted, locked], resolveAccountingContext,
+    );
+    expect(result.results[0]).toMatchObject({
+      client_op_id: accepted.client_op_id, status: 'SYNCED', duplicate: false,
+    });
+    expect(result.results[1]).toMatchObject({
+      client_op_id: locked.client_op_id, status: 'PENDING_REVIEW',
+      reason: 'CLOSED_PERIOD', duplicate: false,
+    });
+  }
+  expect(createSale).toHaveBeenCalledTimes(4);
+  expect(savePending).toHaveBeenCalledTimes(2);
+  expect(savePending).toHaveBeenCalledWith(
+    'household-001', 'dev-001', locked, 'CLOSED_PERIOD',
+  );
+});
 });
