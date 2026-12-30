@@ -181,10 +181,10 @@ def test_backend_mode_requires_token(monkeypatch):
 def test_backend_unreachable_is_provider_unavailable(monkeypatch):
     monkeypatch.setenv("AI_DATA_SOURCE", "backend")
 
-    def boom(*a, **k):
+    async def boom(*a, **k):
         raise httpx.ConnectError("down")
 
-    monkeypatch.setattr(httpx, "get", boom)
+    monkeypatch.setattr(httpx.AsyncClient, "get", boom)
     res = client.post("/ai/ask", json={"question": "Hôm nay lãi bao nhiêu?"},
                       headers={"Authorization": "Bearer t"})
     assert res.status_code == 503
@@ -195,11 +195,11 @@ def test_backend_forbidden_is_passed_through(monkeypatch):
     monkeypatch.setenv("AI_DATA_SOURCE", "backend")
     seen = {}
 
-    def fake_get(url, params=None, headers=None, timeout=None):
+    async def fake_get(self, url, params=None, headers=None, timeout=None):
         seen["auth"] = headers.get("Authorization")
         return httpx.Response(403, json={"code": "FORBIDDEN"})
 
-    monkeypatch.setattr(httpx, "get", fake_get)
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
     res = client.post("/ai/ask", json={"question": "Hôm nay lãi bao nhiêu?"},
                       headers={"Authorization": "Bearer staff-token"})
     assert res.status_code == 403
@@ -209,11 +209,11 @@ def test_backend_forbidden_is_passed_through(monkeypatch):
 def test_backend_report_is_used(monkeypatch):
     monkeypatch.setenv("AI_DATA_SOURCE", "backend")
 
-    def fake_get(url, params=None, headers=None, timeout=None):
+    async def fake_get(self, url, params=None, headers=None, timeout=None):
         assert url.endswith("/reports/daily-profit")
         return httpx.Response(200, json={"revenue_vnd": 5000000, "expense_vnd": 2000000, "sale_count": 40})
 
-    monkeypatch.setattr(httpx, "get", fake_get)
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
     data = client.post("/ai/ask", json={"question": "Hôm nay lãi bao nhiêu?"},
                        headers={"Authorization": "Bearer t"}).json()
     assert "lãi 3.000.000 ₫" in data["answer"]
@@ -227,6 +227,25 @@ def test_backend_report_is_used(monkeypatch):
     ("tháng trước", "2026-10-01", "2026-10-31"),
     ("tháng 10/2026", "2026-10-01", "2026-10-31"),
     ("quý 4/2026", "2026-10-01", "2026-12-31"),
+    ("Q4", "2026-10-01", "2026-12-31"),
+    ("kỳ 2026-Q3", "2026-07-01", "2026-09-30"),
+    ("kỳ 2026-10", "2026-10-01", "2026-10-31"),
+    ("10/2026", "2026-10-01", "2026-10-31"),
+    ("2026-11-05", "2026-11-05", "2026-11-05"),
+    ("quý trước", "2026-07-01", "2026-09-30"),
+    ("quý 4 năm ngoái", "2025-10-01", "2025-12-31"),
+    ("tháng 12 năm trước", "2025-12-01", "2025-12-31"),
+    ("năm ngoái", "2025-01-01", "2025-12-31"),
+    ("tháng 11 so với năm ngoái", "2026-11-01", "2026-11-30"),
+    ("kỳ 2025", "2025-01-01", "2025-12-31"),
+    ("quý IV năm 2025", "2025-10-01", "2025-12-31"),
+    ("quý 4 của năm 2025", "2025-10-01", "2025-12-31"),
+    ("T10/2026", "2026-10-01", "2026-10-31"),
+    ("2026Q4", "2026-10-01", "2026-12-31"),
+    ("tháng vừa rồi", "2026-10-01", "2026-10-31"),
+    ("từ đầu năm đến nay", "2026-01-01", "2026-12-31"),
+    ("cả năm", "2026-01-01", "2026-12-31"),
+    ("bán 2024 đơn", "2026-11-13", "2026-11-13"),
     ("ngày 5/11/2026", "2026-11-05", "2026-11-05"),
     ("năm nay", "2026-01-01", "2026-12-31"),
 ])
