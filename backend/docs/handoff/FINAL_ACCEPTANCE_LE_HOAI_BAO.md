@@ -2,6 +2,24 @@
 
 ## Nghiệm thu tại main `9e05443`
 
+### Kết quả thuế dùng để nghiệm thu
+
+Bộ BA `2026.3-draft` gồm đủ TV-01 đến TV-19. Nguồn là BA `40f3f69`;
+[bộ CSV trong test plan](../../../docs/test-plan/tax-test-vectors.csv)
+khớp byte với fixture Backend `ba-tax-test-vectors.2026.3-draft.csv`.
+CSV 6 dòng tại main `9e05443` là bản lịch sử của đường dẫn test plan.
+
+| Ca BA | Kỳ | GTGT của kỳ | TNCN của kỳ |
+|---|---|---:|---:|
+| TV-16 | Q3/2026 | 8.000.000 VND | 1.000.000 VND |
+| TV-17 | Q4/2026 | 8.000.000 VND | 2.000.000 VND |
+
+GTGT lũy kế sau Q4 là 16.000.000 VND. Các số trong bảng là kết quả
+từng kỳ thuộc phạm vi đồ án. Xem [báo cáo kiểm thử](FINAL_TEST_REPORT.md#bằng-chứng-qa-và-backend-khi-review-110)
+để đối chiếu người chạy, SHA và phạm vi kiểm tra.
+
+### Trạng thái tích hợp
+
 | Hạng mục | Trạng thái | Bằng chứng |
 |---|---|---|
 | Ledger, Tax, Reports, Gateway | PASS sandbox | PostgreSQL 16: 186 Node và 16 Jest. Tax Engine giữ 19/19 vector BA, khóa thuế chính thức. |
@@ -31,7 +49,7 @@ sandbox giữ `DRAFT_UNVERIFIED`, `official=false` và phạm vi đồ án.
   sandbox, `DRAFT_UNVERIFIED` và `official=false`. Xem
   [cách Trinh chạy local](FINAL_HANDOFF_LE_HOAI_BAO.md#backend-demo-cho-trinh).
 
-## Ma trận sau khi #92 vào main
+## Ma trận sau khi #92 vào main (checkpoint lịch sử)
 
 Đối chiếu `main` tại `7fdf0d358` với PR #92 `e1a5206`. Backend, OpenAPI
 và các file cấu hình thuế khớp giữa hai SHA. Nguồn phân công và tiêu chí là
@@ -39,7 +57,7 @@ và các file cấu hình thuế khớp giữa hai SHA. Nguồn phân công và 
 [SRS](https://github.com/ThaiThanhhh/taxbook-pos/blob/40f3f69/docs/srs/srs-v1.md),
 [ADR](https://github.com/ThaiThanhhh/taxbook-pos/blob/40f3f69/docs/architecture/adr.md)
 và [UAT](https://github.com/ThaiThanhhh/taxbook-pos/blob/40f3f69/docs/test-plan/uat.md).
-Bảng này là trạng thái hiện hành. Các checkpoint bên dưới lưu bằng chứng lịch sử.
+Bảng lưu trạng thái ở checkpoint `7fdf0d358`. Kết quả sau tích hợp nằm ở đầu tài liệu.
 
 | Tiêu chí | Trạng thái | Bằng chứng hoặc phần việc còn lại |
 |---|---|---|
@@ -145,11 +163,11 @@ Các số liệu 17 vector ở các mục sau thuộc checkpoint `2026.2-draft`.
 - #107 kiểm tỷ lệ sáu ngành, không bao phủ nhiều ngành hoặc khấu trừ số đã khai. TV-14, TV-16, TV-17 dựa trên bộ BA `b56116e`. Chênh lệch phạm vi trên 3 tỷ giữa quyết toán năm và chuyển phương pháp giữa năm cần BA xác nhận trước khi đổi logic.
 - Các mục cũ phía dưới lưu bằng chứng theo checkpoint. Dùng bảng này để quyết định bàn giao hiện tại.
 
-## BA vòng 2
+## BA vòng 2 (lịch sử tại Backend `c05f5d0`, BA `b56116e`, `2026.2-draft`)
 
 - UAT-09 đạt trên bộ QA theo cách chấm BA. Đề xuất đúng trước bước xác nhận chia toàn bộ dòng, kể cả nhiễu. Kết quả 7.919/8.314 (95,25%), 0 sai, 395 xử lý thủ công. Bộ QA gốc trùng ngày bán. Ca lệch một ngày được kiểm riêng.
 - UAT-10 và FR-11 được ghi nhận tạm theo phạm vi BA xác nhận. UAT-10 dùng 17 vector BA với tham số `DRAFT_UNVERIFIED`. Còn bảng Gate 3 của giảng viên và phê duyệt pháp lý.
-- TV-17 kiểm từ Sales API đến Ledger và Tax trên PostgreSQL. Q3 GTGT 24.000.000 VND, TNCN 1.750.000 VND. Chốt Q3 trong sandbox, phát sinh thêm doanh thu Q4 và đọc lại Q3 giữ nguyên. Q4 GTGT 8.000.000 VND, TNCN 3.500.000 VND.
+- Kết quả lịch sử, dùng để tái hiện cấu hình cũ. TV-17 kiểm từ Sales API đến Ledger và Tax trên PostgreSQL. Q3 GTGT 24.000.000 VND, TNCN 1.750.000 VND. Chốt Q3 trong sandbox, phát sinh thêm doanh thu Q4 và đọc lại Q3 giữ nguyên. Q4 GTGT 8.000.000 VND, TNCN 3.500.000 VND.
 
 Ngày cập nhật lần cuối: 2026-12-27
 

@@ -27,6 +27,29 @@ Tích hợp AI ở phạm vi sandbox đã hoàn tất.
   lấy CSV BA 19 vector. Tấn Tài chốt QA hợp nhất và runner migration.
   Docker Compose và manifest phát hành còn chờ nhóm.
 
+## Đối chiếu migration khi review #110
+
+[Manifest #113 của Tấn Tài tại `d66fe1c`](https://github.com/ThaiThanhhh/taxbook-pos/blob/d66fe1c/infra/release-manifest.json)
+khai báo 25 bước có checksum, gồm 23 migration và hai schema Ledger/Tax.
+[Backend Sales CI tại main `9e05443`](https://github.com/ThaiThanhhh/taxbook-pos/blob/9e05443/.github/workflows/backend-sales.yml)
+áp dụng 29 SQL. Hai danh sách có cùng 25 file theo cùng thứ tự tương đối.
+Sales CI có thêm bốn file trong `backend/migrations/proposals/`:
+
+| File | Vị trí trong Sales CI |
+|---|---|
+| `ledger-tax-sandbox-guard.sql` | Bước 4, sau migration 003 và trước schema Ledger. |
+| `tax-draft-snapshot.sql` | Bước 26, sau migration 026. |
+| `snapshot-list-index.sql` | Bước 27, sau SQL snapshot nháp. |
+| `tax-demo-confirmation.sql` | Bước 28, trước migration 027. |
+
+Bốn file đã có trong repo của #113. Kết quả 25/25 của Tài xác nhận
+phạm vi manifest tại SHA đó. Để chốt manifest phát hành theo cùng phạm vi
+với Sales CI, Tài cần đối chiếu bốn bước và checksum cùng nhóm. Bằng chứng
+Backend sandbox của Bảo và các lượt QA của Tài được ghi riêng trong
+[báo cáo kiểm thử](FINAL_TEST_REPORT.md#bằng-chứng-qa-và-backend-khi-review-110).
+Android/Firebase E2E trên bản ghép do Quang Dũng phụ trách. Nghiệm thu TLS
+thuộc môi trường triển khai và vẫn chờ bằng chứng.
+
 ## Chốt tích hợp trên main `1fe11a0`
 
 #101 đã vào main tại `1fe11a0`. Hai PR sau đã được kiểm tra ở đúng HEAD:
@@ -396,11 +419,11 @@ Mở [http://127.0.0.1:4317](http://127.0.0.1:4317). Trên **Kịch bản tự �
 
 Không cần chờ các bên trên để xem/chạy Web Demo. Cần họ để bật API/nghiệp vụ chính thức, hợp nhất dependency, chạy E2E hệ thống và đưa PR vào main.
 
-## Cập nhật xác minh — 22/12/2026
+## Cập nhật xác minh — 22/12/2026 (lịch sử)
 
 ### BA Tax v2 và PR #85
 
-Đã nhập nguyên trạng nguồn BA mới nhất `ngoc-thai/BA-lead` tại commit `e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9` vào đúng đường dẫn `tax/tax-params.v1.json` (SHA-256 `404049E6535FDAE8BBB944C2051DDD69B2538900E004B77629E67C28CA7C63BD`). Bộ test vector được lấy từ `docs/test-plan/tax-test-vectors.csv` (SHA-256 `975E3FDF3A337596F9DE10F883049C10A1E540D288B9C608F34028EFFB142EB6`). CSV nguồn có TV-01 đến TV-06; TV-07 đến TV-17 không có trong file này, nên không được báo là vector BA đã xác minh. Những ca còn lại mang nhãn DV và là ca dẫn xuất.
+Đã nhập nguyên trạng nguồn BA của checkpoint này từ `ngoc-thai/BA-lead` tại commit `e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9` vào đúng đường dẫn `tax/tax-params.v1.json` (SHA-256 `404049E6535FDAE8BBB944C2051DDD69B2538900E004B77629E67C28CA7C63BD`). Bộ test vector được lấy từ `docs/test-plan/tax-test-vectors.csv` (SHA-256 `975E3FDF3A337596F9DE10F883049C10A1E540D288B9C608F34028EFFB142EB6`). CSV nguồn có TV-01 đến TV-06; TV-07 đến TV-17 không có trong file này, nên không được báo là vector BA đã xác minh. Những ca còn lại mang nhãn DV và là ca dẫn xuất.
 
 PR #85 hiện vẫn Draft, base `codex/tax-api-contract-pr`, head `bbee268aef37b19f1ea7c5ded4cddd08457649c5`. Hai commit mới đã push:
 
@@ -425,7 +448,7 @@ Phát hiện và sửa adapter demo kỳ vọng HTTP 201 trong khi route snapsho
 
 Các commit mới trên nhánh #87: `07507e8` (docs BA v2), `e3cf077` (mapping biểu mẫu và export hardening), `592771e` (suy luận khung dự thảo từ ranh giới doanh thu BA), `eb839e8` (test quyền và household isolation). Các commit demo PR #83: `5295493` (sửa snapshot status contract), `c329e02` (UI CSV và browser E2E), `b0ef8de` (hướng dẫn/checklist), `8d4e419` (kết quả browser), `a08b558` (handoff), `fe24b01` (access-control evidence), `609c700` (final handoff). Tại thời điểm ghi nhận, #83 HEAD `609c700` có CI/backend PASS ở [51023677289](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51023677289) và [51023677483](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51023677483); #87 HEAD `eb839e8` có CI/OpenAPI/backend PASS ở [51023503193](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51023503193) và [51023503152](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51023503152). PR #83/#87 vẫn Draft và chưa merge; PR #86 HEAD `6c83a85` vẫn Draft, CI/OpenAPI PASS ở [51020476304](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51020476304).
 
-## Xác minh cuối kỳ 22/12/2026 — kết quả mới nhất
+## Xác minh cuối kỳ 22/12/2026 (lịch sử)
 
 Phần này cập nhật và **ghi đè các trạng thái cũ ở trên** khi có khác biệt. PR #83 đang mở và Draft; HEAD GitHub `366f80cfbd67c31256143074cdb10245bf77a0c4`, base `codex/tax-alerts-reminders-impl` (`3d1330d0`). CI hiện có trên HEAD #83: CI/OpenAPI và Backend Ledger/Tax đều SUCCESS. Chưa có review decision/approval. Không merge.
 

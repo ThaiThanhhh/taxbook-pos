@@ -1,5 +1,21 @@
 # Báo cáo kiểm thử cuối — Ledger & Tax
 
+## Bằng chứng QA và Backend khi review #110
+
+| Người chạy | Checkpoint | Phạm vi và kết quả đã ghi |
+|---|---|---|
+| Phan Tấn Tài | Backend `4b71f0e`, PostgreSQL local | Sync HTTP 6/6, Error Envelope 8/8, Ledger và pagination 8/8, idempotency 7 đạt và 1 skip. Đồng bộ 100 đơn trong 10,994 giây. Đối chiếu QA gồm bốn ca biên và TV-01 đến TV-06, DV-09, DV-11. |
+| Phan Tấn Tài | [PR #113 tại `d66fe1c`](https://github.com/ThaiThanhhh/taxbook-pos/pull/113) | Tài báo runner đạt 8/8 trên PostgreSQL tạm và áp dụng 25/25 bước trên Docker sạch theo manifest #113. |
+| Lê Hoài Bảo | Backend `c05f5d0`, bộ BA `b56116e` / `2026.2-draft` | [Tái hiện QA lịch sử](QA_HANDOFF_PHAN_TAN_TAI.md), gồm #104 7/7 bằng verifier test và dữ liệu thuế của cấu hình cũ. |
+| Lê Hoài Bảo | Main `9e05443`, PostgreSQL 16 sandbox | Backend build, 186 ca Node Ledger/Tax/Reports và 16 ca Jest Tax HTTP/Gateway đã đạt. Bằng chứng BA hiện hành gồm TV-01 đến TV-19 của `40f3f69` / `2026.3-draft`. |
+
+Theo bộ BA hiện hành dùng cho đồ án, TV-16 (Q3) có GTGT
+8.000.000 VND, TNCN 1.000.000 VND. TV-17 (Q4) có GTGT 8.000.000 VND,
+TNCN 2.000.000 VND. Việc đối chiếu tài liệu #110 xác minh nguồn CSV và
+danh sách SQL. Bằng chứng test trong bảng là từ các lượt chạy đã ghi.
+Android/Firebase E2E trên bản tích hợp và TLS môi trường triển khai vẫn
+chờ bằng chứng nghiệm thu. Xem [đối chiếu manifest với Sales CI](FINAL_HANDOFF_LE_HOAI_BAO.md#đối-chiếu-migration-khi-review-110).
+
 ## Kiểm tra điều chỉnh BA ngày 28/12/2026
 
 OpenAPI hợp lệ qua Redocly, 25 cảnh báo hiện có. Regression HTTP qua

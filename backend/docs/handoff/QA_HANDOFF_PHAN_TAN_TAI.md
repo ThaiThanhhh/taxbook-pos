@@ -53,7 +53,12 @@ node dist/rehearsal/bank-qa-benchmark.js $fixture --shift-one-day
 
 BA chấm số đề xuất đúng trước xác nhận chia toàn bộ dòng sao kê, kể cả nhiễu. Đạt từ 80% với 0 đề xuất sai. Xác nhận vẫn là thao tác người dùng. Bản dời ngày giữ nguyên đáp án và dời 1.663 dòng sang ngày sau ở lúc import. Trình chấm đọc đáp án sau khi thu đề xuất.
 
-## Kết quả tái hiện với PostgreSQL 17
+## Kết quả Bảo tái hiện với PostgreSQL 17 (lịch sử)
+
+Các kết quả dưới đây do Lê Hoài Bảo chạy tại Backend `c05f5d0` với
+nguồn BA `b56116e` và tham số `2026.2-draft`. Kết quả hiện hành và phần
+do Tấn Tài tự chạy nằm trong [báo cáo kiểm thử](FINAL_TEST_REPORT.md#bằng-chứng-qa-và-backend-khi-review-110).
+Bộ hiện hành có 19 vector tại BA `40f3f69` với tham số `2026.3-draft`.
 
 | Bộ kiểm tra | Kết quả |
 | --- | --- |
@@ -64,7 +69,7 @@ BA chấm số đề xuất đúng trước xác nhận chia toàn bộ dòng sa
 | Migration rehearsal | 3 pass, 0 fail, 0 skip |
 | UAT-09 gốc và bản dời 1.663 dòng | Mỗi lượt 7.919/8.314 đề xuất đúng (95,25%), 0 sai, 395 thủ công, 0 tự chốt |
 
-TV-17 qua API trả Q3 GTGT 24.000.000 VND và TNCN 1.750.000 VND. Q4 trả GTGT 8.000.000 VND và TNCN 3.500.000 VND. Q3 đã chốt sandbox giữ nguyên sau khi ghi Ledger Q4.
+Theo cấu hình lịch sử trên, TV-17 qua API trả Q3 GTGT 24.000.000 VND và TNCN 1.750.000 VND. Q4 trả GTGT 8.000.000 VND và TNCN 3.500.000 VND. Q3 đã chốt sandbox giữ nguyên sau khi ghi Ledger Q4.
 
 ## Phạm vi xác nhận lại
 
@@ -72,4 +77,4 @@ TV-17 qua API trả Q3 GTGT 24.000.000 VND và TNCN 1.750.000 VND. Q4 trả GTGT
 - Đối chiếu hai JSON UAT-09, TV-17 đến Q4, kết quả Q3 đã chốt, chứng từ chi phí, khai lịch sử, vai trò OWNER/ACCOUNTANT và `TAX_POLICY_UNAPPROVED`.
 - Kiểm lại pull Sync khi ghi đồng thời, mốc đồng bộ, ngừng kinh doanh sản phẩm và cách ly hộ. Bộ hiện tại bao phủ các trường hợp này.
 - Giữ bằng chứng QA cũ cho đo 100 đơn trong 10,994 giây và các ca Error Envelope, Ledger và pagination đã đạt ở `4b71f0e`. Runner tập trung vào phần bổ sung và ca cần tái hiện.
-- UAT-10 đạt tạm theo 17 vector BA. Bảng giảng viên và phê duyệt tham số là điều kiện của luồng thuế chính thức.
+- Tại checkpoint lịch sử này, UAT-10 đạt tạm theo 17 vector BA. Hiện dùng bộ 19 vector Gate 3 cho phạm vi đồ án. Thuế chính thức vẫn khóa.
