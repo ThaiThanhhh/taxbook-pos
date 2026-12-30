@@ -80,61 +80,105 @@ _MINOR_DATE = r"\bky\b(?! hieu)|signed|dat hang|don hang|giao hang|nhan hang|nga
 _OWN_LABEL = r":\W*\w*\d.*\bngay\s*:\s*$"
 
 
-def _date_rank(label: str, accented: str) -> Optional[int]:
-    """0 = nhãn ngày hóa đơn, 1 = chỉ ghi "Ngày"/"Date" hoặc không nhãn, 2 = nhãn lạ, 3 = ngày ký/đặt/giao, None = không được lấy.
+_PLAIN, _UNKNOWN, _SKIP = 1, 2, 9
+# Chữ mở đầu một nhãn mới, để tách "NSX HSD" thành hai cột nhưng giữ "Ngày cấp giấy phép" là một nhãn
+_NEW_COLUMN = r"ngay|han|het han|den han|dao han|hsd|nsx|due|exp|invoice|issue"
+
+
+def _marks(label: str, accented: str) -> list[tuple[int, int, int]]:
+    """Các nhãn đã biết trong đoạn chữ: (đầu, cuối, hạng), theo thứ tự xuất hiện."""
+    return sorted((m.start(), m.end(), rank) for rank, pattern, where in (
+        (0, _INVOICE_DATE, label), (3, _MINOR_DATE, label), (_SKIP, _OTHER_DATE, label), (_SKIP, _OTHER_ACCENTED, accented))
+        for m in re.finditer(pattern, where))
+
+
+def _date_rank(label: str, accented: str) -> int:
+    """0 = nhãn ngày hóa đơn, 1 = chỉ ghi "Ngày"/"Date" hoặc không nhãn, 2 = nhãn lạ, 3 = ngày ký/đặt/giao, 9 = không được lấy.
     Có nhiều nhãn thì tính nhãn đứng gần ngày nhất."""
-    ends = [(m.end(), rank) for rank, pattern, where in ((0, _INVOICE_DATE, label), (3, _MINOR_DATE, label), (9, _OTHER_DATE, label),
-                                                         (9, _OTHER_ACCENTED, accented)) for m in re.finditer(pattern, where)]
-    if ends:
-        end, rank = max(ends)
-        if rank != 9:
+    marks = _marks(label, accented)
+    if marks:
+        _, end, rank = max(marks, key=lambda m: m[1:])
+        if rank != _SKIP or not re.search(_OWN_LABEL, label[end:]):
             return rank
-        if not re.search(_OWN_LABEL, label[end:]):
-            return None
-    return 1 if re.search(r"(?:\bngay|\bdate)\W*$", label) or not re.search(r"[a-z]", label) else 2
+    return _PLAIN if re.search(r"(?:\bngay|\bdate)\W*$", label) or not re.search(r"[a-z]", label) else _UNKNOWN
 
 
-def _headers(previous: str) -> list[str]:
-    """Nhãn nằm riêng ở dòng trên, hoặc tiêu đề các cột ngày. Dòng trên đã có giá trị ("Hạn thanh toán: 30 ngày") thì không tính."""
-    if re.match(r"\W*(?:cong ty|cty|ho kinh doanh|cua hang)\b", previous):
+def _headers(line: str, accented: str) -> list[int]:
+    """Dòng chỉ có nhãn, giá trị nằm ở dòng dưới: trả hạng của từng nhãn. Dòng đã có giá trị ("Hạn thanh toán: 30 ngày") trả []."""
+    if re.match(r"\W*(?:cong ty|cty|ho kinh doanh|cua hang)\b", line):
         return []
-    for m in _DATE.finditer(previous):
-        rest = previous[m.end():]
-        if not _DATE.search(rest):
-            previous = rest
-            break
-    found = list(re.finditer(f"{_DUE}|{_INVOICE_DATE}|{_DUE_MISREAD}", previous))
-    if not found:
+    if re.fullmatch(r"\W*(?:ngay|date)\W*", line):
+        return [_PLAIN]
+    colon = line.rstrip().endswith(":")
+    if not colon and re.search(r":\s*\w", line):
         return []
-    tail = previous[found[-1].end():]
-    alone = not re.search(r"\w", tail) or re.fullmatch(r"\s*\([^)]*\)\s*:?\s*", tail)
-    return [m.group() for m in found] if alone or len(found) >= 2 else []
+    marks = _marks(line, accented)
+    if not marks:
+        alone = (colon and line.count(":") == 1) or re.fullmatch(r"\W*ngay(?: [a-z]+){1,4}\W*", line)
+        return [_UNKNOWN] if alone else []
+    columns: list[list[int]] = []
+    for start, end, rank in marks:
+        joined = columns and (start < columns[-1][1] or (not line[columns[-1][1]:start].strip()
+                                                         and not re.match(_NEW_COLUMN, line[start:])
+                                                         and (colon or rank == columns[-1][2])))
+        if not joined:
+            columns.append([start, end, rank])
+        elif end > columns[-1][1]:
+            columns[-1][1:] = [end, rank]
+    before, tail = line[:columns[0][0]], line[columns[-1][1]:]
+    if colon:
+        alone = ":" not in tail.rstrip()[:-1]
+    elif re.fullmatch(r"\W*(?:\([^)]*\)\W*)?", tail) and re.search(f"{_DUE}|{_DUE_MISREAD}", line):
+        alone = True
+    else:  # "Hạn công nợ", "Ngày giao hàng", "NSX"
+        alone = bool(re.fullmatch(r"\W*(?:ngay|thoi)?\s*", before) and re.fullmatch(r"(?:\s+(?!theo|ngay|khi)[a-z]+){0,2}\W*", tail))
+    return [c[2] for c in columns] if alone or len(columns) >= 2 else []
 
 
 def _find_invoice_date(text: str) -> Optional[str]:
-    """Chọn ngày hóa đơn theo nhãn đứng ngay trước từng ngày, không theo cách viết ngày (thứ tự ở _date_rank).
-    Chỉ có hạn thanh toán thì trả None để người dùng tự nhập."""
-    found, previous = [], ""
+    """Chọn ngày hóa đơn theo nhãn của từng ngày, không theo cách viết ngày (thứ tự ở _date_rank).
+    Nhãn nằm cùng dòng hay ở dòng trên đều theo một quy tắc. Chỉ có hạn thanh toán thì trả None để người dùng tự nhập."""
+    rows = []
     for accented in text.lower().splitlines():
         line = _fold(accented)
-        if not line.strip():
+        if re.search(r"\w", line):
+            rows.append((line, accented, list(_DATE.finditer(line)) or list(_DATE_FUZZY.finditer(line))))
+
+    def only_dates(row) -> bool:
+        return bool(row[2]) and not re.search(r"[a-z\d]", _DATE.sub(" ", row[0]).replace("ngay", " "))
+
+    found, waiting = [], []  # waiting: nhãn ở các dòng trên đang chờ giá trị
+    for n, (line, accented, dates) in enumerate(rows):
+        if not dates:
+            headers = _headers(line, accented)
+            waiting = waiting + headers if headers else waiting[1:]
             continue
-        end, rank = 0, None
-        headers = _headers(previous)
-        dates = list(_DATE.finditer(line)) or list(_DATE_FUZZY.finditer(line))
+        # Số nhãn đang chờ nhiều hơn số ngày thì lấy các nhãn gần nhất
+        count = len(dates)
+        if only_dates(rows[n]):
+            for row in rows[n + 1:]:
+                if not only_dates(row):
+                    break
+                count += len(row[2])
+        waiting = waiting[-count:]
+        same_columns = len(waiting) == len(dates) >= 2
+        end, rank = 0, _SKIP
         for i, m in enumerate(dates):
             label, raw = line[end:m.start()], accented[end:m.start()]
-            is_range = i > 0 and re.fullmatch(r"\s*[-–—~]+\s*", label)  # "01/08/2026 - 31/08/2026": cùng loại với ngày đầu
-            if not is_range:
-                bare = re.fullmatch(r"\W*(?:ngay\s*)?", label)
-                same_columns = len(headers) == len(dates) >= 2
-                if i < len(headers) and (bare or (same_columns and _date_rank(label, raw) == 2)):
-                    label = raw = headers[i]
-                rank = _date_rank(label, raw)
-            if rank is not None:
-                found.append((rank, len(found), m.group(4) or "/".join(m.group(1, 2, 3))))
             end = m.end()
-        previous = line
+            if i == 0 or not re.fullmatch(r"\s*[-–—~]+\s*", label):  # "01/08/2026 - 31/08/2026": cùng loại với ngày đầu
+                bare = re.fullmatch(r"\W*(?:ngay\s*)?", label)
+                if m.group(1) and ":" not in label:  # ngày viết bằng chữ đã có sẵn chữ "ngày"
+                    label, raw = label + "ngay", raw + "ngay"
+                rank = _date_rank(label, raw)
+                if waiting and (bare or same_columns):
+                    above = waiting.pop(0)
+                    rank = above if bare or rank == _UNKNOWN else rank
+                elif i == 0 and rank == _PLAIN and _SKIP in waiting[-1:]:
+                    rank = _UNKNOWN  # "Hạn TT:" bỏ trống rồi "Ngày: ...": chỉ lấy khi không có ngày nào rõ hơn
+            if rank != _SKIP:
+                found.append((rank, len(found), m.group(4) or "/".join(m.group(1, 2, 3))))
+        waiting = _headers(line[end:], accented[end:]) or (waiting if only_dates(rows[n]) else [])
     return min(found)[2] if found else None
 
 

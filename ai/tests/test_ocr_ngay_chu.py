@@ -111,3 +111,38 @@ def test_nhan_khac_khong_lam_sai_ngay(text):
 
 def test_ngay_lap_khong_doc_duoc_thi_khong_lay_han_cung_dong():
     assert _ngay("Ngày lập: 05/09/26   Hạn thanh toán: 30/09/2026") is None
+
+
+# Nhãn một dòng, ngày ở dòng dưới: cùng quy tắc như khi nhãn và ngày cùng dòng (review PR #114 tại 2d6d393)
+NHAN_NGAY_PHU = ["Hạn TT", "Hạn công nợ", "Hạn thanh toán", "NSX", "HSD", "Ngày sản xuất", "Ngày cấp giấy phép", "Ngày đến hạn", "Ngày hợp đồng", "Due date"]
+
+
+@pytest.mark.parametrize("cham", [":", ""])
+@pytest.mark.parametrize("nhan", NHAN_NGAY_PHU)
+def test_nhan_ngay_phu_nam_rieng_mot_dong(nhan, cham):
+    for phu in ("30/09/2026", HAN_CHU):
+        chi_co_phu = OCRService.build_expense_draft(
+            OCRService.parse_invoice_data(f"CÔNG TY A\n{nhan}{cham}\n{phu}\nTổng cộng: 100.000"), _sharp_quality())
+        assert chi_co_phu["draft"]["expense_date"] is None
+        assert ("FIELD_NOT_READ", "expense_date") in {(w["code"], w["field"]) for w in chi_co_phu["warnings"]}
+        for ngay in ("Ngày: 05/09/2026", "05/09/2026", "Ngày lập:\n05/09/2026", "Ngày 5 tháng 9 năm 2026"):
+            assert _ngay(f"{nhan}{cham}\n{phu}\n{ngay}") == "2026-09-05"
+            assert _ngay(f"{ngay}\n{nhan}{cham}\n{phu}") == "2026-09-05"
+
+
+@pytest.mark.parametrize("text", [
+    "NSX HSD\n1/8/2026 1/12/2026\nNgày 5/9/2026",
+    "Hạn TT:\nNgày lập:\n30/09/2026\n05/09/2026",       # hai nhãn rồi hai ngày
+    "Số HĐ Ngày lập Hạn TT\nHD12 05/09/2026 30/09/2026",
+    "Hạn TT:\nNgày: 05/09/2026",                          # hạn bỏ trống
+    "Ngày thanh toán:\n30/09/2026\nNgày: 05/09/2026",
+])
+def test_nhieu_nhan_nam_rieng_dong(text):
+    assert _ngay(text) == "2026-09-05"
+
+
+@pytest.mark.parametrize("dong_tren", ["Hạn thanh toán: 30 ngày", "Hạn thanh toán: theo hợp đồng", "CHI NHÁNH SẢN XUẤT", "Nhà sản xuất",
+                                       "Số hợp đồng: 12", "Giấy phép kinh doanh số 123", "Khách hàng: Ngọc Hân", "Hình thức thanh toán"])
+def test_dong_thuong_phia_tren_khong_lam_mat_ngay(dong_tren):
+    for ngay in ("05/09/2026", "Ngày: 05/09/2026", "Ngày 5 tháng 9 năm 2026"):
+        assert _ngay(f"{dong_tren}\n{ngay}") == "2026-09-05"

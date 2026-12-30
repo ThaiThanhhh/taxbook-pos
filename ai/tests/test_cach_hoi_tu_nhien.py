@@ -38,9 +38,20 @@ def test_khong_nham_thanh_tong_chi_phi(question):
     assert detect_intent(question) != "REVENUE_EXPENSE"
 
 
-@pytest.mark.parametrize("question", ["khi nào tôi nộp tiền thuê nhà", "đóng tiền thuê mặt bằng ngày nào", "tiền thuê nhà tháng này bao nhiêu"])
+@pytest.mark.parametrize("question", ["khi nào tôi nộp tiền thuê nhà", "đóng tiền thuê mặt bằng ngày nào", "tiền thuê nhà tháng này bao nhiêu",
+    "khi nao toi nop tien thue nha", "dong tien thue mat bang ngay nao", "khi nao tra thue nha", "han nop tien thue mat bang",
+    "tien thue nha thang nay bao nhieu"])
 def test_tien_thue_nha_khong_phai_thue(question):
     assert not detect_intent(question).startswith("TAX")
+
+
+@pytest.mark.parametrize("question, intent", [
+    ("khi nào nộp thuế cho thuê nhà", "TAX_DEADLINE"), ("khi nao nop thue cho thue nha", "TAX_DEADLINE"),
+    ("dong thue cho thue mat bang ngay nao", "TAX_DEADLINE"), ("khi nao nop thue nha minh", "TAX_DEADLINE"),  # "thuế nhà mình"
+    ("khi nao dong thue nha dat", "TAX_DEADLINE"), ("nop tien thue khi nao", "TAX_DEADLINE"),
+    ("tien thue cho thue nha bao nhieu", "TAX_AMOUNT"), ("tien thue cua hang thang nay", "TAX_AMOUNT")])
+def test_hoi_thue_that_thi_van_la_thue(question, intent):
+    assert detect_intent(question) == intent
 
 
 def test_tra_loi_dung_noi_dung():

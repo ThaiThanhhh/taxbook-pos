@@ -270,11 +270,23 @@ def _asks_total_expense(raw: str, q: str) -> bool:
                 or re.search(r"\btốn (?:hết |mất )?bao nhiêu\b", raw))
 
 
+# Tiền thuê gõ không dấu. "thue nha minh", "thue nha dat", "tien thue cua hang" có thể là "thuế" nên giữ nguyên.
+_PLACE = r"(?:mat bang|nha(?! (?:dat|minh|toi|em|ta|nuoc|chung)\b)|phong|van phong|kho|kiot|ki ot|sap|nhan vien)\b"
+RENT = re.compile(rf"\b(?:(?:tien|tra|phi|gia) thue(?= {_PLACE})|cho thue(?= {_PLACE})|thue(?= mat bang\b))")
+
+
+def _rent_is_not_tax(raw: str, q: str) -> str:
+    """"Thuê" bỏ dấu thì trùng chữ với "thuế": đổi chữ thuê thành "muon". Câu hỏi thuế cho thuê nhà vẫn còn chữ thuế."""
+    if "thuế" in raw:
+        return q
+    q = re.sub(r"\bthue\b", "muon", q) if "thuê" in raw else RENT.sub(lambda m: m.group().replace("thue", "muon"), q)
+    return re.sub(r"\b(?:dong|nop) (?:tien )?muon\b", "tra tien muon", q)  # tránh nhầm "dòng tiền" và "hạn nộp" thuế
+
+
 def detect_intent(question: str) -> str:
     raw = unicodedata.normalize("NFC", question or "").lower()
     q = normalize(question)
-    if "thuê" in raw and "thuế" not in raw:  # "nộp tiền thuê nhà khi nào": bỏ dấu thì trùng chữ với thuế
-        q = re.sub(r"\bthue\b", "muon", q)
+    q = _rent_is_not_tax(raw, q)
 
     if has_any(q, ["ho khac", "quan khac", "cua hang khac", "doi thu", "quan ben canh", "nha ben canh", "hang xom"]):
         return "OTHER_HOUSEHOLD"
