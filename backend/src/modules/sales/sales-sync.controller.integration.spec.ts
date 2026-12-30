@@ -34,6 +34,8 @@ import { LedgerAuthGuard } from '../../common/http';
 import { LedgerService } from '../ledger/ledger.service';
 import { LedgerSummaryService } from '../ledger/ledger-summary.service';
 import { TaxPeriodService } from '../tax/tax-period.service';
+import { importPriorDeclaration } from '../tax/tax-declaration-inputs';
+import { assertOpen } from '../ledger/helpers';
 import { ReportsService } from '../reports/reports.service';
 import { SalesController } from './sales.controller';
 import { SalesCancellationController } from './sales-cancellation.controller';
@@ -2283,6 +2285,8 @@ it(
       // Confirmed v2 snapshots are immutable. Keep these fixtures in the
       // disposable CI database, separate from the legacy fixture cleanup.
       const home = randomUUID();
+      const importedHome = randomUUID();
+      const importedProduct = randomUUID();
       const goods = randomUUID();
       const goods2 = randomUUID();
       const service = randomUUID();
@@ -2309,6 +2313,14 @@ it(
           );
           await app!.get(InventoryRepository).stockIn(home, id, 100, randomUUID());
         }
+        await database!.query(`INSERT INTO public.sales_accounting_config
+          (household_id, sector_code, time_zone)
+          VALUES ($1, 'PRODUCTION_TRANSPORT', 'Asia/Ho_Chi_Minh')`, [importedHome]);
+        await database!.query(`INSERT INTO public.products
+          (id, household_id, name, unit, price_vnd, sector_code)
+          VALUES ($1, $2, 'Imported-period fixture', 'item', 100, 'SERVICE')`,
+          [importedProduct, importedHome]);
+        await app!.get(InventoryRepository).stockIn(importedHome, importedProduct, 100, randomUUID());
       });
 
       afterAll(async () => {
@@ -2665,6 +2677,97 @@ it(
         expect(await sync(sale)).toMatchObject({ sale_id: accepted.sale_id, duplicate: true });
       });
 
+      const currentDay = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+      const importCurrentMonth = (reference: string) => {
+        const day = currentDay();
+        return database!.transaction(client => importPriorDeclaration(client,
+          { household_id: importedHome, role: 'OWNER', sub: 'integration-owner' },
+          { tax_year: Number(day.slice(0, 4)), filing_period: 'MONTH',
+            period_number: Number(day.slice(5, 7)), revenue_by_sector: { GOODS_DISTRIBUTION: 0 },
+            eligible_expense_vnd: 0, vat_declared_vnd: 0, pit_declared_vnd: 0,
+            declaration_reference: reference }, randomUUID()));
+      };
+      const postPreviousMonth = async (sequence: number) => {
+        const day = currentDay();
+        const instant = Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 2, 15, 5);
+        jest.useFakeTimers({ now: instant, doNotFake: ['setTimeout', 'clearTimeout',
+          'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'nextTick',
+          'queueMicrotask', 'hrtime', 'performance'] });
+        try { return await sync(v2(sequence, [importedProduct]), importedHome); }
+        finally { jest.useRealTimers(); }
+      };
+
+      it('routes an officially imported period to one stable offline review', async () => {
+        const sale = v2(84992, [importedProduct]);
+        const prior = await importCurrentMonth('sales-sync-period-lock-test');
+        try {
+          const firstResponse = await post([sale], importedHome);
+          expect(firstResponse.status).toBe(200);
+          const first = (await firstResponse.json()).results[0];
+          expect(first).toMatchObject({ status: 'PENDING_REVIEW', reason: 'CLOSED_PERIOD', duplicate: false });
+          const retryResponse = await post([sale], importedHome);
+          expect(retryResponse.status).toBe(200);
+          const retry = (await retryResponse.json()).results[0];
+          expect(retry).toMatchObject({ status: 'PENDING_REVIEW', reason: 'CLOSED_PERIOD',
+            review_id: first.review_id, duplicate: true });
+          const rows = await database!.query(`SELECT
+            (SELECT count(*)::int FROM sales WHERE household_id=$1 AND client_op_id=$2) AS sales,
+            (SELECT count(*)::int FROM sales_sync_review WHERE household_id=$1 AND client_op_id=$2) AS reviews`,
+            [importedHome, sale.client_op_id]);
+          expect(rows.rows[0]).toEqual({ sales: 0, reviews: 1 });
+          await expect(database!.transaction(client => assertOpen(client, importedHome, currentDay())))
+            .rejects.toMatchObject({ status: 409 });
+          await expect(database!.transaction(client => assertOpen(client, randomUUID(), currentDay())))
+            .resolves.toBeUndefined();
+        } finally {
+          await database!.query('DELETE FROM tax_prior_declaration WHERE id=$1', [prior.id]);
+        }
+      });
+
+      it('returns PERIOD_LOCKED for full refund in an officially imported current period', async () => {
+        const posted = await postPreviousMonth(84993);
+        expect(posted.status).toBe('SYNCED');
+        const prior = await importCurrentMonth('refund-period-lock-test');
+        try {
+          const key = randomUUID();
+          await withRefundSandbox(async () => {
+            for (let attempt = 0; attempt < 2; attempt++) {
+              const response = await refundRequest(posted.sale_id,
+                { amount_vnd: 100, reason: 'Prior-month sale' }, key, importedHome);
+              expect(response.status).toBe(409);
+              expect(await response.json()).toMatchObject({ error: { code: 'PERIOD_LOCKED' } });
+            }
+          });
+          const state = await database!.query(`SELECT s.status,
+            (SELECT count(*)::int FROM sales_full_refunds WHERE sale_id=s.id) AS refunds,
+            (SELECT count(*)::int FROM ledger_entry WHERE household_id=s.household_id AND ref_type='SALE_REFUND') AS refund_entries,
+            (SELECT status FROM invoice_outbox WHERE sale_id=s.id) AS invoice_job
+            FROM sales s WHERE id=$1`, [posted.sale_id]);
+          expect(state.rows[0]).toMatchObject({ status: 'SYNCED', refunds: 0,
+            refund_entries: 0, invoice_job: 'PENDING' });
+        } finally {
+          await database!.query('DELETE FROM tax_prior_declaration WHERE id=$1', [prior.id]);
+        }
+      });
+
+      it('can cancel a prior-month sale while the current month is imported', async () => {
+        const posted = await postPreviousMonth(84994);
+        expect(posted.status).toBe('SYNCED');
+        const prior = await importCurrentMonth('cancel-prior-month-test');
+        try {
+          const key = randomUUID();
+          expect((await cancel(posted.sale_id, key, importedHome)).status).toBe(200);
+          expect((await cancel(posted.sale_id, key, importedHome)).status).toBe(200);
+          const state = await database!.query(`SELECT s.status,
+            (SELECT count(*)::int FROM sales_cancellations WHERE sale_id=s.id) AS cancellations,
+            (SELECT status FROM invoice_outbox WHERE sale_id=s.id) AS invoice_job
+            FROM sales s WHERE id=$1`, [posted.sale_id]);
+          expect(state.rows[0]).toMatchObject({ status: 'CANCELED', cancellations: 1,
+            invoice_job: 'SUPPRESSED' });
+        } finally {
+          await database!.query('DELETE FROM tax_prior_declaration WHERE id=$1', [prior.id]);
+        }
+      });
       it('routes a v2 sale in a locked tax period to review without a financial posting', async () => {
         const sale = v2(84010, [service]);
         const alreadyPosted = await sync(v2(84011, [service]));

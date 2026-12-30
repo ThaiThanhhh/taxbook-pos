@@ -1395,7 +1395,10 @@ test('sandbox tax confirmation API checks freshness, stores one demo result and 
     assert.equal((await request('/tax/demo/reminders', { household: 'another-house', role: 'ADMIN' })).body.items.length, 0);
     const entry: SalePosting = { sale_id: 'after-demo-confirm', entry_date: '2026-12-20', amount_vnd: 100,
       sector_code: 'SERVICE', payments: [{ method: 'CASH', amount_vnd: 100 }] };
-    await assert.rejects(() => app.get(LedgerService).recordSale(household, entry), /Demo-confirmed period is locked/);
+    const locked = (error: any) => error.getStatus?.() === 409 && error.getResponse?.().code === 'PERIOD_LOCKED';
+    await assert.rejects(() => app.get(LedgerService).recordSale(household, entry), locked);
+    await assert.rejects(() => app.get(LedgerService).createExpense(household, randomUUID(),
+      { ...expense, date: '2026-12-20' }), locked);
     await assert.rejects(() => database.query("UPDATE ledger_entry SET note='edit' WHERE id=$1", [postedId]), /Demo-confirmed period is locked/);
     await assert.rejects(() => database.query('DELETE FROM ledger_entry WHERE id=$1', [postedId]), /Demo-confirmed period is locked/);
   } finally {
