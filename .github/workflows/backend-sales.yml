@@ -61,6 +61,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-fund
 
+      - name: Verify migration manifest (no database)
+        run: npm run db:migrate:sales:verify
+
       - name: Prepare PostgreSQL sandbox with checksums
         run: npm run db:migrate:sales
 

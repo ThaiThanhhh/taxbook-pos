@@ -30,7 +30,8 @@
     "demo:ledger": "npm run build && node dist/rehearsal/demo.js",
     "benchmark:ledger": "npm run build && node dist/rehearsal/ledger-benchmark.js",
     "invoice:worker": "node --env-file-if-exists=.env dist/modules/invoice/invoice-worker.cli.js --watch",
-    "db:migrate:sales": "node scripts/sales-migrations.cjs"
+    "db:migrate:sales": "node scripts/sales-migrations.cjs",
+    "db:migrate:sales:verify": "node scripts/sales-migrations.cjs --verify-manifest"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
