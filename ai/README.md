@@ -87,6 +87,8 @@ Offline: app không gọi dịch vụ AI (hiện "Cần mạng để hỏi trợ
 
 `status`: `DRAFT` (có bản nháp để người dùng kiểm tra) · `LOW_QUALITY` (ảnh mờ, không có `draft`, cần chụp lại hoặc nhập tay).
 `read_status`: `READ_OK` (đọc đủ số tiền, ngày, nhà cung cấp) · `PARTIAL` (thiếu ô hoặc số không khớp) · `UNREADABLE`.
+
+Ngày hóa đơn chọn theo nhãn đứng trước từng ngày. Hạn thanh toán, kỳ cước, ngày hợp đồng không bao giờ được điền; chỉ có các ngày đó thì để `date` là null.
 Mã cảnh báo: `IMAGE_UNREADABLE`, `FIELD_NOT_READ`, `DATE_IN_FUTURE`, `AMOUNT_CHECK`, `CASH_OVER_LIMIT`, `CURRENCY_NOT_VND`.
 
 ## Ý định trợ lý hiểu được
@@ -97,6 +99,7 @@ Khoảng thời gian đọc từ câu hỏi (có dấu hoặc không dấu): hô
 tháng N[/YYYY], quý N[/YYYY], quý này/trước, ngày d/m/yyyy, năm nay/ngoái, năm YYYY, nhãn kỳ như `2026-Q4`, `2026-11`.
 Mặc định: hôm nay. App có thể gửi `period` (`YYYY-MM-DD`, `YYYY-MM`, `YYYY-Qn`, `YYYY`) khi người dùng đang xem một ngày/kỳ cụ thể.
 Hỏi thuế của một tháng/quý/năm thì chỉ trả lời khi có kỳ thuế đúng ngày đầu và ngày cuối đó, không lấy kỳ khác thay thế.
+Ngoại lệ duy nhất: hỏi thuế của một tháng mà chỉ có kỳ quý thì nói rõ chưa có kỳ tháng, đưa số của cả quý chứa tháng đó và ghi rõ không phải số của tháng.
 Câu hỏi có nhắc thời gian mà không hiểu được (`tháng 13`, `2 tháng trước`, `quý 1 và 2`), hoặc chỉ hỏi
 một phần của kỳ (`đầu tháng 12`, `từ tháng 10 đến nay`) thì trợ lý hỏi lại.
 Hỏi hạn của một kỳ (`hạn nộp thuế quý 4`) thì chọn theo kỳ kê khai; hỏi hạn rơi vào một khoảng (`tháng 11 có hạn nào`) thì lọc theo ngày đến hạn.

@@ -57,6 +57,50 @@ def _isearch(pattern: str, text: str, fuzzy: bool = True) -> Optional[_Match]:
     return _Match(m, text) if m else None
 
 
+# Ngày trên hóa đơn: "5/9/2026", "2026-09-05" hoặc "Ngày 5 tháng 9 năm 2026" (có thể kèm (day)/(month)/(year)).
+_NOTE = r"\s*(?:\([a-z]+\))?[\s.:]*"
+_DATE = re.compile(rf"ngay{_NOTE}(\d{{1,2}}){_NOTE}thang{_NOTE}(\d{{1,2}}){_NOTE}nam{_NOTE}(\d{{4}})\b"
+                   r"|\b(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}[/-]\d{1,2}[/-]\d{1,2})\b")
+_DATE_FUZZY = re.compile(_fuzzy(_DATE.pattern))
+# Hạn thanh toán: không bao giờ là ngày hóa đơn
+_DUE = (r"han (?:thanh toan|tra|nop|su dung|dung|chot|cuoi)|(?:den|dao) han|\bhsd\b|\bdue\b|expir"
+        r"|thanh toan (?:truoc|den|cham nhat)|truoc ngay|cham nhat")
+# Ngày khác cũng không phải ngày hóa đơn: kỳ cước, hợp đồng, văn bản pháp luật, hóa đơn cũ bị thay thế
+_OTHER_DATE = (_DUE + r"|\bhan(?: ngay)?[\s:.]*$|tu ngay|den ngay|\b(?:tu|den)[\s:]*$|ky cuoc|hieu luc"
+               r"|hop dong|nghi dinh|thong tu|quyet dinh|(?:thay the|dieu chinh) cho")
+# Nhãn ghi rõ là ngày hóa đơn
+_INVOICE_DATE = r"ngay (?:hoa don|hd|lap|xuat|phat hanh|ban|mua|chi)\b|(?:invoice|issued?) date"
+# Ngày phụ: chỉ lấy khi hóa đơn không còn ngày nào khác
+_MINOR_DATE = r"\bky\b|signed|dat hang|don hang|giao hang|nhan hang|ngay (?:gio )?(?:in|giao|dat|nhan)\b"
+_DUE_MISREAD = _fuzzy("han thanh toan")  # OCR hay đọc sai dấu: "Hen thanh toén"
+
+
+def _find_invoice_date(text: str) -> Optional[str]:
+    """Chọn ngày hóa đơn theo nhãn đứng ngay trước từng ngày, không theo cách viết ngày.
+    Thứ tự: ngày có nhãn ngày hóa đơn, ngày không có nhãn khác, rồi ngày ký/đặt/giao.
+    Chỉ có hạn thanh toán thì trả None để người dùng tự nhập."""
+    found, previous = [], ""
+    for line in _fold(text).lower().splitlines():
+        if not line.strip():
+            continue
+        end = 0
+        # Nhãn nằm riêng ở dòng trên (hoặc tiêu đề cột), ngày nằm ở dòng dưới
+        headers = [] if re.search(r"\d", previous) else re.findall(f"{_DUE}|{_INVOICE_DATE}|{_DUE_MISREAD}", previous)
+        for i, m in enumerate(list(_DATE.finditer(line)) or _DATE_FUZZY.finditer(line)):
+            label, end = line[end:m.start()], m.end()
+            if not re.sub(r"ngay|\W", "", label) and i < len(headers):
+                label = headers[i]
+            if re.search(_INVOICE_DATE, label):
+                rank = 0
+            elif re.search(_OTHER_DATE, label) or re.search(_DUE_MISREAD, label):
+                continue
+            else:
+                rank = 2 if re.search(_MINOR_DATE, label) else 1
+            found.append((rank, len(found), m.group(4) or "/".join(m.group(1, 2, 3))))
+        previous = line
+    return min(found)[2] if found else None
+
+
 class OcrEngineError(Exception):
     """Tesseract không chạy được (chưa cài, thiếu gói ngôn ngữ...)."""
 
@@ -170,16 +214,7 @@ class OCRService:
         mst_match = re.search(mst_pattern, text)
         mst = mst_match.group(0) if mst_match else None
 
-        # Hóa đơn GTGT in "Ngày 11 tháng 11 năm 2026" (có thể kèm (day)/(month)/(year)); ưu tiên dạng này.
-        note = r'\s*(?:\([a-z]+\))?[\s.:]*'
-        text_date = _isearch(
-            rf'ngày{note}(\d{{1,2}}){note}tháng{note}(\d{{1,2}}){note}năm{note}(\d{{4}})\b', text)
-        if text_date:
-            date = f"{text_date.group(1)}/{text_date.group(2)}/{text_date.group(3)}"
-        else:
-            date_pattern = r'\b(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}[/-]\d{1,2}[/-]\d{1,2})\b'
-            date_match = re.search(date_pattern, text)
-            date = date_match.group(0) if date_match else None
+        date = _find_invoice_date(text)
 
         invoice_date_iso = None
         if date:

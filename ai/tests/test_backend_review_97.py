@@ -234,6 +234,9 @@ def test_khong_con_request_con_sau_503(monkeypatch, slow_server, fail_first, bud
         while slow_server["running"] and time.monotonic() < give_up:
             time.sleep(0.02)
         assert slow_server["running"] == 0
+    give_up = time.monotonic() + 5              # máy chậm: luồng của server giả đóng trễ một chút sau khi running về 0
+    while threading.active_count() > threads + 2 and time.monotonic() < give_up:
+        time.sleep(0.02)
     assert threading.active_count() <= threads + 2  # không tích lũy luồng qua 3 lần hỏi
 
 
