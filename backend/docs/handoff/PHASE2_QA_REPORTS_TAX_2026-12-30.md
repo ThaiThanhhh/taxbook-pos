@@ -70,6 +70,48 @@ Dùng binary `cloudflared` đã cài ở vị trí ổn định ngoài repo. Qui
   này; kết quả PR #114 chỉ áp dụng cho image test mới, chưa khẳng định đang
   chạy trên Phase2 hay tunnel.
 
+## Nghiệm thu cuối sau merge PR #112 — trạng thái 31/12/2026
+
+- `origin/main` hiện ở `91e0b0b864fca26d08c8e3af7ce408ee4a7fa530` (merge PR #109);
+  PR #112 merge tại `e1af2546515f7e24579793baf0a49c23fec2152c`.
+  Từ `e1af254` đến `91e0b0b`, chỉ `mobile/` thay đổi; Backend, AI, Compose,
+  migration và config của stack đã build không đổi.
+- Backup Phase2 `127.0.0.1:55435/taxbook_sales_test` được tạo bằng `pg_dump -Fc`
+  chỉ đọc, 135812 byte, SHA-256
+  `73AD5963052A394A1E79D72C75ABBA1803C5D2829FC78FEC340FCDF342F2C868`.
+  Bản bền nằm ngoài Git tại
+  `D:/TaxBookBackups/Phase2/phase2-final-main-91e0b0b-20261230.dump`, ACL chỉ
+  cho tài khoản local và SYSTEM. Khôi phục thật trên PostgreSQL 16 tạm không
+  publish cổng PASS: 39 bảng, 29 migration, 1 tham số `2026.3-draft`, đúng 1
+  household QA, 1 OWNER active, kỳ `2026-Q4` vẫn `DRAFT`. Bản sao sau chạy
+  runner/seed từ image mới: áp **0** migration, xác minh **29**, hash schema
+  và dữ liệu không đổi. Không áp migration lên DB thật.
+- Compose từ main đã build Backend, AI, migrate, seed và Invoice Worker.
+  Chỉ AI, Backend, Worker được recreate bằng `--no-deps`; PostgreSQL container
+  và volume `taxbook-stage2_stage2_pgdata` không đổi. Backend/API health 200,
+  AI health tốt, Backend gọi AI nội bộ HTTP 200, Worker running với
+  `INVOICE_MOCK_MODE=SUCCESS`. Firebase Dev `taxbook-pos-dev`: hai mount
+  credentials/PIN pepper đọc được, Firebase Admin lấy access token thành công
+  (không in token). API Reports và AI ASK/OCR đều trả 401 khi không có Bearer.
+- **AI/OCR E2E qua Backend PASS theo ảnh chụp QA OWNER trên Chrome do người dùng
+  cung cấp**: trang QA local `127.0.0.1:3011` yêu cầu đúng role OWNER và
+  household QA trước khi gọi API. `GET /reports/daily-profit?date=2026-12-30`
+  trả HTTP 200, `revenue=0`, `expense=355000`. AI ASK qua Backend trả HTTP 200,
+  `status=ANSWERED`, `sources=2`, câu trả lời doanh thu 0 đ và chi phí
+  355.000 đ; hai số khớp Reports.
+- Hai ảnh OCR **tổng hợp, không phải hóa đơn thật** qua Backend trả HTTP 200:
+  ảnh rõ `DRAFT`, ngày `2026-12-30`, `amount=25000`, cần người dùng xác nhận;
+  ảnh mờ `LOW_QUALITY`, không có ngày/số tiền, cũng cần xác nhận. Sau lượt
+  kiểm tra, truy vấn chỉ đọc trong `taxbook_sales_test` cho household QA vẫn
+  có đúng **1 expense và 2 ledger entries**, bằng baseline trước lượt kiểm
+  tra: OCR không tự ghi chi phí hoặc bút toán. Không lấy token từ ứng dụng,
+  không fake Auth, không gửi OTP/PIN qua chat. Bằng chứng là ảnh chụp kết quả
+  của trang QA và truy vấn đếm PostgreSQL, không phải log chứa credentials.
+- PR #108 đã merge tại `c925a46495d392ba0003f177c93638a62aaf003f`;
+  PR #109 đã merge tại `91e0b0b864fca26d08c8e3af7ce408ee4a7fa530`.
+  Android nghiệm thu cùng Trinh cần APK từ main mới và phiên QA hợp lệ;
+  checkpoint này chưa build/cài APK.
+
 ## Giới hạn checkpoint
 
-Không reset database/volume, không sửa dữ liệu Vincent Store, không chạy lại regression cũ hoặc merge PR #112 vào main. Reports/Tax vẫn là sandbox demo với tham số thuế `DRAFT_UNVERIFIED`, không phải kết quả khai thuế chính thức.
+Không reset database/volume, không sửa dữ liệu Vincent Store, không chạy lại regression cũ. PR #112 đã được merge; không tự merge thêm PR nào trong checkpoint này. Reports/Tax vẫn là sandbox demo với tham số thuế `DRAFT_UNVERIFIED`, không phải kết quả khai thuế chính thức.
