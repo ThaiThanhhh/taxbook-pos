@@ -74,6 +74,15 @@ before(async () => {
   await database.engine.exec(
     await readFile(resolve('migrations/proposals/tax-draft-snapshot.sql'), 'utf8'),
   );
+  await database.engine.exec(
+    await readFile(resolve('migrations/proposals/snapshot-list-index.sql'), 'utf8'),
+  );
+  await database.engine.exec(
+    await readFile(resolve('migrations/proposals/tax-demo-confirmation.sql'), 'utf8'),
+  );
+  await database.engine.exec(
+    await readFile(resolve('migrations/027_tax_declaration_inputs.sql'), 'utf8'),
+  );
 });
 
 after(async () => {

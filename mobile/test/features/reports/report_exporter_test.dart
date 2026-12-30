@@ -1,11 +1,13 @@
+import 'package:dt13_pos/features/reports/domain/cashflow_day.dart';
+import 'package:dt13_pos/features/reports/domain/daily_profit.dart';
 import 'package:dt13_pos/features/reports/domain/report_exporter.dart';
-import 'package:dt13_pos/features/reports/domain/report_models.dart';
+import 'package:dt13_pos/features/reports/domain/top_product.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('DailyProfit export', () {
-    final profit = DailyProfit(
-      date: DateTime(2026, 1, 2),
+    const profit = DailyProfit(
+      date: '2026-01-02',
       revenueVnd: 1250000,
       expenseVnd: 250000,
       profitVnd: 1000000,
@@ -79,6 +81,79 @@ void main() {
       'rank,product_id,name,qty,revenue_vnd\n'
       '1,p-1,Cà phê,12,600000\n'
       '2,"p,2","Trà ""đặc biệt""",4,320000',
+    );
+  });
+
+  test('định dạng báo cáo dòng tiền dạng text và CSV', () {
+    const days = [
+      CashflowDay(date: '2026-12-20', inflowVnd: 1500000, outflowVnd: 400000),
+      CashflowDay(date: '2026-12-21', inflowVnd: 300000, outflowVnd: 500000),
+    ];
+
+    expect(
+      ReportExporter.formatCashflowText(
+        days,
+        from: DateTime(2026, 12, 20),
+        to: DateTime(2026, 12, 21),
+      ),
+      'BÁO CÁO DÒNG TIỀN\n'
+      'Thời gian: 20/12/2026 - 21/12/2026\n'
+      'Tổng tiền vào: 1.800.000 ₫\n'
+      'Tổng tiền ra: 900.000 ₫\n'
+      'Dòng tiền ròng: 900.000 ₫\n'
+      '\n'
+      '1. 20/12/2026\n'
+      '   Tiền vào: 1.500.000 ₫\n'
+      '   Tiền ra: 400.000 ₫\n'
+      '   Dòng tiền ròng: 1.100.000 ₫\n'
+      '\n'
+      '2. 21/12/2026\n'
+      '   Tiền vào: 300.000 ₫\n'
+      '   Tiền ra: 500.000 ₫\n'
+      '   Dòng tiền ròng: -200.000 ₫',
+    );
+    expect(
+      ReportExporter.formatCashflowCsv(days),
+      'date,inflow_vnd,outflow_vnd,net_vnd,'
+      'cash_inflow_vnd,cash_outflow_vnd,'
+      'bank_inflow_vnd,bank_outflow_vnd,'
+      'other_inflow_vnd,other_outflow_vnd\n'
+      '2026-12-20,1500000,400000,1100000,0,0,0,0,0,0\n'
+      '2026-12-21,300000,500000,-200000,0,0,0,0,0,0',
+    );
+  });
+
+  test('xuất báo cáo dòng tiền mở rộng có Tiền mặt, Chuyển khoản và Khác', () {
+    const days = [
+      CashflowDay(
+        date: '2026-12-20',
+        inflowVnd: 1500000,
+        outflowVnd: 400000,
+        cashInflowVnd: 900000,
+        cashOutflowVnd: 250000,
+        bankInflowVnd: 500000,
+        bankOutflowVnd: 150000,
+        otherInflowVnd: 100000,
+        otherOutflowVnd: 0,
+      ),
+    ];
+
+    final text = ReportExporter.formatCashflowText(
+      days,
+      from: DateTime(2026, 12, 20),
+      to: DateTime(2026, 12, 20),
+    );
+    expect(text, contains('Tiền mặt: vào 900.000 ₫ / ra 250.000 ₫'));
+    expect(text, contains('Chuyển khoản: vào 500.000 ₫ / ra 150.000 ₫'));
+    expect(text, contains('Khác / Thẻ: vào 100.000 ₫ / ra 0 ₫'));
+
+    expect(
+      ReportExporter.formatCashflowCsv(days),
+      'date,inflow_vnd,outflow_vnd,net_vnd,'
+      'cash_inflow_vnd,cash_outflow_vnd,'
+      'bank_inflow_vnd,bank_outflow_vnd,'
+      'other_inflow_vnd,other_outflow_vnd\n'
+      '2026-12-20,1500000,400000,1100000,900000,250000,500000,150000,100000,0',
     );
   });
 }

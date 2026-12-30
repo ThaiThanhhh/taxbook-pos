@@ -41,13 +41,13 @@ class RemoteRemindersRepository implements RemindersRepository {
               return ReminderItem.fromJson(Map<String, dynamic>.from(item));
             }
             if (item['official'] != false || item['delivered'] != false) {
-              throw const FormatException('Nhắc hạn sandbox không hợp lệ.');
+              throw const FormatException('Dữ liệu nhắc hạn không hợp lệ.');
             }
             if (item['status'] != 'OPEN') return null;
             return ReminderItem.fromJson({
               'id': item['id'],
               'type': 'TAX_FILING',
-              'title': 'Nhắc hạn thử nghiệm kỳ ${item['period_label']}',
+              'title': 'Nhắc hạn kê khai kỳ ${item['period_label']}',
               'due_date': item['due_on'],
             });
           })
@@ -73,6 +73,8 @@ class RemoteRemindersRepository implements RemindersRepository {
   }
 }
 
+Duration? _noRetry(int retryCount, Object error) => null;
+
 final remindersRepositoryProvider = Provider<RemindersRepository>((ref) {
   return RemoteRemindersRepository(
     ref.watch(apiClientProvider),
@@ -82,4 +84,4 @@ final remindersRepositoryProvider = Provider<RemindersRepository>((ref) {
 
 final remindersProvider = FutureProvider<ReminderListResult>((ref) {
   return ref.watch(remindersRepositoryProvider).listReminders();
-});
+}, retry: _noRetry);

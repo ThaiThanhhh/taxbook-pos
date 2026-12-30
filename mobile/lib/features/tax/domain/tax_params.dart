@@ -12,7 +12,9 @@ class SectorTaxRate {
     final vatValue = json['vat'] ?? json['vat_rate'];
     final pitValue = json['pit_revenue'] ?? json['pit_ratio'];
     if (vatValue is! num || pitValue is! num) {
-      throw const FormatException('Tax sector is missing a configured VAT or PIT rate');
+      throw const FormatException(
+        'Tax sector is missing a configured VAT or PIT rate',
+      );
     }
     final rawVat = vatValue.toDouble();
     final rawPit = pitValue.toDouble();
@@ -64,34 +66,85 @@ class TaxParams {
   }) {
     final rawRates = json['industry_groups'] ?? json['rates'];
     final parsedRates = Map<TaxSector, SectorTaxRate>.from(defaultSectorRates);
-    if (rawRates is Map<String, dynamic>) {
+    if (rawRates is Map) {
       for (final sector in TaxSector.values) {
         final sectorJson = rawRates[sector.name];
-        if (sectorJson is Map<String, dynamic>) {
-          parsedRates[sector] = SectorTaxRate.fromJson(sectorJson);
+        if (sectorJson is Map) {
+          parsedRates[sector] = SectorTaxRate.fromJson(
+            Map<String, dynamic>.from(sectorJson),
+          );
+        }
+      }
+    } else if (json['sectors'] is List) {
+      for (final item in json['sectors'] as List) {
+        if (item is! Map) continue;
+        final map = Map<String, dynamic>.from(item);
+        final sector = TaxSector.tryFromCode(map['code'] as String?);
+        if (sector == null) continue;
+        final normalized = <String, dynamic>{
+          'vat_rate': map['vat_rate'],
+          'pit_ratio': map['pit_ratio'] ?? map['pit_rate'],
+        };
+        if (normalized['vat_rate'] is num && normalized['pit_ratio'] is num) {
+          parsedRates[sector] = SectorTaxRate.fromJson(normalized);
         }
       }
     }
 
     final profitRates = json['profit_rates'];
-    double parseProfitRate(String key, double fallback) {
-      if (profitRates is Map<String, dynamic> && profitRates[key] is num) {
-        final value = (profitRates[key] as num).toDouble();
-        return value < 1 ? value * 100 : value;
+    final bracketsByCode = <String, Map<String, dynamic>>{};
+    final rawBrackets = json['brackets'];
+    if (rawBrackets is List) {
+      for (final item in rawBrackets) {
+        if (item is Map && item['code'] is String) {
+          bracketsByCode[item['code'] as String] = Map<String, dynamic>.from(
+            item,
+          );
+        }
+      }
+    }
+
+    double normalizePercent(num raw) {
+      final value = raw.toDouble();
+      return value < 1 ? value * 100 : value;
+    }
+
+    double parseProfitRate(String key, String bracketCode, double fallback) {
+      if (profitRates is Map && profitRates[key] is num) {
+        return normalizePercent(profitRates[key] as num);
+      }
+      final bracket = bracketsByCode[bracketCode];
+      final pitFormula = bracket?['pit_formula'];
+      if (pitFormula is Map) {
+        final rawRate = pitFormula['profit_rate'] ?? pitFormula['rate'];
+        if (rawRate is num) {
+          return normalizePercent(rawRate);
+        }
       }
       return fallback;
     }
 
+    int? bracketMax(String code) {
+      final raw = bracketsByCode[code]?['revenue_max_vnd'];
+      return raw is num ? raw.toInt() : null;
+    }
+
     final exemptThreshold =
+        (json['annual_exemption_threshold_vnd'] as num?)?.toInt() ??
+        (json['annual_threshold_vnd'] as num?)?.toInt() ??
         (json['exempt_threshold_vnd'] as num?)?.toInt() ??
         (json['threshold_vnd'] as num?)?.toInt() ??
+        bracketMax('B0') ??
         1000000000;
     final method1MaxThreshold =
         (json['method1_max_threshold_vnd'] as num?)?.toInt() ??
         (json['tier2_threshold_vnd'] as num?)?.toInt() ??
+        bracketMax('B1') ??
         3000000000;
     final tier3Threshold =
-        (json['tier3_threshold_vnd'] as num?)?.toInt() ?? 50000000000;
+        (json['tier3_threshold_vnd'] as num?)?.toInt() ??
+        bracketMax('B2') ??
+        50000000000;
 
     return TaxParams(
       version: (json['version'] as String?) ?? '2026.0-draft',
@@ -99,9 +152,9 @@ class TaxParams {
       exemptThresholdVnd: exemptThreshold,
       method1MaxThresholdVnd: method1MaxThreshold,
       tier3ThresholdVnd: tier3Threshold,
-      tier1ProfitRatePercent: parseProfitRate('tier1', 15),
-      tier2ProfitRatePercent: parseProfitRate('tier2', 17),
-      tier3ProfitRatePercent: parseProfitRate('tier3', 20),
+      tier1ProfitRatePercent: parseProfitRate('tier1', 'B1', 15),
+      tier2ProfitRatePercent: parseProfitRate('tier2', 'B2', 17),
+      tier3ProfitRatePercent: parseProfitRate('tier3', 'B3', 20),
       sectorRates: Map.unmodifiable(parsedRates),
       isOfflineFallback: isOfflineFallback,
     );
@@ -128,10 +181,7 @@ class TaxParams {
       vatRatePercent: 5,
       pitRevenueRatePercent: 5,
     ),
-    TaxSector.OTHER: SectorTaxRate(
-      vatRatePercent: 2,
-      pitRevenueRatePercent: 1,
-    ),
+    TaxSector.OTHER: SectorTaxRate(vatRatePercent: 2, pitRevenueRatePercent: 1),
   };
 
   static const TaxParams defaults = TaxParams();
