@@ -72,18 +72,18 @@ def so_sanh(duong_dan):
     for d in doc_bang(duong_dan):
         # Dong nhieu nganh / theo quy (vd TV-14..TV-19) da co test rieng: test_tv14_19.py
         if not re.fullmatch(r"[A-Z_]+", d["nhom"]) or d["doanh_thu"] is None or d["chi_phi"] is None:
-            ket_qua.append((d["id"], None))
+            ket_qua.append((d["id"], "SKIP", "Kiem bang test_tv14_19.py"))
             continue
         try:
             kq = tinh_thue(d["nhom"], d["doanh_thu"], d["chi_phi"])
         except KeyError:
-            ket_qua.append((d["id"], "nhom nganh %s chua co ty le trong tinh_thue.py" % d["nhom"]))
+            ket_qua.append((d["id"], "FAIL", "nhom nganh %s chua co ty le trong tinh_thue.py" % d["nhom"]))
             continue
         loi = []
         for ten, mong in (("gtgt", d["gtgt"]), ("tncn_cach1", d["cach1"]), ("tncn_loi_nhuan", d["loi_nhuan"])):
             if mong is not None and kq[ten] != mong:
                 loi.append("%s ra %s, bang ghi %s" % (ten, kq[ten], mong))
-        ket_qua.append((d["id"], "; ".join(loi) if loi else None))
+        ket_qua.append((d["id"], "FAIL" if loi else "PASS", "; ".join(loi)))
     return ket_qua
 
 
@@ -94,7 +94,7 @@ def test_bang_csv():
             pytest.skip("chua co docs/test-plan/tax-test-vectors.csv tren nhanh nay")
         except ImportError:
             return
-    loi = [(i, l) for i, l in so_sanh(CSV_MAC_DINH) if l]
+    loi = [(i, l) for i, trang_thai, l in so_sanh(CSV_MAC_DINH) if trang_thai == "FAIL"]
     assert not loi, "dong sai: %s" % loi
 
 
@@ -103,13 +103,10 @@ if __name__ == "__main__":
     if not os.path.exists(duong_dan):
         print("Khong thay file CSV:", os.path.abspath(duong_dan))
         sys.exit(2)
-    sai = 0
+    dem = {"PASS": 0, "SKIP": 0, "FAIL": 0}
     ket = so_sanh(duong_dan)
-    for ma, loi in ket:
-        if loi:
-            sai += 1
-            print("LOI  ", ma, "->", loi)
-        else:
-            print("OK   ", ma)
-    print("Tong: %d dung, %d sai" % (len(ket) - sai, sai))
-    sys.exit(1 if sai else 0)
+    for ma, trang_thai, ghi_chu in ket:
+        dem[trang_thai] += 1
+        print(trang_thai, ma, "->", ghi_chu) if ghi_chu else print(trang_thai, ma)
+    print("Tong: %d PASS, %d SKIP, %d FAIL" % (dem["PASS"], dem["SKIP"], dem["FAIL"]))
+    sys.exit(1 if dem["FAIL"] else 0)
