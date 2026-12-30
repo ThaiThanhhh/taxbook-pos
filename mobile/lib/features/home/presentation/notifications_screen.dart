@@ -23,7 +23,8 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 }
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
-  int _selectedTab = 0;
+  // Mặc định mở tab Tin chưa đọc để chủ hộ thấy ngay nhắc hạn thuế mới từ máy chủ.
+  int _selectedTab = 1;
   bool _notificationsEnabled = true;
   final Set<String> _readReminderIds = {};
 
@@ -73,6 +74,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         leading: const AppBackButton(),
+        titleSpacing: 4,
+        titleTextStyle: AppTypography.titleSmall.copyWith(
+          fontSize: 19,
+          color: AppColors.onPrimary,
+        ),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         title: const Text('Thông báo'),

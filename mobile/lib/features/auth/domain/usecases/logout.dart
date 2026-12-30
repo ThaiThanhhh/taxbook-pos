@@ -10,14 +10,23 @@ final class Logout {
   final AuthRepository _repository;
   final SessionStore _store;
 
-  Future<void> call() async {
+  Future<void> call({String? loginId}) async {
     final session = await _store.read();
+    if (session == null || (loginId != null && session.loginId != loginId)) {
+      return;
+    }
+    var current = session;
+    while (!await _store.replace(current, null)) {
+      final latest = await _store.read();
+      if (latest == null || latest.loginId != session.loginId) return;
+      current = latest;
+    }
     try {
-      if (session != null) await _repository.logout(session.refreshToken);
+      // The old credential identifies the same server-side family even when
+      // rotation was already sent but its response was lost.
+      await _repository.logout(current.refreshToken);
     } on AuthFailure {
       // Bỏ qua: máy chủ sẽ tự hết hạn refresh token.
-    } finally {
-      await _store.clear();
     }
   }
 }

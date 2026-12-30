@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
@@ -10,6 +11,7 @@ import 'package:dt13_pos/features/assistant/data/assistant_providers.dart';
 import 'package:dt13_pos/features/assistant/domain/chat_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 class AssistantChatScreen extends ConsumerStatefulWidget {
@@ -56,107 +58,118 @@ class _AssistantChatScreenState extends ConsumerState<AssistantChatScreen> {
   Widget build(BuildContext context) {
     final chatState = ref.watch(assistantChatProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: const AppBackButton(),
-        title: const Text('Trợ lý AI thuế HKDN'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Xóa hội thoại',
-            onPressed: () => unawaited(_clearChat()),
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+      child: Scaffold(
+        appBar: AppBar(
+          leading: const AppBackButton(),
+          titleSpacing: 4,
+          titleTextStyle: AppTypography.titleSmall.copyWith(
+            fontSize: 19,
+            color: AppColors.onPrimary,
           ),
-          IconButton(
-            icon: const Icon(Icons.history_edu_outlined),
-            tooltip: 'Lịch sử chat',
-            onPressed: () => unawaited(_showHistory()),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            SizedBox(
-              height: 64,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.padding,
-                  vertical: 8,
-                ),
-                child: Row(
-                  children: [
-                    for (final suggestion in _suggestions)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ActionChip(
-                          label: Text(suggestion),
-                          onPressed: chatState.isSending
-                              ? null
-                              : () => unawaited(_send(suggestion)),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+          title: const Text('Trợ lý AI thuế HKDN'),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              iconSize: 28,
+              tooltip: 'Xóa hội thoại',
+              onPressed: () => unawaited(_clearChat()),
             ),
-            Expanded(
-              child: ListView.builder(
-                reverse: true,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.padding,
-                  vertical: 8,
-                ),
-                itemCount: chatState.messages.length,
-                itemBuilder: (context, index) {
-                  final messageIndex = chatState.messages.length - index - 1;
-                  return _MessageBubble(
-                    message: chatState.messages[messageIndex],
-                  );
-                },
-              ),
+            IconButton(
+              icon: const Icon(Icons.history_edu_outlined),
+              iconSize: 28,
+              tooltip: 'Lịch sử chat',
+              onPressed: () => unawaited(_showHistory()),
             ),
-            if (chatState.isSending)
-              const LinearProgressIndicator(minHeight: 2),
-            if (_hasPrefilledContext)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.padding,
-                  8,
-                  AppSpacing.padding,
-                  0,
-                ),
-                child: Container(
+          ],
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              SizedBox(
+                height: 64,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryContainer,
-                    borderRadius: BorderRadius.circular(8),
+                    horizontal: AppSpacing.padding,
+                    vertical: 8,
                   ),
                   child: Row(
                     children: [
-                      const Icon(
-                        Icons.receipt_long_outlined,
-                        size: 16,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Đã điền sẵn thông tin hóa đơn để hỏi Trợ lý AI.',
-                          style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.primary,
+                      for (final suggestion in _suggestions)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ActionChip(
+                            label: Text(suggestion),
+                            onPressed: chatState.isSending
+                                ? null
+                                : () => unawaited(_send(suggestion)),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 ),
               ),
-            _buildComposer(chatState.isSending),
-          ],
+              Expanded(
+                child: ListView.builder(
+                  reverse: true,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.padding,
+                    vertical: 8,
+                  ),
+                  itemCount: chatState.messages.length,
+                  itemBuilder: (context, index) {
+                    final messageIndex = chatState.messages.length - index - 1;
+                    return _MessageBubble(
+                      message: chatState.messages[messageIndex],
+                    );
+                  },
+                ),
+              ),
+              if (chatState.isSending)
+                const LinearProgressIndicator(minHeight: 2),
+              if (_hasPrefilledContext)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.padding,
+                    8,
+                    AppSpacing.padding,
+                    0,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryContainer,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.receipt_long_outlined,
+                          size: 16,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Đã điền sẵn thông tin hóa đơn để hỏi Trợ lý AI.',
+                            style: AppTypography.bodySmall.copyWith(
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              _buildComposer(chatState.isSending),
+            ],
+          ),
         ),
       ),
     );
@@ -380,7 +393,7 @@ class _MessageBubble extends StatelessWidget {
                       Chip(
                         visualDensity: VisualDensity.compact,
                         label: Text(
-                          'Tra cứu nhanh offline',
+                          'Tra cứu nhanh ngoại tuyến',
                           style: AppTypography.labelSmall.copyWith(
                             color: AppColors.textSecondary,
                           ),
@@ -399,6 +412,20 @@ class _MessageBubble extends StatelessWidget {
   }
 }
 
+/// Ánh xạ mã màn hình `screen` do Trợ lý AI trả về sang route tương ứng (UC-16).
+String? routeForSourceScreen(String? screen) {
+  return switch (screen?.trim().toUpperCase()) {
+    'M-50' => AppRoutes.ledger,
+    'M-60' => AppRoutes.dailyProfit,
+    'M-61' => AppRoutes.cashflow,
+    'M-70' || 'M-71' => AppRoutes.tax,
+    'M-72' => AppRoutes.taxReturnDraft,
+    'M-74' => AppRoutes.notifications,
+    'M-90' => AppRoutes.settings,
+    _ => null,
+  };
+}
+
 class _SourceChip extends StatelessWidget {
   const _SourceChip({required this.source});
 
@@ -406,14 +433,41 @@ class _SourceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Chip(
+    final route = routeForSourceScreen(source.screen);
+    final labelText = (source.label != null && source.label!.isNotEmpty)
+        ? 'Nguồn: ${source.label}'
+        : 'Nguồn: ${source.type} • ${source.id}';
+
+    if (route == null) {
+      return Chip(
+        visualDensity: VisualDensity.compact,
+        label: Text(labelText, style: AppTypography.labelSmall),
+        backgroundColor: AppColors.primaryContainer,
+        side: BorderSide.none,
+      );
+    }
+
+    return ActionChip(
       visualDensity: VisualDensity.compact,
+      avatar: const Icon(Icons.open_in_new, size: 14, color: AppColors.primary),
       label: Text(
-        'Nguồn: ${source.type} • ${source.id}',
-        style: AppTypography.labelSmall,
+        labelText,
+        style: AppTypography.labelSmall.copyWith(
+          color: AppColors.primary,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       backgroundColor: AppColors.primaryContainer,
       side: BorderSide.none,
+      onPressed: () {
+        final router = GoRouter.maybeOf(context);
+        if (router == null) return;
+        if (route == AppRoutes.ledger || route == AppRoutes.settings) {
+          router.go(route);
+        } else {
+          unawaited(router.push(route));
+        }
+      },
     );
   }
 }

@@ -33,6 +33,9 @@ String? authRedirect(AsyncValue<AuthState> auth, String location) {
     return AppRoutes.pinGate;
   }
 
+  if (state.checkingHousehold) {
+    return location == AppRoutes.onboarding ? null : AppRoutes.onboarding;
+  }
   final home = state.householdSetupDone ? AppRoutes.home : AppRoutes.onboarding;
   if (AppRoutes.isPublic(location)) return home;
   // Đã setup xong mà còn đứng ở /onboarding* (race sau đăng ký hoặc

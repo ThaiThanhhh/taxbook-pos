@@ -57,6 +57,131 @@ def _isearch(pattern: str, text: str, fuzzy: bool = True) -> Optional[_Match]:
     return _Match(m, text) if m else None
 
 
+# Ngày trên hóa đơn: "5/9/2026", "2026-09-05" hoặc "Ngày 5 tháng 9 năm 2026" (có thể kèm (day)/(month)/(year)).
+_NOTE = r"\s*(?:\([a-z]+\))?[\s.:]*"
+_DATE = re.compile(rf"ngay{_NOTE}(\d{{1,2}}){_NOTE}thang{_NOTE}(\d{{1,2}}){_NOTE}nam{_NOTE}(\d{{4}})\b"
+                   r"|\b(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}[/-]\d{1,2}[/-]\d{1,2})\b")
+_DATE_FUZZY = re.compile(_fuzzy(_DATE.pattern))
+# Hạn thanh toán: không bao giờ là ngày hóa đơn
+_DUE = (r"(?<!huu )(?<!gioi )han (?:thanh toan|tra|nop|su dung|dung|chot|cuoi)\b|(?:den|dao|het) han\b|\bhsd\b|\bdue\b|expir"
+        r"|thanh toan (?:truoc|den|cham nhat)|truoc ngay|cham nhat|muon (?:nhat|hon)"
+        r"|\b(?:pay|paid|payment|payable) (?:by|before)\b|\buntil\b")
+_DUE_MISREAD = _fuzzy("han thanh toan")  # OCR hay đọc sai dấu: "Hen thanh toén"
+# Ngày khác cũng không phải ngày hóa đơn: kỳ cước, hợp đồng, giấy phép, văn bản pháp luật, hóa đơn cũ bị thay thế
+_OTHER_DATE = (rf"{_DUE}|{_DUE_MISREAD}|(?<!chung )\btu ngay|den ngay|(?<!chung )\b(?:tu|den)[\s:]*$|ky cuoc|hieu luc|hop dong|nghi dinh|thong tu"
+               r"|quyet dinh|giay phep|\bgp\w{0,3}kd\b|dang ky|ngay cap|\bnsx\b|san xuat|(?:thay the|dieu chinh) cho")
+# Đọc trên chữ còn dấu: "Hạn TT", "Hạn công nợ" nhưng không nhầm tên người "Hân" hay "hữu hạn"
+_OTHER_ACCENTED = r"(?<!hữu )(?<!huu )(?<!giới )(?<!gioi )\bh[ạa]n\b|\bkỳ (?:hóa đơn|thanh toán)[\s:]*$"
+# Nhãn ghi rõ là ngày hóa đơn
+_INVOICE_DATE = r"ngay (?:hoa don|hd|lap|xuat|phat hanh|ban|mua|chi|chung tu|ct)\b|(?:invoice|issued?) date"
+# Ngày phụ: chỉ lấy khi hóa đơn không còn ngày nào khác
+_MINOR_DATE = r"\bky\b(?! hieu)|signed|dat hang|don hang|giao hang|nhan hang|ngay (?:gio )?(?:in|giao|dat|nhan)\b"
+# "Số hợp đồng: 12  Ngày: 5/9/2026": ngày có nhãn "Ngày:" riêng, không thuộc nhãn đứng trước
+_OWN_LABEL = r":\W*\w*\d.*\bngay\s*:\s*$"
+
+
+_PLAIN, _UNKNOWN, _SKIP = 1, 2, 9
+# Chữ mở đầu một nhãn mới, để tách "NSX HSD" thành hai cột nhưng giữ "Ngày cấp giấy phép" là một nhãn
+_NEW_COLUMN = r"ngay|han|het han|den han|dao han|hsd|nsx|due|exp|invoice|issue"
+
+
+def _marks(label: str, accented: str) -> list[tuple[int, int, int]]:
+    """Các nhãn đã biết trong đoạn chữ: (đầu, cuối, hạng), theo thứ tự xuất hiện."""
+    return sorted((m.start(), m.end(), rank) for rank, pattern, where in (
+        (0, _INVOICE_DATE, label), (3, _MINOR_DATE, label), (_SKIP, _OTHER_DATE, label), (_SKIP, _OTHER_ACCENTED, accented))
+        for m in re.finditer(pattern, where))
+
+
+def _date_rank(label: str, accented: str) -> int:
+    """0 = nhãn ngày hóa đơn, 1 = chỉ ghi "Ngày"/"Date" hoặc không nhãn, 2 = nhãn lạ, 3 = ngày ký/đặt/giao, 9 = không được lấy.
+    Có nhiều nhãn thì tính nhãn đứng gần ngày nhất."""
+    marks = _marks(label, accented)
+    if marks:
+        _, end, rank = max(marks, key=lambda m: m[1:])
+        if rank != _SKIP or not re.search(_OWN_LABEL, label[end:]):
+            return rank
+    return _PLAIN if re.search(r"(?:\bngay|\bdate)\W*$", label) or not re.search(r"[a-z]", label) else _UNKNOWN
+
+
+def _headers(line: str, accented: str) -> list[int]:
+    """Dòng chỉ có nhãn, giá trị nằm ở dòng dưới: trả hạng của từng nhãn. Dòng đã có giá trị ("Hạn thanh toán: 30 ngày") trả []."""
+    if re.match(r"\W*(?:cong ty|cty|ho kinh doanh|cua hang)\b", line):
+        return []
+    if re.fullmatch(r"\W*(?:ngay|date)\W*", line):
+        return [_PLAIN]
+    colon = line.rstrip().endswith(":")
+    if not colon and re.search(r":\s*\w", line):
+        return []
+    marks = _marks(line, accented)
+    if not marks:
+        alone = (colon and line.count(":") == 1) or re.fullmatch(r"\W*ngay(?: [a-z]+){1,4}\W*", line)
+        return [_UNKNOWN] if alone else []
+    columns: list[list[int]] = []
+    for start, end, rank in marks:
+        joined = columns and (start < columns[-1][1] or (not line[columns[-1][1]:start].strip()
+                                                         and not re.match(_NEW_COLUMN, line[start:])
+                                                         and (colon or rank == columns[-1][2])))
+        if not joined:
+            columns.append([start, end, rank])
+        elif end > columns[-1][1]:
+            columns[-1][1:] = [end, rank]
+    before, tail = line[:columns[0][0]], line[columns[-1][1]:]
+    if colon:
+        alone = ":" not in tail.rstrip()[:-1]
+    elif re.fullmatch(r"\W*(?:\([^)]*\)\W*)?", tail) and re.search(f"{_DUE}|{_DUE_MISREAD}", line):
+        alone = True
+    else:  # "Hạn công nợ", "Ngày giao hàng", "NSX"
+        alone = bool(re.fullmatch(r"\W*(?:ngay|thoi)?\s*", before) and re.fullmatch(r"(?:\s+(?!theo|ngay|khi)[a-z]+){0,2}\W*", tail))
+    return [c[2] for c in columns] if alone or len(columns) >= 2 else []
+
+
+def _find_invoice_date(text: str) -> Optional[str]:
+    """Chọn ngày hóa đơn theo nhãn của từng ngày, không theo cách viết ngày (thứ tự ở _date_rank).
+    Nhãn nằm cùng dòng hay ở dòng trên đều theo một quy tắc. Chỉ có hạn thanh toán thì trả None để người dùng tự nhập."""
+    rows = []
+    for accented in text.lower().splitlines():
+        line = _fold(accented)
+        if re.search(r"\w", line):
+            rows.append((line, accented, list(_DATE.finditer(line)) or list(_DATE_FUZZY.finditer(line))))
+
+    def only_dates(row) -> bool:
+        return bool(row[2]) and not re.search(r"[a-z\d]", _DATE.sub(" ", row[0]).replace("ngay", " "))
+
+    found, waiting = [], []  # waiting: nhãn ở các dòng trên đang chờ giá trị
+    for n, (line, accented, dates) in enumerate(rows):
+        if not dates:
+            headers = _headers(line, accented)
+            waiting = waiting + headers if headers else waiting[1:]
+            continue
+        # Số nhãn đang chờ nhiều hơn số ngày thì lấy các nhãn gần nhất
+        count = len(dates)
+        if only_dates(rows[n]):
+            for row in rows[n + 1:]:
+                if not only_dates(row):
+                    break
+                count += len(row[2])
+        waiting = waiting[-count:]
+        same_columns = len(waiting) == len(dates) >= 2
+        end, rank = 0, _SKIP
+        for i, m in enumerate(dates):
+            label, raw = line[end:m.start()], accented[end:m.start()]
+            end = m.end()
+            if i == 0 or not re.fullmatch(r"\s*[-–—~]+\s*", label):  # "01/08/2026 - 31/08/2026": cùng loại với ngày đầu
+                bare = re.fullmatch(r"\W*(?:ngay\s*)?", label)
+                if m.group(1) and ":" not in label:  # ngày viết bằng chữ đã có sẵn chữ "ngày"
+                    label, raw = label + "ngay", raw + "ngay"
+                rank = _date_rank(label, raw)
+                if waiting and (bare or same_columns):
+                    above = waiting.pop(0)
+                    rank = above if bare or rank == _UNKNOWN else rank
+                elif i == 0 and rank == _PLAIN and _SKIP in waiting[-1:]:
+                    rank = _UNKNOWN  # "Hạn TT:" bỏ trống rồi "Ngày: ...": chỉ lấy khi không có ngày nào rõ hơn
+            if rank != _SKIP:
+                found.append((rank, len(found), m.group(4) or "/".join(m.group(1, 2, 3))))
+        waiting = _headers(line[end:], accented[end:]) or (waiting if only_dates(rows[n]) else [])
+    return min(found)[2] if found else None
+
+
 class OcrEngineError(Exception):
     """Tesseract không chạy được (chưa cài, thiếu gói ngôn ngữ...)."""
 
@@ -170,9 +295,7 @@ class OCRService:
         mst_match = re.search(mst_pattern, text)
         mst = mst_match.group(0) if mst_match else None
 
-        date_pattern = r'\b(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}[/-]\d{1,2}[/-]\d{1,2})\b'
-        date_match = re.search(date_pattern, text)
-        date = date_match.group(0) if date_match else None
+        date = _find_invoice_date(text)
 
         invoice_date_iso = None
         if date:

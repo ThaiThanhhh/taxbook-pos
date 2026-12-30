@@ -131,7 +131,9 @@ class PinGateController extends Notifier<PinGateState> {
     final stored = await ref.read(localPinStoreProvider).readHash(phone);
     if (!ref.mounted) return;
     if (stored == null || stored.isEmpty) {
-      state = PinGateState(phone: phone, mode: PinGateMode.create);
+      if (ref.read(fakeAuthActiveProvider)) {
+        state = PinGateState(phone: phone, mode: PinGateMode.create);
+      }
     } else {
       final g = await ref.read(pinGateStoreProvider).read(phone);
       if (!ref.mounted) return;
@@ -225,16 +227,25 @@ class PinGateController extends Notifier<PinGateState> {
 
   Future<void> _verify() async {
     if (state.pin.length != PinPolicy.length) return;
+    final auth = ref.read(authControllerProvider).value;
+    final loginId = auth?.loginId;
+    if (loginId == null || auth?.user?.phone != phone) return;
+    state = state.copyWith(busy: true, clearFailure: true);
     final stored = await ref.read(localPinStoreProvider).readHash(phone);
+    final gate = await ref.read(pinGateStoreProvider).read(phone);
     if (!ref.mounted) return;
-
-    if (stored == null || stored.isEmpty) {
-      // Không tìm thấy PIN lưu → chuyển sang chế độ tạo PIN.
-      state = PinGateState(phone: phone, mode: PinGateMode.create);
+    if (gate.isLocked(_now)) {
+      state = state.copyWith(busy: false, pin: '', gate: gate);
       return;
     }
 
-    state = state.copyWith(busy: true, clearFailure: true);
+    if (stored == null || stored.isEmpty) {
+      // Không tìm thấy PIN lưu → chuyển sang chế độ tạo PIN.
+      state = state.copyWith(busy: false, pin: '', failure: const Unknown());
+      return;
+    }
+
+    state = state.copyWith(gate: gate);
     // Thêm chút delay để bảo vệ timing attack khi sai PIN.
     await Future<void>.delayed(const Duration(milliseconds: 200));
     if (!ref.mounted) return;
@@ -244,7 +255,10 @@ class PinGateController extends Notifier<PinGateState> {
       await ref.read(pinGateStoreProvider).save(phone, PinGate.empty);
       if (!ref.mounted) return;
       ref.read(hapticProvider)();
-      ref.read(authControllerProvider.notifier).markLocalPinVerified();
+      ref.read(authControllerProvider.notifier).markLocalPinVerified(
+        loginId: loginId,
+        phone: phone,
+      );
     } else {
       // Sai PIN: cập nhật đếm.
       final now = _now;
@@ -286,7 +300,10 @@ class PinGateController extends Notifier<PinGateState> {
   }
 
   Future<void> _create() async {
-    if (!state.createReady) return;
+    if (!state.createReady || !ref.read(fakeAuthActiveProvider)) return;
+    final auth = ref.read(authControllerProvider).value;
+    final loginId = auth?.loginId;
+    if (loginId == null || auth?.user?.phone != phone) return;
     state = state.copyWith(busy: true, clearFailure: true);
 
     final hashed = PinHasher.hash(state.pin);
@@ -298,7 +315,10 @@ class PinGateController extends Notifier<PinGateState> {
     if (!ref.mounted) return;
 
     ref.read(hapticProvider)();
-    ref.read(authControllerProvider.notifier).markLocalPinVerified();
+    ref.read(authControllerProvider.notifier).markLocalPinVerified(
+      loginId: loginId,
+      phone: phone,
+    );
   }
 
   /// Hết thời gian khóa: cho nhập lại.

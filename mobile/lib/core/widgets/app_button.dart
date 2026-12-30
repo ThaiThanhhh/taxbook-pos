@@ -56,7 +56,9 @@ class AppButton extends StatelessWidget {
           ),
           const SizedBox(width: 12),
         ],
-        Text(label),
+        Flexible(
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
       ],
     );
 

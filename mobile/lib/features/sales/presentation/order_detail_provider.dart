@@ -4,10 +4,14 @@ import 'package:dt13_pos/core/ports/sync_trigger.dart';
 import 'package:dt13_pos/core/utils/sync_request_hub.dart';
 import 'package:dt13_pos/core/utils/system_clock.dart';
 import 'package:dt13_pos/features/sales/data/drift_order_detail_dao.dart';
+import 'package:dt13_pos/features/sync/data/sandbox_sales_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final orderDetailDaoProvider = Provider<OrderDetailDao>(
-  (ref) => DriftOrderDetailDao(ref.watch(appDatabaseProvider)),
+  (ref) => DriftOrderDetailDao(
+    ref.watch(appDatabaseProvider),
+    salesPattern: ref.watch(sandboxSalesPatternProvider),
+  ),
 );
 
 final orderDetailProvider = StreamProvider.autoDispose

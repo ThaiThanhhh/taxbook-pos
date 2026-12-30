@@ -6,6 +6,7 @@ import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/core/network/token_storage.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
+import 'package:dt13_pos/features/ledger/domain/expense_tax_details.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -350,4 +351,366 @@ void main() {
       ),
     );
   });
+
+  test('getLedgerPage gửi thêm tham số type và search đã trim', () async {
+    final (repo, adapter) = _build(
+      (_) => _json({
+        'items': [entryJson],
+        'next_cursor': null,
+      }),
+    );
+
+    await repo.getLedgerPage(
+      book: 'EXPENSE',
+      type: 'EXPENSE',
+      search: '  tiền điện  ',
+    );
+
+    final request = adapter.lastRequest!;
+    expect(request.queryParameters, containsPair('type', 'EXPENSE'));
+    expect(request.queryParameters, containsPair('search', 'tiền điện'));
+  });
+
+  test('confirmExpense gửi kèm payment_method và tax_details', () async {
+    final (repo, adapter) = _build(
+      (_) => _json({'id': 'expense-1', 'confirmed': true}),
+    );
+
+    await repo.confirmExpense(
+      'expense-1',
+      paymentMethod: 'BANK_TRANSFER',
+      taxDetails: const ExpenseTaxDetails(
+        businessRelated: true,
+        documentType: ExpenseDocumentType.INVOICE,
+        documentNumber: 'HD-2026-009',
+        expenseKind: ExpenseKind.ORDINARY,
+        sectorCode: 'SERVICE',
+      ),
+      idempotencyKey: 'confirm-with-details',
+    );
+
+    final request = adapter.lastRequest!;
+    expect(request.path, '/expenses/expense-1/confirm');
+    expect(request.headers['Idempotency-Key'], 'confirm-with-details');
+    expect(request.data, {
+      'payment_method': 'BANK_TRANSFER',
+      'tax_details': {
+        'business_related': true,
+        'document_type': 'INVOICE',
+        'document_number': 'HD-2026-009',
+        'expense_kind': 'ORDINARY',
+        'sector_code': 'SERVICE',
+      },
+    });
+  });
+
+  test(
+    'updateExpenseTaxDetails gọi PATCH /expenses/{id}/tax-details kèm Idempotency-Key',
+    () async {
+      final (repo, adapter) = _build((_) => _json({'id': 'expense-1'}));
+
+      await repo.updateExpenseTaxDetails(
+        expenseId: 'expense-1',
+        details: const ExpenseTaxDetails(
+          businessRelated: true,
+          documentType: ExpenseDocumentType.INVOICE,
+          documentNumber: 'HD-123',
+          expenseKind: ExpenseKind.ORDINARY,
+        ),
+        idempotencyKey: 'patch-tax-details-1',
+      );
+
+      final request = adapter.lastRequest!;
+      expect(request.method, 'PATCH');
+      expect(request.path, '/expenses/expense-1/tax-details');
+      expect(request.headers['Idempotency-Key'], 'patch-tax-details-1');
+      expect(request.data, {
+        'business_related': true,
+        'document_type': 'INVOICE',
+        'document_number': 'HD-123',
+        'expense_kind': 'ORDINARY',
+      });
+    },
+  );
+
+  test(
+    'updateExpenseTaxDetails dịch 409 PERIOD_LOCKED thành periodLocked',
+    () async {
+      final (repo, _) = _build(
+        (_) => _json({
+          'error': {'code': 'PERIOD_LOCKED', 'message': 'locked'},
+        }, status: 409),
+      );
+
+      await expectLater(
+        repo.updateExpenseTaxDetails(
+          expenseId: 'expense-1',
+          details: const ExpenseTaxDetails(
+            documentType: ExpenseDocumentType.OTHER,
+          ),
+        ),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.periodLocked,
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'createManualExpense gửi POST /expenses với source MANUAL, vendor, payment_method và Idempotency-Key',
+    () async {
+      final (repo, adapter) = _build(
+        (_) => _json({'id': 'exp-manual-1', 'confirmed': true}, status: 201),
+      );
+
+      final id = await repo.createManualExpense(
+        date: DateTime(2026, 12, 24),
+        amountVnd: 450000,
+        category: 'Nhập hàng',
+        vendor: 'Đại lý Minh Tâm',
+        paymentMethod: 'BANK_TRANSFER',
+        idempotencyKey: 'manual-key-1',
+      );
+
+      expect(id, 'exp-manual-1');
+      final request = adapter.lastRequest!;
+      expect(request.method, 'POST');
+      expect(request.path, '/expenses');
+      expect(request.headers['Idempotency-Key'], 'manual-key-1');
+      expect(request.data, {
+        'date': '2026-12-24',
+        'amount_vnd': 450000,
+        'category': 'Nhập hàng',
+        'vendor': 'Đại lý Minh Tâm',
+        'source': 'MANUAL',
+        'payment_method': 'BANK_TRANSFER',
+      });
+    },
+  );
+
+  test(
+    'createManualExpense chấp nhận payment_method CASH và từ chối giá trị ngoài hợp đồng',
+    () async {
+      final (repo, adapter) = _build(
+        (_) => _json({'id': 'exp-cash-1', 'confirmed': true}, status: 201),
+      );
+
+      await repo.createManualExpense(
+        date: DateTime(2026, 12, 24),
+        amountVnd: 150000,
+        category: 'Nhập hàng',
+        paymentMethod: 'CASH',
+      );
+
+      expect(adapter.lastRequest!.data, {
+        'date': '2026-12-24',
+        'amount_vnd': 150000,
+        'category': 'Nhập hàng',
+        'source': 'MANUAL',
+        'payment_method': 'CASH',
+      });
+
+      await expectLater(
+        repo.createManualExpense(
+          date: DateTime(2026, 12, 24),
+          amountVnd: 150000,
+          category: 'Nhập hàng',
+          paymentMethod: 'CARD',
+        ),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.validationFailed,
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'createManualExpense bỏ qua vendor khi rỗng và tự sinh Idempotency-Key',
+    () async {
+      final (repo, adapter) = _build(
+        (_) => _json({'id': 'exp-manual-2', 'confirmed': true}, status: 201),
+      );
+
+      await repo.createManualExpense(
+        date: DateTime(2026, 12, 24),
+        amountVnd: 120000,
+        category: 'Điện / Nước',
+        vendor: '   ',
+      );
+
+      final request = adapter.lastRequest!;
+      final key = request.headers['Idempotency-Key'] as String?;
+      expect(key, isNotNull);
+      expect(key, isNotEmpty);
+      expect(request.data, {
+        'date': '2026-12-24',
+        'amount_vnd': 120000,
+        'category': 'Điện / Nước',
+        'source': 'MANUAL',
+      });
+    },
+  );
+
+  test(
+    'createManualExpense chấp nhận biên 9007199254740991 và từ chối số tiền vượt giới hạn hoặc <= 0',
+    () async {
+      final (repo, adapter) = _build(
+        (_) => _json({'id': 'exp-x'}, status: 201),
+      );
+
+      await repo.createManualExpense(
+        date: DateTime(2026, 12, 24),
+        amountVnd: LedgerRepository.maxSafeMoneyVnd,
+        category: 'Nhập hàng',
+      );
+      expect(
+        (adapter.lastRequest!.data as Map<String, dynamic>)['amount_vnd'],
+        LedgerRepository.maxSafeMoneyVnd,
+      );
+
+      await expectLater(
+        repo.createManualExpense(
+          date: DateTime(2026, 12, 24),
+          amountVnd: LedgerRepository.maxSafeMoneyVnd + 1,
+          category: 'Nhập hàng',
+        ),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.validationFailed,
+          ),
+        ),
+      );
+
+      await expectLater(
+        repo.createManualExpense(
+          date: DateTime(2026, 12, 24),
+          amountVnd: 0,
+          category: 'Nhập hàng',
+        ),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.validationFailed,
+          ),
+        ),
+      );
+
+      await expectLater(
+        repo.createManualExpense(
+          date: DateTime(2026, 12, 24),
+          amountVnd: 100000,
+          category: '   ',
+        ),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.validationFailed,
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'createManualExpense xử lý 400 validationFailed và 409 PERIOD_LOCKED',
+    () async {
+      final (repo400, _) = _build(
+        (_) => _json({
+          'error': {'code': 'VALIDATION_FAILED', 'message': 'bad request'},
+        }, status: 400),
+      );
+      await expectLater(
+        repo400.createManualExpense(
+          date: DateTime(2026, 12, 24),
+          amountVnd: 200000,
+          category: 'Nhập hàng',
+        ),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.validationFailed,
+          ),
+        ),
+      );
+
+      final (repo, _) = _build(
+        (_) => _json({
+          'error': {'code': 'PERIOD_LOCKED', 'message': 'locked'},
+        }, status: 409),
+      );
+
+      await expectLater(
+        repo.createManualExpense(
+          date: DateTime(2026, 12, 24),
+          amountVnd: 200000,
+          category: 'Nhập hàng',
+        ),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.periodLocked,
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'createOcrExpense chặn số tiền <= 0 hoặc vượt 9007199254740991',
+    () async {
+      final (repo, _) = _build((_) => _json({'id': 'exp-ocr'}, status: 201));
+
+      const zeroEntry = LedgerEntry(
+        id: 'ocr-0',
+        book: 'EXPENSE',
+        entryDate: '2026-12-24',
+        type: 'EXPENSE',
+        amountVnd: 0,
+        category: 'Khác',
+      );
+      const overLimitEntry = LedgerEntry(
+        id: 'ocr-over',
+        book: 'EXPENSE',
+        entryDate: '2026-12-24',
+        type: 'EXPENSE',
+        amountVnd: LedgerRepository.maxSafeMoneyVnd + 1,
+        category: 'Khác',
+      );
+
+      await expectLater(
+        repo.createOcrExpense(zeroEntry),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.validationFailed,
+          ),
+        ),
+      );
+      await expectLater(
+        repo.createOcrExpense(overLimitEntry),
+        throwsA(
+          isA<LedgerException>().having(
+            (e) => e.kind,
+            'kind',
+            LedgerErrorKind.validationFailed,
+          ),
+        ),
+      );
+    },
+  );
 }

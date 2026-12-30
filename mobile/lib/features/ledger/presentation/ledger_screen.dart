@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:dt13_pos/core/router/app_router.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
@@ -9,10 +11,13 @@ import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
+import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/features/assistant/data/assistant_providers.dart';
+import 'package:dt13_pos/features/assistant/domain/ocr_invoice_result.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
+import 'package:dt13_pos/features/ledger/presentation/widgets/expense_tax_details_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -45,6 +50,9 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
   late DateTime _selectedDate;
   LedgerBookFilter _selectedFilter = LedgerBookFilter.revenue;
   final ImagePicker _imagePicker = ImagePicker();
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
+  String _searchQuery = '';
   bool _isScanningOcr = false;
   final List<LedgerEntry> _extraEntries = [];
   String? _loadedNextCursor;
@@ -52,8 +60,11 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
   bool _isLoadingMore = false;
   String? _loadMoreError;
 
+  String? get _effectiveSearch =>
+      _searchQuery.trim().isEmpty ? null : _searchQuery.trim();
+
   String get _currentFilterKey =>
-      '${_selectedDate.year}-${_selectedDate.month}-${_selectedDate.day}|${_selectedFilter.code ?? 'ALL'}';
+      '${_selectedDate.year}-${_selectedDate.month}-${_selectedDate.day}|${_selectedFilter.code ?? 'ALL'}|${_effectiveSearch ?? ''}';
 
   void _resetPagination() {
     _extraEntries.clear();
@@ -68,6 +79,42 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     super.initState();
     final base = widget.initialDate ?? DateTime.now();
     _selectedDate = DateTime(base.year, base.month, base.day);
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      _commitSearch(value);
+    });
+    // Cập nhật hiển thị nút xóa nhanh trên ô tìm kiếm.
+    setState(() {});
+  }
+
+  void _commitSearch(String value) {
+    _searchDebounce?.cancel();
+    final normalized = value.trim();
+    if (_searchQuery == normalized) return;
+    setState(() {
+      _searchQuery = normalized;
+      _resetPagination();
+    });
+  }
+
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() {
+      _searchQuery = '';
+      _resetPagination();
+    });
   }
 
   bool get _isToday {
@@ -142,24 +189,48 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     if (pickedFile == null || !mounted) return;
 
     setState(() => _isScanningOcr = true);
+    Uint8List? imageBytes;
+    var filename = 'hoa_don.jpg';
     try {
-      final bytes = await pickedFile.readAsBytes();
-      final filename = pickedFile.name.isNotEmpty
-          ? pickedFile.name
-          : 'hoa_don.jpg';
+      imageBytes = await pickedFile.readAsBytes();
+      if (pickedFile.name.isNotEmpty) {
+        filename = pickedFile.name;
+      }
       final result = await ref
           .read(assistantRepositoryProvider)
-          .scanExpenseInvoice(imageBytes: bytes, filename: filename);
+          .scanExpenseInvoice(imageBytes: imageBytes, filename: filename);
       if (!mounted) return;
       await context.push(
         AppRoutes.ocrConfirmation,
-        extra: OcrConfirmationArgs(initialData: result, imageBytes: bytes),
+        extra: OcrConfirmationArgs(initialData: result, imageBytes: imageBytes),
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Không thể nhận diện hóa đơn: $error')),
-      );
+      if (imageBytes != null && isOcrServiceUnavailableError(error)) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Dịch vụ nhận diện tạm gián đoạn. Bạn có thể xem ảnh hóa đơn và nhập tay.',
+              ),
+            ),
+          );
+        await context.push(
+          AppRoutes.ocrConfirmation,
+          extra: OcrConfirmationArgs(
+            initialData: OcrInvoiceResult(
+              filename: filename,
+              needUserConfirmation: true,
+            ),
+            imageBytes: imageBytes,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể nhận diện hóa đơn: $error')),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _isScanningOcr = false);
@@ -167,20 +238,42 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     }
   }
 
-  void _refreshLedger() {
+  void _refreshLedger({bool showSnackBar = true}) {
     setState(_resetPagination);
     ref.invalidate(
       ledgerPageProvider(
         from: _selectedDate,
         to: _selectedDate,
         book: _selectedFilter.code,
+        search: _effectiveSearch,
       ),
     );
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Đã làm mới dữ liệu sổ thu chi')),
-      );
+    if (showSnackBar) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Đã làm mới dữ liệu sổ thu chi')),
+        );
+    }
+  }
+
+  Future<void> _openExpenseTaxDetails(LedgerEntry entry) async {
+    final expenseId = entry.refId?.trim();
+    if (expenseId == null || expenseId.isEmpty) return;
+    final updated = await ExpenseTaxDetailsSheet.show(
+      context,
+      expenseId: expenseId,
+      expenseTitle: entry.title,
+      amountVnd: entry.amountVnd.abs(),
+    );
+    if (updated == true && mounted) {
+      _refreshLedger(showSnackBar: false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Đã cập nhật chứng từ chi phí.')),
+        );
+    }
   }
 
   Future<void> _loadMore(String cursor) async {
@@ -197,6 +290,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
             book: _selectedFilter.code,
             from: _selectedDate,
             to: _selectedDate,
+            search: _effectiveSearch,
             cursor: cursor,
           );
       if (!mounted || requestKey != _currentFilterKey) return;
@@ -227,6 +321,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
         from: _selectedDate,
         to: _selectedDate,
         book: _selectedFilter.code,
+        search: _effectiveSearch,
       ),
     );
 
@@ -242,6 +337,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.history_rounded),
+            iconSize: 28,
             tooltip: 'Làm mới dữ liệu sổ thu chi',
             onPressed: _refreshLedger,
           ),
@@ -358,7 +454,38 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
               },
             ),
           ),
-          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.padding,
+              8,
+              AppSpacing.padding,
+              4,
+            ),
+            child: TextField(
+              controller: _searchController,
+              maxLength: 200,
+              textInputAction: TextInputAction.search,
+              onChanged: _onSearchChanged,
+              onSubmitted: _commitSearch,
+              decoration: InputDecoration(
+                isDense: true,
+                counterText: '',
+                hintText: 'Tìm theo danh mục, ghi chú, mã tham chiếu...',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: _searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Xóa từ khóa',
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: _clearSearch,
+                      ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppSpacing.radius),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
           Expanded(
             child: pageAsync.when(
               data: (page) {
@@ -379,10 +506,20 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                     : page.nextCursor;
                 final hasMore = nextCursor != null && nextCursor.isNotEmpty;
 
-                final totalIn = entries
+                // Ở tab "Tất cả", một giao dịch có thể ghi kép vào cả sổ Doanh thu /
+                // Chi phí (REVENUE/EXPENSE) và sổ Tiền mặt / Ngân hàng (CASH/BANK).
+                // Chỉ tính tổng trên nhóm sổ phát sinh kinh doanh để tránh cộng đúp.
+                final summaryEntries = _selectedFilter == LedgerBookFilter.all
+                    ? entries
+                          .where(
+                            (e) => e.book == 'REVENUE' || e.book == 'EXPENSE',
+                          )
+                          .toList(growable: false)
+                    : entries;
+                final totalIn = summaryEntries
                     .where((e) => e.signedAmount > 0)
                     .fold<int>(0, (sum, e) => sum + e.signedAmount);
-                final totalOut = entries
+                final totalOut = summaryEntries
                     .where((e) => e.signedAmount < 0)
                     .fold<int>(0, (sum, e) => sum + e.signedAmount.abs());
                 final netAmount = totalIn - totalOut;
@@ -445,7 +582,15 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                       );
                     }
                     final item = entries[index - 1];
-                    return _LedgerItemCard(item: item);
+                    return _LedgerItemCard(
+                      item: item,
+                      onEditExpenseTaxDetails:
+                          item.isExpense &&
+                              item.refId != null &&
+                              item.refId!.trim().isNotEmpty
+                          ? () => unawaited(_openExpenseTaxDetails(item))
+                          : null,
+                    );
                   },
                 );
               },
@@ -457,6 +602,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                     from: _selectedDate,
                     to: _selectedDate,
                     book: _selectedFilter.code,
+                    search: _effectiveSearch,
                   ),
                 ),
               ),
@@ -505,30 +651,73 @@ class _LedgerDaySummaryCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _SummaryMetric(
-                  label: 'Ghi tăng',
-                  amount: totalIn,
-                  color: AppColors.success,
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _SummaryMetric(
+                    label: 'Ghi tăng',
+                    amount: totalIn,
+                    color: AppColors.success,
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _SummaryMetric(
-                  label: 'Ghi giảm',
-                  amount: -totalOut,
-                  color: AppColors.error,
+                Container(
+                  width: 1,
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 2,
+                  ),
+                  color: AppColors.border,
                 ),
-              ),
-              Expanded(
-                child: _SummaryMetric(
-                  label: 'Chênh lệch',
-                  amount: netAmount,
-                  color: AppColors.primary,
+                Expanded(
+                  child: _SummaryMetric(
+                    label: 'Ghi giảm',
+                    amount: -totalOut,
+                    color: AppColors.error,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: (netAmount < 0 ? AppColors.error : AppColors.primary)
+                  .withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Text(
+                  'Chênh lệch',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      MoneyFormat.format(netAmount),
+                      maxLines: 1,
+                      softWrap: false,
+                      style: AppTypography.titleSmall.copyWith(
+                        color: netAmount < 0
+                            ? AppColors.error
+                            : AppColors.primary,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           if (hasMore) ...[
             const SizedBox(height: 8),
@@ -568,12 +757,19 @@ class _SummaryMetric extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        DefaultTextStyle.merge(
-          style: AppTypography.bodyMedium.copyWith(
-            color: color,
-            fontWeight: FontWeight.w600,
+        SizedBox(
+          width: double.infinity,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: DefaultTextStyle.merge(
+              style: AppTypography.bodyMedium.copyWith(
+                color: color,
+                fontWeight: FontWeight.w600,
+              ),
+              child: MoneyText(amount),
+            ),
           ),
-          child: MoneyText(amount),
         ),
       ],
     );
@@ -581,9 +777,10 @@ class _SummaryMetric extends StatelessWidget {
 }
 
 class _LedgerItemCard extends StatelessWidget {
-  const _LedgerItemCard({required this.item});
+  const _LedgerItemCard({required this.item, this.onEditExpenseTaxDetails});
 
   final LedgerEntry item;
+  final VoidCallback? onEditExpenseTaxDetails;
 
   @override
   Widget build(BuildContext context) {
@@ -591,6 +788,7 @@ class _LedgerItemCard extends StatelessWidget {
 
     return AppCard(
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             width: 40,
@@ -641,6 +839,22 @@ class _LedgerItemCard extends StatelessWidget {
                     color: AppColors.textSecondary,
                   ),
                 ),
+                if (onEditExpenseTaxDetails != null) ...[
+                  const SizedBox(height: 4),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: onEditExpenseTaxDetails,
+                    icon: const Icon(Icons.edit_document, size: 15),
+                    label: const Text('Bổ sung chứng từ'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -650,4 +864,24 @@ class _LedgerItemCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Kiểm tra lỗi tạm gián đoạn dịch vụ OCR (502/503/504, timeout, mất mạng)
+/// để chuyển sang màn nhập tay vẫn giữ nguyên ảnh hóa đơn (UC-10).
+bool isOcrServiceUnavailableError(Object error) {
+  if (error is TimeoutException) return true;
+  if (error is DioException) {
+    final status = error.response?.statusCode;
+    if (status == 502 || status == 503 || status == 504) {
+      return true;
+    }
+    return switch (error.type) {
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.sendTimeout ||
+      DioExceptionType.receiveTimeout ||
+      DioExceptionType.connectionError => true,
+      _ => false,
+    };
+  }
+  return false;
 }

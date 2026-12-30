@@ -7,7 +7,7 @@ import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/floating_ai_bubble.dart';
-import 'package:dt13_pos/core/widgets/money_text.dart';
+import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
@@ -59,10 +59,10 @@ class _FeaturedNews {
 
 const _availableFeatures = <_DashboardFeature>[
   _DashboardFeature(
-    title: 'Báo cáo ngày',
-    keywords: 'bao cao ngay lai lo thu chi',
-    icon: Icons.analytics_outlined,
-    route: AppRoutes.dailyProfit,
+    title: 'Nhập\nchi phí tay',
+    keywords: 'nhap chi phi tay khoan chi so chi phi m52',
+    icon: Icons.edit_note_outlined,
+    route: AppRoutes.manualExpense,
     color: AppColors.success,
   ),
   _DashboardFeature(
@@ -276,7 +276,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = reportClockNow();
     final today = DateTime(now.year, now.month, now.day);
     final todayLabel = _formatVietnameseDate(today);
     final dayIndex = DateTime.now().difference(DateTime(2026, 1, 1)).inDays;
@@ -314,7 +314,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onTap: () => FocusScope.of(context).unfocus(),
+      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
       child: Scaffold(
         backgroundColor: AppColors.background,
         bottomNavigationBar: widget.showBottomNav
@@ -530,37 +530,99 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
                                         ),
                                       ),
                                       TextButton(
-                                        onPressed: () => unawaited(
-                                          context.push(AppRoutes.dailyProfit),
-                                        ),
+                                        onPressed: () =>
+                                            context.go(AppRoutes.reports),
                                         child: const Text('Chi tiết'),
                                       ),
                                     ],
                                   ),
                                   profitAsync.when(
-                                    data: (profit) => Row(
+                                    data: (profit) => Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
                                       children: [
-                                        Expanded(
-                                          child: _KpiItem(
-                                            label: 'Doanh thu',
-                                            amount: profit.revenueVnd,
-                                            color: AppColors.success,
+                                        IntrinsicHeight(
+                                          child: Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              Expanded(
+                                                child: _KpiItem(
+                                                  label: 'Doanh thu',
+                                                  amount: profit.revenueVnd,
+                                                  color: AppColors.success,
+                                                ),
+                                              ),
+                                              const _KpiVerticalDivider(),
+                                              Expanded(
+                                                child: _KpiItem(
+                                                  label: 'Chi phí',
+                                                  amount: profit.expenseVnd,
+                                                  color: AppColors.error,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                        Expanded(
-                                          child: _KpiItem(
-                                            label: 'Chi phí',
-                                            amount: profit.expenseVnd,
-                                            color: AppColors.error,
+                                        const SizedBox(height: 10),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
                                           ),
-                                        ),
-                                        Expanded(
-                                          child: _KpiItem(
-                                            label: profit.isLoss ? 'Lỗ' : 'Lãi',
-                                            amount: profit.profitVnd,
-                                            color: profit.isLoss
-                                                ? AppColors.error
-                                                : AppColors.primary,
+                                          decoration: BoxDecoration(
+                                            color:
+                                                (profit.isLoss
+                                                        ? AppColors.error
+                                                        : AppColors.primary)
+                                                    .withValues(alpha: 0.08),
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Text(
+                                                profit.isLoss
+                                                    ? 'Lỗ hôm nay'
+                                                    : 'Lãi hôm nay',
+                                                style: AppTypography.bodySmall
+                                                    .copyWith(
+                                                      color: AppColors
+                                                          .textSecondary,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: FittedBox(
+                                                  fit: BoxFit.scaleDown,
+                                                  alignment:
+                                                      Alignment.centerRight,
+                                                  child: Text(
+                                                    MoneyFormat.format(
+                                                      profit.profitVnd,
+                                                    ),
+                                                    maxLines: 1,
+                                                    softWrap: false,
+                                                    style: AppTypography
+                                                        .titleSmall
+                                                        .copyWith(
+                                                          color: profit.isLoss
+                                                              ? AppColors.error
+                                                              : AppColors
+                                                                    .primary,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          fontFeatures: const [
+                                                            FontFeature.tabularFigures(),
+                                                          ],
+                                                        ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
                                       ],
@@ -585,13 +647,10 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 20),
-                            Text(
+                            const SizedBox(height: 16),
+                            const Text(
                               'Truy cập nhanh',
-                              style: AppTypography.bodyMedium.copyWith(
-                                color: AppColors.textPrimary,
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style: AppTypography.titleSmall,
                             ),
                             const SizedBox(height: 12),
                             if (features.isEmpty)
@@ -609,23 +668,8 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen>
                                 ),
                               )
                             else
-                              GridView.builder(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: features.length,
-                                gridDelegate:
-                                    const SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: 3,
-                                      mainAxisSpacing: 12,
-                                      crossAxisSpacing: 12,
-                                      childAspectRatio: 0.92,
-                                    ),
-                                itemBuilder: (context, index) {
-                                  final item = features[index];
-                                  return _FeatureTile(item: item);
-                                },
-                              ),
-                            const SizedBox(height: 24),
+                              _QuickAccessGrid(features: features),
+                            const SizedBox(height: 20),
                             _RevenueChart(
                               selectedPeriod: _selectedRevenuePeriod,
                               onPeriodChanged: (period) => setState(
@@ -692,7 +736,8 @@ String _formatTitleCase(String input) {
 DateTimeRange _revenueDateRange(DateTime today, _RevenuePeriod period) {
   final start = switch (period) {
     _RevenuePeriod.day => today,
-    _RevenuePeriod.week => today.subtract(const Duration(days: 6)),
+    // Tuần chuẩn lịch Việt Nam bắt đầu từ Thứ 2.
+    _RevenuePeriod.week => today.subtract(Duration(days: today.weekday - 1)),
     _RevenuePeriod.month => DateTime(today.year, today.month, 1),
     _RevenuePeriod.year => DateTime(today.year, 1, 1),
   };
@@ -749,60 +794,117 @@ class _RevenueChart extends StatelessWidget {
                 0,
                 (current, value) => value > current ? value : current,
               );
+              final barWidth = switch (selectedPeriod) {
+                _RevenuePeriod.day => 44.0,
+                _RevenuePeriod.week => 24.0,
+                _RevenuePeriod.month => 32.0,
+                _RevenuePeriod.year => 24.0,
+              };
+              final minColumnWidth = switch (selectedPeriod) {
+                _RevenuePeriod.day => 120.0,
+                _RevenuePeriod.week => 52.0,
+                _RevenuePeriod.month => 74.0,
+                _RevenuePeriod.year => 56.0,
+              };
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    height: 142,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        for (var index = 0; index < values.length; index++)
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 3,
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    _compactVnd(values[index]),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTypography.labelSmall.copyWith(
-                                      color: AppColors.textSecondary,
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final totalNeededWidth = values.length * minColumnWidth;
+                      final chartWidth = totalNeededWidth > constraints.maxWidth
+                          ? totalNeededWidth
+                          : constraints.maxWidth;
+                      return SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: SizedBox(
+                          width: chartWidth,
+                          height: 152,
+                          child: Row(
+                            mainAxisAlignment:
+                                selectedPeriod == _RevenuePeriod.day
+                                ? MainAxisAlignment.center
+                                : MainAxisAlignment.spaceEvenly,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              for (
+                                var index = 0;
+                                index < values.length;
+                                index++
+                              )
+                                SizedBox(
+                                  width: selectedPeriod == _RevenuePeriod.day
+                                      ? minColumnWidth
+                                      : chartWidth / values.length,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Container(
-                                    height: highest == 0
-                                        ? 4
-                                        : (80 * values[index] / highest).clamp(
-                                            4.0,
-                                            80.0,
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      children: [
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            _compactVnd(values[index]),
+                                            maxLines: 1,
+                                            softWrap: false,
+                                            style: AppTypography.labelSmall
+                                                .copyWith(
+                                                  color:
+                                                      AppColors.textSecondary,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
                                           ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primary,
-                                      borderRadius: BorderRadius.circular(5),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Container(
+                                          width: barWidth,
+                                          height: highest == 0
+                                              ? 4
+                                              : (82 * values[index] / highest)
+                                                    .clamp(4.0, 82.0),
+                                          decoration: BoxDecoration(
+                                            color: values[index] > 0
+                                                ? AppColors.primary
+                                                : AppColors.primaryContainer,
+                                            borderRadius: BorderRadius.circular(
+                                              6,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          _bucketLabel(index, selectedPeriod),
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          overflow: TextOverflow.visible,
+                                          style: AppTypography.labelSmall
+                                              .copyWith(
+                                                color: AppColors.textPrimary,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    _bucketLabel(index, selectedPeriod),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTypography.labelSmall.copyWith(
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                                ),
+                            ],
                           ),
-                      ],
-                    ),
+                        ),
+                      );
+                    },
                   ),
+                  if (selectedPeriod == _RevenuePeriod.year)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        'Vuốt ngang biểu đồ để xem đủ 12 tháng.',
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
                   if (page.hasMore)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -852,30 +954,20 @@ List<int> _bucketRevenues(List<LedgerEntry> entries, _RevenuePeriod period) {
   final count = switch (period) {
     _RevenuePeriod.day => 1,
     _RevenuePeriod.week => 7,
-    _RevenuePeriod.month => 5,
+    _RevenuePeriod.month => 4,
     _RevenuePeriod.year => 12,
   };
   final amounts = List<int>.filled(count, 0);
-  final today = DateTime.now();
-  final todayDate = DateTime(today.year, today.month, today.day);
-  final firstDate = switch (period) {
-    _RevenuePeriod.day => todayDate,
-    _RevenuePeriod.week => todayDate.subtract(const Duration(days: 6)),
-    _RevenuePeriod.month => DateTime(today.year, today.month, 1),
-    _RevenuePeriod.year => DateTime(today.year, 1, 1),
-  };
 
   for (final entry in entries) {
     final date = DateTime.tryParse(entry.entryDate);
     if (date == null) continue;
     final index = switch (period) {
       _RevenuePeriod.day => 0,
-      _RevenuePeriod.week => DateTime(
-        date.year,
-        date.month,
-        date.day,
-      ).difference(firstDate).inDays,
-      _RevenuePeriod.month => (date.day - 1) ~/ 7,
+      // Thứ 2 = 0 .. Chủ Nhật = 6
+      _RevenuePeriod.week => date.weekday - 1,
+      // Chia 4 tuần gọn gàng: 1–7, 8–14, 15–21, 22–hết tháng
+      _RevenuePeriod.month => ((date.day - 1) ~/ 7).clamp(0, 3),
       _RevenuePeriod.year => date.month - 1,
     };
     if (index >= 0 && index < amounts.length) {
@@ -885,24 +977,29 @@ List<int> _bucketRevenues(List<LedgerEntry> entries, _RevenuePeriod period) {
   return [for (final amount in amounts) amount < 0 ? 0 : amount];
 }
 
+const _weekdayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
 String _bucketLabel(int index, _RevenuePeriod period) => switch (period) {
   _RevenuePeriod.day => 'Hôm nay',
-  _RevenuePeriod.week => DateFormat(
-    'E',
-    'vi',
-  ).format(DateTime.now().subtract(Duration(days: 6 - index))),
+  _RevenuePeriod.week => _weekdayLabels[index.clamp(0, 6)],
   _RevenuePeriod.month => 'Tuần ${index + 1}',
-  _RevenuePeriod.year => DateFormat.MMM(
-    'vi',
-  ).format(DateTime(DateTime.now().year, index + 1)),
+  _RevenuePeriod.year => 'Thg ${index + 1}',
 };
 
 String _compactVnd(int amount) {
+  String formatDecimal(double value) {
+    final fixed = value.toStringAsFixed(1);
+    final trimmed = fixed.endsWith('.0')
+        ? fixed.substring(0, fixed.length - 2)
+        : fixed;
+    return trimmed.replaceAll('.', ',');
+  }
+
   if (amount >= 1000000000) {
-    return '${(amount / 1000000000).toStringAsFixed(1)}t';
+    return '${formatDecimal(amount / 1000000000)} tỷ';
   }
   if (amount >= 1000000) {
-    return '${(amount / 1000000).toStringAsFixed(1)}tr';
+    return '${formatDecimal(amount / 1000000)} tr';
   }
   if (amount >= 1000) {
     return '${(amount / 1000).toStringAsFixed(0)}k';
@@ -1005,6 +1102,19 @@ class _NewsCard extends StatelessWidget {
   }
 }
 
+class _KpiVerticalDivider extends StatelessWidget {
+  const _KpiVerticalDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 1,
+      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      color: AppColors.border,
+    );
+  }
+}
+
 class _KpiItem extends StatelessWidget {
   const _KpiItem({
     required this.label,
@@ -1023,18 +1133,62 @@ class _KpiItem extends StatelessWidget {
       children: [
         Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: AppTypography.bodySmall.copyWith(
             color: AppColors.textSecondary,
           ),
         ),
-        const SizedBox(height: 2),
-        DefaultTextStyle.merge(
-          style: AppTypography.bodyMedium.copyWith(
-            color: color,
-            fontWeight: FontWeight.w600,
+        const SizedBox(height: 4),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            MoneyFormat.format(amount),
+            maxLines: 1,
+            softWrap: false,
+            style: AppTypography.bodyMedium.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
-          child: MoneyText(amount),
         ),
+      ],
+    );
+  }
+}
+
+class _QuickAccessGrid extends StatelessWidget {
+  const _QuickAccessGrid({required this.features});
+
+  final List<_DashboardFeature> features;
+
+  @override
+  Widget build(BuildContext context) {
+    const columns = 3;
+    final rowCount = (features.length + columns - 1) ~/ columns;
+
+    return Column(
+      children: [
+        for (var row = 0; row < rowCount; row++) ...[
+          if (row > 0) const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var col = 0; col < columns; col++) ...[
+                  if (col > 0) const SizedBox(width: 12),
+                  Expanded(
+                    child: row * columns + col < features.length
+                        ? _FeatureTile(item: features[row * columns + col])
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -1056,9 +1210,9 @@ class _FeatureTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: () => unawaited(context.push(item.route)),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.start,
             children: [
               Container(
                 width: 48,
@@ -1069,15 +1223,16 @@ class _FeatureTile extends StatelessWidget {
                 ),
                 child: Icon(item.icon, color: item.color, size: 26),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Text(
                 item.title,
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.textPrimary,
                   fontWeight: FontWeight.w600,
-                  height: 1.2,
+                  height: 1.25,
                 ),
               ),
             ],

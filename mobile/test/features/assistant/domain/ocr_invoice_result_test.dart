@@ -9,7 +9,7 @@ void main() {
         'extracted_data': {
           'tax_code': '0123456789',
           'invoice_date': '05/11/2026',
-          'total_amount': 150000.75,
+          'total_amount': 150000,
           'need_user_confirmation': true,
         },
       });
@@ -56,6 +56,79 @@ void main() {
       });
 
       expect(() => result.toLedgerEntry(category: 'Khác'), throwsStateError);
+    });
+
+    test('chấp nhận mốc trên cùng 9007199254740991', () {
+      const result = OcrInvoiceResult(
+        filename: 'max.jpg',
+        invoiceDate: '05/11/2026',
+        totalAmount: 9007199254740991,
+        needUserConfirmation: true,
+      );
+
+      final entry = result.toLedgerEntry(category: 'Hàng hóa');
+      expect(entry.amountVnd, OcrInvoiceResult.maxSafeMoneyVnd);
+    });
+
+    test(
+      'chặn số thập phân, 1e20, ngay sau mốc trên cùng, không hữu hạn và <= 0 trước toInt()',
+      () {
+        const invalidAmounts = <double>[
+          100.5,
+          150000.75,
+          9007199254740992,
+          1e20,
+          double.nan,
+          double.infinity,
+          double.negativeInfinity,
+          0,
+          -100,
+        ];
+
+        for (final amount in invalidAmounts) {
+          final result = OcrInvoiceResult(
+            filename: 'bad.jpg',
+            invoiceDate: '05/11/2026',
+            totalAmount: amount,
+            needUserConfirmation: true,
+          );
+          expect(
+            () => result.toLedgerEntry(category: 'Khác'),
+            throwsFormatException,
+            reason: 'Phải chặn số tiền không hợp lệ: $amount',
+          );
+        }
+      },
+    );
+
+    test('nhận diện đúng status LOW_QUALITY và DRAFT theo chuẩn OpenAPI', () {
+      final lowQuality = OcrInvoiceResult.fromJson({
+        'status': 'LOW_QUALITY',
+        'confidence': 0.35,
+        'draft': {
+          'date': '2026-12-20',
+          'amount_vnd': 180000,
+          'category': 'Nhập hàng',
+          'vendor': 'Cửa hàng A',
+        },
+      });
+      expect(lowQuality.isLowQuality, isTrue);
+      expect(lowQuality.needUserConfirmation, isTrue);
+      expect(lowQuality.invoiceDate, '20/12/2026');
+      expect(lowQuality.totalAmount, 180000);
+      expect(lowQuality.suggestedCategory, 'Nhập hàng');
+
+      final draft = OcrInvoiceResult.fromJson({
+        'status': 'DRAFT',
+        'confidence': 0.92,
+        'draft': {
+          'date': '2026-12-21',
+          'amount_vnd': 250000,
+          'category': 'Điện / Nước',
+        },
+      });
+      expect(draft.isLowQuality, isFalse);
+      expect(draft.needUserConfirmation, isTrue);
     });
   });
 }

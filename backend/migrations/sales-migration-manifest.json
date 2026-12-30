@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "algorithm": "sha256-lf-normalized",
+  "steps": [
+    {
+      "step": 1,
+      "path": "migrations/001_sales_invoice.sql",
+      "sha256": "27fb4ce19c672d0ed97ac312c7c45824bb5943e9c6308fa0970fe9137a470c16"
+    },
+    {
+      "step": 2,
+      "path": "migrations/002_sales_household.sql",
+      "sha256": "7e037319bb8370b04de836e265b2c83db8dfd8e4c260904ffe17dabb97e8aed3"
+    },
+    {
+      "step": 3,
+      "path": "migrations/003_invoice_outbox.sql",
+      "sha256": "c35ec1e43dfa3b25650b127190ba74908613c562df1783f4a0611a96627e1a4d"
+    },
+    {
+      "step": 4,
+      "path": "migrations/proposals/ledger-tax-sandbox-guard.sql",
+      "sha256": "1119b31b900fe287baf52ecb078e33a6ea64f1977d18b4e746c1e3e0df62258a"
+    },
+    {
+      "step": 5,
+      "path": "src/modules/ledger/schema.sql",
+      "sha256": "7d2b5b66c985eafade27d3e08a3c9cc974f04b1817e4909ffbfbc86ad238f30a"
+    },
+    {
+      "step": 6,
+      "path": "src/modules/tax/schema.sql",
+      "sha256": "0e122dd7baf4dbd96b5020e153357f0ffd83b444ba9473deb48b909b94dbc931"
+    },
+    {
+      "step": 7,
+      "path": "migrations/006_sales_accounting_config.sql",
+      "sha256": "24737209c82aa83b92037a589509604476fb7fce70cbaac5512cb2c9ece4057d"
+    },
+    {
+      "step": 8,
+      "path": "migrations/007_sales_sync_review.sql",
+      "sha256": "052eec23dfe6b64b7fbe726b9c522d44d85a0fc31f1dd87c494b3476a833ce74"
+    },
+    {
+      "step": 9,
+      "path": "migrations/008_catalog_products.sql",
+      "sha256": "a55ecd3306e323f2c2942c17ce97e74952acbfb32ecb8d21a1399ae2bd5b30c6"
+    },
+    {
+      "step": 10,
+      "path": "migrations/009_inventory.sql",
+      "sha256": "e61885d2252b24d92abbfbf86444d98efa694b681cb1c3d8d9d14f6acdb4fed2"
+    },
+    {
+      "step": 11,
+      "path": "migrations/012_auth.sql",
+      "sha256": "14fcc9904cb23db968e38eb683dbe7b103e07dc66c2c4ac0f6a406e8bb7545ab"
+    },
+    {
+      "step": 12,
+      "path": "migrations/013_auth_firebase.sql",
+      "sha256": "d325a83b8cfb3047eecaee937ef48d6b381ba27c787fd60288dd7caeb20ccbae"
+    },
+    {
+      "step": 13,
+      "path": "migrations/014_auth_registration_households.sql",
+      "sha256": "46b71679ca8e95a77645c21cd769565c1563ecd4bc013b49de0c5516a59d54e9"
+    },
+    {
+      "step": 14,
+      "path": "migrations/015_sales_accounting_config_backfill.sql",
+      "sha256": "b843a72253116d728428b2c58d20ccb9173b2ecd571a91ba026015a3eaa617ed"
+    },
+    {
+      "step": 15,
+      "path": "migrations/016_catalog_product_revisions.sql",
+      "sha256": "e45ca48fd706daef563ae3038ceb80fffb610978c14f3b93beb43498115e22de"
+    },
+    {
+      "step": 16,
+      "path": "migrations/017_sales_versioned_snapshots.sql",
+      "sha256": "ad7991b7cbb9a4fa449d81c363a3483dc514b5b94417cee99545922cf8723867"
+    },
+    {
+      "step": 17,
+      "path": "migrations/018_catalog_product_history_delete_guard.sql",
+      "sha256": "e54d2451f00b0e82156020df6bf8140cbfe6ff493e9957b2ff402793a7077ff5"
+    },
+    {
+      "step": 18,
+      "path": "migrations/019_ledger_tax_sandbox_compatibility.sql",
+      "sha256": "580a9491d126357871435f481d3adafecae4d9c872a6457a02528447cb625db6"
+    },
+    {
+      "step": 19,
+      "path": "migrations/020_sales_v2_posting_date_and_review.sql",
+      "sha256": "fa4e53085592dd75ee32edcb13fdb597f82a1b064742195fc6860a259ff8cd19"
+    },
+    {
+      "step": 20,
+      "path": "migrations/021_sales_cancellation.sql",
+      "sha256": "316912e5f2b73e8990645b2d0bae1912fa13b5fe2c54059d23f3c146ffafbe13"
+    },
+    {
+      "step": 21,
+      "path": "migrations/022_invoice_reconciliation.sql",
+      "sha256": "515f3eb2a8ca2c31acd638223522b5cc43704425f1a7a38da791695e4fb8e82d"
+    },
+    {
+      "step": 22,
+      "path": "migrations/023_sales_full_refunds.sql",
+      "sha256": "6a51d2f7eedafe9852585dca022992bb427daf3988520445a14155736020cc3d"
+    },
+    {
+      "step": 23,
+      "path": "migrations/024_sales_payment_layout.sql",
+      "sha256": "9132c23bb74af88b97e29b3deb1d2047d7c23aa909a2b7a355d8b713017db63c"
+    },
+    {
+      "step": 24,
+      "path": "migrations/025_sales_ba_sector_codes.sql",
+      "sha256": "16aedf53f2f663daf36bf2eba94cf5bd60bee28699f018b4387e146291b07508"
+    },
+    {
+      "step": 25,
+      "path": "migrations/026_sales_accounting_six_sectors.sql",
+      "sha256": "8567236ea61b67626303cd8f002232975447549ebfb6e2e09ab67bd5d1a5da70"
+    },
+    {
+      "step": 26,
+      "path": "migrations/proposals/tax-draft-snapshot.sql",
+      "sha256": "acfcd7575cb9b1621e38084bb2d441f8d34896339a6fb803882620a254185760"
+    },
+    {
+      "step": 27,
+      "path": "migrations/proposals/snapshot-list-index.sql",
+      "sha256": "7da6b3f9ea62dd07500630dcad659e89fecaabbed5433f721ffccb05a6118ad8"
+    },
+    {
+      "step": 28,
+      "path": "migrations/proposals/tax-demo-confirmation.sql",
+      "sha256": "5509597d55dbcce98b7804cbf651be55a932ce0e3c8b8f3604e00ad91e7cb353"
+    },
+    {
+      "step": 29,
+      "path": "migrations/027_tax_declaration_inputs.sql",
+      "sha256": "bc3ff733a20106f8bf06105e4cde606f21548401df1dda7f5f0c7fe3de4db8ee"
+    }
+  ]
+}

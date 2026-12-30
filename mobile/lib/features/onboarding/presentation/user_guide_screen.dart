@@ -47,7 +47,7 @@ class UserGuideScreen extends StatelessWidget {
     _GuideQuestion(
       question: 'Mất kết nối Internet có bán hàng được không?',
       answer:
-          'Có. Ứng dụng lưu đơn hàng cục bộ trên thiết bị (Offline-first) '
+          'Có. Ứng dụng lưu đơn hàng ngay trên thiết bị khi ngoại tuyến '
           'để bạn tiếp tục bán hàng. Khi có mạng trở lại, dữ liệu sẽ tự '
           'đồng bộ lên hệ thống.',
     ),
@@ -73,6 +73,11 @@ class UserGuideScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(),
+        titleSpacing: 4,
+        titleTextStyle: AppTypography.titleSmall.copyWith(
+          fontSize: 19,
+          color: AppColors.onPrimary,
+        ),
         title: const Text('Hướng dẫn sử dụng'),
       ),
       bottomNavigationBar: const AppBottomNavBar(selectedIndex: 3),
@@ -99,12 +104,12 @@ class UserGuideScreen extends StatelessWidget {
               style: AppTypography.headlineSmall,
             ),
             const SizedBox(height: 8),
-            for (final question in _questions)
+            for (var index = 0; index < _questions.length; index++) ...[
               AppCard(
                 padding: EdgeInsets.zero,
                 child: ExpansionTile(
                   title: Text(
-                    question.question,
+                    _questions[index].question,
                     style: AppTypography.labelLarge,
                   ),
                   childrenPadding: const EdgeInsets.fromLTRB(
@@ -117,7 +122,7 @@ class UserGuideScreen extends StatelessWidget {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        question.answer,
+                        _questions[index].answer,
                         style: AppTypography.bodyMedium.copyWith(
                           color: AppColors.textSecondary,
                         ),
@@ -126,6 +131,8 @@ class UserGuideScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              if (index < _questions.length - 1) const SizedBox(height: 10),
+            ],
           ],
         ),
       ),

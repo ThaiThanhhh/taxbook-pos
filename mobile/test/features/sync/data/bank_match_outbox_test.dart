@@ -91,16 +91,91 @@ void main() {
     store = DriftBankMatchOutboxStore(db);
   });
 
-  Future<BankMatchOutboxRow> row(String key) =>
-      (db.select(db.bankMatchOutbox)
-            ..where((t) => t.idempotencyKey.equals(key)))
-          .getSingle();
+  Future<BankMatchOutboxRow> row(String key) => (db.select(
+    db.bankMatchOutbox,
+  )..where((t) => t.idempotencyKey.equals(key))).getSingle();
 
-  group('schema v5 · bảng bank_match_outbox', () {
+  test(
+    'v6 preserves an existing Ledger v4 action and adds F20 columns',
+    () async {
+      final db = AppDatabase(
+        NativeDatabase.memory(
+          setup: (raw) {
+            raw.execute('CREATE TABLE orders (id TEXT PRIMARY KEY)');
+            raw.execute('''
+            CREATE TABLE bank_match_outbox (
+              idempotency_key TEXT PRIMARY KEY, line_id TEXT NOT NULL,
+              payload_json TEXT NOT NULL, state TEXT NOT NULL,
+              created_at TEXT NOT NULL, last_error_code TEXT
+            )
+          ''');
+            raw.execute(
+              "INSERT INTO bank_match_outbox VALUES ('queued-key', 'line', '{}', 'PENDING', '2026-12-20', NULL)",
+            );
+            raw.execute('PRAGMA user_version = 4');
+          },
+        ),
+      );
+      addTearDown(db.close);
+      await db.open();
+      final action = await db
+          .customSelect('SELECT * FROM ledger_bank_match_outbox')
+          .getSingle();
+      expect(action.read<String>('idempotency_key'), 'queued-key');
+      expect(action.read<String>('state'), 'PENDING');
+      expect(await db.select(db.bankMatchOutbox).get(), isEmpty);
+      final columns = await db.customSelect('PRAGMA table_info(orders)').get();
+      expect(
+        columns.map((c) => c.read<String>('name')),
+        containsAll(['cancel_reason', 'cancel_note', 'cancelled_at']),
+      );
+    },
+  );
+
+  test('v6 preserves the existing main v5 Sync queue rows', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) {
+          raw.execute(
+            'CREATE TABLE orders (cancel_reason TEXT, cancel_note TEXT, cancelled_at TEXT)',
+          );
+          raw.execute('''
+            CREATE TABLE bank_match_outbox (
+              id INTEGER PRIMARY KEY, idempotency_key TEXT NOT NULL,
+              state TEXT NOT NULL, created_at TEXT NOT NULL
+            )
+          ''');
+          raw.execute(
+            "INSERT INTO bank_match_outbox VALUES (3, 'sync-key', 'pending', '2026-12-20')",
+          );
+          raw.execute('PRAGMA user_version = 5');
+        },
+      ),
+    );
+    addTearDown(db.close);
+    await db.open();
+    final action = await db
+        .customSelect('SELECT * FROM bank_match_outbox')
+        .getSingle();
+    expect(action.read<int>('id'), 3);
+    expect(action.read<String>('idempotency_key'), 'sync-key');
+    expect(action.read<String>('state'), 'pending');
+    expect(
+      await db.customSelect('SELECT * FROM ledger_bank_match_outbox').get(),
+      isEmpty,
+    );
+  });
+
+  group('schema v6 · bảng bank_match_outbox', () {
     test('migrate từ user_version 4 tạo bảng với đúng cột', () async {
       final legacy = AppDatabase(
         NativeDatabase.memory(
-          setup: (raw) => raw.execute('PRAGMA user_version = 4'),
+          setup: (raw) {
+            raw.execute(
+              'CREATE TABLE orders (cancel_reason TEXT, cancel_note TEXT, cancelled_at TEXT)',
+            );
+            raw.execute('PRAGMA user_version = 4');
+          },
         ),
       );
       await legacy.open();
@@ -109,7 +184,7 @@ void main() {
       final version = await legacy
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 5);
+      expect(version.read<int>('user_version'), db.schemaVersion);
       final columns = await legacy
           .customSelect('PRAGMA table_info(bank_match_outbox)')
           .get();
@@ -132,9 +207,7 @@ void main() {
 
     test('chặn op_type ngoài match/unmatch', () async {
       expect(
-        () => db.insertBankMatchOutboxEntry(
-          _entry('k-bad', op: 'delete'),
-        ),
+        () => db.insertBankMatchOutboxEntry(_entry('k-bad', op: 'delete')),
         throwsA(isA<InvalidDbValueException>()),
       );
     });
@@ -175,35 +248,37 @@ void main() {
       expect(r.nextAttemptAt, isNull);
     });
 
-    test('failed_retryable chờ đúng next_attempt_at rồi mới chạy lại',
-        () async {
-      final id = await db.insertBankMatchOutboxEntry(_entry('k-4'));
-      await store.markSending(id, nowUtc: _t0());
-      await store.recordResult(
-        id,
-        OutboxResult(
-          state: OutboxState.failedRetryable,
-          attemptCount: 1,
-          nextAttemptAtUtc: _t0().add(const Duration(minutes: 5)),
-          errorCode: 'network',
-          updatedAtUtc: _t0(),
-        ),
-      );
+    test(
+      'failed_retryable chờ đúng next_attempt_at rồi mới chạy lại',
+      () async {
+        final id = await db.insertBankMatchOutboxEntry(_entry('k-4'));
+        await store.markSending(id, nowUtc: _t0());
+        await store.recordResult(
+          id,
+          OutboxResult(
+            state: OutboxState.failedRetryable,
+            attemptCount: 1,
+            nextAttemptAtUtc: _t0().add(const Duration(minutes: 5)),
+            errorCode: 'network',
+            updatedAtUtc: _t0(),
+          ),
+        );
 
-      final early = await store.releaseDueRetries(nowUtc: _t0());
-      expect(early, 0);
-      final takenEarly = await store.takePending(limit: 10);
-      expect(takenEarly, isEmpty);
+        final early = await store.releaseDueRetries(nowUtc: _t0());
+        expect(early, 0);
+        final takenEarly = await store.takePending(limit: 10);
+        expect(takenEarly, isEmpty);
 
-      final due = await store.releaseDueRetries(
-        nowUtc: _t0().add(const Duration(minutes: 6)),
-      );
-      expect(due, 1);
-      final batch = await store.takePending(limit: 10);
-      expect(batch.single.idempotencyKey, 'k-4');
-      expect(batch.single.payloadJson, _bankPayload);
-      expect(batch.single.attemptCount, 1);
-    });
+        final due = await store.releaseDueRetries(
+          nowUtc: _t0().add(const Duration(minutes: 6)),
+        );
+        expect(due, 1);
+        final batch = await store.takePending(limit: 10);
+        expect(batch.single.idempotencyKey, 'k-4');
+        expect(batch.single.payloadJson, _bankPayload);
+        expect(batch.single.attemptCount, 1);
+      },
+    );
 
     test('reclaim sending treo đưa về pending', () async {
       final id = await db.insertBankMatchOutboxEntry(_entry('k-5'));
@@ -212,7 +287,9 @@ void main() {
         'WHERE idempotency_key = ?',
         variables: [
           Variable<String>(OutboxState.sending.dbValue),
-          Variable<String>(outboxIso(_t0().subtract(const Duration(minutes: 3)))),
+          Variable<String>(
+            outboxIso(_t0().subtract(const Duration(minutes: 3))),
+          ),
           const Variable<String>('k-5'),
         ],
         updates: {db.bankMatchOutbox},
@@ -283,9 +360,7 @@ void main() {
         await hub.close();
       });
 
-      await db.insertBankMatchOutboxEntry(
-        _entry('bank-key-1', op: 'unmatch'),
-      );
+      await db.insertBankMatchOutboxEntry(_entry('bank-key-1', op: 'unmatch'));
       await db.insertOutboxEntry(
         OutboxCompanion.insert(
           idempotencyKey: 'order-key-1',

@@ -1,3 +1,4 @@
+import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:flutter/foundation.dart';
 
 @immutable
@@ -10,6 +11,7 @@ class BankLine {
     required this.status,
     this.suggestedEntryTitle,
     this.isAutoMatched = false,
+    this.syncPending = false,
     this.suggestedLedgerId,
     this.matchedLedgerId,
   });
@@ -20,17 +22,21 @@ class BankLine {
       throw const FormatException('Trạng thái sao kê không hợp lệ.');
     }
     final date = json['txn_date'] ?? json['date'];
-    final amount = json['amount_vnd'];
-    if (json['id'] is! String || date is! String || amount is! num) {
+    if (json['id'] is! String || date is! String) {
       throw const FormatException('Dữ liệu dòng sao kê không hợp lệ.');
     }
+    final amountVnd = MoneyFormat.parseJsonInt(
+      json['amount_vnd'],
+      field: 'amount_vnd',
+      allowNegative: true,
+    );
 
     final suggestedLedgerId = json['suggested_ledger_id'] as String?;
     final matchedLedgerId = json['matched_ledger_id'] as String?;
     return BankLine(
       id: json['id'] as String,
       date: date,
-      amountVnd: amount.toInt(),
+      amountVnd: amountVnd,
       description: json['description'] as String? ?? '',
       status: status as String,
       suggestedEntryTitle:
@@ -51,12 +57,14 @@ class BankLine {
   final String status;
   final String? suggestedEntryTitle;
   final bool isAutoMatched;
+  final bool syncPending;
   final String? suggestedLedgerId;
   final String? matchedLedgerId;
 
   BankLine copyWith({
     String? status,
     bool? isAutoMatched,
+    bool? syncPending,
     String? matchedLedgerId,
     bool clearMatchedLedgerId = false,
   }) {
@@ -68,6 +76,7 @@ class BankLine {
       status: status ?? this.status,
       suggestedEntryTitle: suggestedEntryTitle,
       isAutoMatched: isAutoMatched ?? this.isAutoMatched,
+      syncPending: syncPending ?? this.syncPending,
       suggestedLedgerId: suggestedLedgerId,
       matchedLedgerId: clearMatchedLedgerId
           ? null

@@ -5,6 +5,7 @@ import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/widgets/app_text_field.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:dt13_pos/features/onboarding/presentation/onboarding_stepper.dart';
 import 'package:flutter/material.dart';
@@ -73,6 +74,15 @@ class _BusinessInfoScreenState extends ConsumerState<BusinessInfoScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(authControllerProvider.select((s) => s.value?.loginId), (
+      previous,
+      next,
+    ) {
+      if (previous == null || previous == next) return;
+      _shopNameCtrl.clear();
+      _addressCtrl.clear();
+      _phoneCtrl.clear();
+    });
     final draft = ref.watch(businessSetupDraftProvider);
     final industryLabel = draft.industry.label;
 

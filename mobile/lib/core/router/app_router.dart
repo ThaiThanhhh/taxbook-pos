@@ -28,6 +28,7 @@ import 'package:dt13_pos/features/invoice/presentation/invoice_detail_screen.dar
 import 'package:dt13_pos/features/invoice/presentation/invoice_list_screen.dart';
 import 'package:dt13_pos/features/ledger/presentation/bank_statements_screen.dart';
 import 'package:dt13_pos/features/ledger/presentation/ledger_screen.dart';
+import 'package:dt13_pos/features/ledger/presentation/manual_expense_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/business_info_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/business_setup_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/industry_screen.dart';
@@ -35,6 +36,7 @@ import 'package:dt13_pos/features/onboarding/presentation/setup_done_screen.dart
 import 'package:dt13_pos/features/onboarding/presentation/user_guide_screen.dart';
 import 'package:dt13_pos/features/onboarding/presentation/welcome_screen.dart';
 import 'package:dt13_pos/features/payment/presentation/payment_screen.dart';
+import 'package:dt13_pos/features/reports/presentation/cashflow_screen.dart';
 import 'package:dt13_pos/features/reports/presentation/daily_profit_screen.dart';
 import 'package:dt13_pos/features/reports/presentation/reports_hub_screen.dart';
 import 'package:dt13_pos/features/reports/presentation/top_products_screen.dart';
@@ -90,8 +92,19 @@ GoRouter appRouter(Ref ref) {
     overridePlatformDefaultLocation: true,
     debugLogDiagnostics: false,
     refreshListenable: refresh,
-    redirect: (_, state) =>
-        authRedirect(ref.read(authControllerProvider), state.uri.path),
+    redirect: (_, state) {
+      final auth = ref.read(authControllerProvider);
+      final path = state.uri.path;
+      final redirect = authRedirect(auth, path);
+      if (redirect != null) return redirect;
+      if (AppRoutes.isOnboarding(path) &&
+          path != AppRoutes.onboarding &&
+          auth.value?.user?.isOwner == false &&
+          !ref.read(fakeAuthActiveProvider)) {
+        return AppRoutes.onboarding;
+      }
+      return null;
+    },
     routes: [
       GoRoute(path: '/', redirect: (_, _) => AppRoutes.splash),
       GoRoute(path: AppRoutes.splash, builder: (_, _) => const SplashPage()),
@@ -271,8 +284,16 @@ GoRouter appRouter(Ref ref) {
         builder: (_, _) => const TopProductsScreen(),
       ),
       GoRoute(
+        path: AppRoutes.cashflow,
+        builder: (_, _) => const CashflowScreen(),
+      ),
+      GoRoute(
         path: AppRoutes.bankStatements,
         builder: (_, _) => const BankStatementsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.manualExpense,
+        builder: (_, _) => const ManualExpenseScreen(),
       ),
       // Thuế: mở toàn màn (không có thanh tab), dùng khi cần xem/tính thuế.
       GoRoute(
@@ -362,11 +383,6 @@ GoRouter appRouter(Ref ref) {
           path: AppRoutes.designGallery,
           builder: (_, _) => const DesignGalleryScreen(),
         ),
-      // /pos mở toàn màn từ Trang chủ; không còn nằm trong thanh tab.
-      GoRoute(
-        path: AppRoutes.sales,
-        builder: (_, _) => const SalesScreen(),
-      ),
     ],
     errorBuilder: (_, state) => Scaffold(
       body: Center(child: Text('Không tìm thấy trang: ${state.uri}')),

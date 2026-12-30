@@ -29,7 +29,16 @@ export async function lockHousehold(client: SqlClient, household: string) {
   await client.query('SELECT household_id FROM ledger_household_lock WHERE household_id=$1 FOR UPDATE', [household]);
 }
 export async function assertOpen(client: SqlClient, household: string, day: string) {
-  const result = await client.query("SELECT id FROM tax_period WHERE household_id=$1 AND status='CONFIRMED' AND $2::date BETWEEN start_date AND end_date", [household, day]);
+  const result = await client.query(`
+    SELECT 1 FROM tax_period
+    WHERE household_id=$1 AND $2::date BETWEEN start_date AND end_date
+      AND (status='CONFIRMED' OR EXISTS (
+        SELECT 1 FROM tax_demo_confirmation c
+        WHERE c.household_id=tax_period.household_id AND c.period_id=tax_period.id))
+    UNION ALL
+    SELECT 1 FROM tax_prior_declaration
+    WHERE household_id=$1 AND $2::date BETWEEN start_date AND end_date
+    LIMIT 1`, [household, day]);
   if (result.rows.length) throw new ConflictException({ code: 'PERIOD_LOCKED', message: 'Tax period is locked' });
 }
 export async function idempotent<T>(client: SqlClient, household: string, operation: string, key: string, input: unknown, work: () => Promise<T>): Promise<T> {

@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:dio/dio.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/onboarding/data/onboarding_providers.dart';
 import 'package:dt13_pos/features/tax/data/tax_params_repository.dart';
@@ -8,6 +5,8 @@ import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
 import 'package:dt13_pos/features/tax/domain/tax_engine.dart';
 import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+Duration? _noRetry(int retryCount, Object error) => null;
 
 final taxProvider =
     FutureProvider.family<
@@ -65,46 +64,74 @@ final taxProvider =
         annualRevenue: annualRevenue,
         totalExpense: totalExpense,
       );
-    });
+    }, retry: _noRetry);
 
-final remoteTaxPeriodCalculationProvider =
-    FutureProvider.family<
-      TaxPeriodResult?,
-      ({DateTime from, DateTime to, PitMethodApi? pitMethod})
-    >((ref, query) async {
+final remoteTaxPeriodProvider =
+    FutureProvider.family<TaxPeriodResult?, ({DateTime from, DateTime to})>((
+      ref,
+      query,
+    ) async {
       final periods = await ref.watch(remoteTaxPeriodsProvider.future);
-      final startDate = query.from.toIso8601String().split('T').first;
-      final endDate = query.to.toIso8601String().split('T').first;
-      TaxPeriodResult? matchedPeriod;
+      final startDate = _isoDate(query.from);
+      final endDate = _isoDate(query.to);
       for (final period in periods) {
         if (period.startDate == startDate && period.endDate == endDate) {
-          matchedPeriod = period;
-          break;
+          return period;
         }
       }
-      if (matchedPeriod == null || matchedPeriod.isLocked) return matchedPeriod;
+      return null;
+    }, retry: _noRetry);
 
-      try {
-        return await ref
-            .read(taxPeriodRepositoryProvider)
-            .calculateTaxPeriod(
-              periodId: matchedPeriod.id,
-              pitMethod: query.pitMethod,
-            );
-      } on TimeoutException {
-        final hasCalculatedData =
-            matchedPeriod.revenueVnd != null ||
-            matchedPeriod.vatVnd != null ||
-            matchedPeriod.pitVnd != null;
-        return hasCalculatedData ? matchedPeriod : null;
-      } on DioException {
-        final hasCalculatedData =
-            matchedPeriod.revenueVnd != null ||
-            matchedPeriod.vatVnd != null ||
-            matchedPeriod.pitVnd != null;
-        return hasCalculatedData ? matchedPeriod : null;
+/// Tính thuế từ backend sandbox (`POST /tax/demo/periods/{id}/calculate`)
+/// theo kỳ đã chọn và phương pháp `RATIO` hoặc `INCOME`.
+/// Nếu kỳ đã chốt (`DEMO_CONFIRMED` hoặc `CONFIRMED`), trả về số liệu đã chốt
+/// từ `GET /tax/periods` mà không gọi lại `/calculate` (tránh `409 PERIOD_LOCKED`).
+final demoTaxCalculationProvider =
+    FutureProvider.family<
+      TaxDemoCalculationResult?,
+      ({DateTime from, DateTime to, SandboxPitMethod pitMethod})
+    >((ref, query) async {
+      final matchedPeriod = await ref.watch(
+        remoteTaxPeriodProvider((from: query.from, to: query.to)).future,
+      );
+      if (matchedPeriod == null) return null;
+      if (matchedPeriod.isClosedForDemo) {
+        return TaxDemoCalculationResult.fromConfirmedPeriod(matchedPeriod);
       }
-    });
+      return ref
+          .watch(taxPeriodRepositoryProvider)
+          .calculateDemoPeriod(
+            periodId: matchedPeriod.id,
+            pitMethod: query.pitMethod,
+          );
+    }, retry: _noRetry);
+
+/// Tính thuế sandbox trực tiếp theo `periodId` (dùng trên M-72 khi chọn kỳ lịch sử).
+final demoTaxCalculationByIdProvider =
+    FutureProvider.family<
+      TaxDemoCalculationResult,
+      ({String periodId, SandboxPitMethod pitMethod})
+    >((ref, query) async {
+      final periods = await ref.watch(remoteTaxPeriodsProvider.future);
+      for (final period in periods) {
+        if (period.id == query.periodId && period.isClosedForDemo) {
+          return TaxDemoCalculationResult.fromConfirmedPeriod(period);
+        }
+      }
+      return ref
+          .watch(taxPeriodRepositoryProvider)
+          .calculateDemoPeriod(
+            periodId: query.periodId,
+            pitMethod: query.pitMethod,
+          );
+    }, retry: _noRetry);
+
+String _isoDate(DateTime date) {
+  final y = date.year.toString().padLeft(4, '0');
+  final m = date.month.toString().padLeft(2, '0');
+  final d = date.day.toString().padLeft(2, '0');
+  return '$y-$m-$d';
+}
 
 TaxSector _sectorForCategory(String? category, TaxSector fallbackSector) {
   return TaxSector.tryFromCode(category) ?? fallbackSector;

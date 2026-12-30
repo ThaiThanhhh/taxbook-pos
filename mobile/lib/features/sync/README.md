@@ -36,6 +36,12 @@ Gửi lại luôn dùng đúng `payload_json` và `idempotency_key` đã lưu.
 - `presentation/sync_lifecycle_host.dart` – bọc `MaterialApp.builder`.
 - Banner màn bán đọc `core/db/outbox_summary_provider.dart` và
   `core/network/network_status_provider.dart`.
+- Bank statement match/unmatch uses a separate `bank_match_outbox` table in the
+  account-scoped SQLite file. The exact request body and `Idempotency-Key` are
+  persisted before it is reported as queued; the existing lifecycle coordinator
+  replays it on startup, resume, or network recovery. A server 409/422 is kept
+  as `CONFLICT` for review, while transport/5xx failures remain pending. This
+  queue does not claim that a match is confirmed until the server responds.
 
 ## F13 – gửi từng đơn
 

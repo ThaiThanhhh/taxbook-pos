@@ -1,5 +1,11 @@
 class AnswerSource {
-  const AnswerSource({required this.type, required this.id, this.fields});
+  const AnswerSource({
+    required this.type,
+    required this.id,
+    this.fields,
+    this.screen,
+    this.label,
+  });
 
   factory AnswerSource.fromJson(Map<String, dynamic> json) {
     final rawFields = json['fields'];
@@ -16,16 +22,23 @@ class AnswerSource {
       throw const FormatException('Các trường nguồn trích dẫn không hợp lệ.');
     }
 
+    final rawScreen = (json['screen'] as String?)?.trim();
+    final rawLabel = (json['label'] as String?)?.trim();
+
     return AnswerSource(
       type: json['type'] as String,
       id: json['id'] as String,
       fields: parsedFields,
+      screen: rawScreen != null && rawScreen.isNotEmpty ? rawScreen : null,
+      label: rawLabel != null && rawLabel.isNotEmpty ? rawLabel : null,
     );
   }
 
   final String type;
   final String id;
   final List<String>? fields;
+  final String? screen;
+  final String? label;
 }
 
 class AskResponse {

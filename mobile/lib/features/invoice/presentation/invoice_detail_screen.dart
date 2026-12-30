@@ -9,6 +9,7 @@ import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/features/invoice/domain/invoice.dart';
 import 'package:dt13_pos/features/invoice/domain/invoice_detail.dart';
 import 'package:dt13_pos/features/invoice/presentation/invoice_detail_provider.dart';
+import 'package:dt13_pos/features/onboarding/domain/business_setup.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -108,8 +109,9 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
           },
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
+          if (async.value?.isSandbox != true)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
             child: Material(
               color: AppColors.primarySoft,
               shape: const CircleBorder(),
@@ -193,16 +195,29 @@ class _DetailBody extends StatelessWidget {
       children: [
         const SizedBox(height: 8),
         _StatusBanner(detail: detail),
+        if (detail.isSandbox)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: Text(
+              'SANDBOX · Hóa đơn mô phỏng, không có giá trị pháp lý.',
+            ),
+          ),
         const SizedBox(height: 12),
         _InfoCard(detail: detail),
         const SizedBox(height: 12),
         _OrderCard(detail: detail),
-        if (detail.hasLookupUrl) ...[
+        if (!detail.isSandbox && detail.hasLookupUrl) ...[
           const SizedBox(height: 12),
           _QrCard(detail: detail, onOpenLookup: onOpenLookup),
         ],
         const SizedBox(height: 16),
-        const _BottomActions(),
+        if (detail.isSandbox)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20),
+            child: Text('Chưa hỗ trợ tải PDF hoặc chia sẻ hóa đơn SANDBOX.'),
+          )
+        else
+          const _BottomActions(),
         if (showRetry) ...[
           const SizedBox(height: 12),
           Padding(
@@ -341,7 +356,7 @@ class _InfoCard extends StatelessWidget {
             value: InvoiceDetailScreen.issuedAtLabel(detail.issuedAt),
           ),
           _KvRow(label: 'Người bán', value: detail.sellerName ?? '—'),
-          _KvRow(label: 'Nhóm hộ KD', value: detail.businessGroup ?? '—'),
+          _KvRow(label: 'Nhóm hộ KD', value: _businessGroupLabel(detail.businessGroup)),
         ],
       ),
     );
@@ -376,7 +391,7 @@ class _OrderCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '${item.name} x ${item.quantity}',
+                      '${item.name.isEmpty ? 'Không có tên mặt hàng' : item.name} x ${item.quantity}',
                       style: AppTypography.bodyMedium.copyWith(
                         fontSize: 11.5,
                         color: AppColors.ink,
@@ -518,6 +533,13 @@ class _QrCard extends StatelessWidget {
       ),
     );
   }
+}
+
+String _businessGroupLabel(String? code) {
+  for (final industry in Industry.values) {
+    if (industry.code == code) return industry.label;
+  }
+  return code ?? '—';
 }
 
 class _BottomActions extends StatelessWidget {

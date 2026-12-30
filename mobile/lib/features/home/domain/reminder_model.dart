@@ -19,11 +19,18 @@ class ReminderItem {
     if (id is! String || title is! String || dueDate is! String) {
       throw const FormatException('Dữ liệu nhắc hạn không hợp lệ.');
     }
+    final cleanedTitle = title
+        .replaceAll(RegExp(r'\s*\(sandbox\)\s*$', caseSensitive: false), '')
+        .trim();
+    final rawMessage = json['message'] as String? ?? cleanedTitle;
+    final cleanedMessage = rawMessage
+        .replaceAll(RegExp(r'\s*\(sandbox\)\s*$', caseSensitive: false), '')
+        .trim();
     return ReminderItem(
       id: id,
       type: _validType(type),
-      title: title,
-      message: json['message'] as String? ?? title,
+      title: cleanedTitle,
+      message: cleanedMessage,
       dueDate: dueDate,
       isRead: json['is_read'] as bool? ?? json['isRead'] as bool? ?? false,
     );
