@@ -20,10 +20,10 @@ danh sách SQL. Bằng chứng test trong bảng là từ các lượt chạy đ
 Android/Firebase E2E trên bản tích hợp và TLS môi trường triển khai vẫn
 chờ bằng chứng nghiệm thu.
 
-CSV Gate 3 giữ đủ 19 vector và TC-TAX-010 giữ nguyên file test của
-`main`. Phiên bản test hiện tại của `main` đọc theo vị trí cột, nên báo
-lỗi khi gặp cột `Khung` trong CSV mới. Tấn Tài xử lý bộ QA này trong
-#107. Backend đối chiếu đủ 19 ca trong `tax-engine-v2.test.ts`.
+**Checkpoint lịch sử trước khi merge #107:** TC-TAX-010 từng đọc CSV theo vị trí cột và báo lỗi khi gặp cột Khung. Lỗi này đã được xử lý trong PR #107, merge commit 1e149e1. Phiên bản hiện tại đọc CSV theo tên cột.
+
+CSV Gate 3 giữ đủ 19 vector BA. Backend đối chiếu đủ 19 ca trong `tax-engine-v2.test.ts`.
+Kết quả QA CSV là 14 PASS, 5 SKIP, 0 FAIL. Bộ kiểm thử riêng TV-14 đến TV-19 đạt 6/6.
 
 Xem [đối chiếu manifest với Sales CI](FINAL_HANDOFF_LE_HOAI_BAO.md#đối-chiếu-migration-khi-review-110).
 
