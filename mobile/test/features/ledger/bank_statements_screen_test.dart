@@ -291,5 +291,43 @@ void main() {
         );
       },
     );
+
+    test(
+      'giữ nguyên 100% byte gốc cho CSV có mô tả xuống dòng trong dấu quote (không đổi nội dung hay SHA-256)',
+      () {
+        const multilineCsv =
+            'txn_date,amount_vnd,description\r\n'
+            '2026-12-20,1250000,"Chuyen tien\r\n'
+            '25/12/2026, hoa don; dot 1"\r\n'
+            '2026-12-21,-350000,"Mua hang\n'
+            'chi tiet ""dac biet"""\r\n';
+        final rawBytes = Uint8List.fromList(utf8.encode(multilineCsv));
+
+        final normalized = normalizeBankCsvBytes(rawBytes);
+
+        expect(normalized, equals(rawBytes));
+        expect(utf8.decode(normalized), multilineCsv);
+      },
+    );
+
+    test(
+      'chuẩn hóa CSV dấu chấm phẩy có mô tả xuống dòng trong dấu quote mà không cắt dòng hay đổi nội dung quote',
+      () {
+        const excelMultilineCsv =
+            'txn_date;amount_vnd;description\r\n'
+            '25/12/2026;1250000;"Chuyen tien\r\n'
+            '26/12/2026; hoa don 1"\r\n';
+        final rawBytes = Uint8List.fromList(utf8.encode(excelMultilineCsv));
+
+        final normalized = utf8.decode(normalizeBankCsvBytes(rawBytes));
+
+        expect(
+          normalized,
+          'txn_date,amount_vnd,description\r\n'
+          '2026-12-25,1250000,"Chuyen tien\r\n'
+          '26/12/2026; hoa don 1"\r\n',
+        );
+      },
+    );
   });
 }

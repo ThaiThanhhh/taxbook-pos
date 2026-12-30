@@ -482,9 +482,6 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                 // Ở tab "Tất cả", một giao dịch có thể ghi kép vào cả sổ Doanh thu /
                 // Chi phí (REVENUE/EXPENSE) và sổ Tiền mặt / Ngân hàng (CASH/BANK).
                 // Chỉ tính tổng trên nhóm sổ phát sinh kinh doanh để tránh cộng đúp.
-                final hasCashOrBankOffset =
-                    _selectedFilter == LedgerBookFilter.all &&
-                    entries.any((e) => e.book == 'CASH' || e.book == 'BANK');
                 final summaryEntries = _selectedFilter == LedgerBookFilter.all
                     ? entries
                           .where(
@@ -519,7 +516,6 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                         totalOut: totalOut,
                         netAmount: netAmount,
                         hasMore: hasMore,
-                        excludesCashBankOffset: hasCashOrBankOffset,
                       );
                     }
                     if (showFooter && index == entries.length + 1) {
@@ -599,7 +595,6 @@ class _LedgerDaySummaryCard extends StatelessWidget {
     required this.totalOut,
     required this.netAmount,
     required this.hasMore,
-    this.excludesCashBankOffset = false,
   });
 
   final String filterLabel;
@@ -608,7 +603,6 @@ class _LedgerDaySummaryCard extends StatelessWidget {
   final int totalOut;
   final int netAmount;
   final bool hasMore;
-  final bool excludesCashBankOffset;
 
   @override
   Widget build(BuildContext context) {
@@ -698,15 +692,6 @@ class _LedgerDaySummaryCard extends StatelessWidget {
               ],
             ),
           ),
-          if (excludesCashBankOffset) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Tổng hợp theo Sổ doanh thu & Sổ chi phí (không cộng đúp dòng đối ứng Tiền mặt / Ngân hàng).',
-              style: AppTypography.bodySmall.copyWith(
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
           if (hasMore) ...[
             const SizedBox(height: 8),
             Text(

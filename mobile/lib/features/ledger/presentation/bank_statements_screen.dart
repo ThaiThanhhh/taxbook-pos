@@ -473,8 +473,9 @@ class _DashedBorderPainter extends CustomPainter {
 
 /// Chuẩn hóa các sai lệch phổ biến do Excel gây ra (UTF-8 BOM, dấu phân cách `;`
 /// ngoài dấu ngoặc kép, ngày `D/M/YYYY` hoặc `M/D/YYYY` không mơ hồ) nhưng
-/// **giữ nguyên 100% byte gốc** đối với tệp CSV hợp lệ (kể cả `CRLF`) để không
-/// làm thay đổi hash chống nhập trùng phía máy chủ.
+/// **giữ nguyên 100% byte gốc** đối với tệp CSV hợp lệ (kể cả `CRLF` và mô tả
+/// xuống dòng trong dấu ngoặc kép theo RFC 4180) để không làm thay đổi hash
+/// chống nhập trùng phía máy chủ.
 Uint8List normalizeBankCsvBytes(Uint8List rawBytes) {
   try {
     var text = utf8.decode(rawBytes, allowMalformed: false);
@@ -484,25 +485,13 @@ Uint8List normalizeBankCsvBytes(Uint8List rawBytes) {
       changed = true;
     }
 
-    final lineEndingMatches = RegExp(r'\r\n|\n|\r').allMatches(text).toList();
-    final lines = <String>[];
-    final endings = <String>[];
-    var cursor = 0;
-    for (final match in lineEndingMatches) {
-      lines.add(text.substring(cursor, match.start));
-      endings.add(match.group(0)!);
-      cursor = match.end;
-    }
-    if (cursor < text.length) {
-      lines.add(text.substring(cursor));
-      endings.add('');
-    }
-    if (lines.isEmpty) return rawBytes;
+    final records = _splitCsvRecords(text);
+    if (records.isEmpty) return rawBytes;
 
-    final headerIdx = lines.indexWhere((line) => line.trim().isNotEmpty);
+    final headerIdx = records.indexWhere((r) => r.content.trim().isNotEmpty);
     if (headerIdx < 0) return rawBytes;
 
-    final headerTrimmed = lines[headerIdx].trim();
+    final headerTrimmed = records[headerIdx].content.trim();
     final usesSemicolon =
         !headerTrimmed.contains(',') &&
         headerTrimmed.split(';').map((s) => s.trim()).join(',') ==
@@ -510,8 +499,8 @@ Uint8List normalizeBankCsvBytes(Uint8List rawBytes) {
     if (usesSemicolon) changed = true;
 
     final buffer = StringBuffer();
-    for (var i = 0; i < lines.length; i++) {
-      var current = lines[i];
+    for (var i = 0; i < records.length; i++) {
+      var current = records[i].content;
       if (i == headerIdx) {
         if (usesSemicolon) {
           current = _convertSemicolonCsvLine(current);
@@ -527,7 +516,7 @@ Uint8List normalizeBankCsvBytes(Uint8List rawBytes) {
         }
       }
       buffer.write(current);
-      buffer.write(endings[i]);
+      buffer.write(records[i].ending);
     }
 
     if (!changed) return rawBytes;
@@ -535,6 +524,38 @@ Uint8List normalizeBankCsvBytes(Uint8List rawBytes) {
   } catch (_) {
     return rawBytes;
   }
+}
+
+/// Tách văn bản CSV thành từng bản ghi theo RFC 4180, giữ nguyên trạng thái
+/// dấu ngoặc kép (`inQuotes`) qua các ký tự xuống dòng để không cắt đôi mô tả
+/// nhiều dòng và giữ nguyên chính xác ký tự kết dòng gốc (`\r\n`, `\n`, `\r`).
+List<({String content, String ending})> _splitCsvRecords(String text) {
+  if (text.isEmpty) return const [];
+  final records = <({String content, String ending})>[];
+  var start = 0;
+  var inQuotes = false;
+
+  for (var i = 0; i < text.length; i++) {
+    final ch = text[i];
+    if (ch == '"') {
+      if (inQuotes && i + 1 < text.length && text[i + 1] == '"') {
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (!inQuotes && (ch == '\r' || ch == '\n')) {
+      final ending = (ch == '\r' && i + 1 < text.length && text[i + 1] == '\n')
+          ? '\r\n'
+          : ch;
+      records.add((content: text.substring(start, i), ending: ending));
+      if (ending.length == 2) i++;
+      start = i + 1;
+    }
+  }
+  if (start < text.length) {
+    records.add((content: text.substring(start), ending: ''));
+  }
+  return records;
 }
 
 /// Đổi dấu phân cách `;` thành `,` chỉ ở ngoài dấu ngoặc kép CSV (RFC 4180).

@@ -104,12 +104,12 @@ class UserGuideScreen extends StatelessWidget {
               style: AppTypography.headlineSmall,
             ),
             const SizedBox(height: 8),
-            for (final question in _questions)
+            for (var index = 0; index < _questions.length; index++) ...[
               AppCard(
                 padding: EdgeInsets.zero,
                 child: ExpansionTile(
                   title: Text(
-                    question.question,
+                    _questions[index].question,
                     style: AppTypography.labelLarge,
                   ),
                   childrenPadding: const EdgeInsets.fromLTRB(
@@ -122,7 +122,7 @@ class UserGuideScreen extends StatelessWidget {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        question.answer,
+                        _questions[index].answer,
                         style: AppTypography.bodyMedium.copyWith(
                           color: AppColors.textSecondary,
                         ),
@@ -131,6 +131,8 @@ class UserGuideScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              if (index < _questions.length - 1) const SizedBox(height: 10),
+            ],
           ],
         ),
       ),

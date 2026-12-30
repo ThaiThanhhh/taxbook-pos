@@ -390,10 +390,6 @@ void main() {
       expect(find.text('-710.000 ₫'), findsNothing);
       expect(find.text('290.000 ₫'), findsNothing);
       expect(find.text('145.000 ₫'), findsOneWidget);
-      expect(
-        find.textContaining('không cộng đúp dòng đối ứng'),
-        findsOneWidget,
-      );
     },
   );
 }

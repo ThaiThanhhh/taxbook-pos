@@ -248,6 +248,7 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
                                   ],
                                 ),
                               ),
+                              const SizedBox(width: 12),
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
@@ -316,6 +317,7 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
                                     ],
                                   ),
                                 ),
+                                const SizedBox(width: 12),
                                 MoneyText(item.revenueVnd),
                               ],
                             ),

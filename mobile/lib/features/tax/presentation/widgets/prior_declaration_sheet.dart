@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
@@ -222,7 +223,10 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomInset = math.max(
+      MediaQuery.viewInsetsOf(context).bottom,
+      MediaQuery.viewPaddingOf(context).bottom,
+    );
     final periodNumbers = List<int>.generate(
       _filingPeriod.maxPeriodNumber,
       (index) => index + 1,
@@ -483,7 +487,7 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
               enabled: !_isSaving,
               maxLength: 2000,
               decoration: const InputDecoration(
-                labelText: 'Đường dẫn ảnh tờ khai (thay thế mã nếu có)',
+                labelText: 'Đường dẫn ảnh tờ khai (tùy chọn)',
                 hintText: 'https://...',
                 counterText: '',
                 border: OutlineInputBorder(),
