@@ -101,10 +101,12 @@ def chuan_bi_database():
         if ma != 0:
             bao_loi("Khong tao duoc database " + DB_NAME)
     _, so_bang = chay(psql + ["-d", DB_NAME, "-tAc", "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"], lay_ket_qua=True)
-    can_khoi_tao = DRY or not so_bang.isdigit() or int(so_bang) == 0
-    if not can_khoi_tao:
-        print("  Database da co " + so_bang + " bang, khong khoi tao lai.")
-        return
+    _, co_ls = chay(psql + ["-d", DB_NAME, "-tAc", "SELECT to_regclass('public.sales_migration_history') IS NOT NULL"], lay_ket_qua=True)
+    da_co_bang = (not DRY) and so_bang.isdigit() and int(so_bang) > 0
+    if da_co_bang and co_ls != "t":
+        bao_loi("Database " + DB_NAME + " da co " + so_bang + " bang nhung chua co lich su migration (sales_migration_history). "
+                "KHONG tu dong xoa hay khoi tao lai. Neu day la DB demo bo duoc: python infra/demo.py down --xoa-du-lieu roi chay up lai. "
+                "Neu co du lieu can giu: sao luu, doi chieu schema va thu tren ban sao truoc (xem infra/STAGE2_POSTGRES16.md).")
     backend = GOC / "backend"
     if not (backend / "node_modules").exists():
         print("  Cai thu vien backend (npm ci), lan dau mat vai phut:")
@@ -112,10 +114,10 @@ def chuan_bi_database():
         if ma != 0:
             bao_loi("npm ci that bai.")
     env = dict(os.environ, DATABASE_URL=DB_URL)
-    print("  Khoi tao bang (npm run db:bootstrap):")
-    ma, _ = chay([NPM, "run", "db:bootstrap"], cwd=backend, env=env)
+    print("  Chay migration chung (npm run db:migrate:sales, co checksum va lich su):")
+    ma, _ = chay([NPM, "run", "db:migrate:sales"], cwd=backend, env=env)
     if ma != 0:
-        bao_loi("db:bootstrap that bai.")
+        bao_loi("db:migrate:sales that bai (xem thong bao o tren). Khong tu dong sua hay xoa database.")
 
 
 def bat_backend():

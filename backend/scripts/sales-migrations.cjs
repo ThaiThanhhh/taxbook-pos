@@ -1,4 +1,4 @@
-const { readFileSync } = require('node:fs');
+const { readFileSync, writeFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { createHash } = require('node:crypto');
 
@@ -35,7 +35,60 @@ const files = [
   'migrations/027_tax_declaration_inputs.sql',
 ];
 
+const manifestPath = resolve(__dirname, '..', 'migrations', 'sales-migration-manifest.json');
+const hashOf = text => createHash('sha256').update(text).digest('hex');
+// Checksums are taken over LF-normalised text so Windows (CRLF) and Linux checkouts agree.
+const normalize = text => text.replace(/\r\n/g, '\n');
+const readStep = path => readFileSync(resolve(__dirname, '..', path), 'utf8');
+
+// Checksums accepted for a step already recorded in history: LF-normalised, raw bytes, or the same
+// content with CRLF endings. Anything else is a real change and must fail.
+function acceptedChecksums(source) {
+  const lf = normalize(source);
+  return { normalized: hashOf(lf), raw: hashOf(source), crlf: hashOf(lf.replace(/\n/g, '\r\n')) };
+}
+
+function isCompatibleChecksum(recorded, source) {
+  const accepted = acceptedChecksums(source);
+  const value = String(recorded).trim();
+  return value === accepted.normalized || value === accepted.raw || value === accepted.crlf;
+}
+
+function buildManifest() {
+  return {
+    version: 1,
+    algorithm: 'sha256-lf-normalized',
+    steps: files.map((path, i) => ({ step: i + 1, path, sha256: hashOf(normalize(readStep(path))) })),
+  };
+}
+
+function writeManifest() {
+  writeFileSync(manifestPath, JSON.stringify(buildManifest(), null, 2) + '\n');
+  console.log(`Wrote ${files.length} steps to migrations/sales-migration-manifest.json`);
+}
+
+function verifyManifest() {
+  let committed;
+  try {
+    committed = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  } catch {
+    throw new Error('Migration manifest missing or unreadable: run --write-manifest and commit it');
+  }
+  const actual = buildManifest().steps;
+  const listed = Array.isArray(committed.steps) ? committed.steps : [];
+  if (listed.length !== actual.length) throw new Error(`Manifest has ${listed.length} steps, runner has ${actual.length}`);
+  actual.forEach((row, i) => {
+    const want = listed[i];
+    if (want.step !== row.step || want.path !== row.path) throw new Error(`Manifest order mismatch at step ${row.step}: ${row.path}`);
+    if (want.sha256 !== row.sha256) throw new Error(`Manifest checksum mismatch at step ${row.step}: ${row.path}`);
+  });
+  console.log(`Manifest OK: ${actual.length} steps`);
+}
+
 async function main() {
+  if (process.argv.includes('--write-manifest')) return writeManifest();
+  verifyManifest();
+  if (process.argv.includes('--verify-manifest')) return;
   const raw = process.env.DATABASE_URL;
   if (!raw) throw new Error('DATABASE_URL required');
   const url = new URL(raw);
@@ -72,10 +125,10 @@ async function main() {
       for (let i = 0; i < max; i++) {
         const path = files[i];
         const source = readFileSync(resolve(__dirname, '..', path), 'utf8');
-        const sha256 = createHash('sha256').update(source).digest('hex');
+        const sha256 = hashOf(normalize(source));
         if (i < prior.rows.length) {
-          if (prior.rows[i].sha256.trim() !== sha256) throw new Error(`Checksum mismatch: ${path}`);
-          console.log(`Verified ${i + 1}/29 ${path}`);
+          if (!isCompatibleChecksum(prior.rows[i].sha256, source)) throw new Error(`Checksum mismatch: ${path}`);
+          console.log(`Verified ${i + 1}/${files.length} ${path}`);
           continue;
         }
         // Several historical files include top-level BEGIN/COMMIT. Remove only
@@ -86,7 +139,7 @@ async function main() {
           await client.query(sql);
           await client.query('INSERT INTO public.sales_migration_history(step,path,sha256) VALUES($1,$2,$3)', [i + 1, path, sha256]);
           await client.query('COMMIT');
-          console.log(`Applied ${i + 1}/29 ${path}`);
+          console.log(`Applied ${i + 1}/${files.length} ${path}`);
         } catch (error) {
           await client.query('ROLLBACK');
           throw error;
@@ -101,4 +154,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { files };
+module.exports = { files, buildManifest, verifyManifest, acceptedChecksums, isCompatibleChecksum, hashOf, normalize };
