@@ -39,8 +39,10 @@ trạng thái `DRAFT_UNVERIFIED` vào database sandbox. Service này chỉ chạ
 nhưng khác fixture thì dừng, không ghi đè. Backend và Invoice Worker đợi
 service này hoàn tất. Backend healthcheck gọi `/api/v1/health` và kiểm tra
 PostgreSQL bằng `SELECT 1`; AI healthcheck gọi `/healthcheck` trong container.
-Seed kiểm tra lịch sử migration và checksum theo danh sách `files` do chính
-`sales-migrations.cjs` xuất ra, không duy trì số bước riêng.
+Seed gọi `verifyManifest()` của runner chung để kiểm tra manifest 29 bước trước
+khi kết nối DB; lịch sử được so với cùng danh sách `files` và
+`isCompatibleChecksum()` (LF chuẩn hóa, raw hoặc CRLF cũ). Không duy trì số
+bước hay thuật toán checksum riêng. Checksum lạ vẫn bị từ chối.
 Backend khai báo tường minh `TAX_DEMO_READ_VERSION=2026.3-draft` cho luồng
 đọc thông báo thuế sandbox. Cấu hình này chỉ có hiệu lực với container mới;
 không restart stack QA đang phục vụ chỉ để áp dụng giá trị vốn đã là mặc định.
@@ -55,6 +57,8 @@ CI Sales gọi cùng `npm run db:migrate:sales`, không duy trì runner SQL th�
 Runner này chỉ phục vụ sandbox Sales; không thay thế rehearsal runner của Tài
 trên schema Ledger riêng. Upgrade phải thử trên **bản sao** database sandbox
 có `sales_migration_history`; không tự baseline hoặc chạy trên database nhóm.
+Biên bản ghép runner, K0–K9, bản sao Phase2 và giới hạn đối với Vincent:
+[PHASE2_SHARED_DB_RUNNER_2026-12-30.md](../backend/docs/handoff/PHASE2_SHARED_DB_RUNNER_2026-12-30.md).
 
 Flutter sandbox: `API_BASE_URL` trỏ API host loopback (Android emulator dùng
 `http://10.0.2.2:3000/api/v1`). Backend hiện chỉ cho posting v2 khi

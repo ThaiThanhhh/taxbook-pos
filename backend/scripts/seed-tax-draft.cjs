@@ -1,10 +1,10 @@
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
-const { randomUUID, createHash } = require('node:crypto');
+const { randomUUID } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { Client } = require('pg');
 const { parseTaxParameter } = require('../dist/modules/tax/tax-parameter-config.js');
-const { files: migrationFiles } = require('./sales-migrations.cjs');
+const { files: migrationFiles, verifyManifest, isCompatibleChecksum } = require('./sales-migrations.cjs');
 
 async function main() {
   const raw = process.env.DATABASE_URL;
@@ -17,6 +17,7 @@ async function main() {
       url.port !== '5432' || url.pathname !== '/taxbook_sales_test' || url.search || url.hash) {
     throw new Error('Tax draft seed requires loopback:5432/taxbook_sales_test');
   }
+  verifyManifest();
 
   const fixture = JSON.parse(readFileSync(resolve(__dirname, '../../config/tax/fixtures/tax-params.2026.3-draft.fixture.json'), 'utf8'));
   const parameter = parseTaxParameter(fixture);
@@ -34,10 +35,9 @@ async function main() {
     if (migrated.rows.length !== migrationFiles.length) throw new Error('Sales migrations are incomplete');
     for (let index = 0; index < migrationFiles.length; index++) {
       const path = migrationFiles[index];
-      const checksum = createHash('sha256')
-        .update(readFileSync(resolve(__dirname, '..', path), 'utf8')).digest('hex');
       const row = migrated.rows[index];
-      if (row.step !== index + 1 || row.path !== path || row.sha256.trim() !== checksum) {
+      if (row.step !== index + 1 || row.path !== path ||
+          !isCompatibleChecksum(row.sha256, readFileSync(resolve(__dirname, '..', path), 'utf8'))) {
         throw new Error('Sales migration history differs from the runner manifest');
       }
     }
