@@ -470,16 +470,19 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
                   ),
                 _SummaryLine(
                   label: 'GTGT phải nộp kỳ này',
-                  amount: calc?.vatDueVnd ?? period.vatVnd,
+                  amount: calc != null ? calc.vatDueVnd : period.vatVnd,
                 ),
                 _SummaryLine(
                   label: 'TNCN phải nộp kỳ này',
-                  amount: calc?.pitDueVnd ?? period.pitVnd,
+                  amount: calc != null ? calc.pitDueVnd : period.pitVnd,
                 ),
                 const Divider(height: 20),
                 _SummaryLine(
                   label: 'Tổng thuế phải nộp',
-                  amount: calc?.totalDueVnd ?? period.totalTaxVndOrNull,
+                  amount: calc != null
+                      ? calc.totalDueVnd
+                      : period.totalTaxVndOrNull,
+                  nullText: 'Chưa có dữ liệu',
                 ),
                 if (review != null && review.hasIssues) ...[
                   const SizedBox(height: 8),
@@ -598,10 +601,15 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
 }
 
 class _SummaryLine extends StatelessWidget {
-  const _SummaryLine({required this.label, required this.amount});
+  const _SummaryLine({
+    required this.label,
+    required this.amount,
+    this.nullText = '—',
+  });
 
   final String label;
   final int? amount;
+  final String nullText;
 
   @override
   Widget build(BuildContext context) {
@@ -611,9 +619,15 @@ class _SummaryLine extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: Text(label, style: AppTypography.bodyMedium)),
+          const SizedBox(width: 12),
           Text(
-            amount == null ? '—' : MoneyFormat.format(amount!),
-            style: AppTypography.money,
+            amount == null ? nullText : MoneyFormat.format(amount!),
+            style: amount == null
+                ? AppTypography.bodyMedium.copyWith(
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  )
+                : AppTypography.money,
           ),
         ],
       ),

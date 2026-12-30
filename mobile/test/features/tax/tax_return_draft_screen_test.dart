@@ -298,4 +298,41 @@ void main() {
       expect(find.text('2026-Q1 ✓'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'M-72 hiện "Chưa có dữ liệu" ở tổng thuế khi có GTGT 8tr nhưng thiếu TNCN, và giữ 0 ₫ khi API trả 0 thật',
+    (tester) async {
+      const partialQ4 = TaxPeriodResult(
+        id: 'period-partial-q4',
+        label: '2026-Q4',
+        startDate: '2026-10-01',
+        endDate: '2026-12-31',
+        status: 'DRAFT',
+        confirmationStatus: 'DEMO_CONFIRMED',
+        ytdRevenueVnd: 1600000000,
+        vatVnd: 8000000,
+        pitVnd: null,
+        pitMethod: 'RATIO',
+      );
+      final repo = _FakeSandboxTaxRepo(periods: [q3Confirmed, partialQ4]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [taxPeriodRepositoryProvider.overrideWithValue(repo)],
+          child: const MaterialApp(home: TaxReturnDraftScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 8.000.000 ₫ chỉ hiện ở dòng GTGT; tổng thuế phải là "Chưa có dữ liệu".
+      expect(find.text('8.000.000 ₫'), findsOneWidget);
+      expect(find.text('Chưa có dữ liệu'), findsOneWidget);
+
+      // Chuyển sang kỳ 2026-Q3 có VAT=0 & PIT=0 thật -> giữ nguyên 0 ₫.
+      await tester.tap(find.text('2026-Q3 ✓'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa có dữ liệu'), findsNothing);
+      expect(find.text('0 ₫'), findsNWidgets(3));
+    },
+  );
 }

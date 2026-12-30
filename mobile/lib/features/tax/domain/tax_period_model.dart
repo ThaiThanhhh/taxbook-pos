@@ -328,9 +328,8 @@ class TaxDraftCalculation {
   final bool vatThresholdCrossedBeforePeriod;
   final List<TaxSectorCalculation> activityLines;
 
-  int? get totalDueVnd => (vatDueVnd == null && pitDueVnd == null)
-      ? null
-      : (vatDueVnd ?? 0) + (pitDueVnd ?? 0);
+  int? get totalDueVnd =>
+      (vatDueVnd == null || pitDueVnd == null) ? null : vatDueVnd! + pitDueVnd!;
 }
 
 @immutable
@@ -513,7 +512,7 @@ class TaxPeriodResult {
   int get totalTaxVnd => (vatVnd ?? 0) + (pitVnd ?? 0);
 
   int? get totalTaxVndOrNull =>
-      (vatVnd == null && pitVnd == null) ? null : (vatVnd ?? 0) + (pitVnd ?? 0);
+      (vatVnd == null || pitVnd == null) ? null : vatVnd! + pitVnd!;
 }
 
 int? _readInt(Object? raw) {
