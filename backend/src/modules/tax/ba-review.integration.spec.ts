@@ -111,6 +111,18 @@ postgres('BA Ledger-backed tax and reminders on PostgreSQL', () => {
     })]);
     expect((await call('/reminders', 'OWNER', 'other-ba-household')).body).toEqual({ items: [] });
     expect((await call('/reminders', null)).status).toBe(401);
+    const raw = await call('/tax/demo/reminders', 'OWNER');
+    expect(raw.status).toBe(200);
+    expect(raw.body.items).toHaveLength(3);
+    expect(raw.body.items.every((item: { official: boolean; delivered: boolean }) =>
+      item.official === false && item.delivered === false)).toBe(true);
+    expect((await call('/tax/demo/reminders', 'OWNER', 'other-ba-household')).body).toEqual({ items: [] });
+    expect((await call('/tax/demo/reminders', null)).status).toBe(401);
+    expect((await call('/tax/demo/reminders', 'STAFF')).status).toBe(403);
+    expect((await call('/tax/demo/reminders/schedule', 'OWNER', household, {
+      parameter_id: parameterId, filing_period: 'QUARTER', period_label: '2026-Q4',
+      due_on: '2027-02-01', timezone: 'Asia/Ho_Chi_Minh', days_before_list: [7, 3, 1],
+    })).status).toBe(403);
   });
 
   const method = { pit_method: 'RATIO' };

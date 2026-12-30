@@ -36,6 +36,13 @@ cloudflared tunnel --url http://127.0.0.1:3000
 
 Dùng binary `cloudflared` đã cài ở vị trí ổn định ngoài repo. Quick Tunnel có thể cấp hostname mới sau mỗi lần khởi động; kiểm tra HTTPS và cập nhật `API_BASE_URL=https://<hostname-moi>/api/v1` cho Trinh. Không tunnel PostgreSQL, AI/OCR hoặc trang QA local cổng 3011. Không chép secrets vào lệnh hoặc báo cáo.
 
+## Notifications checkpoint — chưa nghiệm thu Phase2
+
+- Backend regression tập trung PASS: lịch nhắc/idempotency và BA v2 trên sandbox test; PostgreSQL HTTP test PASS cho OWNER đọc `/tax/demo/reminders`, cô lập household, 401 khi thiếu Bearer và 403 khi OWNER thử tạo lịch. Không chạy lại regression lớn.
+- Đối chiếu Phase2 chỉ đọc: household QA `2127ca29-f560-494a-8a3f-b926c64c06ea` có kỳ `2026-Q4` trạng thái `DRAFT`, gắn `2026.3-draft`, nhưng có **0 reminder** và chỉ một account OWNER. API tạo reminder yêu cầu ADMIN; không tạo fixture bằng SQL hoặc bỏ qua guard. Việc tạo lịch mẫu tạm hoãn đến khi có phiên ADMIN hợp lệ cùng household.
+- Backend hiện dùng mặc định `TAX_DEMO_READ_VERSION=2026.3-draft`; Compose nay khai báo tường minh giá trị này cho lần dựng container tiếp theo. Không restart stack QA để áp dụng cấu hình vốn đã là mặc định.
+- API local trả 401 cho `/tax/demo/reminders` và `/reminders` khi không có Bearer. Quick Tunnel không chạy tại thời điểm audit; bảo mật HTTPS từ ngoài chưa được xác minh. Không mở tunnel mới trong checkpoint này.
+
 ## Giới hạn checkpoint
 
 Không reset database/volume, không sửa dữ liệu Vincent Store, không chạy lại regression cũ, không merge main. Reports/Tax vẫn là sandbox demo với tham số thuế `DRAFT_UNVERIFIED`, không phải kết quả khai thuế chính thức.

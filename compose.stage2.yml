@@ -62,6 +62,7 @@ services:
       PORT: 3000
       REPORTS_MODE: DEMO
       TAX_DEMO_ENABLED: "true"
+      TAX_DEMO_READ_VERSION: 2026.3-draft
       SALES_REFUND_SANDBOX: "true"
       SALES_REFUND_MOCK_PAYOUT: CONFIRMED
       TAX_CONFIG_DIR: /app/config/tax

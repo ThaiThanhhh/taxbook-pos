@@ -41,6 +41,9 @@ service này hoàn tất. Backend healthcheck gọi `/api/v1/health` và kiểm 
 PostgreSQL bằng `SELECT 1`; AI healthcheck gọi `/healthcheck` trong container.
 Seed kiểm tra lịch sử migration và checksum theo danh sách `files` do chính
 `sales-migrations.cjs` xuất ra, không duy trì số bước riêng.
+Backend khai báo tường minh `TAX_DEMO_READ_VERSION=2026.3-draft` cho luồng
+đọc thông báo thuế sandbox. Cấu hình này chỉ có hiệu lực với container mới;
+không restart stack QA đang phục vụ chỉ để áp dụng giá trị vốn đã là mặc định.
 
 Workflow `stage2-images.yml` build Backend và AI, chạy AI tests trong image,
 và xác minh migration + nạp draft hai lần trên PostgreSQL 16 tạm thời không
