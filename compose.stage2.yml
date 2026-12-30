@@ -42,8 +42,13 @@ services:
         condition: service_completed_successfully
     environment:
       DATABASE_URL: ${STAGE2_DATABASE_URL:?loopback taxbook_sales_test DSN required}
+      NODE_ENV: development
       HOST: 0.0.0.0
       PORT: 3000
+      REPORTS_MODE: DEMO
+      TAX_DEMO_ENABLED: "true"
+      SALES_REFUND_SANDBOX: "true"
+      SALES_REFUND_MOCK_PAYOUT: CONFIRMED
       TAX_CONFIG_DIR: /app/config/tax
       AI_SERVICE_URL: http://ai:8000
       FIREBASE_PROJECT_ID: taxbook-pos-dev

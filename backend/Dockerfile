@@ -19,5 +19,7 @@ COPY --from=production-build /app/backend/migrations ./migrations
 COPY --from=production-build /app/backend/src/modules/ledger/schema.sql ./src/modules/ledger/schema.sql
 COPY --from=production-build /app/backend/src/modules/tax/schema.sql ./src/modules/tax/schema.sql
 COPY config/tax/ /app/config/tax/
+COPY tax/ /app/tax/
+COPY backend/assets/ ./assets/
 USER node
 CMD ["node", "dist/main.js"]

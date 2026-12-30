@@ -1,0 +1,41 @@
+# PR #112 — Phase2 Reports/Tax QA checkpoint (2026-12-30)
+
+## Phạm vi và bằng chứng
+
+- PR #112 dùng nhánh remote `feature/giai-doan-2-postgres16-isolated`; checkpoint này chỉ gồm [Dockerfile](../../Dockerfile), [Compose Phase2](../../../compose.stage2.yml) và tài liệu này.
+- Người dùng xác nhận QA Reports/Tax **4/4 PASS**: Reports daily-profit, Reports cashflow, Tax Demo và kỳ thuế 2026-Q4. Đây là kết quả nghiệm thu do người dùng cung cấp; không chạy lại regression tại checkpoint này.
+- Đối chiếu PostgreSQL **chỉ đọc** trên Phase2 `taxbook_sales_test` (host `127.0.0.1:55435`): household QA `2127ca29-f560-494a-8a3f-b926c64c06ea` có OWNER hoạt động; kỳ `2026-Q4` là `DRAFT`, ngày `2026-10-01` đến `2026-12-31`, đã gắn tham số; đúng một bộ `2026.3-draft` có trạng thái `DRAFT_UNVERIFIED`.
+- Backend đang dùng `NODE_ENV=development`, `REPORTS_MODE=DEMO`, `TAX_DEMO_ENABLED=true`, `SALES_REFUND_SANDBOX=true`, `SALES_REFUND_MOCK_PAYOUT=CONFIRMED`, Firebase Dev `taxbook-pos-dev`. Invoice Worker đang dùng `INVOICE_MOCK_MODE=SUCCESS`; AI/OCR và PostgreSQL Phase2 đang chạy. Không thay đổi cấu hình production.
+- Image Backend có `tax/` và `backend/assets/` để nạp BA draft và font báo cáo. Các guard Auth và sandbox giữ nguyên. Không đưa credentials, token, PIN, Firebase local hoặc `.env.stage2` vào Git/image.
+
+## Việc còn lại — Tài phụ trách migration runner
+
+[Runner Phase2 hiện tại](../../scripts/sales-migrations.cjs) và CI [backend-sales.yml](../../../.github/workflows/backend-sales.yml) dùng manifest 29 bước, có thứ tự và SHA-256. **Tấn Tài** tiếp tục thống nhất một migration runner/manifest chính thức với nhóm: đối chiếu đủ 29 bước (gồm tax demo confirmation và 027), kiểm tra rerun/checksum và bản nâng cấp, xác định chính sách triển khai ngoài sandbox; tránh tạo runner thứ hai. Checkpoint này không sửa migration runner và không coi Phase2 sandbox là phê duyệt migration production.
+
+## Khởi động lại trên cùng máy/volume khi về nhà
+
+Chỉ dùng **các container và volume Phase2 đã có**. Trước khi chạy, xác minh Docker Desktop hoạt động, volume `taxbook-stage2_stage2_pgdata` vẫn tồn tại và cấu hình local ngoài repo còn đủ. Nếu thiếu volume hoặc image, **dừng để khôi phục từ backup**, không khởi tạo database rỗng. Không dùng cổng Vincent Store `55434`.
+
+```powershell
+docker volume inspect taxbook-stage2_stage2_pgdata
+docker ps -a --filter name=taxbook-stage2
+docker start taxbook-stage2-postgres-1
+docker exec taxbook-stage2-postgres-1 pg_isready -U taxbook_stage2 -d taxbook_sales_test
+docker start taxbook-stage2-backend-1 taxbook-stage2-ai-1 taxbook-stage2-invoice-worker-1
+docker ps --filter name=taxbook-stage2
+Invoke-WebRequest http://127.0.0.1:3000/api/v1 -UseBasicParsing
+```
+
+Các lệnh `docker start` chỉ khởi động lại container cũ, giữ nguyên volume, cấu hình Firebase Dev và Worker mock SUCCESS; không tự chạy migration. Backend API ở host `127.0.0.1:3000`; PostgreSQL Phase2 ở host `127.0.0.1:55435`, nhưng DSN **bên trong** Backend/Worker vẫn dùng loopback cổng `5432` do `network_mode: service:postgres`. File [stage2.env.example](../../../infra/stage2.env.example) chỉ là mẫu; file thật và secrets phải ở ngoài repository.
+
+Nếu tunnel cũ không còn, sau khi API local trả 200 hãy chạy **một** Quick Tunnel chỉ đến Backend:
+
+```powershell
+cloudflared tunnel --url http://127.0.0.1:3000
+```
+
+Dùng binary `cloudflared` đã cài ở vị trí ổn định ngoài repo. Quick Tunnel có thể cấp hostname mới sau mỗi lần khởi động; kiểm tra HTTPS và cập nhật `API_BASE_URL=https://<hostname-moi>/api/v1` cho Trinh. Không tunnel PostgreSQL, AI/OCR hoặc trang QA local cổng 3011. Không chép secrets vào lệnh hoặc báo cáo.
+
+## Giới hạn checkpoint
+
+Không reset database/volume, không sửa dữ liệu Vincent Store, không chạy lại regression cũ, không merge main. Reports/Tax vẫn là sandbox demo với tham số thuế `DRAFT_UNVERIFIED`, không phải kết quả khai thuế chính thức.
