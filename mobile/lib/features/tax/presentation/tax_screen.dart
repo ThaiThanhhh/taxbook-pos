@@ -1070,12 +1070,15 @@ class _ServerDemoResultCard extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 calc.totalDueVnd == null
-                    ? '—'
+                    ? 'Chưa có dữ liệu'
                     : MoneyFormat.format(calc.totalDueVnd!),
                 style: AppTypography.titleSmall.copyWith(
-                  color: AppColors.primary,
+                  color: calc.totalDueVnd == null
+                      ? AppColors.textSecondary
+                      : AppColors.primary,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -1467,6 +1470,7 @@ class _ThresholdProgressCard extends StatelessWidget {
                   style: AppTypography.titleSmall.copyWith(color: statusColor),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 percentLabel,
                 style: AppTypography.labelLarge.copyWith(color: statusColor),
@@ -1588,6 +1592,7 @@ class _DetailLine extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: Text(label, style: AppTypography.bodyMedium)),
+          const SizedBox(width: 8),
           Text(
             amount == null ? nullText : MoneyFormat.format(amount!),
             style: AppTypography.bodyMedium.copyWith(

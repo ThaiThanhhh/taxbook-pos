@@ -621,4 +621,95 @@ void main() {
       expect(find.text('Chi phí hợp lệ lũy kế'), findsNothing);
     },
   );
+
+  testWidgets(
+    'M-70 hiện "Chưa có dữ liệu" ở tổng thuế khi có GTGT 8tr nhưng thiếu TNCN, và giữ 0 ₫ khi API trả 0 thật',
+    (tester) async {
+      final repo = _FakeTaxPeriodRepository(
+        periods: const [
+          TaxPeriodResult(
+            id: 'period-partial-q4',
+            label: '2026-Q4',
+            startDate: '2026-10-01',
+            endDate: '2026-12-31',
+            status: 'DRAFT',
+            confirmationStatus: 'DEMO_CONFIRMED',
+            ytdRevenueVnd: 1600000000,
+            vatVnd: 8000000,
+            pitVnd: null,
+            pitMethod: 'RATIO',
+            parameterVersion: '2026.3-draft',
+            paramStatus: 'DRAFT_UNVERIFIED',
+          ),
+          TaxPeriodResult(
+            id: 'period-zero-q3',
+            label: '2026-Q3',
+            startDate: '2026-07-01',
+            endDate: '2026-09-30',
+            status: 'DRAFT',
+            confirmationStatus: 'DEMO_CONFIRMED',
+            ytdRevenueVnd: 500000000,
+            vatVnd: 0,
+            pitVnd: 0,
+            pitMethod: 'NONE',
+            parameterVersion: '2026.3-draft',
+            paramStatus: 'DRAFT_UNVERIFIED',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
+            taxParamsProvider.overrideWith((ref) async => TaxParams.defaults),
+            taxPeriodRepositoryProvider.overrideWithValue(repo),
+            ledgerPageProvider(
+              from: DateTime(2026, 10, 1),
+              to: DateTime(2026, 12, 31),
+              book: 'REVENUE',
+            ).overrideWith(
+              (ref) async => const LedgerPage(items: [], nextCursor: null),
+            ),
+            ledgerPageProvider(
+              from: DateTime(2026, 10, 1),
+              to: DateTime(2026, 12, 31),
+              book: 'EXPENSE',
+            ).overrideWith(
+              (ref) async => const LedgerPage(items: [], nextCursor: null),
+            ),
+            ledgerPageProvider(
+              from: DateTime(2026, 7, 1),
+              to: DateTime(2026, 9, 30),
+              book: 'REVENUE',
+            ).overrideWith(
+              (ref) async => const LedgerPage(items: [], nextCursor: null),
+            ),
+            ledgerPageProvider(
+              from: DateTime(2026, 7, 1),
+              to: DateTime(2026, 9, 30),
+              book: 'EXPENSE',
+            ).overrideWith(
+              (ref) async => const LedgerPage(items: [], nextCursor: null),
+            ),
+          ],
+          child: MaterialApp(
+            home: TaxScreen(initialDate: DateTime(2026, 12, 29)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 8.000.000 ₫ chỉ xuất hiện 1 lần ở dòng GTGT, KHÔNG bị ghi thành tổng thuế.
+      expect(find.text('8.000.000 ₫'), findsOneWidget);
+      expect(find.text('Chưa có dữ liệu'), findsOneWidget);
+
+      // Chuyển sang kỳ 2026-Q3 có VAT=0 & PIT=0 thật -> giữ 0 ₫ ở cả 3 dòng.
+      await tester.tap(find.text('2026-Q3 ✓'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa có dữ liệu'), findsNothing);
+      expect(find.text('0 ₫'), findsNWidgets(3));
+    },
+  );
 }

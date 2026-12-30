@@ -541,6 +541,63 @@ void main() {
       expect(calc.previouslyDeclaredPitVnd, isNull);
     },
   );
+
+  test(
+    'totalDueVnd và totalTaxVndOrNull trả null khi thiếu một sắc thuế, giữ 0 khi API trả 0 thật',
+    () {
+      const missingPit = TaxPeriodResult(
+        id: 'period-missing-pit',
+        label: '2026-Q4',
+        startDate: '2026-10-01',
+        endDate: '2026-12-31',
+        status: 'DRAFT',
+        confirmationStatus: 'DEMO_CONFIRMED',
+        vatVnd: 8000000,
+      );
+      expect(missingPit.totalTaxVndOrNull, isNull);
+      expect(
+        TaxDemoCalculationResult.fromConfirmedPeriod(
+          missingPit,
+        ).calculation.totalDueVnd,
+        isNull,
+      );
+
+      const missingVat = TaxPeriodResult(
+        id: 'period-missing-vat',
+        label: '2026-Q4',
+        startDate: '2026-10-01',
+        endDate: '2026-12-31',
+        status: 'DRAFT',
+        confirmationStatus: 'DEMO_CONFIRMED',
+        pitVnd: 2000000,
+      );
+      expect(missingVat.totalTaxVndOrNull, isNull);
+      expect(
+        TaxDemoCalculationResult.fromConfirmedPeriod(
+          missingVat,
+        ).calculation.totalDueVnd,
+        isNull,
+      );
+
+      const realZero = TaxPeriodResult(
+        id: 'period-zero',
+        label: '2026-Q4',
+        startDate: '2026-10-01',
+        endDate: '2026-12-31',
+        status: 'DRAFT',
+        confirmationStatus: 'DEMO_CONFIRMED',
+        vatVnd: 0,
+        pitVnd: 0,
+      );
+      expect(realZero.totalTaxVndOrNull, 0);
+      expect(
+        TaxDemoCalculationResult.fromConfirmedPeriod(
+          realZero,
+        ).calculation.totalDueVnd,
+        0,
+      );
+    },
+  );
 }
 
 Map<String, dynamic> _periodJson({
