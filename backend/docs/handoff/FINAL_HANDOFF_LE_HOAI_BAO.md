@@ -8,12 +8,17 @@
 `2026.2-draft` chỉ dùng để tái hiện lịch sử.
 
 Nhánh [runner chung `337bb3d`](https://github.com/ThaiThanhhh/taxbook-pos/commit/337bb3d7448c40e1c6995d2c5cd353b9196845de)
-là hướng thay thế demo runner #106. Tài báo 15/15 cho K0–K9.
-Bảo xác minh tĩnh 29 bước và checksum khớp; chưa chạy lại suite Docker
-15 ca. Runner chung dùng `sales_migration_history` cho Stage2. Manifest
-phát hành #113 dùng `release_apply_history`, có 25 bước ở `d66fe1c`
-và còn yêu cầu thay đổi. Android/Firebase E2E và TLS triển khai vẫn chờ
-bằng chứng riêng.
+là phương án chuẩn cho Stage2 sandbox. Tài đã hoàn thành runner 29 bước
+với `backend/migrations/sales-migration-manifest.json`,
+`sales_migration_history` và checksum chuẩn hóa LF. Tài báo K0–K9 đạt
+15/15 trên Docker PostgreSQL 16. Bảo xác minh tĩnh 29 bước và checksum.
+
+Ghép thử runner vào #112 `ab558be` không có conflict Git. #112 vẫn chưa
+chứa `337bb3d` và dùng phép so SHA-256 thô trong `seed-tax-draft.cjs`.
+Dũng cần cho bước seed dùng hàm kiểm checksum tương thích của runner để
+chấp nhận lịch sử LF/CRLF, rồi kiểm Compose trên database sạch và bản
+sao database có dữ liệu. #113 là phương án 25 bước đã được thay thế và
+Tài dự kiến tự đóng PR. Android/Firebase E2E và TLS còn chờ bằng chứng.
 
 ## Tích hợp sau merge #97 và #102
 
@@ -42,7 +47,7 @@ Tích hợp AI ở phạm vi sandbox đã hoàn tất.
   lấy CSV BA 19 vector. Tấn Tài chốt QA hợp nhất và runner migration.
   Docker Compose và manifest phát hành còn chờ nhóm.
 
-## Đối chiếu migration khi review #110
+## Đối chiếu migration khi review #110 (lịch sử #113)
 
 [Manifest #113 của Tấn Tài tại `d66fe1c`](https://github.com/ThaiThanhhh/taxbook-pos/blob/d66fe1c/infra/release-manifest.json)
 khai báo 25 bước có checksum, gồm 23 migration và hai schema Ledger/Tax.
@@ -58,8 +63,8 @@ Sales CI có thêm bốn file trong `backend/migrations/proposals/`:
 | `tax-demo-confirmation.sql` | Bước 28, trước migration 027. |
 
 Bốn file đã có trong repo của #113. Kết quả 25/25 của Tài xác nhận
-phạm vi manifest tại SHA đó. Để chốt manifest phát hành theo cùng phạm vi
-với Sales CI, Tài cần đối chiếu bốn bước và checksum cùng nhóm. Bằng chứng
+phạm vi manifest tại SHA đó. Stage2 hiện thống nhất dùng runner chung 29
+bước mô tả ở đầu tài liệu. Bằng chứng
 Backend sandbox của Bảo và các lượt QA của Tài được ghi riêng trong
 [báo cáo kiểm thử](FINAL_TEST_REPORT.md#bằng-chứng-qa-và-backend-khi-review-110).
 Android/Firebase E2E trên bản ghép do Quang Dũng phụ trách. Nghiệm thu TLS
@@ -159,7 +164,7 @@ rehearsal), Auth HTTP 14/14 và đăng ký 13/13 với verifier fixture.
   bước. Compose main chỉ có PostgreSQL và Prism. Invoice Worker,
   Reports, Tax sandbox và một số luồng Sales hiện yêu cầu DB loopback
   nên cấu hình hostname `postgres` cần được xử lý theo thỏa thuận nhóm.
-  Docker chưa chạy được trên máy kiểm thử. Live smoke loopback ở lượt
+  Lượt review lịch sử này chỉ có live smoke loopback. Lượt
   review triển khai đã ghi nhận AI main trả Profit 503, Cashflow thiếu
   dữ liệu và trạng thái thuế sandbox sai. #97 cung cấp bản sửa contract.
 

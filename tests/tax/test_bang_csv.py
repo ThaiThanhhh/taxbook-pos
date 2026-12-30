@@ -1,5 +1,5 @@
-# TC-TAX-010: doi chieu fixture BA lich su tai 9e05443 voi ham tinh_thue.
-# Bo Gate 3 hien hanh co cot Khung va nhieu nganh/ky. Backend kiem bo nay trong tax-engine-v2.test.ts.
+# TC-TAX-010: doc bang doi chieu CSV (docs/test-plan/tax-test-vectors.csv) va so voi ham tinh_thue.
+# File CSV do Ngoc Thai (BA) quan ly. Co the thay bang bang cua giang vien (cung cot).
 # Cot: ID, Ho, Nhom nganh, Doanh thu nam, Chi phi, GTGT, TNCN cach 1, TNCN loi nhuan, Ghi chu
 # Chay: python tests/tax/test_bang_csv.py [duong_dan_csv]
 import csv
@@ -10,7 +10,7 @@ QUA = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, QUA)
 from tinh_thue import tinh_thue  # noqa: E402
 
-CSV_MAC_DINH = os.path.join(QUA, "fixtures", "tax-test-vectors.legacy.csv")
+CSV_MAC_DINH = os.path.join(QUA, "..", "..", "docs", "test-plan", "tax-test-vectors.csv")
 
 
 def so_nguyen(chuoi):
@@ -58,6 +58,12 @@ def so_sanh(duong_dan):
 
 
 def test_bang_csv():
+    if not os.path.exists(CSV_MAC_DINH):
+        try:
+            import pytest
+            pytest.skip("chua co docs/test-plan/tax-test-vectors.csv tren nhanh nay")
+        except ImportError:
+            return
     loi = [(i, l) for i, l in so_sanh(CSV_MAC_DINH) if l]
     assert not loi, "dong sai: %s" % loi
 

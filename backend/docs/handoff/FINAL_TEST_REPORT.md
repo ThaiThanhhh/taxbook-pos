@@ -6,6 +6,8 @@
 |---|---|---|
 | Phan Tấn Tài | Backend `4b71f0e`, PostgreSQL local | Sync HTTP 6/6, Error Envelope 8/8, Ledger và pagination 8/8, idempotency 7 đạt và 1 skip. Đồng bộ 100 đơn trong 10,994 giây. Đối chiếu QA gồm bốn ca biên và TV-01 đến TV-06, DV-09, DV-11. |
 | Phan Tấn Tài | [PR #113 tại `d66fe1c`](https://github.com/ThaiThanhhh/taxbook-pos/pull/113) | Tài báo runner đạt 8/8 trên PostgreSQL tạm và áp dụng 25/25 bước trên Docker sạch theo manifest #113. |
+| Phan Tấn Tài | #92 `e1a5206` và main `9e05443`, PostgreSQL 16 trên Docker | Tài báo DB sạch: Sync HTTP 6/6, idempotency/pagination 8/8 (0 skip), Error Envelope 8/8, Ledger 8/8. Đồng bộ 100 đơn trong 3,957 giây (#92) và 6,199 giây (main), dưới 30 giây. Oracle thuế Python 7/7 và TV-14 đến TV-19 6/6 đối chiếu số BA chốt bằng oracle, ngoài phạm vi HTTP. |
+| Phan Tấn Tài | `tan-tai/migration-runner-chung` `337bb3d` trên #112 `5fea957` | Tài báo runner chung 29 bước, checksum chuẩn hóa LF, K0–K9 15/15 trên PostgreSQL 16 tạm. Kiểm chứng Compose và nâng cấp bản sao database có dữ liệu vẫn thuộc Quang Dũng. |
 | Lê Hoài Bảo | Backend `c05f5d0`, bộ BA `b56116e` / `2026.2-draft` | [Tái hiện QA lịch sử](QA_HANDOFF_PHAN_TAN_TAI.md), gồm #104 7/7 bằng verifier test và dữ liệu thuế của cấu hình cũ. |
 | Lê Hoài Bảo | Main `9e05443`, PostgreSQL 16 sandbox | Backend build, 186 ca Node Ledger/Tax/Reports và 16 ca Jest Tax HTTP/Gateway đã đạt. Bằng chứng BA hiện hành gồm TV-01 đến TV-19 của `40f3f69` / `2026.3-draft`. |
 
@@ -16,10 +18,10 @@ danh sách SQL. Bằng chứng test trong bảng là từ các lượt chạy đ
 Android/Firebase E2E trên bản tích hợp và TLS môi trường triển khai vẫn
 chờ bằng chứng nghiệm thu.
 
-Bài QA TC-TAX-010 giữ nguyên sáu vector và cách so sánh tại checkpoint
-`9e05443` bằng [fixture lịch sử](../../../tests/tax/fixtures/tax-test-vectors.legacy.csv).
-Bộ Gate 3 có thêm cột `Khung` và các ca nhiều ngành, theo quý. Backend
-đối chiếu đủ 19 ca trong `tax-engine-v2.test.ts`.
+CSV Gate 3 giữ đủ 19 vector và TC-TAX-010 giữ nguyên file test của
+`main`. Phiên bản test hiện tại của `main` đọc theo vị trí cột, nên báo
+lỗi khi gặp cột `Khung` trong CSV mới. Tấn Tài xử lý bộ QA này trong
+#107. Backend đối chiếu đủ 19 ca trong `tax-engine-v2.test.ts`.
 
 Xem [đối chiếu manifest với Sales CI](FINAL_HANDOFF_LE_HOAI_BAO.md#đối-chiếu-migration-khi-review-110).
 
@@ -33,12 +35,13 @@ doanh thu qua LedgerService, tính và xác nhận bằng Tax HTTP. TV-14 thử
 ADMIN với doanh thu sai trả 409 `SNAPSHOT_INPUT_MISMATCH`, doanh thu khớp
 snapshot trả 200. TV-18/19 TNCN thu nhập lần lượt 15.000.000 và 0 VND.
 
-Runner chung Stage2 `tan-tai/migration-runner-chung` tại `337bb3d` có
-15 assertion K0–K9. Tài báo đạt 15/15. Bảo đã kiểm chứng
-`--verify-manifest` khớp 29 bước và đọc suite. Docker chưa chạy được trên
-máy Bảo nên lượt 15/15 vẫn là bằng chứng do Tài báo. Kết quả FAIL #106 bên
-dưới thuộc runner cũ, không áp cho runner chung. Manifest phát hành
-#113 `d66fe1c` vẫn là PR 25 bước riêng và còn yêu cầu thay đổi.
+Theo thống nhất Stage2 sandbox, dùng runner chung 29 bước tại
+`337bb3d` với `backend/migrations/sales-migration-manifest.json`.
+Bảo đã kiểm chứng manifest khớp 29 bước và xác minh các SHA. Kết quả
+15/15 trên Docker thuộc lượt chạy do Tài báo. #106 FAIL là bằng chứng
+lịch sử của runner cũ. Phương án 25 bước #113 đã được thay thế và Tài
+dự kiến đóng PR. Quang Dũng phụ trách tích hợp runner vào #112 và
+nghiệm thu Compose cùng bản sao database có dữ liệu.
 
 ## Kiểm tra điều chỉnh BA ngày 28/12/2026
 
@@ -96,11 +99,11 @@ VAT mới. Kỳ đã chốt sandbox giữ nguyên; hiện không có API mở l�
 | Kiểm tra | Kết quả |
 | --- | --- |
 | #105 `342d7b2` với NestJS và PostgreSQL 17 thật | 15 PASS, 0 FAIL, 0 SKIP. Sync HTTP 6/6, idempotency 8/8. Tải 100 đơn trong 1,233 giây trên máy QA, ngưỡng dưới 30 giây. |
-| #106 `29dd735` trên database sạch và chỉ bootstrap Ledger/Tax | FAIL. Snapshot của PR chỉ có migration 001. Runner dừng khi seed bảng kế toán chưa tồn tại. |
-| #106 trên schema `4b71f0e` | FAIL. Hai lần chạy trả 0 nhưng bỏ toàn bộ migration vì đã có `sales_accounting_config`. `tax_prior_declaration` vẫn vắng mặt. |
+| #106 `29dd735` trên database sạch và chỉ bootstrap Ledger/Tax | FAIL lịch sử của runner #106. Snapshot của PR chỉ có migration 001. Runner dừng khi seed bảng kế toán chưa tồn tại. |
+| #106 trên schema `4b71f0e` | FAIL lịch sử của runner #106. Hai lần chạy trả 0 nhưng bỏ toàn bộ migration vì đã có `sales_accounting_config`. `tax_prior_declaration` vẫn vắng mặt. |
 | Đường migration của #92 | Áp dụng kế hoạch Sales CI trên PostgreSQL sạch. Nâng schema `4b71f0e` theo thứ tự 026, đề xuất chốt sandbox, 027. Rehearsal kiểm nâng cấp, replay, checksum, rollback và concurrency. |
 | #107 `84e4714` | Bộ chuẩn nội bộ 7/7, so bảng sáu ngành 6/6 và 23 phép đối chiếu số học với Tax Engine. Các kết quả giữ `official: false`. |
-| TV-14, TV-16 và TV-17 | Bộ BA 17/17. TV-14 GTGT 51 triệu, PIT tỷ lệ 7 triệu, PIT thu nhập 60 triệu. TV-16 GTGT 24 triệu, PIT 1,75 triệu. TV-17 GTGT 8 triệu, PIT 3,5 triệu. Cặp TV-16/17 kiểm thực tế trên HTTP và PostgreSQL. |
+| TV-14, TV-16 và TV-17 (lịch sử `2026.2-draft`, BA `b56116e`) | Bộ BA lịch sử 17/17. TV-14 GTGT 51 triệu, PIT tỷ lệ 7 triệu, PIT thu nhập 60 triệu. TV-16 GTGT 24 triệu, PIT 1,75 triệu. TV-17 GTGT 8 triệu, PIT 3,5 triệu. Cặp TV-16/17 kiểm thực tế trên HTTP và PostgreSQL. |
 
 Ca đối chiếu cuối năm RENTAL_AGENT cho thuê tài sản với doanh thu 3,2 tỷ và chi phí hợp lệ 600 triệu cho VAT 160 triệu và PIT thu nhập 442 triệu. Đây là ca suy ra từ khung B2 của cấu hình dự thảo. BA cần xác nhận cách giữ/chuyển phương pháp trong năm vượt 3 tỷ, đầu vào lũy kế và đã khai, cách áp với cho thuê tài sản và đại lý bán đúng giá, cùng số kỳ vọng tại thời điểm quyết toán. Chờ bảng Gate 3 và xác nhận BA vòng 2.
 

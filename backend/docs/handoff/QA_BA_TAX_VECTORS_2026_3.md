@@ -56,6 +56,74 @@ có tiền tố `tv17-` trong harness gốc. Script giữ dữ liệu QA trong c
 đối chiếu lại và không gửi SMS. Dừng container do chính lệnh trên tạo
 bằng `docker stop $qaContainer` sau khi kiểm tra.
 
+## Chỉ chạy TV-16 và TV-17 qua Sales HTTP
+
+Từ `backend/`, dùng PostgreSQL 16 sandbox với 29 SQL đã áp dụng như trên.
+Lệnh gọi đúng test mà Bảo đã chạy để nghiệm thu TV-16/17. Hai vector
+được kiểm trong một ca Jest để Q4 đọc được kết quả Q3 đã xác nhận.
+
+```powershell
+$env:DATABASE_URL = $env:QA_TAX_DATABASE_URL
+if (!$env:DATABASE_URL) { throw 'Cần DSN PostgreSQL 16 sandbox riêng' }
+node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --runTestsByPath src/modules/tax/ba-review.integration.spec.ts --testNamePattern 'TV-16/17.*2026.3-draft'
+```
+
+Fixture dùng một household mới tiền tố `tv17-`, múi giờ
+`Asia/Ho_Chi_Minh`. Test đăng ký bộ tham số bằng
+`POST /admin/tax-param-sets`, tạo kỳ bằng `POST /tax/periods`. Hai sản
+phẩm tạo qua `POST /products` có `unit=item`, `product_version=1` lúc
+bán, gồm GOODS với `price_vnd=300000000` và SERVICE với
+`price_vnd=100000000`.
+
+| Kỳ | Ngày gửi `client_created_at` | Doanh thu GOODS / SERVICE | GTGT / TNCN đã khai trước kỳ |
+|---|---|---:|---:|
+| Q1 01/01–31/03 | `2026-01-15T04:00:00Z` | 300.000.000 / 100.000.000 | 0 / 0 |
+| Q2 01/04–30/06 | `2026-04-15T04:00:00Z` | 300.000.000 / 100.000.000 | 0 / 0 |
+| TV-16 Q3 01/07–30/09 | `2026-07-15T04:00:00Z` | 300.000.000 / 100.000.000 | 0 / 0 |
+| TV-17 Q4 01/10–31/12 | `2026-10-15T04:00:00Z` | 300.000.000 / 100.000.000 | 8.000.000 / 1.000.000 |
+
+Chi phí hợp lệ là 0 ở cả bốn quý. Đây là cấu trúc payload
+`POST /sync/sales` sau khi thay UUID và ID sản phẩm bằng giá trị trả về
+từ fixture. Mỗi đơn có hai dòng hàng và một dòng thanh toán.
+
+```json
+{
+  "device_id": "<UUID thiết bị>",
+  "sales": [{
+    "posting_version": 2,
+    "client_op_id": "<UUID đơn mới>",
+    "local_seq": 1,
+    "client_created_at": "2026-07-15T04:00:00Z",
+    "items": [
+      {"product_id": "<ID GOODS>", "product_version": 1, "qty": 1, "unit_price_vnd": 300000000},
+      {"product_id": "<ID SERVICE>", "product_version": 1, "qty": 1, "unit_price_vnd": 100000000}
+    ],
+    "payments": [{"method": "CASH", "amount_vnd": 400000000}]
+  }]
+}
+```
+
+1. Ghi Sales Q1, Q2, Q3 và kiểm mỗi đơn trả `SYNCED`. Fixture cố định giờ
+   nhận đơn sau một phút để đi qua đúng luồng kiểm tra thời gian và ghi Ledger.
+2. Gọi `POST /tax/demo/periods/{q3}/calculate` với
+   `{"pit_method":"RATIO"}` và UUID `Idempotency-Key`. Backend tự đọc
+   Ledger và dựng snapshot. Doanh thu riêng Q3 là 400.000.000, lũy kế là
+   1.200.000.000.
+3. Gọi `POST /tax/demo/periods/{q3}/confirm` với
+   `{"pit_method":"RATIO","source_revision":"<revision từ preview Q3>"}`.
+   Đọc lại Q3 bằng `GET /tax/periods/{q3}`. GTGT 8.000.000, TNCN
+   1.000.000, `DEMO_CONFIRMED`, `official=false`.
+4. Ghi Sales Q4 rồi chạy `calculate` cho Q4 với body chỉ có
+   `pit_method`. Kết quả GTGT kỳ 8.000.000, TNCN phải nộp 2.000.000,
+   GTGT lũy kế 16.000.000. Đọc lại Q3 và thử lại key confirm cũ, kết quả
+   Q3 giữ nguyên. Test này dừng ở preview Q4.
+
+Nếu gọi đường ADMIN với `calculation_input`, doanh thu riêng Q4 phải
+khớp snapshot 400.000.000. Phần YTD trước Q4 là 1.200.000.000, gồm
+900.000.000 GOODS và 300.000.000 SERVICE. Dùng section
+[SNAPSHOT_INPUT_MISMATCH](#snapshot_input_mismatch) để kiểm riêng
+snapshot và revision nếu nhận 409.
+
 ## Dữ liệu và thứ tự kiểm
 
 Tất cả số dưới đây dùng VND. GOODS là `GOODS_DISTRIBUTION`, SERVICE là

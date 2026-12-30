@@ -32,7 +32,7 @@ và 0 VND. #92 đã merge tại `7fdf0d3`. Review hiện tại của Tài là #1
 | Cashflow M-61 | PASS review và merge | #102 vào main tại `3cc565b`. |
 | Thuế/chứng từ Mobile | REQUEST_CHANGES | #108 `15a2f01` sai dữ liệu lũy kế khi mở lại kỳ sandbox đã xác nhận. |
 | Cashflow theo kênh/CSV Mobile | PROJECT_INTEGRATION_PENDING | #109 `11f0ec9` chờ #108 và xử lý thay đổi byte CSV ảnh hưởng import idempotency. |
-| Android/Firebase và triển khai | PROJECT_INTEGRATION_PENDING | Quang Dũng phụ trách Firebase và thiết bị. Tấn Tài review #110 và đối chiếu runner Stage2. Nhóm còn nghiệm thu triển khai, gồm TLS và manifest phát hành. |
+| Android/Firebase và triển khai | PROJECT_INTEGRATION_PENDING | Quang Dũng phụ trách Firebase, thiết bị và tích hợp runner Stage2 đã được Tài hoàn thành. Tài review #110. Compose, dữ liệu nâng cấp và TLS còn chờ nghiệm thu. |
 
 Chưa có lỗi Backend thuộc Lê Hoài Bảo cần sửa sau merge. Các kết quả
 sandbox giữ `DRAFT_UNVERIFIED`, `official=false` và phạm vi đồ án.
