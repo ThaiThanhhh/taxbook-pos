@@ -52,8 +52,8 @@ def doc_bang(duong_dan):
     c_dt = tim_cot(tieu_de, "Doanh thu nam", lambda k: k.startswith("doanh thu"))
     c_cp = tim_cot(tieu_de, "Chi phi", lambda k: k.startswith("chi ph"))
     c_gtgt = tim_cot(tieu_de, "GTGT", lambda k: k == "gtgt")
-    c_tl = tim_cot(tieu_de, "TNCN cach ty le", lambda k: k.startswith("tncn") and "theo" not in k)
-    c_tn = tim_cot(tieu_de, "TNCN theo thu nhap", lambda k: k.startswith("tncn") and "theo" in k)
+    c_tl = tim_cot(tieu_de, "TNCN cach ty le", lambda k: k in ("tncn cach 1", "tncn cach ty le"))
+    c_tn = tim_cot(tieu_de, "TNCN theo thu nhap", lambda k: k in ("tncn theo thu nhap", "tncn loi nhuan", "tncn l?i nhu?n"))
     dong = []
     for hang in doc:
         if not (hang.get(c_id) or "").strip():
