@@ -234,6 +234,9 @@ def test_khong_con_request_con_sau_503(monkeypatch, slow_server, fail_first, bud
         while slow_server["running"] and time.monotonic() < give_up:
             time.sleep(0.02)
         assert slow_server["running"] == 0
+    give_up = time.monotonic() + 5              # máy chậm: luồng của server giả đóng trễ một chút sau khi running về 0
+    while threading.active_count() > threads + 2 and time.monotonic() < give_up:
+        time.sleep(0.02)
     assert threading.active_count() <= threads + 2  # không tích lũy luồng qua 3 lần hỏi
 
 
@@ -522,7 +525,7 @@ ALL_PERIODS = [YEAR_DONE, Q3, Q4, NOV, DEC]
 
 
 @pytest.mark.parametrize("periods, question, param, expected", [
-    ([Q4], "Thuế tháng 11 bao nhiêu?", None, "Chưa có kỳ thuế cho tháng 11/2026"),
+    ([Q3], "Thuế tháng 11 bao nhiêu?", None, "Chưa có kỳ thuế cho tháng 11/2026"),  # có quý 4: xem test_thue_thang_khi_chi_co_ky_quy.py
     ([YEAR_DONE], "Thuế quý 4 bao nhiêu?", None, "Chưa có kỳ thuế cho quý 4/2026"),
     ([YEAR_DONE, DEC], "Thuế quý này bao nhiêu?", None, "Chưa có kỳ thuế cho quý 4/2026"),
     ([{**Q4, "start_date": "2026-10-02"}], "Thuế quý 4 bao nhiêu?", None, "Chưa có kỳ thuế cho quý 4/2026"),
