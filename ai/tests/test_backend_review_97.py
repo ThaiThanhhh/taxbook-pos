@@ -522,7 +522,7 @@ ALL_PERIODS = [YEAR_DONE, Q3, Q4, NOV, DEC]
 
 
 @pytest.mark.parametrize("periods, question, param, expected", [
-    ([Q4], "Thuế tháng 11 bao nhiêu?", None, "Chưa có kỳ thuế cho tháng 11/2026"),
+    ([Q3], "Thuế tháng 11 bao nhiêu?", None, "Chưa có kỳ thuế cho tháng 11/2026"),  # có quý 4: xem test_thue_thang_khi_chi_co_ky_quy.py
     ([YEAR_DONE], "Thuế quý 4 bao nhiêu?", None, "Chưa có kỳ thuế cho quý 4/2026"),
     ([YEAR_DONE, DEC], "Thuế quý này bao nhiêu?", None, "Chưa có kỳ thuế cho quý 4/2026"),
     ([{**Q4, "start_date": "2026-10-02"}], "Thuế quý 4 bao nhiêu?", None, "Chưa có kỳ thuế cho quý 4/2026"),

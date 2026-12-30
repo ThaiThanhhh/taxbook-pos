@@ -170,9 +170,16 @@ class OCRService:
         mst_match = re.search(mst_pattern, text)
         mst = mst_match.group(0) if mst_match else None
 
-        date_pattern = r'\b(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}[/-]\d{1,2}[/-]\d{1,2})\b'
-        date_match = re.search(date_pattern, text)
-        date = date_match.group(0) if date_match else None
+        # Hóa đơn GTGT in "Ngày 11 tháng 11 năm 2026" (có thể kèm (day)/(month)/(year)); ưu tiên dạng này.
+        note = r'\s*(?:\([a-z]+\))?[\s.:]*'
+        text_date = _isearch(
+            rf'ngày{note}(\d{{1,2}}){note}tháng{note}(\d{{1,2}}){note}năm{note}(\d{{4}})\b', text)
+        if text_date:
+            date = f"{text_date.group(1)}/{text_date.group(2)}/{text_date.group(3)}"
+        else:
+            date_pattern = r'\b(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}[/-]\d{1,2}[/-]\d{1,2})\b'
+            date_match = re.search(date_pattern, text)
+            date = date_match.group(0) if date_match else None
 
         invoice_date_iso = None
         if date:
