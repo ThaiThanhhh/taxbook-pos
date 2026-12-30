@@ -1,5 +1,10 @@
 # Bàn giao QA Ledger, Tax và Reports
 
+Bản tái hiện hiện hành là [TV-14 đến TV-19 trên PostgreSQL 16](QA_BA_TAX_VECTORS_2026_3.md).
+Dùng CSV BA 19 vector tại `40f3f69` / `2026.3-draft`. #92 đã merge
+tại `7fdf0d3`; review phần bàn giao này trên #110. Các lệnh và số liệu
+`2026.2-draft` bên dưới lưu bằng chứng lịch sử.
+
 Checkpoint QA trước là `4b71f0e`. Backend cần nghiệm thu ở `c05f5d0eddfe6cf9478989e3a98f2bb3790e8724`. Commit bàn giao chỉ bổ sung runner và tài liệu. Bộ #104 tại `da477eb7750d78157e6fafbcaa3412d3d1ac2137` có 7 ca và nhánh #92 đã có bản tích hợp chạy theo challenge OTP.
 
 ## Chạy trên Windows

@@ -18,6 +18,11 @@ GTGT lũy kế sau Q4 là 16.000.000 VND. Các số trong bảng là kết quả
 từng kỳ thuộc phạm vi đồ án. Xem [báo cáo kiểm thử](FINAL_TEST_REPORT.md#bằng-chứng-qa-và-backend-khi-review-110)
 để đối chiếu người chạy, SHA và phạm vi kiểm tra.
 
+[Bộ tái hiện TV-14 đến TV-19](QA_BA_TAX_VECTORS_2026_3.md) kiểm cả
+19 vector ở engine và sáu vector TV-14 đến TV-19 qua Tax HTTP/PostgreSQL.
+TV-14 TNCN tỷ lệ là 2.500.000 VND. TV-18/19 TNCN thu nhập là 15.000.000
+và 0 VND. #92 đã merge tại `7fdf0d3`. Review hiện tại của Tài là #110.
+
 ### Trạng thái tích hợp
 
 | Hạng mục | Trạng thái | Bằng chứng |
@@ -27,7 +32,7 @@ từng kỳ thuộc phạm vi đồ án. Xem [báo cáo kiểm thử](FINAL_TEST
 | Cashflow M-61 | PASS review và merge | #102 vào main tại `3cc565b`. |
 | Thuế/chứng từ Mobile | REQUEST_CHANGES | #108 `15a2f01` sai dữ liệu lũy kế khi mở lại kỳ sandbox đã xác nhận. |
 | Cashflow theo kênh/CSV Mobile | PROJECT_INTEGRATION_PENDING | #109 `11f0ec9` chờ #108 và xử lý thay đổi byte CSV ảnh hưởng import idempotency. |
-| Android/Firebase và triển khai | PROJECT_INTEGRATION_PENDING | Quang Dũng phụ trách Firebase và thiết bị. Tấn Tài còn QA tích hợp và manifest, nhóm còn Compose và nghiệm thu cuối. |
+| Android/Firebase và triển khai | PROJECT_INTEGRATION_PENDING | Quang Dũng phụ trách Firebase và thiết bị. Tấn Tài review #110 và đối chiếu runner Stage2. Nhóm còn nghiệm thu triển khai, gồm TLS và manifest phát hành. |
 
 Chưa có lỗi Backend thuộc Lê Hoài Bảo cần sửa sau merge. Các kết quả
 sandbox giữ `DRAFT_UNVERIFIED`, `official=false` và phạm vi đồ án.
@@ -150,7 +155,7 @@ kết quả sandbox có `official=false` và luồng chính thức vẫn trả
 Các số liệu 17 vector ở các mục sau thuộc checkpoint `2026.2-draft`.
 
 
-## Chốt phạm vi sau checkpoint `0557b2a`
+## Chốt phạm vi sau checkpoint `0557b2a` (lịch sử)
 
 | Trạng thái | Kết luận |
 | --- | --- |
@@ -192,7 +197,7 @@ Nhánh: `codex/integration-ledger-tax-reports`
 
 Các PR đã có trong lịch sử #92 gồm #73, #75, #76, #77, #82 và #84–#91. #58 và #94 đã có trong tích hợp. #100/#104 được cherry-pick với tác giả QA. Nội dung Web Demo #83 đã có; #78 chồng lấn với #82. Đối chiếu patch/diff trước khi xử lý các PR cũ để tránh tích hợp lại.
 
-Thứ tự đề xuất là review #92 theo hợp đồng Backend và CI hiện hành, rồi cho các nhánh đồng đội cập nhật trên nền Backend đã được nhóm chấp thuận. Xử lý quan hệ #101/#102 trước khi merge vì #102 đang chứa commit #101. Kiểm tra lại #97 với contract Tax và #103 với Auth sau khi cập nhật base. Nghiệm thu thiết bị ở nhánh tích hợp sau khi các PR phụ thuộc đã sẵn sàng.
+Thứ tự đề xuất tại checkpoint lịch sử này là review #92 theo hợp đồng Backend và CI lúc đó, rồi cho các nhánh đồng đội cập nhật trên nền Backend đã được nhóm chấp thuận. Xử lý quan hệ #101/#102 trước khi merge vì #102 đang chứa commit #101. Kiểm tra lại #97 với contract Tax và #103 với Auth sau khi cập nhật base. Nghiệm thu thiết bị ở nhánh tích hợp sau khi các PR phụ thuộc đã sẵn sàng.
 
 ## Ma trận bàn giao Task 5
 

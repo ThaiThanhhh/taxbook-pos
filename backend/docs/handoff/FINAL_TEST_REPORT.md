@@ -23,6 +23,23 @@ Bộ Gate 3 có thêm cột `Khung` và các ca nhiều ngành, theo quý. Backe
 
 Xem [đối chiếu manifest với Sales CI](FINAL_HANDOFF_LE_HOAI_BAO.md#đối-chiếu-migration-khi-review-110).
 
+## Tái hiện TV-14 đến TV-19 trên PostgreSQL 16
+
+Lê Hoài Bảo chạy [script QA và hướng dẫn tái hiện](QA_BA_TAX_VECTORS_2026_3.md)
+với Backend `9e05443`, nguồn BA `40f3f69`, tham số `2026.3-draft` và
+PostgreSQL 16 riêng sau 29 SQL của Sales CI. Engine đạt 19/19. Test Sales
+HTTP TV-16/17 xác nhận Q3 và tính nháp Q4. Bốn ca TV-14/15/18/19 ghi
+doanh thu qua LedgerService, tính và xác nhận bằng Tax HTTP. TV-14 thử
+ADMIN với doanh thu sai trả 409 `SNAPSHOT_INPUT_MISMATCH`, doanh thu khớp
+snapshot trả 200. TV-18/19 TNCN thu nhập lần lượt 15.000.000 và 0 VND.
+
+Runner chung Stage2 `tan-tai/migration-runner-chung` tại `337bb3d` có
+15 assertion K0–K9. Tài báo đạt 15/15. Bảo đã kiểm chứng
+`--verify-manifest` khớp 29 bước và đọc suite. Docker chưa chạy được trên
+máy Bảo nên lượt 15/15 vẫn là bằng chứng do Tài báo. Kết quả FAIL #106 bên
+dưới thuộc runner cũ, không áp cho runner chung. Manifest phát hành
+#113 `d66fe1c` vẫn là PR 25 bước riêng và còn yêu cầu thay đổi.
+
 ## Kiểm tra điều chỉnh BA ngày 28/12/2026
 
 OpenAPI hợp lệ qua Redocly, 25 cảnh báo hiện có. Regression HTTP qua
@@ -74,7 +91,7 @@ Bản quyết toán TNCN đọc các kỳ đã khai, trừ TNCN đã khai và kh
 VAT mới. Kỳ đã chốt sandbox giữ nguyên; hiện không có API mở lại kỳ.
 
 
-## Chốt QA #105–#107 trên Backend `0557b2a`
+## Chốt QA #105–#107 trên Backend `0557b2a` (lịch sử)
 
 | Kiểm tra | Kết quả |
 | --- | --- |

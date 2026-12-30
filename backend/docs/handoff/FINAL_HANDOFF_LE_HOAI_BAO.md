@@ -1,5 +1,20 @@
 # Bàn giao cuối — Lê Hoài Bảo · Ledger & Tax
 
+## Bàn giao cho Tấn Tài sau #92
+
+#92 đã merge vào main tại `7fdf0d3`. Tài review #110 và chạy
+[bộ QA TV-14 đến TV-19](QA_BA_TAX_VECTORS_2026_3.md) theo BA
+`40f3f69` / `2026.3-draft`. Kết quả TV-16/17 của `c05f5d0` /
+`2026.2-draft` chỉ dùng để tái hiện lịch sử.
+
+Nhánh [runner chung `337bb3d`](https://github.com/ThaiThanhhh/taxbook-pos/commit/337bb3d7448c40e1c6995d2c5cd353b9196845de)
+là hướng thay thế demo runner #106. Tài báo 15/15 cho K0–K9.
+Bảo xác minh tĩnh 29 bước và checksum khớp; chưa chạy lại suite Docker
+15 ca. Runner chung dùng `sales_migration_history` cho Stage2. Manifest
+phát hành #113 dùng `release_apply_history`, có 25 bước ở `d66fe1c`
+và còn yêu cầu thay đổi. Android/Firebase E2E và TLS triển khai vẫn chờ
+bằng chứng riêng.
+
 ## Tích hợp sau merge #97 và #102
 
 Main `9e05443` đã gồm #92, #101, #102 (`3cc565b`) và #97 (`9e05443`).
@@ -138,7 +153,7 @@ rehearsal), Auth HTTP 14/14 và đăng ký 13/13 với verifier fixture.
   `api/openapi.yaml` cùng `tax/tax-params.v1.json` từ main, lấy
   `docs/test-plan/tax-test-vectors.csv` từ BA. Blob CSV
   `658ab632b414d962f827c78a19c2a32141f0e231` khớp fixture Backend.
-- Tấn Tài: xác nhận runner và QA toàn hệ thống. #106 `cdf7608` vẫn mở.
+- Lịch sử tại checkpoint này: #106 `cdf7608` là demo runner cũ. Hướng thay thế hiện tại là runner Stage2 `337bb3d` ở đầu tài liệu.
   Chuỗi CI hiện có 29 file SQL. Chạy lại SQL thô dừng ở bước 001 khi bảng
   đã tồn tại. Cần manifest phát hành có thứ tự, checksum và lịch sử từng
   bước. Compose main chỉ có PostgreSQL và Prism. Invoice Worker,
@@ -293,7 +308,7 @@ Xem [kết quả UAT](FINAL_ACCEPTANCE_LE_HOAI_BAO.md), [báo cáo test](FINAL_T
 | Mai Trinh | Sửa #101 để retry payload cũ sau lần thử phương thức khác tái sử dụng key cũ. Sau khi #101 merge, cập nhật base #102 về `main` và xác minh diff M-61 cùng CI. |
 | Tấn Tài | Review bằng chứng TC-LED-004, #104 và kết quả sandbox. Chấm UAT-10 khi có bảng Gate 3. |
 
-Thứ tự tích hợp đề xuất là review #92 trước làm nền Backend, giữ các commit #58 đã có trong lịch sử. Đưa #97 và #103 về base đã cập nhật sau khi xử lý blocker tương ứng. Với Trinh, merge #101 trước rồi mới chuyển base và merge #102. Ghép và nghiệm thu thiết bị sau khi có phần 6A từ Dũng. Các mục dưới đây lưu lịch sử kiểm chứng theo từng checkpoint.
+Thứ tự tích hợp đề xuất tại checkpoint lịch sử này là review #92 trước làm nền Backend, giữ các commit #58 đã có trong lịch sử. Đưa #97 và #103 về base đã cập nhật sau khi xử lý blocker tương ứng. Với Trinh, merge #101 trước rồi mới chuyển base và merge #102. Ghép và nghiệm thu thiết bị sau khi có phần 6A từ Dũng. Các mục dưới đây lưu lịch sử kiểm chứng theo từng checkpoint.
 
 **Chốt kiểm tra:** 21/12/2026 · **Tài khoản GitHub:** `052205001004`
 **Repository:** [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)
