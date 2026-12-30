@@ -1,0 +1,133 @@
+name: taxbook-stage2
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: taxbook_stage2
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in external .env.stage2}
+      POSTGRES_DB: taxbook_sales_test
+    ports:
+      - '127.0.0.1:${STAGE2_DB_PORT:-55435}:5432'
+      - '127.0.0.1:${STAGE2_API_PORT:-3000}:3000'
+    volumes:
+      - stage2_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U taxbook_stage2 -d taxbook_sales_test']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    network_mode: service:postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${STAGE2_DATABASE_URL:?loopback taxbook_sales_test DSN required}
+    command: ['node', 'scripts/sales-migrations.cjs']
+    restart: 'no'
+
+  seed-tax-draft:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    network_mode: service:postgres
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: ${STAGE2_DATABASE_URL:?loopback taxbook_sales_test DSN required}
+      NODE_ENV: development
+      TAX_DEMO_ENABLED: "true"
+    command: ['node', 'scripts/seed-tax-draft.cjs']
+    restart: 'no'
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    network_mode: service:postgres
+    depends_on:
+      seed-tax-draft:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: ${STAGE2_DATABASE_URL:?loopback taxbook_sales_test DSN required}
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: 3000
+      REPORTS_MODE: DEMO
+      TAX_DEMO_ENABLED: "true"
+      TAX_DEMO_READ_VERSION: 2026.3-draft
+      SALES_REFUND_SANDBOX: "true"
+      SALES_REFUND_MOCK_PAYOUT: CONFIRMED
+      TAX_CONFIG_DIR: /app/config/tax
+      AI_SERVICE_URL: http://ai:8000
+      FIREBASE_PROJECT_ID: taxbook-pos-dev
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/firebase-admin.json
+      AUTH_PIN_PEPPER_FILE: /run/secrets/auth-pin-pepper
+      JWT_SECRET: ${JWT_SECRET:?set in external .env.stage2}
+      JWT_ISSUER: taxbook-pos
+      JWT_AUDIENCE: taxbook-pos-api
+    volumes:
+      - type: bind
+        source: ${FIREBASE_ADMIN_JSON_HOST_PATH:?external Firebase Admin JSON required}
+        target: /run/secrets/firebase-admin.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${AUTH_PIN_PEPPER_HOST_PATH:?external PIN pepper file required}
+        target: /run/secrets/auth-pin-pepper
+        read_only: true
+        bind:
+          create_host_path: false
+    command: ['node', 'scripts/start-backend-local.cjs']
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/api/v1/health', {signal: AbortSignal.timeout(3000)}).then(r => {if (!r.ok) process.exitCode = 1}).catch(() => {process.exitCode = 1})"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+    restart: unless-stopped
+
+  invoice-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    network_mode: service:postgres
+    depends_on:
+      seed-tax-draft:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: ${STAGE2_DATABASE_URL:?loopback taxbook_sales_test DSN required}
+      INVOICE_MOCK_MODE: ${INVOICE_MOCK_MODE:-DISABLED}
+      JWT_SECRET: ${JWT_SECRET:?set in external .env.stage2}
+      TAX_CONFIG_DIR: /app/config/tax
+    command: ['node', 'dist/modules/invoice/invoice-worker.cli.js', '--watch']
+    profiles: ['invoice-worker']
+    restart: unless-stopped
+
+  ai:
+    build:
+      context: ./ai
+    environment:
+      AI_DATA_SOURCE: backend
+      BACKEND_API_URL: http://postgres:3000/api/v1
+      OCR_LANG: vie+eng
+    depends_on:
+      - postgres
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request; r = urllib.request.urlopen('http://127.0.0.1:8000/healthcheck', timeout=3); assert r.status == 200"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+    restart: unless-stopped
+
+volumes:
+  stage2_pgdata:
