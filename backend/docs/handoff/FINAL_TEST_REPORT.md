@@ -4,6 +4,8 @@
 
 | Người chạy | Checkpoint | Phạm vi và kết quả đã ghi |
 |---|---|---|
+| Lê Hoài Bảo | #110 `dc66380` sau khi đồng bộ main `1e149e1` | `python -m pytest tests/tax -q -rx` đạt 26 PASS, 0 FAIL, 1 XFAIL ở `test_bo_nganh_giong_nhau_o_moi_noi` do danh sách ngành giữa các nguồn chưa đồng nhất. Trong đó oracle đạt 7/7 và TV-14 đến TV-19 đạt 6/6. |
+| Phan Tấn Tài | [QA độc lập tại d4b9dc2](https://github.com/ThaiThanhhh/taxbook-pos/pull/110#issuecomment-8227776159), PostgreSQL 16 | UAT-10 đạt 20/20 test cho 19 vector. TV-14/15/18/19 qua Tax HTTP, TV-16/17 qua Sales HTTP đạt. TV-14 lệch snapshot trả 409, khớp trả 200. 11 test Jest ngoài bộ lọc được bỏ qua. |
 | Phan Tấn Tài | Backend `4b71f0e`, PostgreSQL local | Sync HTTP 6/6, Error Envelope 8/8, Ledger và pagination 8/8, idempotency 7 đạt và 1 skip. Đồng bộ 100 đơn trong 10,994 giây. Đối chiếu QA gồm bốn ca biên và TV-01 đến TV-06, DV-09, DV-11. |
 | Phan Tấn Tài | [PR #113 tại `d66fe1c`](https://github.com/ThaiThanhhh/taxbook-pos/pull/113) | Tài báo runner đạt 8/8 trên PostgreSQL tạm và áp dụng 25/25 bước trên Docker sạch theo manifest #113. |
 | Phan Tấn Tài | #92 `e1a5206` và main `9e05443`, PostgreSQL 16 trên Docker | Tài báo DB sạch: Sync HTTP 6/6, idempotency/pagination 8/8 (0 skip), Error Envelope 8/8, Ledger 8/8. Đồng bộ 100 đơn trong 3,957 giây (#92) và 6,199 giây (main), dưới 30 giây. Oracle thuế Python 7/7 và TV-14 đến TV-19 6/6 đối chiếu số BA chốt bằng oracle, ngoài phạm vi HTTP. |

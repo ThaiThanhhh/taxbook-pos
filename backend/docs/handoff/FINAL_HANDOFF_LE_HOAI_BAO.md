@@ -2,7 +2,7 @@
 
 ## Bàn giao cho Tấn Tài sau #92
 
-#92 đã merge vào main tại `7fdf0d3`. Tài review #110 và chạy
+#92 đã merge vào main tại `7fdf0d3`. Tài đã chạy độc lập
 [bộ QA TV-14 đến TV-19](QA_BA_TAX_VECTORS_2026_3.md) theo BA
 `40f3f69` / `2026.3-draft`. Kết quả TV-16/17 của `c05f5d0` /
 `2026.2-draft` chỉ dùng để tái hiện lịch sử.
@@ -13,12 +13,15 @@ với `backend/migrations/sales-migration-manifest.json`,
 `sales_migration_history` và checksum chuẩn hóa LF. Tài báo K0–K9 đạt
 15/15 trên Docker PostgreSQL 16. Bảo xác minh tĩnh 29 bước và checksum.
 
-Ghép thử runner vào #112 `ab558be` không có conflict Git. #112 vẫn chưa
-chứa `337bb3d` và dùng phép so SHA-256 thô trong `seed-tax-draft.cjs`.
-Dũng cần cho bước seed dùng hàm kiểm checksum tương thích của runner để
-chấp nhận lịch sử LF/CRLF, rồi kiểm Compose trên database sạch và bản
-sao database có dữ liệu. #113 là phương án 25 bước đã được thay thế và
-Tài dự kiến tự đóng PR. Android/Firebase E2E và TLS còn chờ bằng chứng.
+#112 đã merge tại `e1af254` với runner chung và bước seed kiểm checksum
+tương thích LF/CRLF. #108 và #109 đã merge. Android/Firebase E2E do
+Quang Dũng phụ trách. TLS và nghiệm thu thiết bị cần bằng chứng riêng.
+
+#107 đã merge tại `1e149e1`. Bảo đồng bộ #110 tại `dc66380`, giữ nguyên
+mã QA của Tài và CSV BA 19 vector. [Kết quả kiểm thử](FINAL_TEST_REPORT.md)
+tách 5 dòng SKIP khỏi 14 dòng PASS của TC-TAX-010. Tài đã xác nhận
+[UAT-10 và HTTP](https://github.com/ThaiThanhhh/taxbook-pos/pull/110#issuecomment-8227776159)
+tại `d4b9dc2`. Việc còn lại là rà soát diff tài liệu và CI trên HEAD mới của #110.
 
 ## Tích hợp sau merge #97 và #102
 

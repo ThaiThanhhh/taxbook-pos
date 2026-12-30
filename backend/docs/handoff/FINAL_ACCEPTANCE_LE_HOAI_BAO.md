@@ -1,5 +1,13 @@
 # Nghiệm thu kỹ thuật Ledger & Tax — Lê Hoài Bảo
 
+## Đối chiếu sau khi #107 vào main tại `1e149e1`
+
+TC-TAX-010 đọc cột theo tên, giữ nguyên bộ BA `2026.3-draft` đủ 19 vector.
+Chạy `python tests/tax/test_bang_csv.py` cho 14 PASS, 5 SKIP, 0 FAIL.
+TV-14 và TV-16 đến TV-19 được kiểm riêng bằng `test_tv14_19.py` theo kỳ vọng BA cố định.
+TV-15 xuất hiện trong cả hai cách kiểm, chỉ tính một lần. Chi tiết trong [báo cáo](FINAL_TEST_REPORT.md).
+Xác nhận này chỉ áp dụng cho sandbox với `DRAFT_UNVERIFIED` và `official=false`.
+
 ## Nghiệm thu tại main `9e05443`
 
 ### Kết quả thuế dùng để nghiệm thu
@@ -165,7 +173,7 @@ Các số liệu 17 vector ở các mục sau thuộc checkpoint `2026.2-draft`.
 | PROJECT_INTEGRATION_PENDING | #97 `772fe6d` và #101 `0ac59e7` đã approve. #102 `7819341` chờ #101 merge và đổi base. #103 `e0e2491` còn năm xung đột Auth khi ghép #92 và đường xóa sản phẩm cục bộ cần đồng bộ với `is_active=false`. Chưa thấy mã Flutter 6A.1–6A.4 mới của Dũng. APK đã build và cài trên emulator. Đăng nhập Android vẫn cần Firebase test và hai hộ. |
 
 - #58 `a7b0e16` đã nằm trong lịch sử #92. UAT-09 đã đạt theo cách chấm BA. UAT-10 đạt tạm theo 17 vector BA.
-- #107 kiểm tỷ lệ sáu ngành, không bao phủ nhiều ngành hoặc khấu trừ số đã khai. TV-14, TV-16, TV-17 dựa trên bộ BA `b56116e`. Chênh lệch phạm vi trên 3 tỷ giữa quyết toán năm và chuyển phương pháp giữa năm cần BA xác nhận trước khi đổi logic.
+- Bản lịch sử của #107 kiểm tỷ lệ sáu ngành, không bao phủ nhiều ngành hoặc khấu trừ số đã khai. TV-14, TV-16, TV-17 dựa trên bộ BA `b56116e`. Chênh lệch phạm vi trên 3 tỷ giữa quyết toán năm và chuyển phương pháp giữa năm cần BA xác nhận trước khi đổi logic.
 - Các mục cũ phía dưới lưu bằng chứng theo checkpoint. Dùng bảng này để quyết định bàn giao hiện tại.
 
 ## BA vòng 2 (lịch sử tại Backend `c05f5d0`, BA `b56116e`, `2026.2-draft`)
