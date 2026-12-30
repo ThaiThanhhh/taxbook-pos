@@ -1,9 +1,10 @@
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { Client } = require('pg');
 const { parseTaxParameter } = require('../dist/modules/tax/tax-parameter-config.js');
+const { files: migrationFiles } = require('./sales-migrations.cjs');
 
 async function main() {
   const raw = process.env.DATABASE_URL;
@@ -29,8 +30,17 @@ async function main() {
     await client.query('BEGIN');
     const identity = await client.query('SELECT current_database() AS name');
     if (identity.rows[0].name !== 'taxbook_sales_test') throw new Error('Wrong database');
-    const migrated = await client.query('SELECT count(*)::int AS steps FROM public.sales_migration_history');
-    if (migrated.rows[0].steps !== 29) throw new Error('Expected 29 completed Sales migrations');
+    const migrated = await client.query('SELECT step, path, sha256 FROM public.sales_migration_history ORDER BY step');
+    if (migrated.rows.length !== migrationFiles.length) throw new Error('Sales migrations are incomplete');
+    for (let index = 0; index < migrationFiles.length; index++) {
+      const path = migrationFiles[index];
+      const checksum = createHash('sha256')
+        .update(readFileSync(resolve(__dirname, '..', path), 'utf8')).digest('hex');
+      const row = migrated.rows[index];
+      if (row.step !== index + 1 || row.path !== path || row.sha256.trim() !== checksum) {
+        throw new Error('Sales migration history differs from the runner manifest');
+      }
+    }
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', ['tax-param-version', parameter.version]);
 
     let rows = (await client.query(`SELECT id, version, status, approved_by, effective_from::text,

@@ -39,11 +39,14 @@ trạng thái `DRAFT_UNVERIFIED` vào database sandbox. Service này chỉ chạ
 nhưng khác fixture thì dừng, không ghi đè. Backend và Invoice Worker đợi
 service này hoàn tất. Backend healthcheck gọi `/api/v1/health` và kiểm tra
 PostgreSQL bằng `SELECT 1`; AI healthcheck gọi `/healthcheck` trong container.
+Seed kiểm tra lịch sử migration và checksum theo danh sách `files` do chính
+`sales-migrations.cjs` xuất ra, không duy trì số bước riêng.
 
 Workflow `stage2-images.yml` build Backend và AI, chạy AI tests trong image,
 và xác minh migration + nạp draft hai lần trên PostgreSQL 16 tạm thời không
 publish cổng và không dùng volume Stage2/Vincent. Không chạy workflow này
 trên database Phase2 đang phục vụ QA.
+CI mount `api/` chỉ đọc tại `/api` để OpenAPI contract tests của AI chạy thật.
 
 CI Sales gọi cùng `npm run db:migrate:sales`, không duy trì runner SQL thứ hai.
 Runner này chỉ phục vụ sandbox Sales; không thay thế rehearsal runner của Tài

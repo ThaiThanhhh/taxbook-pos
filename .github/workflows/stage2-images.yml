@@ -7,8 +7,13 @@ on:
       - 'compose.stage2.yml'
       - 'backend/Dockerfile'
       - 'backend/scripts/seed-tax-draft.cjs'
+      - 'backend/scripts/sales-migrations.cjs'
+      - 'backend/migrations/**'
+      - 'backend/src/modules/ledger/schema.sql'
+      - 'backend/src/modules/tax/schema.sql'
       - 'backend/src/app.controller*'
       - 'ai/**'
+      - 'api/openapi.yaml'
       - 'config/tax/fixtures/tax-params.2026.3-draft.fixture.json'
   push:
     branches: [main]
@@ -17,8 +22,13 @@ on:
       - 'compose.stage2.yml'
       - 'backend/Dockerfile'
       - 'backend/scripts/seed-tax-draft.cjs'
+      - 'backend/scripts/sales-migrations.cjs'
+      - 'backend/migrations/**'
+      - 'backend/src/modules/ledger/schema.sql'
+      - 'backend/src/modules/tax/schema.sql'
       - 'backend/src/app.controller*'
       - 'ai/**'
+      - 'api/openapi.yaml'
       - 'config/tax/fixtures/tax-params.2026.3-draft.fixture.json'
 
 permissions:
@@ -34,7 +44,11 @@ jobs:
       - name: Build AI image
         run: docker build -f ai/Dockerfile -t taxbook-stage2-ai:ci ai
       - name: Run AI tests in the built image
-        run: docker run --rm --mount "type=bind,source=$PWD/ai/tests,target=/app/tests,readonly" taxbook-stage2-ai:ci pytest -q tests
+        run: |
+          docker run --rm \
+            --mount "type=bind,source=$PWD/ai/tests,target=/app/tests,readonly" \
+            --mount "type=bind,source=$PWD/api,target=/api,readonly" \
+            taxbook-stage2-ai:ci pytest -q tests
       - name: Check clean PostgreSQL migration and idempotent draft seed
         run: |
           docker run -d --name stage2-ci-postgres --tmpfs /var/lib/postgresql/data \
