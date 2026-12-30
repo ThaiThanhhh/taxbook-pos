@@ -8,6 +8,7 @@ import 'package:dt13_pos/features/assistant/domain/ocr_invoice_result.dart';
 import 'package:dt13_pos/features/assistant/presentation/ocr_confirmation_screen.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
+import 'package:dt13_pos/features/ledger/domain/expense_tax_details.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,6 +44,8 @@ class _CapturingLedgerRepository extends LedgerRepository {
   @override
   Future<void> confirmExpense(
     String expenseId, {
+    String? paymentMethod,
+    ExpenseTaxDetails? taxDetails,
     String? idempotencyKey,
   }) async {
     confirmKeys.add(idempotencyKey);

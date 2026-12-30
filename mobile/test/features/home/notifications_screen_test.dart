@@ -34,8 +34,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Đã đọc'), findsOneWidget);
-    expect(find.text('Chưa có thông báo nào'), findsOneWidget);
+    expect(find.text('Tin chưa đọc'), findsOneWidget);
+    expect(find.text('Bạn không có tin chưa đọc'), findsOneWidget);
+    expect(find.byIcon(Icons.mark_email_read_outlined), findsOneWidget);
     expect(
       find.text('Ngoại tuyến: danh sách nhắc hạn tạm thời chưa thể đồng bộ.'),
       findsOneWidget,
@@ -54,20 +55,19 @@ void main() {
       closeTo(tester.getSize(unreadTab).width, 0.1),
     );
 
-    await tester.tap(find.text('Tin chưa đọc'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Tin chưa đọc'), findsOneWidget);
-    expect(find.text('Bạn không có tin chưa đọc'), findsOneWidget);
-    expect(find.byIcon(Icons.mark_email_read_outlined), findsOneWidget);
-    expect(find.text('Chưa có thông báo nào'), findsNothing);
-
     await tester.tap(find.text('Đã đọc'));
     await tester.pumpAndSettle();
 
     expect(find.text('Đã đọc'), findsOneWidget);
     expect(find.text('Chưa có thông báo nào'), findsOneWidget);
     expect(find.byIcon(Icons.mark_email_read_outlined), findsNothing);
+
+    await tester.tap(find.text('Tin chưa đọc'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tin chưa đọc'), findsOneWidget);
+    expect(find.text('Bạn không có tin chưa đọc'), findsOneWidget);
+    expect(find.text('Chưa có thông báo nào'), findsNothing);
   });
 
   testWidgets('Nút chuông đổi biểu tượng và thông báo khi bật tắt', (
@@ -153,8 +153,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Tin chưa đọc'));
-    await tester.pumpAndSettle();
+    // Nhắc hạn chưa đọc hiển thị ngay khi mở màn Thông báo (không cần bấm chuyển tab).
     expect(find.text('Nộp tờ khai quý'), findsOneWidget);
     await tester.tap(find.text('Nộp tờ khai quý'));
     await tester.pumpAndSettle();

@@ -13,6 +13,7 @@ import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/features/assistant/data/assistant_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
+import 'package:dt13_pos/features/ledger/presentation/widgets/expense_tax_details_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -45,6 +46,9 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
   late DateTime _selectedDate;
   LedgerBookFilter _selectedFilter = LedgerBookFilter.revenue;
   final ImagePicker _imagePicker = ImagePicker();
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
+  String _searchQuery = '';
   bool _isScanningOcr = false;
   final List<LedgerEntry> _extraEntries = [];
   String? _loadedNextCursor;
@@ -52,8 +56,11 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
   bool _isLoadingMore = false;
   String? _loadMoreError;
 
+  String? get _effectiveSearch =>
+      _searchQuery.trim().isEmpty ? null : _searchQuery.trim();
+
   String get _currentFilterKey =>
-      '${_selectedDate.year}-${_selectedDate.month}-${_selectedDate.day}|${_selectedFilter.code ?? 'ALL'}';
+      '${_selectedDate.year}-${_selectedDate.month}-${_selectedDate.day}|${_selectedFilter.code ?? 'ALL'}|${_effectiveSearch ?? ''}';
 
   void _resetPagination() {
     _extraEntries.clear();
@@ -68,6 +75,42 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     super.initState();
     final base = widget.initialDate ?? DateTime.now();
     _selectedDate = DateTime(base.year, base.month, base.day);
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      _commitSearch(value);
+    });
+    // Cập nhật hiển thị nút xóa nhanh trên ô tìm kiếm.
+    setState(() {});
+  }
+
+  void _commitSearch(String value) {
+    _searchDebounce?.cancel();
+    final normalized = value.trim();
+    if (_searchQuery == normalized) return;
+    setState(() {
+      _searchQuery = normalized;
+      _resetPagination();
+    });
+  }
+
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() {
+      _searchQuery = '';
+      _resetPagination();
+    });
   }
 
   bool get _isToday {
@@ -167,20 +210,42 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     }
   }
 
-  void _refreshLedger() {
+  void _refreshLedger({bool showSnackBar = true}) {
     setState(_resetPagination);
     ref.invalidate(
       ledgerPageProvider(
         from: _selectedDate,
         to: _selectedDate,
         book: _selectedFilter.code,
+        search: _effectiveSearch,
       ),
     );
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Đã làm mới dữ liệu sổ thu chi')),
-      );
+    if (showSnackBar) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Đã làm mới dữ liệu sổ thu chi')),
+        );
+    }
+  }
+
+  Future<void> _openExpenseTaxDetails(LedgerEntry entry) async {
+    final expenseId = entry.refId?.trim();
+    if (expenseId == null || expenseId.isEmpty) return;
+    final updated = await ExpenseTaxDetailsSheet.show(
+      context,
+      expenseId: expenseId,
+      expenseTitle: entry.title,
+      amountVnd: entry.amountVnd.abs(),
+    );
+    if (updated == true && mounted) {
+      _refreshLedger(showSnackBar: false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Đã cập nhật chứng từ chi phí.')),
+        );
+    }
   }
 
   Future<void> _loadMore(String cursor) async {
@@ -197,6 +262,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
             book: _selectedFilter.code,
             from: _selectedDate,
             to: _selectedDate,
+            search: _effectiveSearch,
             cursor: cursor,
           );
       if (!mounted || requestKey != _currentFilterKey) return;
@@ -227,6 +293,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
         from: _selectedDate,
         to: _selectedDate,
         book: _selectedFilter.code,
+        search: _effectiveSearch,
       ),
     );
 
@@ -359,7 +426,38 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
               },
             ),
           ),
-          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.padding,
+              8,
+              AppSpacing.padding,
+              4,
+            ),
+            child: TextField(
+              controller: _searchController,
+              maxLength: 200,
+              textInputAction: TextInputAction.search,
+              onChanged: _onSearchChanged,
+              onSubmitted: _commitSearch,
+              decoration: InputDecoration(
+                isDense: true,
+                counterText: '',
+                hintText: 'Tìm theo danh mục, ghi chú, mã tham chiếu...',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: _searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Xóa từ khóa',
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: _clearSearch,
+                      ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppSpacing.radius),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
           Expanded(
             child: pageAsync.when(
               data: (page) {
@@ -446,7 +544,15 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                       );
                     }
                     final item = entries[index - 1];
-                    return _LedgerItemCard(item: item);
+                    return _LedgerItemCard(
+                      item: item,
+                      onEditExpenseTaxDetails:
+                          item.isExpense &&
+                              item.refId != null &&
+                              item.refId!.trim().isNotEmpty
+                          ? () => unawaited(_openExpenseTaxDetails(item))
+                          : null,
+                    );
                   },
                 );
               },
@@ -458,6 +564,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                     from: _selectedDate,
                     to: _selectedDate,
                     book: _selectedFilter.code,
+                    search: _effectiveSearch,
                   ),
                 ),
               ),
@@ -582,9 +689,10 @@ class _SummaryMetric extends StatelessWidget {
 }
 
 class _LedgerItemCard extends StatelessWidget {
-  const _LedgerItemCard({required this.item});
+  const _LedgerItemCard({required this.item, this.onEditExpenseTaxDetails});
 
   final LedgerEntry item;
+  final VoidCallback? onEditExpenseTaxDetails;
 
   @override
   Widget build(BuildContext context) {
@@ -592,6 +700,7 @@ class _LedgerItemCard extends StatelessWidget {
 
     return AppCard(
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             width: 40,
@@ -642,6 +751,22 @@ class _LedgerItemCard extends StatelessWidget {
                     color: AppColors.textSecondary,
                   ),
                 ),
+                if (onEditExpenseTaxDetails != null) ...[
+                  const SizedBox(height: 4),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: onEditExpenseTaxDetails,
+                    icon: const Icon(Icons.edit_document, size: 15),
+                    label: const Text('Bổ sung chứng từ'),
+                  ),
+                ],
               ],
             ),
           ),

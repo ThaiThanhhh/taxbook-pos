@@ -6,6 +6,7 @@ import 'package:dt13_pos/core/widgets/empty_state.dart';
 import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
+import 'package:dt13_pos/features/ledger/domain/expense_tax_details.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
 import 'package:dt13_pos/features/ledger/presentation/ledger_screen.dart';
 import 'package:flutter/material.dart';
@@ -16,16 +17,38 @@ class _PaginatingLedgerRepository extends LedgerRepository {
   _PaginatingLedgerRepository(super._api);
 
   final List<String?> receivedCursors = [];
+  final List<String?> receivedSearches = [];
+  final List<({String expenseId, ExpenseTaxDetails details})> updatedDetails =
+      [];
 
   @override
   Future<LedgerPage> getLedgerPage({
     String? book,
     DateTime? from,
     DateTime? to,
+    String? type,
+    String? search,
     String? cursor,
     int limit = LedgerRepository.pageSize,
   }) async {
     receivedCursors.add(cursor);
+    receivedSearches.add(search);
+    if (book == 'EXPENSE') {
+      return const LedgerPage(
+        items: [
+          LedgerEntry(
+            id: 'exp-entry-1',
+            book: 'EXPENSE',
+            entryDate: '2026-11-05',
+            type: 'EXPENSE',
+            amountVnd: 350000,
+            refType: 'EXPENSE',
+            refId: 'exp-uuid-1',
+            category: 'Tiền điện',
+          ),
+        ],
+      );
+    }
     if (cursor == 'cursor-page-2') {
       return const LedgerPage(
         items: [
@@ -57,6 +80,15 @@ class _PaginatingLedgerRepository extends LedgerRepository {
       ],
       nextCursor: 'cursor-page-2',
     );
+  }
+
+  @override
+  Future<void> updateExpenseTaxDetails({
+    required String expenseId,
+    required ExpenseTaxDetails details,
+    String? idempotencyKey,
+  }) async {
+    updatedDetails.add((expenseId: expenseId, details: details));
   }
 }
 
@@ -208,7 +240,8 @@ void main() {
     expect(find.text('90.000 ₫'), findsNWidgets(3));
     expect(find.text('Tải thêm'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Tải thêm'));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Tải thêm'));
     await tester.pumpAndSettle();
 
@@ -218,4 +251,57 @@ void main() {
     expect(find.text('135.000 ₫'), findsNWidgets(2));
     expect(find.text('Tải thêm'), findsNothing);
   });
+
+  testWidgets(
+    'tìm kiếm sổ gửi query search và khoản chi mở form bổ sung chứng từ',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+      addTearDown(() => dio.close(force: true));
+      final repo = _PaginatingLedgerRepository(
+        ApiClient(
+          env: const AppEnv(
+            flavor: Flavor.dev,
+            apiBaseUrl: 'http://localhost',
+            enableHttpLog: false,
+          ),
+          tokenStorage: InMemoryTokenStorage(),
+          dio: dio,
+        ),
+      );
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(ledgerRepositoryProvider.overrideWithValue(repo)),
+      );
+      await tester.pumpAndSettle();
+
+      // Tìm kiếm sổ thu chi
+      await tester.enterText(find.byType(TextField).first, 'điện');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(repo.receivedSearches.last, 'điện');
+
+      // Chuyển sang Sổ chi phí và bấm Bổ sung chứng từ
+      await tester.tap(find.text('Sổ chi phí'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bổ sung chứng từ'), findsOneWidget);
+
+      await tester.tap(find.text('Bổ sung chứng từ'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Số hóa đơn / Chứng từ'),
+        'HD-DIEN-01',
+      );
+      await tester.tap(find.text('Lưu chứng từ chi phí'));
+      await tester.pumpAndSettle();
+
+      expect(repo.updatedDetails, hasLength(1));
+      expect(repo.updatedDetails.single.expenseId, 'exp-uuid-1');
+      expect(repo.updatedDetails.single.details.documentNumber, 'HD-DIEN-01');
+    },
+  );
 }
