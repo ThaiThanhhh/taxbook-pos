@@ -1,0 +1,58 @@
+name: Stage2 images and AI
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/stage2-images.yml'
+      - 'compose.stage2.yml'
+      - 'backend/Dockerfile'
+      - 'backend/scripts/seed-tax-draft.cjs'
+      - 'backend/src/app.controller*'
+      - 'ai/**'
+      - 'config/tax/fixtures/tax-params.2026.3-draft.fixture.json'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/stage2-images.yml'
+      - 'compose.stage2.yml'
+      - 'backend/Dockerfile'
+      - 'backend/scripts/seed-tax-draft.cjs'
+      - 'backend/src/app.controller*'
+      - 'ai/**'
+      - 'config/tax/fixtures/tax-params.2026.3-draft.fixture.json'
+
+permissions:
+  contents: read
+
+jobs:
+  images-ai-and-tax-seed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Backend image
+        run: docker build -f backend/Dockerfile -t taxbook-stage2-backend:ci .
+      - name: Build AI image
+        run: docker build -f ai/Dockerfile -t taxbook-stage2-ai:ci ai
+      - name: Run AI tests in the built image
+        run: docker run --rm --mount "type=bind,source=$PWD/ai/tests,target=/app/tests,readonly" taxbook-stage2-ai:ci pytest -q tests
+      - name: Check clean PostgreSQL migration and idempotent draft seed
+        run: |
+          docker run -d --name stage2-ci-postgres --tmpfs /var/lib/postgresql/data \
+            -e POSTGRES_USER=taxbook_stage2 -e POSTGRES_PASSWORD=ci-only-password \
+            -e POSTGRES_DB=taxbook_sales_test postgres:16
+          for i in $(seq 1 30); do
+            if docker exec stage2-ci-postgres pg_isready -U taxbook_stage2 -d taxbook_sales_test >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          export DATABASE_URL=postgresql://taxbook_stage2:ci-only-password@127.0.0.1:5432/taxbook_sales_test
+          docker run --rm --network container:stage2-ci-postgres -e DATABASE_URL \
+            taxbook-stage2-backend:ci node scripts/sales-migrations.cjs
+          for i in 1 2; do
+            docker run --rm --network container:stage2-ci-postgres -e DATABASE_URL \
+              -e NODE_ENV=development -e TAX_DEMO_ENABLED=true \
+              taxbook-stage2-backend:ci node scripts/seed-tax-draft.cjs
+          done
+          count=$(docker exec stage2-ci-postgres psql -U taxbook_stage2 -d taxbook_sales_test \
+            -Atc "SELECT count(*) FROM tax_param_set WHERE version='2026.3-draft' AND status='DRAFT_UNVERIFIED'")
+          test "$count" = 1
+          docker rm -f stage2-ci-postgres >/dev/null

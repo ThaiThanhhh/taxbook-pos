@@ -32,6 +32,19 @@ Compose network; không có cổng host, Backend gọi `http://ai:8000`.
 6. Invoice worker **không tự khởi động**. Chỉ bật profile `invoice-worker` sau
    khi cấu hình mock provider thành công (`INVOICE_MOCK_MODE=SUCCESS`).
 
+Sau migration, service one-shot `seed-tax-draft` tự nạp `2026.3-draft` với
+trạng thái `DRAFT_UNVERIFIED` vào database sandbox. Service này chỉ chạy khi
+`NODE_ENV=development`, `TAX_DEMO_ENABLED=true` và DSN nội bộ là
+`127.0.0.1:5432/taxbook_sales_test`. Chạy lại giữ nguyên ID; nếu cùng version
+nhưng khác fixture thì dừng, không ghi đè. Backend và Invoice Worker đợi
+service này hoàn tất. Backend healthcheck gọi `/api/v1/health` và kiểm tra
+PostgreSQL bằng `SELECT 1`; AI healthcheck gọi `/healthcheck` trong container.
+
+Workflow `stage2-images.yml` build Backend và AI, chạy AI tests trong image,
+và xác minh migration + nạp draft hai lần trên PostgreSQL 16 tạm thời không
+publish cổng và không dùng volume Stage2/Vincent. Không chạy workflow này
+trên database Phase2 đang phục vụ QA.
+
 CI Sales gọi cùng `npm run db:migrate:sales`, không duy trì runner SQL thứ hai.
 Runner này chỉ phục vụ sandbox Sales; không thay thế rehearsal runner của Tài
 trên schema Ledger riêng. Upgrade phải thử trên **bản sao** database sandbox
