@@ -227,7 +227,13 @@ class AssistantChatNotifier extends Notifier<AssistantChatState> {
     'timestamp': message.timestamp.toIso8601String(),
     'sources': [
       for (final source in message.sources)
-        {'type': source.type, 'id': source.id, 'fields': source.fields},
+        {
+          'type': source.type,
+          'id': source.id,
+          'fields': source.fields,
+          if (source.screen != null) 'screen': source.screen,
+          if (source.label != null) 'label': source.label,
+        },
     ],
     'refused': message.refused,
     'refusalReason': message.refusalReason,

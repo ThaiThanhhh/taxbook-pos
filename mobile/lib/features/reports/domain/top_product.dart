@@ -1,3 +1,4 @@
+import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:flutter/foundation.dart';
 
 /// Khớp schema TopProduct trong api/openapi.yaml.
@@ -11,11 +12,19 @@ class TopProduct {
   });
 
   factory TopProduct.fromJson(Map<String, dynamic> json) {
+    final productId = json['product_id'];
+    final name = json['name'];
+    if (productId is! String || name is! String) {
+      throw const FormatException('Dữ liệu sản phẩm bán chạy không hợp lệ.');
+    }
     return TopProduct(
-      productId: json['product_id'] as String,
-      name: json['name'] as String,
-      qty: (json['qty'] as num).toInt(),
-      revenueVnd: (json['revenue_vnd'] as num).toInt(),
+      productId: productId,
+      name: name,
+      qty: MoneyFormat.parseJsonInt(json['qty'], field: 'qty'),
+      revenueVnd: MoneyFormat.parseJsonInt(
+        json['revenue_vnd'],
+        field: 'revenue_vnd',
+      ),
     );
   }
 

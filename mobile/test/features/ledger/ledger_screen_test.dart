@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
@@ -217,6 +219,10 @@ void main() {
   testWidgets('Bấm Tải thêm gửi next_cursor và nối giao dịch trang tiếp theo', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(430, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
     addTearDown(() => dio.close(force: true));
     final repo = _PaginatingLedgerRepository(
@@ -302,6 +308,120 @@ void main() {
       expect(repo.updatedDetails, hasLength(1));
       expect(repo.updatedDetails.single.expenseId, 'exp-uuid-1');
       expect(repo.updatedDetails.single.details.documentNumber, 'HD-DIEN-01');
+    },
+  );
+
+  testWidgets(
+    'tab Tất cả không cộng đúp bút toán đối ứng Sổ tiền mặt/Ngân hàng vào tổng thu chi',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (count, error) => null,
+          overrides: [
+            ledgerPageProvider(
+              from: testDate,
+              to: testDate,
+              book: 'REVENUE',
+            ).overrideWith(
+              (ref) async => const LedgerPage(items: [], nextCursor: null),
+            ),
+            ledgerPageProvider(
+              from: testDate,
+              to: testDate,
+              book: null,
+            ).overrideWith(
+              (ref) async => const LedgerPage(
+                items: [
+                  LedgerEntry(
+                    id: 'exp-1',
+                    book: 'EXPENSE',
+                    entryDate: '2026-11-05',
+                    type: 'EXPENSE',
+                    amountVnd: 355000,
+                    refType: 'EXPENSE',
+                    refId: 'exp-ref-1',
+                    category: 'Nhập hàng',
+                  ),
+                  LedgerEntry(
+                    id: 'cash-out-1',
+                    book: 'CASH',
+                    entryDate: '2026-11-05',
+                    type: 'CASH',
+                    amountVnd: -355000,
+                    refType: 'EXPENSE',
+                    refId: 'exp-ref-1',
+                  ),
+                  LedgerEntry(
+                    id: 'rev-1',
+                    book: 'REVENUE',
+                    entryDate: '2026-11-05',
+                    type: 'REVENUE',
+                    amountVnd: 500000,
+                    refType: 'SALE',
+                    refId: 'sale-1',
+                  ),
+                  LedgerEntry(
+                    id: 'cash-in-1',
+                    book: 'CASH',
+                    entryDate: '2026-11-05',
+                    type: 'CASH',
+                    amountVnd: 500000,
+                    refType: 'SALE',
+                    refId: 'sale-1',
+                  ),
+                ],
+                nextCursor: null,
+              ),
+            ),
+          ],
+          child: MaterialApp(home: LedgerScreen(initialDate: testDate)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Tất cả sổ'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Tất cả sổ'));
+      await tester.pumpAndSettle();
+
+      // Tổng ghi tăng 500k (không bị thành 1tr), ghi giảm -355k (không bị -710k), chênh lệch 145k.
+      expect(find.text('1.000.000 ₫'), findsNothing);
+      expect(find.text('-710.000 ₫'), findsNothing);
+      expect(find.text('290.000 ₫'), findsNothing);
+      expect(find.text('145.000 ₫'), findsOneWidget);
+    },
+  );
+
+  test(
+    'isOcrServiceUnavailableError nhận diện 502/503/504, timeout và lỗi mạng để fallback nhập tay (UC-10)',
+    () {
+      DioException statusError(int status) {
+        final req = RequestOptions(path: '/ai/expense-ocr');
+        return DioException(
+          requestOptions: req,
+          response: Response<void>(requestOptions: req, statusCode: status),
+          type: DioExceptionType.badResponse,
+        );
+      }
+
+      expect(isOcrServiceUnavailableError(statusError(503)), isTrue);
+      expect(isOcrServiceUnavailableError(statusError(502)), isTrue);
+      expect(isOcrServiceUnavailableError(statusError(504)), isTrue);
+      expect(isOcrServiceUnavailableError(TimeoutException('timeout')), isTrue);
+      expect(
+        isOcrServiceUnavailableError(
+          DioException(
+            requestOptions: RequestOptions(path: '/ai/expense-ocr'),
+            type: DioExceptionType.connectionError,
+          ),
+        ),
+        isTrue,
+      );
+      expect(isOcrServiceUnavailableError(statusError(422)), isFalse);
+      expect(isOcrServiceUnavailableError(statusError(401)), isFalse);
     },
   );
 }

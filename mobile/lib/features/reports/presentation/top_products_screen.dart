@@ -11,8 +11,7 @@ import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/features/reports/data/reports_providers.dart';
 import 'package:dt13_pos/features/reports/domain/report_exporter.dart';
-import 'package:dt13_pos/features/reports/domain/report_models.dart'
-    as export_models;
+import 'package:dt13_pos/features/reports/domain/top_product.dart';
 import 'package:dt13_pos/features/reports/presentation/widgets/report_export_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -107,10 +106,7 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
     });
   }
 
-  void _showExport(
-    BuildContext context,
-    List<export_models.TopProduct> products,
-  ) {
+  void _showExport(BuildContext context, List<TopProduct> products) {
     unawaited(
       ReportExportSheet.show(
         context,
@@ -153,15 +149,7 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
             tooltip: 'Xuất báo cáo',
             disabledColor: Colors.white.withValues(alpha: 0.45),
             onPressed: products != null && products.isNotEmpty
-                ? () => _showExport(context, [
-                    for (final item in products)
-                      export_models.TopProduct(
-                        productId: item.productId,
-                        name: item.name,
-                        qty: item.qty,
-                        revenueVnd: item.revenueVnd,
-                      ),
-                  ])
+                ? () => _showExport(context, products)
                 : null,
           ),
         ],
@@ -260,6 +248,7 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
                                   ],
                                 ),
                               ),
+                              const SizedBox(width: 12),
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
@@ -328,6 +317,7 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
                                     ],
                                   ),
                                 ),
+                                const SizedBox(width: 12),
                                 MoneyText(item.revenueVnd),
                               ],
                             ),

@@ -34,6 +34,10 @@ void main() {
   testWidgets('Hiển thị tổng quan dòng tiền dương và chi tiết từng ngày', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(430, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     const days = [
       CashflowDay(date: '2026-12-19', inflowVnd: 1000000, outflowVnd: 300000),
       CashflowDay(date: '2026-12-20', inflowVnd: 1500000, outflowVnd: 500000),
@@ -73,7 +77,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Dòng tiền âm'), findsOneWidget);
-    expect(find.text('-500.000 ₫'), findsNWidgets(2));
+    expect(find.text('-500.000 ₫'), findsOneWidget);
+    expect(find.text('Ngày 20/12/2026'), findsOneWidget);
+    expect(find.text('Chi tiết theo ngày (1 ngày)'), findsNothing);
   });
 
   testWidgets('Hiển thị nhãn Dòng tiền cân bằng khi tiền vào bằng tiền ra', (
@@ -98,6 +104,10 @@ void main() {
   testWidgets(
     'Giữ đầy đủ dòng 0/0 khi API đã trả trên cả giao diện và nút xuất trên AppBar',
     (tester) async {
+      tester.view.physicalSize = const Size(430, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       const days = [
         CashflowDay(date: '2026-12-18', inflowVnd: 0, outflowVnd: 0),
         CashflowDay(date: '2026-12-20', inflowVnd: 1000, outflowVnd: 200),
@@ -143,7 +153,8 @@ void main() {
       expect(find.text('Dòng tiền cân bằng'), findsOneWidget);
       expect(find.text('Vào: 0%'), findsOneWidget);
       expect(find.text('Ra: 0%'), findsOneWidget);
-      expect(find.text('20/12/2026'), findsOneWidget);
+      expect(find.text('Ngày 20/12/2026'), findsOneWidget);
+      expect(find.text('Chi tiết theo ngày (1 ngày)'), findsNothing);
 
       final shareButton = tester.widget<IconButton>(
         find.widgetWithIcon(IconButton, Icons.ios_share),
@@ -215,4 +226,44 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'Hiển thị phân bổ Tiền mặt, Chuyển khoản và Khác khi có dữ liệu',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const days = [
+        CashflowDay(
+          date: '2026-12-20',
+          inflowVnd: 1500000000,
+          outflowVnd: 156000000,
+          cashInflowVnd: 600000000,
+          cashOutflowVnd: 6000000,
+          bankInflowVnd: 900000000,
+          bankOutflowVnd: 150000000,
+          otherInflowVnd: 100000,
+          otherOutflowVnd: 0,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          cashflowProvider(
+            from: from,
+            to: to,
+          ).overrideWith((ref) async => days),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Phân bổ theo kênh thanh toán'), findsOneWidget);
+      expect(find.text('Tiền mặt'), findsWidgets);
+      expect(find.text('Chuyển khoản'), findsWidgets);
+      expect(find.text('Khác / Thẻ'), findsWidgets);
+      expect(find.text('Vào: +900.000.000 ₫'), findsWidgets);
+      expect(find.text('Ra: -150.000.000 ₫'), findsWidgets);
+    },
+  );
 }

@@ -6,7 +6,6 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'ledger_providers.g.dart';
 
 Duration? _noRetry(int retryCount, Object error) => null;
-
 @riverpod
 LedgerRepository ledgerRepository(Ref ref) {
   if (sandboxSalesRequested) ref.watch(sandboxSalesSessionProvider);

@@ -171,5 +171,55 @@ void main() {
         );
       },
     );
+
+    test(
+      'parse đủ 6 trường mở rộng cash/bank/other và chặn giá trị vượt biên an toàn',
+      () {
+        final day = CashflowDay.fromJson(const {
+          'date': '2026-12-20',
+          'inflow_vnd': 1500000,
+          'outflow_vnd': 400000,
+          'cash_inflow_vnd': 900000,
+          'cash_outflow_vnd': 250000,
+          'bank_inflow_vnd': 500000,
+          'bank_outflow_vnd': 150000,
+          'other_inflow_vnd': 100000,
+          'other_outflow_vnd': 0,
+        });
+
+        expect(day.cashInflowVnd, 900000);
+        expect(day.cashOutflowVnd, 250000);
+        expect(day.cashNetVnd, 650000);
+        expect(day.bankInflowVnd, 500000);
+        expect(day.bankOutflowVnd, 150000);
+        expect(day.bankNetVnd, 350000);
+        expect(day.otherInflowVnd, 100000);
+        expect(day.otherOutflowVnd, 0);
+        expect(day.otherNetVnd, 100000);
+        expect(day.hasChannelBreakdown, isTrue);
+
+        for (final field in const [
+          'cash_inflow_vnd',
+          'cash_outflow_vnd',
+          'bank_inflow_vnd',
+          'bank_outflow_vnd',
+          'other_inflow_vnd',
+          'other_outflow_vnd',
+        ]) {
+          for (final bad in [-1, 100.5, 9007199254740992, 1e20, '500']) {
+            expect(
+              () => CashflowDay.fromJson({
+                'date': '2026-12-20',
+                'inflow_vnd': 1000,
+                'outflow_vnd': 0,
+                field: bad,
+              }),
+              throwsFormatException,
+              reason: 'Phải chặn $field=$bad',
+            );
+          }
+        }
+      },
+    );
   });
 }

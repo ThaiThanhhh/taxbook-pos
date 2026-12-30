@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
@@ -10,6 +11,7 @@ import 'package:dt13_pos/features/assistant/data/assistant_providers.dart';
 import 'package:dt13_pos/features/assistant/domain/chat_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 class AssistantChatScreen extends ConsumerStatefulWidget {
@@ -391,7 +393,7 @@ class _MessageBubble extends StatelessWidget {
                       Chip(
                         visualDensity: VisualDensity.compact,
                         label: Text(
-                          'Tra cứu nhanh offline',
+                          'Tra cứu nhanh ngoại tuyến',
                           style: AppTypography.labelSmall.copyWith(
                             color: AppColors.textSecondary,
                           ),
@@ -410,6 +412,20 @@ class _MessageBubble extends StatelessWidget {
   }
 }
 
+/// Ánh xạ mã màn hình `screen` do Trợ lý AI trả về sang route tương ứng (UC-16).
+String? routeForSourceScreen(String? screen) {
+  return switch (screen?.trim().toUpperCase()) {
+    'M-50' => AppRoutes.ledger,
+    'M-60' => AppRoutes.dailyProfit,
+    'M-61' => AppRoutes.cashflow,
+    'M-70' || 'M-71' => AppRoutes.tax,
+    'M-72' => AppRoutes.taxReturnDraft,
+    'M-74' => AppRoutes.notifications,
+    'M-90' => AppRoutes.settings,
+    _ => null,
+  };
+}
+
 class _SourceChip extends StatelessWidget {
   const _SourceChip({required this.source});
 
@@ -417,14 +433,38 @@ class _SourceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Chip(
+    final route = routeForSourceScreen(source.screen);
+    final labelText = (source.label != null && source.label!.isNotEmpty)
+        ? 'Nguồn: ${source.label}'
+        : 'Nguồn: ${source.type} • ${source.id}';
+
+    if (route == null) {
+      return Chip(
+        visualDensity: VisualDensity.compact,
+        label: Text(labelText, style: AppTypography.labelSmall),
+        backgroundColor: AppColors.primaryContainer,
+        side: BorderSide.none,
+      );
+    }
+
+    return ActionChip(
       visualDensity: VisualDensity.compact,
+      avatar: const Icon(Icons.open_in_new, size: 14, color: AppColors.primary),
       label: Text(
-        'Nguồn: ${source.type} • ${source.id}',
-        style: AppTypography.labelSmall,
+        labelText,
+        style: AppTypography.labelSmall.copyWith(
+          color: AppColors.primary,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       backgroundColor: AppColors.primaryContainer,
       side: BorderSide.none,
+      onPressed: () {
+        final router = GoRouter.maybeOf(context);
+        if (router != null) {
+          unawaited(router.push(route));
+        }
+      },
     );
   }
 }

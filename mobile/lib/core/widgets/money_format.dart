@@ -11,6 +11,7 @@ abstract final class MoneyFormat {
 
   /// Giới hạn số nguyên VND an toàn khớp Backend (`Number.MAX_SAFE_INTEGER`, 2^53 - 1).
   static const int maxSafeVnd = 9007199254740991;
+  static const double _maxSafeVndDouble = 9007199254740991.0;
 
   /// Khớp cú pháp số tiền VND gốc trước khi bỏ dấu phân nhóm hay ký hiệu `₫`:
   /// - Cho phép khoảng trắng hai đầu (được `trim()` trước) và tối đa 1 ký hiệu `₫` ở cuối.
@@ -38,6 +39,37 @@ abstract final class MoneyFormat {
       return null;
     }
     return parsed;
+  }
+
+  /// Đọc số nguyên VND từ JSON: chặn số thập phân lẻ, NaN/Infinity và giá trị
+  /// vượt `±maxSafeVnd` trước khi gọi `toInt()`.
+  static int parseJsonInt(
+    Object? value, {
+    required String field,
+    bool allowNegative = false,
+  }) {
+    final minInt = allowNegative ? -maxSafeVnd : 0;
+    final minDouble = allowNegative ? -_maxSafeVndDouble : 0.0;
+    if (value is int) {
+      if (value < minInt || value > maxSafeVnd) {
+        throw FormatException(
+          'Trường "$field" vượt giới hạn số nguyên an toàn ($minInt..$maxSafeVnd).',
+        );
+      }
+      return value;
+    }
+    if (value is double) {
+      if (!value.isFinite ||
+          value < minDouble ||
+          value > _maxSafeVndDouble ||
+          value != value.truncateToDouble()) {
+        throw FormatException(
+          'Trường "$field" phải là số nguyên hợp lệ ($minInt..$maxSafeVnd).',
+        );
+      }
+      return value.toInt();
+    }
+    throw FormatException('Trường "$field" phải là số nguyên VND hợp lệ.');
   }
 
   /// `1250000` → `1.250.000 ₫`. Số âm: `-1.250.000 ₫`.

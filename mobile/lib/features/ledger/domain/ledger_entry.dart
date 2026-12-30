@@ -1,3 +1,4 @@
+import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:flutter/foundation.dart';
 
 @immutable
@@ -15,12 +16,26 @@ class LedgerEntry {
   });
 
   factory LedgerEntry.fromJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    final book = json['book'];
+    final entryDate = json['entry_date'];
+    final type = json['type'];
+    if (id is! String ||
+        book is! String ||
+        entryDate is! String ||
+        type is! String) {
+      throw const FormatException('Dữ liệu bút toán sổ thu chi không hợp lệ.');
+    }
     return LedgerEntry(
-      id: json['id'] as String,
-      book: json['book'] as String,
-      entryDate: json['entry_date'] as String,
-      type: json['type'] as String,
-      amountVnd: (json['amount_vnd'] as num).toInt(),
+      id: id,
+      book: book,
+      entryDate: entryDate,
+      type: type,
+      amountVnd: MoneyFormat.parseJsonInt(
+        json['amount_vnd'],
+        field: 'amount_vnd',
+        allowNegative: true,
+      ),
       refType: json['ref_type'] as String?,
       refId: json['ref_id'] as String?,
       category: json['category'] as String?,

@@ -64,6 +64,15 @@ class BankStatementRepository {
         isOfflineFallback: true,
       );
     } on DioException catch (error) {
+      if (error.response?.statusCode == 422 ||
+          error.response?.statusCode == 400) {
+        final detail = _extractValidationDetail(error.response?.data);
+        throw BankStatementRepositoryException(
+          detail == null
+              ? 'Tệp CSV chưa đúng định dạng chuẩn (cột bắt buộc: txn_date,amount_vnd,description).'
+              : 'Tệp CSV chưa đúng định dạng ($detail).',
+        );
+      }
       if (!_shouldUseOfflineFallback(error)) rethrow;
       return const BankImportResult(
         importedCount: 0,
@@ -71,6 +80,22 @@ class BankStatementRepository {
         isOfflineFallback: true,
       );
     }
+  }
+
+  String? _extractValidationDetail(Object? data) {
+    if (data is! Map) return null;
+    final err = data['error'] is Map ? data['error'] as Map : data;
+    final details = err['details'];
+    if (details is List && details.isNotEmpty && details.first is Map) {
+      final first = details.first as Map;
+      final field = first['field']?.toString();
+      final reason = first['reason']?.toString();
+      if (field != null && reason != null) return '$field: $reason';
+      if (reason != null) return reason;
+    }
+    final msg = err['message']?.toString();
+    if (msg != null && msg.isNotEmpty && msg != 'Invalid input') return msg;
+    return null;
   }
 
   Future<BankStatementMatchResult> listMatches({String? status}) async {
@@ -340,6 +365,8 @@ List<BankLine> _demoLines() {
   ];
 }
 
+Duration? _noRetry(int retryCount, Object error) => null;
+
 final bankStatementRepositoryProvider = Provider<BankStatementRepository>((
   ref,
 ) {
@@ -354,4 +381,4 @@ final bankStatementMatchesProvider =
       return ref
           .watch(bankStatementRepositoryProvider)
           .listMatches(status: status);
-    });
+    }, retry: _noRetry);

@@ -9,8 +9,6 @@ import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/features/reports/data/reports_providers.dart';
 import 'package:dt13_pos/features/reports/domain/daily_profit.dart';
 import 'package:dt13_pos/features/reports/domain/report_exporter.dart';
-import 'package:dt13_pos/features/reports/domain/report_models.dart'
-    as export_models;
 import 'package:dt13_pos/features/reports/presentation/widgets/daily_profit_body.dart';
 import 'package:dt13_pos/features/reports/presentation/widgets/report_export_sheet.dart';
 import 'package:flutter/material.dart';
@@ -64,18 +62,12 @@ class _ReportsHubScreenState extends ConsumerState<ReportsHubScreen> {
   }
 
   void _showExport(BuildContext context, DailyProfit profit) {
-    final exportData = export_models.DailyProfit(
-      date: _selectedDate,
-      revenueVnd: profit.revenueVnd,
-      expenseVnd: profit.expenseVnd,
-      profitVnd: profit.profitVnd,
-    );
     unawaited(
       ReportExportSheet.show(
         context,
         title: 'Xuất báo cáo lãi/lỗ',
-        textContent: ReportExporter.formatDailyProfitText(exportData),
-        csvContent: ReportExporter.formatDailyProfitCsv(exportData),
+        textContent: ReportExporter.formatDailyProfitText(profit),
+        csvContent: ReportExporter.formatDailyProfitCsv(profit),
       ),
     );
   }

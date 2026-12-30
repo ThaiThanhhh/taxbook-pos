@@ -100,5 +100,35 @@ void main() {
         }
       },
     );
+
+    test('nhận diện đúng status LOW_QUALITY và DRAFT theo chuẩn OpenAPI', () {
+      final lowQuality = OcrInvoiceResult.fromJson({
+        'status': 'LOW_QUALITY',
+        'confidence': 0.35,
+        'draft': {
+          'date': '2026-12-20',
+          'amount_vnd': 180000,
+          'category': 'Nhập hàng',
+          'vendor': 'Cửa hàng A',
+        },
+      });
+      expect(lowQuality.isLowQuality, isTrue);
+      expect(lowQuality.needUserConfirmation, isTrue);
+      expect(lowQuality.invoiceDate, '20/12/2026');
+      expect(lowQuality.totalAmount, 180000);
+      expect(lowQuality.suggestedCategory, 'Nhập hàng');
+
+      final draft = OcrInvoiceResult.fromJson({
+        'status': 'DRAFT',
+        'confidence': 0.92,
+        'draft': {
+          'date': '2026-12-21',
+          'amount_vnd': 250000,
+          'category': 'Điện / Nước',
+        },
+      });
+      expect(draft.isLowQuality, isFalse);
+      expect(draft.needUserConfirmation, isTrue);
+    });
   });
 }

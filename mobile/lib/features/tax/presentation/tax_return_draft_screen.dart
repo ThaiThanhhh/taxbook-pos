@@ -234,7 +234,6 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
       keyFingerprint,
       _uuid.v4,
     );
-
     setState(() => _isConfirming = true);
     try {
       await ref

@@ -50,7 +50,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.textContaining('Ứng dụng lưu đơn hàng cục bộ trên thiết bị'),
+      find.textContaining(
+        'Ứng dụng lưu đơn hàng ngay trên thiết bị khi ngoại tuyến',
+      ),
       findsOneWidget,
     );
   });
