@@ -1,5 +1,21 @@
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
 
+class OcrWarning {
+  const OcrWarning({required this.code, required this.message, this.field});
+
+  factory OcrWarning.fromJson(Map<String, dynamic> json) {
+    return OcrWarning(
+      code: (json['code'] as String?)?.trim() ?? '',
+      message: (json['message'] as String?)?.trim() ?? '',
+      field: (json['field'] as String?)?.trim(),
+    );
+  }
+
+  final String code;
+  final String message;
+  final String? field;
+}
+
 class OcrInvoiceResult {
   const OcrInvoiceResult({
     required this.filename,
@@ -10,6 +26,7 @@ class OcrInvoiceResult {
     this.suggestedCategory,
     this.confidence,
     this.isLowQuality = false,
+    this.warnings = const [],
   });
 
   factory OcrInvoiceResult.fromJson(
@@ -17,6 +34,7 @@ class OcrInvoiceResult {
     String fallbackFilename = 'hoa_don.jpg',
   }) {
     final filename = (json['filename'] as String?) ?? fallbackFilename;
+    final warnings = _parseWarnings(json['warnings']);
 
     // Hỗ trợ định dạng chuẩn api/openapi.yaml: { status, draft: { date, amount_vnd, category, vendor }, confidence }
     final draft = json['draft'];
@@ -36,6 +54,7 @@ class OcrInvoiceResult {
         confidence: (json['confidence'] as num?)?.toDouble(),
         needUserConfirmation: true,
         isLowQuality: status == 'LOW_QUALITY',
+        warnings: warnings,
       );
     }
 
@@ -60,7 +79,22 @@ class OcrInvoiceResult {
       isLowQuality:
           status == 'LOW_QUALITY' ||
           (extractedData['is_low_quality'] as bool? ?? false),
+      warnings: warnings,
     );
+  }
+
+  static List<OcrWarning> _parseWarnings(Object? raw) {
+    if (raw is! List) return const [];
+    final result = <OcrWarning>[];
+    for (final item in raw) {
+      if (item is Map) {
+        final warning = OcrWarning.fromJson(Map<String, dynamic>.from(item));
+        if (warning.message.isNotEmpty) result.add(warning);
+      } else if (item is String && item.trim().isNotEmpty) {
+        result.add(OcrWarning(code: '', message: item.trim()));
+      }
+    }
+    return List.unmodifiable(result);
   }
 
   static String? _normalizeDateToDisplay(String? raw) {
@@ -109,6 +143,7 @@ class OcrInvoiceResult {
   final double? confidence;
   final bool needUserConfirmation;
   final bool isLowQuality;
+  final List<OcrWarning> warnings;
 
   LedgerEntry toLedgerEntry({required String category, String? customNote}) {
     final amount = totalAmount;

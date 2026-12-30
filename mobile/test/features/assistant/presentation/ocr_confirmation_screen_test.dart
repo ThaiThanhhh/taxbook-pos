@@ -400,4 +400,43 @@ void main() {
 
     apiDio.close();
   });
+
+  testWidgets('hiển thị danh sách warnings AI trả về trên màn đối soát', (
+    tester,
+  ) async {
+    final parsed = OcrInvoiceResult.fromJson({
+      'status': 'DRAFT',
+      'confidence': 0.92,
+      'draft': {
+        'date': '2026-12-30',
+        'amount_vnd': 5500000,
+        'vendor': 'Công ty ABC',
+      },
+      'warnings': [
+        {
+          'code': 'CASH_OVER_5M',
+          'message':
+              'Khoản chi tiền mặt từ 5 triệu đồng không được trừ thuế TNCN.',
+          'field': 'amount_vnd',
+        },
+        {
+          'code': 'MISSING_TAX_CODE',
+          'message': 'Chưa đọc được mã số thuế bên bán, vui lòng kiểm tra.',
+        },
+      ],
+    });
+
+    await tester.pumpWidget(buildScreen(data: parsed));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lưu ý cần kiểm tra'), findsOneWidget);
+    expect(
+      find.text('Khoản chi tiền mặt từ 5 triệu đồng không được trừ thuế TNCN.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Chưa đọc được mã số thuế bên bán, vui lòng kiểm tra.'),
+      findsOneWidget,
+    );
+  });
 }

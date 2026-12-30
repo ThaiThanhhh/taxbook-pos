@@ -146,6 +146,12 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
                           const SizedBox(height: 8),
                           const _LowQualityBanner(),
                         ],
+                        if (widget.initialData.warnings.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          _OcrWarningsBanner(
+                            warnings: widget.initialData.warnings,
+                          ),
+                        ],
                         if (widget.initialData.needUserConfirmation) ...[
                           const SizedBox(height: 8),
                           _ConfirmationNotice(
@@ -566,6 +572,71 @@ class _LowQualityBanner extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OcrWarningsBanner extends StatelessWidget {
+  const _OcrWarningsBanner({required this.warnings});
+
+  final List<OcrWarning> warnings;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.warningContainer,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.info_outline_rounded,
+                color: AppColors.warning,
+                size: 18,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Lưu ý cần kiểm tra',
+                style: AppTypography.bodyMedium.copyWith(
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (var i = 0; i < warnings.length; i++) ...[
+            if (i > 0) const SizedBox(height: 4),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '• ',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.warning,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    warnings[i].message,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.textPrimary,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

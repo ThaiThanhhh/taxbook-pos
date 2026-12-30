@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:dt13_pos/core/router/app_router.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
@@ -12,6 +14,7 @@ import 'package:dt13_pos/core/widgets/error_state.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/core/widgets/money_text.dart';
 import 'package:dt13_pos/features/assistant/data/assistant_providers.dart';
+import 'package:dt13_pos/features/assistant/domain/ocr_invoice_result.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/domain/ledger_entry.dart';
 import 'package:dt13_pos/features/ledger/presentation/widgets/expense_tax_details_sheet.dart';
@@ -186,24 +189,48 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     if (pickedFile == null || !mounted) return;
 
     setState(() => _isScanningOcr = true);
+    Uint8List? imageBytes;
+    var filename = 'hoa_don.jpg';
     try {
-      final bytes = await pickedFile.readAsBytes();
-      final filename = pickedFile.name.isNotEmpty
-          ? pickedFile.name
-          : 'hoa_don.jpg';
+      imageBytes = await pickedFile.readAsBytes();
+      if (pickedFile.name.isNotEmpty) {
+        filename = pickedFile.name;
+      }
       final result = await ref
           .read(assistantRepositoryProvider)
-          .scanExpenseInvoice(imageBytes: bytes, filename: filename);
+          .scanExpenseInvoice(imageBytes: imageBytes, filename: filename);
       if (!mounted) return;
       await context.push(
         AppRoutes.ocrConfirmation,
-        extra: OcrConfirmationArgs(initialData: result, imageBytes: bytes),
+        extra: OcrConfirmationArgs(initialData: result, imageBytes: imageBytes),
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Không thể nhận diện hóa đơn: $error')),
-      );
+      if (imageBytes != null && isOcrServiceUnavailableError(error)) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Dịch vụ nhận diện tạm gián đoạn. Bạn có thể xem ảnh hóa đơn và nhập tay.',
+              ),
+            ),
+          );
+        await context.push(
+          AppRoutes.ocrConfirmation,
+          extra: OcrConfirmationArgs(
+            initialData: OcrInvoiceResult(
+              filename: filename,
+              needUserConfirmation: true,
+            ),
+            imageBytes: imageBytes,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể nhận diện hóa đơn: $error')),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _isScanningOcr = false);
@@ -837,4 +864,24 @@ class _LedgerItemCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Kiểm tra lỗi tạm gián đoạn dịch vụ OCR (502/503/504, timeout, mất mạng)
+/// để chuyển sang màn nhập tay vẫn giữ nguyên ảnh hóa đơn (UC-10).
+bool isOcrServiceUnavailableError(Object error) {
+  if (error is TimeoutException) return true;
+  if (error is DioException) {
+    final status = error.response?.statusCode;
+    if (status == 502 || status == 503 || status == 504) {
+      return true;
+    }
+    return switch (error.type) {
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.sendTimeout ||
+      DioExceptionType.receiveTimeout ||
+      DioExceptionType.connectionError => true,
+      _ => false,
+    };
+  }
+  return false;
 }

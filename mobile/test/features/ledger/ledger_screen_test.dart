@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
@@ -390,6 +392,36 @@ void main() {
       expect(find.text('-710.000 ₫'), findsNothing);
       expect(find.text('290.000 ₫'), findsNothing);
       expect(find.text('145.000 ₫'), findsOneWidget);
+    },
+  );
+
+  test(
+    'isOcrServiceUnavailableError nhận diện 502/503/504, timeout và lỗi mạng để fallback nhập tay (UC-10)',
+    () {
+      DioException statusError(int status) {
+        final req = RequestOptions(path: '/ai/expense-ocr');
+        return DioException(
+          requestOptions: req,
+          response: Response<void>(requestOptions: req, statusCode: status),
+          type: DioExceptionType.badResponse,
+        );
+      }
+
+      expect(isOcrServiceUnavailableError(statusError(503)), isTrue);
+      expect(isOcrServiceUnavailableError(statusError(502)), isTrue);
+      expect(isOcrServiceUnavailableError(statusError(504)), isTrue);
+      expect(isOcrServiceUnavailableError(TimeoutException('timeout')), isTrue);
+      expect(
+        isOcrServiceUnavailableError(
+          DioException(
+            requestOptions: RequestOptions(path: '/ai/expense-ocr'),
+            type: DioExceptionType.connectionError,
+          ),
+        ),
+        isTrue,
+      );
+      expect(isOcrServiceUnavailableError(statusError(422)), isFalse);
+      expect(isOcrServiceUnavailableError(statusError(401)), isFalse);
     },
   );
 }
