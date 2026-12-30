@@ -4,7 +4,9 @@
 
 - Nền PR #112: `ab558be`; ghép chính xác commit Tấn Tài
   `337bb3d7448c40e1c6995d2c5cd353b9196845de` bằng cherry-pick local
-  `ccd9b1e8851ed87bf819d0142f1ffde247b1deb0`, không merge `main`.
+  `ccd9b1e8851ed87bf819d0142f1ffde247b1deb0`. Sau checkpoint runner,
+  tích hợp `origin/main` tại `cc0749a74af8a71882bc3ede55435e56f250ab56`
+  bằng merge local `a23e6c84ec6e4c8457f9d89520fba1ee40f7170c`, không conflict.
 - Manifest chính thức `backend/migrations/sales-migration-manifest.json` có 29
   bước, gồm `tax-demo-confirmation.sql` và `027_tax_declaration_inputs.sql`.
   Runner `backend/scripts/sales-migrations.cjs` kiểm tra đường dẫn, thứ tự,
@@ -49,6 +51,16 @@ publish cổng. Không chạy migration lên Phase2 hay Vincent.
 - Compose hiện giữ một PostgreSQL 16 và database nghiệp vụ `taxbook_sales_test`
   dùng chung cho Backend/Invoice Worker; AI/OCR chạy container riêng. Không
   thay đổi guard sandbox, secret, volume hay dịch vụ đang phục vụ Trinh.
+
+## Kiểm tra tích hợp PR #111 sau merge
+
+Build Backend test-stage từ source đã merge PASS. Test tập trung: Sales batch
+offline review/retry 1/1; Sales Sync trên PostgreSQL 16 **tạm** không publish
+cổng 3/3 (imported period, Full Refund `PERIOD_LOCKED`, Cancel đơn tháng trước);
+Ledger tax confirmation 1/1 và Ledger property snapshot 1/1. Tổng 6/6 test
+được chọn PASS. Test Ledger đầu tiên thiếu mount fixture `/app/tax` trong
+test-stage nên báo 500; chạy lại với `tax/` và `config/tax/` mount read-only PASS.
+Không chạy toàn bộ regression, không dùng database Phase2/Vincent.
 
 ## Khi triển khai sau review
 
