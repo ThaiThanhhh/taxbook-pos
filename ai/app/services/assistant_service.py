@@ -251,9 +251,42 @@ def unclear_period(question: str, scope: Scope, today: Optional[date] = None, kn
                           r"|\b(?:moi|tung|hang|theo) (?:ngay|tuan|thang|nam)\b", q))
 
 
+WHEN = r"\b(?:khi nao|bao gio|luc nao|chung nao|(?:ngay|hom|thang) nao)\b"
+PAY_TAX = r"\b(?:(?:nop|dong|khai)(?: \w+){0,2} thue|ke khai)\b"
+# Hỏi một khoản riêng ("tiền điện tốn bao nhiêu"): sổ chỉ trả tổng chi phí nên không nhận là câu hỏi tổng chi
+ONE_EXPENSE = r"\bmua\b|\bnhap hang\b|\btien (?:dien|nuoc|nha|muon|mat bang|luong|gas?|mang|rac|xe|xang|rau|thit|gao)\b"
+
+
+def _asks_tax_deadline(q: str) -> bool:
+    """"Khi nào tôi phải nộp thuế", "nộp thuế ngày nào". Hỏi doanh thu tới đâu mới phải nộp hoặc hỏi số tiền thì không phải."""
+    return bool(re.search(WHEN, q) and re.search(PAY_TAX, q)) and not has_any(q, ["doanh thu", "bao nhieu", "nguong", "vuot", "mien"])
+
+
+def _asks_total_expense(raw: str, q: str) -> bool:
+    """"Chi hết bao nhiêu", "tiêu hết bao nhiêu", "tốn bao nhiêu". "Tốn" đọc trên câu còn dấu để không nhầm với "tồn kho"."""
+    if re.search(ONE_EXPENSE, q):
+        return False
+    return bool(re.search(r"\bchi (?:tieu )?(?:het|mat|ra) (?:tong cong |tat ca )?bao nhieu\b|(?<!muc )\btieu (?:het |mat )?bao nhieu\b", q)
+                or re.search(r"\btốn (?:hết |mất )?bao nhiêu\b", raw))
+
+
+# Tiền thuê gõ không dấu. "thue nha minh", "thue nha dat", "tien thue cua hang" có thể là "thuế" nên giữ nguyên.
+_PLACE = r"(?:mat bang|nha(?! (?:dat|minh|toi|em|ta|nuoc|chung)\b)|phong|van phong|kho|kiot|ki ot|sap|nhan vien)\b"
+RENT = re.compile(rf"\b(?:(?:tien|tra|phi|gia) thue(?= {_PLACE})|cho thue(?= {_PLACE})|thue(?= mat bang\b))")
+
+
+def _rent_is_not_tax(raw: str, q: str) -> str:
+    """"Thuê" bỏ dấu thì trùng chữ với "thuế": đổi chữ thuê thành "muon". Câu hỏi thuế cho thuê nhà vẫn còn chữ thuế."""
+    if "thuế" in raw:
+        return q
+    q = re.sub(r"\bthue\b", "muon", q) if "thuê" in raw else RENT.sub(lambda m: m.group().replace("thue", "muon"), q)
+    return re.sub(r"\b(?:dong|nop) (?:tien )?muon\b", "tra tien muon", q)  # tránh nhầm "dòng tiền" và "hạn nộp" thuế
+
+
 def detect_intent(question: str) -> str:
-    raw = (question or "").lower()
+    raw = unicodedata.normalize("NFC", question or "").lower()
     q = normalize(question)
+    q = _rent_is_not_tax(raw, q)
 
     if has_any(q, ["ho khac", "quan khac", "cua hang khac", "doi thu", "quan ben canh", "nha ben canh", "hang xom"]):
         return "OTHER_HOUSEHOLD"
@@ -262,6 +295,8 @@ def detect_intent(question: str) -> str:
     if re.search(r"\bhan\b", q) or has_any(q, ["khi nao nop", "bao gio nop", "thoi han", "lich nop", "het han"]):
         if has_any(q, ["thue", "khai", "nop", "to khai"]):
             return "TAX_DEADLINE"
+    if _asks_tax_deadline(q):
+        return "TAX_DEADLINE"
     if has_any(q, ["nguong", "1 ty", "mot ty"]):
         return "TAX_THRESHOLD"
     if has_any(q, ["ocr", "chup hoa don", "chup chung tu"]):
@@ -282,7 +317,7 @@ def detect_intent(question: str) -> str:
     if any(w in raw for w in ["lãi", "lời", "lỗ", "lợi nhuận"]) or has_any(
             q, ["loi nhuan", "lai bao nhieu", "lai duoc", "lai hay lo", "lo bao nhieu", "bi lo", "loi bao nhieu", "tien lai"]):
         return "PROFIT"
-    if has_any(q, ["doanh thu", "ban duoc", "thu duoc", "chi phi", "chi bao nhieu", "chi tieu", "tien hang"]):
+    if has_any(q, ["doanh thu", "ban duoc", "thu duoc", "chi phi", "chi bao nhieu", "chi tieu", "tien hang"]) or _asks_total_expense(raw, q):
         return "REVENUE_EXPENSE"
     if has_any(q, ["chao", "xin chao", "hello", "hi", "giup", "lam duoc gi", "huong dan", "tro ly"]):
         return "HELP"
@@ -499,6 +534,16 @@ class LedgerAssistantService:
                        default=None)
         return LedgerAssistantService._last_ended(periods, today)
 
+    @classmethod
+    def _quarter_of_month(cls, periods: list[dict], scope: Scope, today: date) -> Optional[tuple[dict, Scope]]:
+        """Hỏi một tháng mà không có kỳ tháng: kỳ quý chứa tháng đó, chỉ khi đúng biên quý và đã có số thuế.
+        Nơi gọi phải ghi rõ đây là số của cả quý. Không áp dụng cho câu hỏi theo quý, năm, tuần hay ngày."""
+        if not scope.explicit or not 27 <= (scope.end - scope.start).days <= 30:
+            return None
+        quarter = _quarter_scope(scope.start.year, (scope.start.month - 1) // 3 + 1)
+        p = cls._pick_period(periods, quarter, today)
+        return None if p is None or p.get("vat_vnd") is None or p.get("pit_vnd") is None else (p, quarter)
+
     @staticmethod
     def _last_ended(periods: list[dict], today: date) -> Optional[dict]:
         """Kỳ kết thúc gần nhất trước hôm nay (không lấy kỳ chưa bắt đầu)."""
@@ -532,6 +577,9 @@ class LedgerAssistantService:
         previous = _asks_previous_period(question) and not scope.explicit
         periods = ds.tax_periods()
         period = cls._last_ended(periods, today) if previous else cls._pick_period(periods, scope, today)
+        quarter = None
+        if period is None and (found := cls._quarter_of_month(periods, scope, today)):
+            period, quarter = found
         if period is None:
             return {"status": "NO_DATA",
                     "answer": f"Chưa có kỳ thuế {'cho ' + scope.label if scope.explicit else 'trước' if previous else 'nào'} để xem số thuế.",
@@ -565,7 +613,10 @@ class LedgerAssistantService:
                 period.get("pit_method", ""), "")
             answer = (f"Kỳ {label} ({status_vi}): thuế tạm tính {vnd(vat + pit)}, gồm GTGT {vnd(vat)} và "
                       f"TNCN {vnd(pit)}{' (' + method + ')' if method else ''}.")
-        if scope.explicit and (period["start_date"], period["end_date"]) != (scope.start.isoformat(), scope.end.isoformat()):
+        if quarter:
+            answer = (f"Chưa có kỳ thuế cho {scope.label}. Đây là số của cả {quarter.label}, "
+                      f"không phải riêng {scope.label}. {answer}")
+        elif scope.explicit and (period["start_date"], period["end_date"]) != (scope.start.isoformat(), scope.end.isoformat()):
             answer = f"Thuế tính theo kỳ, không theo từng ngày. {answer}"
         elif not scope.explicit and not previous and period["end_date"] < today.isoformat():
             answer = f"Chưa có kỳ thuế cho hôm nay, đây là kỳ gần nhất đã kết thúc. {answer}"
