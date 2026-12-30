@@ -12,6 +12,9 @@
 
 [Runner Phase2 hiện tại](../../scripts/sales-migrations.cjs) và CI [backend-sales.yml](../../../.github/workflows/backend-sales.yml) dùng manifest 29 bước, có thứ tự và SHA-256. **Tấn Tài** tiếp tục thống nhất một migration runner/manifest chính thức với nhóm: đối chiếu đủ 29 bước (gồm tax demo confirmation và 027), kiểm tra rerun/checksum và bản nâng cấp, xác định chính sách triển khai ngoài sandbox; tránh tạo runner thứ hai. Checkpoint này không sửa migration runner và không coi Phase2 sandbox là phê duyệt migration production.
 
+Cập nhật sau checkpoint: kết quả tích hợp runner chung và thử trên bản sao
+database được ghi riêng tại [biên bản runner](./PHASE2_SHARED_DB_RUNNER_2026-12-30.md).
+
 ## Khởi động lại trên cùng máy/volume khi về nhà
 
 Chỉ dùng **các container và volume Phase2 đã có**. Trước khi chạy, xác minh Docker Desktop hoạt động, volume `taxbook-stage2_stage2_pgdata` vẫn tồn tại và cấu hình local ngoài repo còn đủ. Nếu thiếu volume hoặc image, **dừng để khôi phục từ backup**, không khởi tạo database rỗng. Không dùng cổng Vincent Store `55434`.
@@ -43,6 +46,30 @@ Dùng binary `cloudflared` đã cài ở vị trí ổn định ngoài repo. Qui
 - Backend hiện dùng mặc định `TAX_DEMO_READ_VERSION=2026.3-draft`; Compose nay khai báo tường minh giá trị này cho lần dựng container tiếp theo. Không restart stack QA để áp dụng cấu hình vốn đã là mặc định.
 - API local trả 401 cho `/tax/demo/reminders` và `/reminders` khi không có Bearer. Quick Tunnel không chạy tại thời điểm audit; bảo mật HTTPS từ ngoài chưa được xác minh. Không mở tunnel mới trong checkpoint này.
 
+## AI/OCR — bằng chứng tích hợp PR #114 (sau checkpoint)
+
+- PR #114 đã merge vào main tại `b70fba7d9aa331bcb0e73c7dd0bbe36bb1144f11`.
+  Patch 7 file chỉ trong `ai/` được cherry-pick vào nhánh local PR #112 dưới
+  commit `3f3a6c648543cd143200bea6bafaa14483056009`, sau đó nhánh PR #112
+  được cập nhật từ `origin/main` dưới merge `30148e867d28ab38d724ba29aa7305fd679bd024`
+  để PR diff không lặp lại code AI đã ở main. Không conflict với Backend,
+  runner hoặc PR #111; không merge PR #112 vào main.
+- Build image AI từ source này PASS. `pytest -q` trên bốn file bị ảnh hưởng
+  [OCR ngày bằng chữ](../../../ai/tests/test_ocr_ngay_chu.py),
+  [cách hỏi tự nhiên](../../../ai/tests/test_cach_hoi_tu_nhien.py),
+  [thuế tháng khi chỉ có kỳ quý](../../../ai/tests/test_thue_thang_khi_chi_co_ky_quy.py)
+  và [Backend review contract](../../../ai/tests/test_backend_review_97.py):
+  **513 passed, 0 failed**, 2 cảnh báo không làm hỏng test. Container test
+  không có network; không ghi Phase2/Vincent và không chạy toàn bộ AI suite.
+- Các test xác minh OCR chọn ngày hóa đơn theo nhãn, không lấy nhầm hạn thanh
+  toán; trợ lý hiểu cách hỏi hạn thuế/chi phí và phân biệt số thuế kỳ quý với
+  kỳ tháng. Test contract dùng response mock; **chưa xác minh** số AI trả ra
+  khớp Reports thật của household QA qua Backend Phase2, cũng chưa xác minh
+  OCR hai ảnh mẫu rõ/mờ qua Backend thật. Không ghi các mục này là E2E PASS.
+- Stack đang phục vụ Trinh không được build lại hoặc restart trong lần kiểm tra
+  này; kết quả PR #114 chỉ áp dụng cho image test mới, chưa khẳng định đang
+  chạy trên Phase2 hay tunnel.
+
 ## Giới hạn checkpoint
 
-Không reset database/volume, không sửa dữ liệu Vincent Store, không chạy lại regression cũ, không merge main. Reports/Tax vẫn là sandbox demo với tham số thuế `DRAFT_UNVERIFIED`, không phải kết quả khai thuế chính thức.
+Không reset database/volume, không sửa dữ liệu Vincent Store, không chạy lại regression cũ hoặc merge PR #112 vào main. Reports/Tax vẫn là sandbox demo với tham số thuế `DRAFT_UNVERIFIED`, không phải kết quả khai thuế chính thức.
