@@ -77,3 +77,37 @@ def test_chi_co_han_thanh_toan_thi_de_trong_va_nhac_nhap(han):
     result = OCRService.build_expense_draft(parsed, _sharp_quality())
     assert result["draft"]["expense_date"] is None
     assert "expense_date" in {w["field"] for w in result["warnings"]}
+
+
+def _ngay(text):
+    return OCRService.parse_invoice_data(f"CÔNG TY TRÁCH NHIỆM HỮU HẠN A\n{text}\nTổng cộng: 100.000")["invoice_date_iso"]
+
+
+@pytest.mark.parametrize("nhan_ngay", ["", "Ngày: ", "Ngày lập: ", "Ngày chứng từ: ", "Hà Nội, ", "Date: ", "Số: 0001234   Ngày: "])
+@pytest.mark.parametrize("nhan_han", ["Hạn thanh toán: ", "Hạn TT: ", "Hạn công nợ: ", "Ngày đến hạn: ", "Ngày hết hạn: ", "Vui lòng thanh toán trước ",
+                                      "Thanh toán không muộn hơn ngày ", "Payment by ", "Due date: ", "Hạn thanh toán:\n", "Hạn thanh toán (30 ngày):\n"])
+def test_moi_cach_ghi_han_va_ngay_deu_ra_ngay_hoa_don(nhan_ngay, nhan_han):
+    for ngay in ("5/9/2026", "05-09-2026", "Ngày 5 tháng 9 năm 2026"):
+        for han in (HAN_CHU, HAN_SO):
+            assert _ngay(f"{nhan_ngay}{ngay}\n{nhan_han}{han}") == "2026-09-05"
+            assert _ngay(f"{nhan_han}{han}\n{nhan_ngay}{ngay}") == "2026-09-05"
+
+
+@pytest.mark.parametrize("text", [
+    "Số HĐ  Hạn thanh toán  Ngày hóa đơn\nHD123  30/09/2026  05/09/2026",  # bảng có cột hạn đứng trước
+    "Số: 123 Hạn thanh toán:\n30/9/2026\nNgày 5/9/2026",
+    "Hạn thanh toán: theo thỏa thuận\nNgày 5 tháng 9 năm 2026",
+    "Giấy phép số 12 ngày 1/1/2020\nNgày 5/9/2026",
+    "NSX: 1/8/2026 HSD: 1/12/2026\nNgày 5/9/2026",
+    "Kỳ hóa đơn: 01/08/2026 - 31/08/2026\nNgày: 5/9/2026",
+    "Ngày thanh toán: 30/9/2026\nNgày: 5/9/2026",
+    "Số hợp đồng: 12   Ngày: 5/9/2026",
+    "Khách hàng: Ngọc Hân   Ngày 5/9/2026",  # tên "Hân" không phải "hạn"
+    "Ngày 5/9/2026",                          # dòng trên là "HỮU HẠN A"
+])
+def test_nhan_khac_khong_lam_sai_ngay(text):
+    assert _ngay(text) == "2026-09-05"
+
+
+def test_ngay_lap_khong_doc_duoc_thi_khong_lay_han_cung_dong():
+    assert _ngay("Ngày lập: 05/09/26   Hạn thanh toán: 30/09/2026") is None

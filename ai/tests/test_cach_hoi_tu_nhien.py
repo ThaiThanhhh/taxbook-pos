@@ -32,9 +32,15 @@ def test_hoi_tong_chi_phi(question):
 
 
 @pytest.mark.parametrize("question", [
-    "còn tồn bao nhiêu", "ton kho bao nhieu", "mục tiêu bao nhiêu", "tiền điện tháng này tốn bao nhiêu", "mua rau tốn bao nhiêu"])
+    "còn tồn bao nhiêu", "ton kho bao nhieu", "mục tiêu bao nhiêu", "tiền điện tháng này tốn bao nhiêu", "mua rau tốn bao nhiêu",
+    "tháng này tốn bao nhiêu tiền nhập hàng", "tháng này tốn bao nhiêu tiền thuê nhà"])
 def test_khong_nham_thanh_tong_chi_phi(question):
     assert detect_intent(question) != "REVENUE_EXPENSE"
+
+
+@pytest.mark.parametrize("question", ["khi nào tôi nộp tiền thuê nhà", "đóng tiền thuê mặt bằng ngày nào", "tiền thuê nhà tháng này bao nhiêu"])
+def test_tien_thue_nha_khong_phai_thue(question):
+    assert not detect_intent(question).startswith("TAX")
 
 
 def test_tra_loi_dung_noi_dung():

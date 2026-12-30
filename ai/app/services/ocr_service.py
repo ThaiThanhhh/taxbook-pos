@@ -63,40 +63,77 @@ _DATE = re.compile(rf"ngay{_NOTE}(\d{{1,2}}){_NOTE}thang{_NOTE}(\d{{1,2}}){_NOTE
                    r"|\b(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}[/-]\d{1,2}[/-]\d{1,2})\b")
 _DATE_FUZZY = re.compile(_fuzzy(_DATE.pattern))
 # Hạn thanh toán: không bao giờ là ngày hóa đơn
-_DUE = (r"han (?:thanh toan|tra|nop|su dung|dung|chot|cuoi)|(?:den|dao) han|\bhsd\b|\bdue\b|expir"
-        r"|thanh toan (?:truoc|den|cham nhat)|truoc ngay|cham nhat")
-# Ngày khác cũng không phải ngày hóa đơn: kỳ cước, hợp đồng, văn bản pháp luật, hóa đơn cũ bị thay thế
-_OTHER_DATE = (_DUE + r"|\bhan(?: ngay)?[\s:.]*$|tu ngay|den ngay|\b(?:tu|den)[\s:]*$|ky cuoc|hieu luc"
-               r"|hop dong|nghi dinh|thong tu|quyet dinh|(?:thay the|dieu chinh) cho")
-# Nhãn ghi rõ là ngày hóa đơn
-_INVOICE_DATE = r"ngay (?:hoa don|hd|lap|xuat|phat hanh|ban|mua|chi)\b|(?:invoice|issued?) date"
-# Ngày phụ: chỉ lấy khi hóa đơn không còn ngày nào khác
-_MINOR_DATE = r"\bky\b|signed|dat hang|don hang|giao hang|nhan hang|ngay (?:gio )?(?:in|giao|dat|nhan)\b"
+_DUE = (r"(?<!huu )(?<!gioi )han (?:thanh toan|tra|nop|su dung|dung|chot|cuoi)\b|(?:den|dao|het) han\b|\bhsd\b|\bdue\b|expir"
+        r"|thanh toan (?:truoc|den|cham nhat)|truoc ngay|cham nhat|muon (?:nhat|hon)"
+        r"|\b(?:pay|paid|payment|payable) (?:by|before)\b|\buntil\b")
 _DUE_MISREAD = _fuzzy("han thanh toan")  # OCR hay đọc sai dấu: "Hen thanh toén"
+# Ngày khác cũng không phải ngày hóa đơn: kỳ cước, hợp đồng, giấy phép, văn bản pháp luật, hóa đơn cũ bị thay thế
+_OTHER_DATE = (rf"{_DUE}|{_DUE_MISREAD}|(?<!chung )\btu ngay|den ngay|(?<!chung )\b(?:tu|den)[\s:]*$|ky cuoc|hieu luc|hop dong|nghi dinh|thong tu"
+               r"|quyet dinh|giay phep|\bgp\w{0,3}kd\b|dang ky|ngay cap|\bnsx\b|san xuat|(?:thay the|dieu chinh) cho")
+# Đọc trên chữ còn dấu: "Hạn TT", "Hạn công nợ" nhưng không nhầm tên người "Hân" hay "hữu hạn"
+_OTHER_ACCENTED = r"(?<!hữu )(?<!huu )(?<!giới )(?<!gioi )\bh[ạa]n\b|\bkỳ (?:hóa đơn|thanh toán)[\s:]*$"
+# Nhãn ghi rõ là ngày hóa đơn
+_INVOICE_DATE = r"ngay (?:hoa don|hd|lap|xuat|phat hanh|ban|mua|chi|chung tu|ct)\b|(?:invoice|issued?) date"
+# Ngày phụ: chỉ lấy khi hóa đơn không còn ngày nào khác
+_MINOR_DATE = r"\bky\b(?! hieu)|signed|dat hang|don hang|giao hang|nhan hang|ngay (?:gio )?(?:in|giao|dat|nhan)\b"
+# "Số hợp đồng: 12  Ngày: 5/9/2026": ngày có nhãn "Ngày:" riêng, không thuộc nhãn đứng trước
+_OWN_LABEL = r":\W*\w*\d.*\bngay\s*:\s*$"
+
+
+def _date_rank(label: str, accented: str) -> Optional[int]:
+    """0 = nhãn ngày hóa đơn, 1 = chỉ ghi "Ngày"/"Date" hoặc không nhãn, 2 = nhãn lạ, 3 = ngày ký/đặt/giao, None = không được lấy.
+    Có nhiều nhãn thì tính nhãn đứng gần ngày nhất."""
+    ends = [(m.end(), rank) for rank, pattern, where in ((0, _INVOICE_DATE, label), (3, _MINOR_DATE, label), (9, _OTHER_DATE, label),
+                                                         (9, _OTHER_ACCENTED, accented)) for m in re.finditer(pattern, where)]
+    if ends:
+        end, rank = max(ends)
+        if rank != 9:
+            return rank
+        if not re.search(_OWN_LABEL, label[end:]):
+            return None
+    return 1 if re.search(r"(?:\bngay|\bdate)\W*$", label) or not re.search(r"[a-z]", label) else 2
+
+
+def _headers(previous: str) -> list[str]:
+    """Nhãn nằm riêng ở dòng trên, hoặc tiêu đề các cột ngày. Dòng trên đã có giá trị ("Hạn thanh toán: 30 ngày") thì không tính."""
+    if re.match(r"\W*(?:cong ty|cty|ho kinh doanh|cua hang)\b", previous):
+        return []
+    for m in _DATE.finditer(previous):
+        rest = previous[m.end():]
+        if not _DATE.search(rest):
+            previous = rest
+            break
+    found = list(re.finditer(f"{_DUE}|{_INVOICE_DATE}|{_DUE_MISREAD}", previous))
+    if not found:
+        return []
+    tail = previous[found[-1].end():]
+    alone = not re.search(r"\w", tail) or re.fullmatch(r"\s*\([^)]*\)\s*:?\s*", tail)
+    return [m.group() for m in found] if alone or len(found) >= 2 else []
 
 
 def _find_invoice_date(text: str) -> Optional[str]:
-    """Chọn ngày hóa đơn theo nhãn đứng ngay trước từng ngày, không theo cách viết ngày.
-    Thứ tự: ngày có nhãn ngày hóa đơn, ngày không có nhãn khác, rồi ngày ký/đặt/giao.
+    """Chọn ngày hóa đơn theo nhãn đứng ngay trước từng ngày, không theo cách viết ngày (thứ tự ở _date_rank).
     Chỉ có hạn thanh toán thì trả None để người dùng tự nhập."""
     found, previous = [], ""
-    for line in _fold(text).lower().splitlines():
+    for accented in text.lower().splitlines():
+        line = _fold(accented)
         if not line.strip():
             continue
-        end = 0
-        # Nhãn nằm riêng ở dòng trên (hoặc tiêu đề cột), ngày nằm ở dòng dưới
-        headers = [] if re.search(r"\d", previous) else re.findall(f"{_DUE}|{_INVOICE_DATE}|{_DUE_MISREAD}", previous)
-        for i, m in enumerate(list(_DATE.finditer(line)) or _DATE_FUZZY.finditer(line)):
-            label, end = line[end:m.start()], m.end()
-            if not re.sub(r"ngay|\W", "", label) and i < len(headers):
-                label = headers[i]
-            if re.search(_INVOICE_DATE, label):
-                rank = 0
-            elif re.search(_OTHER_DATE, label) or re.search(_DUE_MISREAD, label):
-                continue
-            else:
-                rank = 2 if re.search(_MINOR_DATE, label) else 1
-            found.append((rank, len(found), m.group(4) or "/".join(m.group(1, 2, 3))))
+        end, rank = 0, None
+        headers = _headers(previous)
+        dates = list(_DATE.finditer(line)) or list(_DATE_FUZZY.finditer(line))
+        for i, m in enumerate(dates):
+            label, raw = line[end:m.start()], accented[end:m.start()]
+            is_range = i > 0 and re.fullmatch(r"\s*[-–—~]+\s*", label)  # "01/08/2026 - 31/08/2026": cùng loại với ngày đầu
+            if not is_range:
+                bare = re.fullmatch(r"\W*(?:ngay\s*)?", label)
+                same_columns = len(headers) == len(dates) >= 2
+                if i < len(headers) and (bare or (same_columns and _date_rank(label, raw) == 2)):
+                    label = raw = headers[i]
+                rank = _date_rank(label, raw)
+            if rank is not None:
+                found.append((rank, len(found), m.group(4) or "/".join(m.group(1, 2, 3))))
+            end = m.end()
         previous = line
     return min(found)[2] if found else None
 

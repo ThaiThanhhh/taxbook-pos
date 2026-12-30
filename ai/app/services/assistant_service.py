@@ -254,7 +254,7 @@ def unclear_period(question: str, scope: Scope, today: Optional[date] = None, kn
 WHEN = r"\b(?:khi nao|bao gio|luc nao|chung nao|(?:ngay|hom|thang) nao)\b"
 PAY_TAX = r"\b(?:(?:nop|dong|khai)(?: \w+){0,2} thue|ke khai)\b"
 # Hỏi một khoản riêng ("tiền điện tốn bao nhiêu"): sổ chỉ trả tổng chi phí nên không nhận là câu hỏi tổng chi
-ONE_EXPENSE = r"\bmua\b|\btien (?:dien|nuoc|nha|mat bang|luong|gas?|mang|rac|xe|xang|rau|thit|gao)\b"
+ONE_EXPENSE = r"\bmua\b|\bnhap hang\b|\btien (?:dien|nuoc|nha|muon|mat bang|luong|gas?|mang|rac|xe|xang|rau|thit|gao)\b"
 
 
 def _asks_tax_deadline(q: str) -> bool:
@@ -273,6 +273,8 @@ def _asks_total_expense(raw: str, q: str) -> bool:
 def detect_intent(question: str) -> str:
     raw = unicodedata.normalize("NFC", question or "").lower()
     q = normalize(question)
+    if "thuê" in raw and "thuế" not in raw:  # "nộp tiền thuê nhà khi nào": bỏ dấu thì trùng chữ với thuế
+        q = re.sub(r"\bthue\b", "muon", q)
 
     if has_any(q, ["ho khac", "quan khac", "cua hang khac", "doi thu", "quan ben canh", "nha ben canh", "hang xom"]):
         return "OTHER_HOUSEHOLD"
