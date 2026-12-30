@@ -461,7 +461,10 @@ class _SourceChip extends StatelessWidget {
       side: BorderSide.none,
       onPressed: () {
         final router = GoRouter.maybeOf(context);
-        if (router != null) {
+        if (router == null) return;
+        if (route == AppRoutes.ledger || route == AppRoutes.settings) {
+          router.go(route);
+        } else {
           unawaited(router.push(route));
         }
       },

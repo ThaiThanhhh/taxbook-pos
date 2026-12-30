@@ -1,10 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:drift/native.dart';
 import 'package:dt13_pos/core/constants/app_env.dart';
+import 'package:dt13_pos/core/db/app_database.dart';
+import 'package:dt13_pos/core/db/app_database_provider.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
+import 'package:dt13_pos/core/network/network_providers.dart';
+import 'package:dt13_pos/core/network/network_status_provider.dart';
 import 'package:dt13_pos/core/network/token_storage.dart';
+import 'package:dt13_pos/core/router/app_router.dart';
 import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_theme.dart';
 import 'package:dt13_pos/features/assistant/data/assistant_providers.dart';
@@ -15,6 +22,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/auth_fakes.dart';
 
 void main() {
   setUp(() {
@@ -184,6 +193,110 @@ void main() {
 
     expect(find.text('Màn Dòng tiền M-61'), findsOneWidget);
   });
+
+  testWidgets(
+    'chạm _SourceChip M-50 và M-90 qua appRouter thật (khung 4 tab) mở đúng /ledger và /settings không trùng key',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+
+      final adapter = _FakeHttpClientAdapter((request) {
+        if (request.path == '/ai/ask') {
+          return ResponseBody.fromString(
+            jsonEncode({
+              'answer': 'Đã tổng hợp sổ thu chi và tham số thuế.',
+              'sources': [
+                {
+                  'type': 'LEDGER',
+                  'id': 'ledger-1',
+                  'label': 'Sổ thu chi hôm nay',
+                  'screen': 'M-50',
+                },
+                {
+                  'type': 'TAX_PARAMS',
+                  'id': 'params-2026',
+                  'label': 'Tham số thuế',
+                  'screen': 'M-90',
+                },
+              ],
+            }),
+            200,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        }
+        return ResponseBody.fromString(
+          jsonEncode({'items': <Object>[], 'next_cursor': null}),
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      });
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api/v1'))
+        ..httpClientAdapter = adapter;
+      addTearDown(dio.close);
+      final apiClient = ApiClient(
+        env: const AppEnv(
+          flavor: Flavor.dev,
+          apiBaseUrl: 'https://example.test/api/v1',
+          enableHttpLog: false,
+        ),
+        tokenStorage: InMemoryTokenStorage(),
+        dio: dio,
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          ...authTestOverrides(store: MemorySessionStore(session())),
+          networkOnlineProvider.overrideWith((ref) => Stream.value(false)),
+          apiClientProvider.overrideWithValue(apiClient),
+          assistantRepositoryProvider.overrideWithValue(
+            AssistantRepository(apiClient),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final router = container.read(appRouterProvider);
+      router.go(AppRoutes.home);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(
+            theme: AppTheme.light(),
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Mở Trợ lý AI từ khung 4 tab, gửi câu hỏi và chạm nguồn M-50 -> /ledger.
+      unawaited(router.push(AppRoutes.assistant));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'Xem sổ thu chi');
+      await tester.tap(find.byTooltip('Gửi câu hỏi'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Nguồn: Sổ thu chi hôm nay'));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, AppRoutes.ledger);
+
+      // Mở lại Trợ lý AI (lịch sử chat đã lưu) và chạm nguồn M-90 -> /settings.
+      unawaited(router.push(AppRoutes.assistant));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Nguồn: Tham số thuế'));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, AppRoutes.settings);
+    },
+  );
 }
 
 Widget _buildApp() {
