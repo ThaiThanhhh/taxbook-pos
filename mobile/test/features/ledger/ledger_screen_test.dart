@@ -308,4 +308,92 @@ void main() {
       expect(repo.updatedDetails.single.details.documentNumber, 'HD-DIEN-01');
     },
   );
+
+  testWidgets(
+    'tab Tất cả không cộng đúp bút toán đối ứng Sổ tiền mặt/Ngân hàng vào tổng thu chi',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (count, error) => null,
+          overrides: [
+            ledgerPageProvider(
+              from: testDate,
+              to: testDate,
+              book: 'REVENUE',
+            ).overrideWith(
+              (ref) async => const LedgerPage(items: [], nextCursor: null),
+            ),
+            ledgerPageProvider(
+              from: testDate,
+              to: testDate,
+              book: null,
+            ).overrideWith(
+              (ref) async => const LedgerPage(
+                items: [
+                  LedgerEntry(
+                    id: 'exp-1',
+                    book: 'EXPENSE',
+                    entryDate: '2026-11-05',
+                    type: 'EXPENSE',
+                    amountVnd: 355000,
+                    refType: 'EXPENSE',
+                    refId: 'exp-ref-1',
+                    category: 'Nhập hàng',
+                  ),
+                  LedgerEntry(
+                    id: 'cash-out-1',
+                    book: 'CASH',
+                    entryDate: '2026-11-05',
+                    type: 'CASH',
+                    amountVnd: -355000,
+                    refType: 'EXPENSE',
+                    refId: 'exp-ref-1',
+                  ),
+                  LedgerEntry(
+                    id: 'rev-1',
+                    book: 'REVENUE',
+                    entryDate: '2026-11-05',
+                    type: 'REVENUE',
+                    amountVnd: 500000,
+                    refType: 'SALE',
+                    refId: 'sale-1',
+                  ),
+                  LedgerEntry(
+                    id: 'cash-in-1',
+                    book: 'CASH',
+                    entryDate: '2026-11-05',
+                    type: 'CASH',
+                    amountVnd: 500000,
+                    refType: 'SALE',
+                    refId: 'sale-1',
+                  ),
+                ],
+                nextCursor: null,
+              ),
+            ),
+          ],
+          child: MaterialApp(home: LedgerScreen(initialDate: testDate)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Tất cả sổ'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Tất cả sổ'));
+      await tester.pumpAndSettle();
+
+      // Tổng ghi tăng 500k (không bị thành 1tr), ghi giảm -355k (không bị -710k), chênh lệch 145k.
+      expect(find.text('1.000.000 ₫'), findsNothing);
+      expect(find.text('-710.000 ₫'), findsNothing);
+      expect(find.text('290.000 ₫'), findsNothing);
+      expect(find.text('145.000 ₫'), findsOneWidget);
+      expect(
+        find.textContaining('không cộng đúp dòng đối ứng'),
+        findsOneWidget,
+      );
+    },
+  );
 }
