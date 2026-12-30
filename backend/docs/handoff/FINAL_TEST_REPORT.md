@@ -14,7 +14,14 @@ Theo bộ BA hiện hành dùng cho đồ án, TV-16 (Q3) có GTGT
 TNCN 2.000.000 VND. Việc đối chiếu tài liệu #110 xác minh nguồn CSV và
 danh sách SQL. Bằng chứng test trong bảng là từ các lượt chạy đã ghi.
 Android/Firebase E2E trên bản tích hợp và TLS môi trường triển khai vẫn
-chờ bằng chứng nghiệm thu. Xem [đối chiếu manifest với Sales CI](FINAL_HANDOFF_LE_HOAI_BAO.md#đối-chiếu-migration-khi-review-110).
+chờ bằng chứng nghiệm thu.
+
+Bài QA TC-TAX-010 giữ nguyên sáu vector và cách so sánh tại checkpoint
+`9e05443` bằng [fixture lịch sử](../../../tests/tax/fixtures/tax-test-vectors.legacy.csv).
+Bộ Gate 3 có thêm cột `Khung` và các ca nhiều ngành, theo quý. Backend
+đối chiếu đủ 19 ca trong `tax-engine-v2.test.ts`.
+
+Xem [đối chiếu manifest với Sales CI](FINAL_HANDOFF_LE_HOAI_BAO.md#đối-chiếu-migration-khi-review-110).
 
 ## Kiểm tra điều chỉnh BA ngày 28/12/2026
 
