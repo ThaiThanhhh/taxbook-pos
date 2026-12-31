@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:dt13_pos/core/widgets/device_file_exporter.dart';
+import 'package:dt13_pos/features/tax/data/prior_declaration_history_store.dart';
 import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
 import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
 import 'package:dt13_pos/features/tax/presentation/tax_return_draft_screen.dart';
@@ -8,6 +9,7 @@ import 'package:dt13_pos/features/tax/presentation/tax_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeSandboxTaxRepo implements TaxPeriodRepository {
   _FakeSandboxTaxRepo({required this.periods, this.failConfirmAttempts = 0});
@@ -200,6 +202,9 @@ void main() {
           overrides: [
             taxPeriodRepositoryProvider.overrideWithValue(repo),
             deviceFileExporterProvider.overrideWithValue(exporter),
+            priorDeclarationHistoryScopeProvider.overrideWithValue(
+              '${priorDeclarationHistoryKeyPrefix}test-scope-1',
+            ),
           ],
           child: const MaterialApp(home: TaxReturnDraftScreen()),
         ),
@@ -289,9 +294,15 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final repo = _FakeSandboxTaxRepo(periods: [q3Confirmed, q4Draft]);
 
+      SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [taxPeriodRepositoryProvider.overrideWithValue(repo)],
+          overrides: [
+            taxPeriodRepositoryProvider.overrideWithValue(repo),
+            priorDeclarationHistoryScopeProvider.overrideWithValue(
+              '${priorDeclarationHistoryKeyPrefix}test-scope-2',
+            ),
+          ],
           child: const MaterialApp(home: TaxReturnDraftScreen()),
         ),
       );
@@ -359,9 +370,15 @@ void main() {
       );
       final repo = _FakeSandboxTaxRepo(periods: [q3Confirmed, partialQ4]);
 
+      SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [taxPeriodRepositoryProvider.overrideWithValue(repo)],
+          overrides: [
+            taxPeriodRepositoryProvider.overrideWithValue(repo),
+            priorDeclarationHistoryScopeProvider.overrideWithValue(
+              '${priorDeclarationHistoryKeyPrefix}test-scope-2',
+            ),
+          ],
           child: const MaterialApp(home: TaxReturnDraftScreen()),
         ),
       );

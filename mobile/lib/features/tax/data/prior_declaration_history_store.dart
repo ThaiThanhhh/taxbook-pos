@@ -1,10 +1,66 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:dt13_pos/core/constants/app_env.dart';
+import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Key cũ không phân tách hộ/tài khoản — luôn bỏ qua và tự dọn để tránh lộ dữ liệu.
+const String legacyPriorDeclarationHistoryKey = 'prior_declarations_history_v1';
+
+/// Tiền tố key cache đã cách ly theo máy chủ + tài khoản + hộ kinh doanh.
+const String priorDeclarationHistoryKeyPrefix =
+    'prior_declarations_history_v2:';
+
+/// Tạo key lưu trữ riêng cho từng `(apiBaseUrl, accountId, householdId, loginId)`.
+String buildPriorDeclarationScopeKey({
+  required String apiBaseUrl,
+  required String accountId,
+  String? householdId,
+  String? loginId,
+}) {
+  final encoded = base64Url.encode(
+    utf8.encode(
+      jsonEncode([
+        apiBaseUrl.trim(),
+        accountId.trim(),
+        (householdId ?? '').trim(),
+        (loginId ?? '').trim(),
+      ]),
+    ),
+  );
+  return '$priorDeclarationHistoryKeyPrefix$encoded';
+}
+
+/// Phạm vi cách ly cache lịch sử kỳ thuế cho phiên đang đăng nhập.
+/// Trả về `null` khi đã đăng xuất hoặc chưa xác định hộ/tài khoản.
+final priorDeclarationHistoryScopeProvider = Provider<String?>((ref) {
+  final apiBaseUrl = ref.watch(appEnvProvider.select((env) => env.apiBaseUrl));
+  final identity = ref.watch(
+    authControllerProvider.select((state) {
+      final auth = state.asData?.value;
+      if (auth == null || !auth.isSignedIn) return null;
+      final accountId = auth.user?.id.trim() ?? '';
+      final householdId = auth.householdId?.trim() ?? '';
+      final loginId = auth.loginId?.trim() ?? '';
+      if (accountId.isEmpty && householdId.isEmpty && loginId.isEmpty) {
+        return null;
+      }
+      return (accountId, householdId, loginId);
+    }),
+  );
+  if (identity == null) return null;
+  final (accountId, householdId, loginId) = identity;
+  return buildPriorDeclarationScopeKey(
+    apiBaseUrl: apiBaseUrl,
+    accountId: accountId,
+    householdId: householdId,
+    loginId: loginId,
+  );
+});
 
 /// Bản lưu cục bộ một kỳ thuế lịch sử đã nhập thành công qua
 /// `POST /tax/demo/prior-declarations` để chủ hộ xem lại ngay trên M-72.
@@ -83,13 +139,19 @@ class SavedPriorDeclaration {
 
 class PriorDeclarationHistoryNotifier
     extends AsyncNotifier<List<SavedPriorDeclaration>> {
-  static const String _storageKey = 'prior_declarations_history_v1';
+  String? _activeScopeKey;
 
   @override
   Future<List<SavedPriorDeclaration>> build() async {
+    final scopeKey = ref.watch(priorDeclarationHistoryScopeProvider);
+    _activeScopeKey = scopeKey;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_storageKey);
+      if (prefs.containsKey(legacyPriorDeclarationHistoryKey)) {
+        await prefs.remove(legacyPriorDeclarationHistoryKey);
+      }
+      if (scopeKey == null) return const [];
+      final raw = prefs.getString(scopeKey);
       if (raw == null || raw.isEmpty) return const [];
       final decoded = jsonDecode(raw);
       if (decoded is! List) return const [];
@@ -106,6 +168,8 @@ class PriorDeclarationHistoryNotifier
   }
 
   void record(SavedPriorDeclaration item) {
+    final scopeKey = _activeScopeKey;
+    if (scopeKey == null) return;
     final current = state.value ?? const <SavedPriorDeclaration>[];
     final next = <SavedPriorDeclaration>[
       item,
@@ -115,14 +179,17 @@ class PriorDeclarationHistoryNotifier
       ),
     ];
     state = AsyncData(next);
-    unawaited(_persist(next));
+    unawaited(_persist(scopeKey, next));
   }
 
-  Future<void> _persist(List<SavedPriorDeclaration> items) async {
+  Future<void> _persist(
+    String scopeKey,
+    List<SavedPriorDeclaration> items,
+  ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
-        _storageKey,
+        scopeKey,
         jsonEncode(items.map((e) => e.toJson()).toList()),
       );
     } catch (_) {
