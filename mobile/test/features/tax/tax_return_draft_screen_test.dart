@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import 'package:dt13_pos/core/widgets/device_file_exporter.dart';
+import 'package:dt13_pos/features/tax/data/prior_declaration_history_store.dart';
 import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
 import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
 import 'package:dt13_pos/features/tax/presentation/tax_return_draft_screen.dart';
@@ -5,6 +9,7 @@ import 'package:dt13_pos/features/tax/presentation/tax_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeSandboxTaxRepo implements TaxPeriodRepository {
   _FakeSandboxTaxRepo({required this.periods, this.failConfirmAttempts = 0});
@@ -125,6 +130,34 @@ class _FakeSandboxTaxRepo implements TaxPeriodRepository {
     draftPitMethods.add(pitMethod);
     return true;
   }
+
+  @override
+  Future<Uint8List?> downloadReturnDraftPdf(
+    String periodId, {
+    SandboxPitMethod? pitMethod,
+  }) async {
+    draftPitMethods.add(pitMethod);
+    return Uint8List.fromList('%PDF-1.4\n%test\n'.codeUnits);
+  }
+}
+
+class _FakeFileExporter implements DeviceFileExporter {
+  final List<({Uint8List bytes, String fileName, String mimeType})> saved = [];
+
+  @override
+  Future<ExportedFileResult> saveAndOpen({
+    required Uint8List bytes,
+    required String fileName,
+    required String mimeType,
+    bool openAfterSave = true,
+  }) async {
+    saved.add((bytes: bytes, fileName: fileName, mimeType: mimeType));
+    return ExportedFileResult(
+      fileName: fileName,
+      location: 'Tải xuống/$fileName',
+      opened: true,
+    );
+  }
 }
 
 void main() {
@@ -162,10 +195,17 @@ void main() {
         periods: [q3Confirmed, q4Draft],
         failConfirmAttempts: 1,
       );
+      final exporter = _FakeFileExporter();
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [taxPeriodRepositoryProvider.overrideWithValue(repo)],
+          overrides: [
+            taxPeriodRepositoryProvider.overrideWithValue(repo),
+            deviceFileExporterProvider.overrideWithValue(exporter),
+            priorDeclarationHistoryScopeProvider.overrideWithValue(
+              '${priorDeclarationHistoryKeyPrefix}test-scope-1',
+            ),
+          ],
           child: const MaterialApp(home: TaxReturnDraftScreen()),
         ),
       );
@@ -190,10 +230,18 @@ void main() {
       await tester.tap(find.text('2026-Q4'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Kiểm tra tờ khai PDF'));
-      await tester.tap(find.text('Kiểm tra tờ khai PDF'));
+      await tester.ensureVisible(find.text('Xuất tờ khai PDF'));
+      await tester.tap(find.text('Xuất tờ khai PDF'));
       await tester.pumpAndSettle();
       expect(repo.draftPitMethods.single, SandboxPitMethod.RATIO);
+      expect(exporter.saved, hasLength(1));
+      expect(exporter.saved.single.fileName, 'to_khai_2026-Q4.pdf');
+      expect(exporter.saved.single.mimeType, 'application/pdf');
+      expect(exporter.saved.single.bytes, isNotEmpty);
+      expect(
+        find.text('Đã lưu tờ khai PDF vào Tải xuống/to_khai_2026-Q4.pdf.'),
+        findsOneWidget,
+      );
 
       ScaffoldMessenger.of(
         tester.element(find.byType(Scaffold)),
@@ -246,9 +294,15 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final repo = _FakeSandboxTaxRepo(periods: [q3Confirmed, q4Draft]);
 
+      SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [taxPeriodRepositoryProvider.overrideWithValue(repo)],
+          overrides: [
+            taxPeriodRepositoryProvider.overrideWithValue(repo),
+            priorDeclarationHistoryScopeProvider.overrideWithValue(
+              '${priorDeclarationHistoryKeyPrefix}test-scope-2',
+            ),
+          ],
           child: const MaterialApp(home: TaxReturnDraftScreen()),
         ),
       );
@@ -316,9 +370,15 @@ void main() {
       );
       final repo = _FakeSandboxTaxRepo(periods: [q3Confirmed, partialQ4]);
 
+      SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [taxPeriodRepositoryProvider.overrideWithValue(repo)],
+          overrides: [
+            taxPeriodRepositoryProvider.overrideWithValue(repo),
+            priorDeclarationHistoryScopeProvider.overrideWithValue(
+              '${priorDeclarationHistoryKeyPrefix}test-scope-2',
+            ),
+          ],
           child: const MaterialApp(home: TaxReturnDraftScreen()),
         ),
       );

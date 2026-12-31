@@ -107,6 +107,7 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
   }
 
   void _showExport(BuildContext context, List<TopProduct> products) {
+    final stamp = DateFormat('yyyyMMdd').format(_range.end);
     unawaited(
       ReportExportSheet.show(
         context,
@@ -117,6 +118,7 @@ class _TopProductsScreenState extends ConsumerState<TopProductsScreen> {
           to: _range.end,
         ),
         csvContent: ReportExporter.formatTopProductsCsv(products),
+        csvFileName: 'san_pham_ban_chay_$stamp.csv',
       ),
     );
   }

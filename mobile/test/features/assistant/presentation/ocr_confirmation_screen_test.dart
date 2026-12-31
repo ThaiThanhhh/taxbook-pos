@@ -168,6 +168,7 @@ void main() {
       find.textContaining('Kết quả nhận diện có thể thiếu chính xác'),
       findsOneWidget,
     );
+    expect(find.text('Chuyển sang Nhập chi phí tay'), findsOneWidget);
   });
 
   testWidgets('ghi bút toán theo tổng tiền và danh mục đã chỉnh sửa', (

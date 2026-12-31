@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
@@ -33,6 +34,12 @@ abstract class TaxPeriodRepository {
   });
 
   Future<bool> checkReturnDraftAvailable(
+    String periodId, {
+    SandboxPitMethod? pitMethod,
+  });
+
+  /// Tải dữ liệu PDF tờ khai nháp (`GET /tax/periods/{id}/return-draft?format=pdf`).
+  Future<Uint8List?> downloadReturnDraftPdf(
     String periodId, {
     SandboxPitMethod? pitMethod,
   });
@@ -221,6 +228,15 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
     String periodId, {
     SandboxPitMethod? pitMethod,
   }) async {
+    final bytes = await downloadReturnDraftPdf(periodId, pitMethod: pitMethod);
+    return bytes != null && bytes.isNotEmpty;
+  }
+
+  @override
+  Future<Uint8List?> downloadReturnDraftPdf(
+    String periodId, {
+    SandboxPitMethod? pitMethod,
+  }) async {
     try {
       final response = await _apiClient
           .get<List<int>>(
@@ -233,22 +249,25 @@ class RemoteTaxPeriodRepository implements TaxPeriodRepository {
           )
           .timeout(_requestTimeout);
       final data = response.data;
-      return response.statusCode == 200 && data != null && data.isNotEmpty;
+      if (response.statusCode == 200 && data != null && data.isNotEmpty) {
+        return Uint8List.fromList(data);
+      }
+      return null;
     } on TimeoutException {
       throw const TaxPeriodRepositoryException(
-        'Hết thời gian chờ khi kiểm tra tờ khai nháp.',
+        'Hết thời gian chờ khi tải tờ khai nháp PDF.',
         isNetworkError: true,
       );
     } on DioException catch (error) {
-      if (error.response?.statusCode == 404) return false;
+      if (error.response?.statusCode == 404) return null;
       if (_isNetworkUnavailable(error)) {
         throw const TaxPeriodRepositoryException(
-          'Không có kết nối mạng để kiểm tra tờ khai nháp.',
+          'Không có kết nối mạng để tải tờ khai nháp PDF.',
           isNetworkError: true,
         );
       }
       throw TaxPeriodRepositoryException(
-        'Không thể kiểm tra tờ khai nháp. Vui lòng thử lại sau.',
+        'Không thể tải tờ khai nháp PDF. Vui lòng thử lại sau.',
         statusCode: error.response?.statusCode,
       );
     }
