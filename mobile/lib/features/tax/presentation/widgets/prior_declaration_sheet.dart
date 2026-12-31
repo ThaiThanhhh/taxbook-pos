@@ -7,6 +7,7 @@ import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
 import 'package:dt13_pos/core/widgets/vnd_live_group_formatter.dart';
+import 'package:dt13_pos/features/tax/data/prior_declaration_history_store.dart';
 import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
 import 'package:dt13_pos/features/tax/domain/tax_engine.dart';
 import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
@@ -208,6 +209,11 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
       final result = await ref
           .read(taxPeriodRepositoryProvider)
           .importPriorDeclaration(input, idempotencyKey: idempotencyKey);
+      ref
+          .read(priorDeclarationHistoryProvider.notifier)
+          .record(
+            SavedPriorDeclaration.fromImport(input: input, result: result),
+          );
       _pendingKeys.clear();
       if (!mounted) return;
       Navigator.of(context).pop(result);

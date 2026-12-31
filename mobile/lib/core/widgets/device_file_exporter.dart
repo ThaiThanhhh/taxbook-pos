@@ -29,15 +29,10 @@ abstract class DeviceFileExporter {
     bool openAfterSave = true,
   });
 
-  /// Mã hóa CSV dạng UTF-8 kèm BOM để Excel / Google Sheets hiển thị đúng dấu tiếng Việt.
-  static Uint8List encodeCsvUtf8WithBom(String csvContent) {
-    final utf8Bytes = utf8.encode(csvContent);
-    final result = Uint8List(3 + utf8Bytes.length);
-    result[0] = 0xEF;
-    result[1] = 0xBB;
-    result[2] = 0xBF;
-    result.setRange(3, result.length, utf8Bytes);
-    return result;
+  /// Mã hóa CSV dạng UTF-8 chuẩn (không BOM để Google Sheets / trình xem trên
+  /// Android hiển thị sạch dấu tiếng Việt, không hiện ký tự lạ `ï»¿`).
+  static Uint8List encodeCsvUtf8(String csvContent) {
+    return Uint8List.fromList(utf8.encode(csvContent));
   }
 
   /// Làm sạch tên tệp để không chứa ký tự đặc biệt hoặc path traversal.

@@ -65,9 +65,8 @@ void main() {
     final file = exporter.saved.single;
     expect(file.fileName, 'bao_cao_dong_tien_20261231.csv');
     expect(file.mimeType, 'text/csv');
-    // Kiểm tra có UTF-8 BOM (EF BB BF) và đúng nội dung CSV phía sau.
-    expect(file.bytes.sublist(0, 3), [0xEF, 0xBB, 0xBF]);
-    expect(utf8.decode(file.bytes.sublist(3)), csv);
+    // UTF-8 thuần (không BOM để Android Google Sheets không hiện 'ï»¿').
+    expect(utf8.decode(file.bytes), csv);
     expect(
       find.text(
         'Đã xuất file CSV vào Tải xuống/bao_cao_dong_tien_20261231.csv.',

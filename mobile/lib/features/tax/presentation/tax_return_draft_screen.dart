@@ -10,6 +10,7 @@ import 'package:dt13_pos/core/widgets/device_file_exporter.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
 import 'package:dt13_pos/core/widgets/secondary_button.dart';
+import 'package:dt13_pos/features/tax/data/prior_declaration_history_store.dart';
 import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
 import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
 import 'package:dt13_pos/features/tax/presentation/providers/tax_provider.dart';
@@ -310,6 +311,9 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
     final demoCalc = demoCalcAsync.value;
     final calc = demoCalc?.calculation;
     final review = demoCalc?.expenseReview;
+    final priorHistory =
+        ref.watch(priorDeclarationHistoryProvider).value ??
+        const <SavedPriorDeclaration>[];
 
     final isClosed = period.isClosedForDemo;
     final isWholeYear =
@@ -556,6 +560,18 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
             ),
           ),
         ],
+        if (priorHistory.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.padding),
+          const Text(
+            'Kỳ thuế lịch sử đã nhập',
+            style: AppTypography.titleSmall,
+          ),
+          const SizedBox(height: 8),
+          for (final item in priorHistory) ...[
+            _PriorDeclarationHistoryCard(item: item),
+            const SizedBox(height: 10),
+          ],
+        ],
       ],
     );
   }
@@ -606,6 +622,72 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
               ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PriorDeclarationHistoryCard extends StatelessWidget {
+  const _PriorDeclarationHistoryCard({required this.item});
+
+  final SavedPriorDeclaration item;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${item.periodLabel} (${item.startDate} → ${item.endDate})',
+                  style: AppTypography.titleSmall,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.successContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'Đã ghi nhận',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.success,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _SummaryLine(
+            label: 'Doanh thu đã kê khai',
+            amount: item.totalRevenueVnd,
+          ),
+          if (item.eligibleExpenseVnd > 0)
+            _SummaryLine(
+              label: 'Chi phí hợp lệ',
+              amount: item.eligibleExpenseVnd,
+            ),
+          if (item.vatDeclaredVnd > 0)
+            _SummaryLine(label: 'GTGT đã nộp', amount: item.vatDeclaredVnd),
+          if (item.pitDeclaredVnd > 0)
+            _SummaryLine(label: 'TNCN đã nộp', amount: item.pitDeclaredVnd),
+          if (item.declarationReference != null &&
+              item.declarationReference!.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Mã tờ khai: ${item.declarationReference}',
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
         ],
       ),
     );

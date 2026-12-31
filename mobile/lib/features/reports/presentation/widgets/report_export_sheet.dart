@@ -164,7 +164,7 @@ class _ReportExportSheetState extends ConsumerState<ReportExportSheet> {
     if (_isSavingCsv) return;
     setState(() => _isSavingCsv = true);
     try {
-      final bytes = DeviceFileExporter.encodeCsvUtf8WithBom(widget.csvContent);
+      final bytes = DeviceFileExporter.encodeCsvUtf8(widget.csvContent);
       final saved = await ref
           .read(deviceFileExporterProvider)
           .saveAndOpen(
