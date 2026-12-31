@@ -306,8 +306,12 @@ _ABOVE = r"\btren\b|\bhon\b|\bvuot\b|\bqua\b|\btro len\b"
 # Viết đủ số: "1.200.000.000", "1,200,000,000", "1200000000". Số bắt đầu bằng 0 là số điện thoại, không lấy.
 _FULL_NUMBER = re.compile(r"(?<![\d.,/])([1-9]\d{0,2}(?:([., ])\d{3})(?:\2\d{3})+|[1-9]\d{6,12})(?![\d/]|[.,]\d)")
 # Phần lẻ đọc sau chữ tỷ: "1 tỷ 2", "1 tỷ 200", "1 tỷ 50 triệu". Bỏ qua "1 tỷ 3 tỷ", "1 tỷ 2 tháng nay", "1 tỷ năm 2026".
-_AFTER_TY = re.compile(rf"\b(\d+|{'|'.join(_NUM)}) (?:ty|ti) (\d{{1,3}}|hai|ba|bon)\b( (?:trieu|tr)\b)?"
-                       r"(?! (?:ty|ti|trieu|tr|ngay|tuan|thang|quy|nam|ky|lan|loai|cach|khoan|nganh|nguoi|quan|ho)\b)")
+_AFTER_TY = re.compile(rf"\b(\d+|{'|'.join(_NUM)}) (?:ty|ti) (\d{{1,3}}|hai|ba|bon)\b"
+                       r"(?:( (?:trieu|tr)\b)|(?! (?:ty|ti|trieu|tr|ngay|tuan|thang|quy|nam|ky|lan|loai|cach|khoan|nganh|nguoi|quan|ho)\b))")
+# "năm nay", "quý này", "năm 2026" chỉ là thời gian, bỏ ra để không bị tính là đơn vị của số đứng trước ("1 tỷ 2 năm nay").
+# Đọc trên câu còn dấu vì "tháng này" bỏ dấu thì trùng với "2 tháng nay".
+_TIME_WORDS = re.compile(r"\b(?:(?:năm|nam) nay|(?:năm|nam) (?:ngoái|ngoai)|(?:tháng|quý|tuần|kỳ) này|(?:quy|ky) nay"
+                         r"|(?:năm|nam|tháng|thang|quý|quy) \d{1,4})\b", re.IGNORECASE)
 
 
 def _in_millions(m: "re.Match") -> str:
@@ -323,7 +327,8 @@ def _as_decimal(m: "re.Match") -> str:
 
 def _levels(question: str) -> list[int]:
     """Các mức tiền trong câu, tính ra đồng. Số chỉ dùng để chọn mức quy định, không dùng để tính thuế."""
-    q = _FULL_NUMBER.sub(_in_millions, question or "")
+    q = _TIME_WORDS.sub(" thoigian ", unicodedata.normalize("NFC", question or ""))
+    q = _FULL_NUMBER.sub(_in_millions, q)
     q = normalize(re.sub(r"(?<=\d)[.](?=\d{3}(?:\D|$))", "", q))  # "1.500 triệu" → "1500 triệu"
     q = re.sub(r"(\d)(ty|ti|trieu|tr)(?![a-z])", r"\1 \2 ", q.replace("-", " - "))  # "1tỷ2"
     q = re.sub(rf"\b(\d|{'|'.join(_NUM)}) tram\b", lambda m: f"{_NUM.get(m[1], m[1])}00", re.sub(r" {2,}", " ", q))
