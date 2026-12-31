@@ -29,6 +29,13 @@ def hoi(monkeypatch, question, ytd=1_200_000_000, params=SANDBOX_PARAMS):
     ("Doanh thu 1-3 tỷ thì nộp thuế gì?", (NOP, B1), (MIEN, B2, B3)),
     ("Doanh thu 1,5 tỷ nộp thuế thế nào?", (NOP, B1), (MIEN, B2, B3)),
     ("Doanh thu 3 tỷ đóng thuế gì?", (NOP, B1), (MIEN, B2, B3)),
+    ("Doanh thu 1 tỷ 2 đóng thuế gì?", (NOP, B1), (MIEN, B2, B3)),
+    ("Doanh thu 1 tỷ 200 đóng thuế gì?", (NOP, B1), (MIEN, B2, B3)),
+    ("Doanh thu 1 tỷ 200 triệu đóng thuế gì?", (NOP, B1), (MIEN, B2, B3)),
+    ("Doanh thu 1 tỷ 50 triệu đóng thuế gì?", (NOP, B1), (MIEN, B2, B3)),
+    ("Doanh thu 3 tỷ 5 đóng thuế gì?", (NOP, B2), (MIEN, B1, B3)),
+    ("Doanh thu 1.200.000.000 đóng thuế gì?", (NOP, B1), (MIEN, B2, B3)),
+    ("Doanh thu 3.500.000.000 đồng đóng thuế gì?", (NOP, B2), (MIEN, B1, B3)),
     ("Doanh thu trên 3 tỷ đóng thuế gì?", (NOP, B2, B3), (MIEN, B1)),
     ("Doanh thu trên 50 tỷ đóng thuế gì?", (NOP, B3), (MIEN, B1, B2)),
     ("Doanh thu dưới 3 tỷ đóng thuế gì?", (MIEN, NOP, B1), (B2, B3)),
@@ -65,7 +72,13 @@ def test_hoi_so_thue_cua_ky_van_tra_so_thue(monkeypatch):
 
 @pytest.mark.parametrize("question, levels", [
     ("trên 1 tỷ", [TY]), ("1 tỷ rưỡi", [TY * 3 // 2]), ("1,5 tỷ", [TY * 3 // 2]), ("1.500 triệu", [TY * 3 // 2]),
-    ("từ 1 đến 3 tỷ", [TY, 3 * TY]), ("500 triệu", [TY // 2]), ("ba tỷ", [3 * TY]), ("tỷ lệ 5 %", []), ("5 tỷ lệ", [])])
+    ("từ 1 đến 3 tỷ", [TY, 3 * TY]), ("500 triệu", [TY // 2]), ("ba tỷ", [3 * TY]),
+    ("1 tỷ 2", [1_200_000_000]), ("1 tỷ 200", [1_200_000_000]), ("1 tỷ 200 triệu", [1_200_000_000]), ("1 tỷ 50 triệu", [1_050_000_000]),
+    ("3 tỷ 5", [3_500_000_000]), ("1tỷ2", [1_200_000_000]), ("1 tỷ hai trăm triệu", [1_200_000_000]), ("một tỷ hai", [1_200_000_000]),
+    ("từ 1 tỷ 2 đến 3 tỷ 5", [1_200_000_000, 3_500_000_000]), ("từ 1 đến 3 tỷ 5", [TY, 3_500_000_000]),
+    ("1.200.000.000", [1_200_000_000]), ("1,200,000,000 đ", [1_200_000_000]), ("1200000000", [1_200_000_000]), ("1.000.000.001", [TY + 1]),
+    ("1 tỷ 2 tháng nay", [TY]), ("1 tỷ năm nay", [TY]), ("1 tỷ 3 tỷ", [TY, 3 * TY]), ("1 tỷ quý 4", [TY]), ("0912345678", []), ("năm 2026", []),
+    ("tỷ lệ 5 %", []), ("5 tỷ lệ", [])])
 def test_doc_muc_tien(question, levels):
     assert _levels(question) == levels
 

@@ -303,10 +303,33 @@ _BELOW = r"\bduoi\b|\btro xuong\b|\bkhong (?:qua|vuot)\b|\bchua (?:den|toi|vuot)
 _ABOVE = r"\btren\b|\bhon\b|\bvuot\b|\bqua\b|\btro len\b"
 
 
+# Viết đủ số: "1.200.000.000", "1,200,000,000", "1200000000". Số bắt đầu bằng 0 là số điện thoại, không lấy.
+_FULL_NUMBER = re.compile(r"(?<![\d.,/])([1-9]\d{0,2}(?:([., ])\d{3})(?:\2\d{3})+|[1-9]\d{6,12})(?![\d/]|[.,]\d)")
+# Phần lẻ đọc sau chữ tỷ: "1 tỷ 2", "1 tỷ 200", "1 tỷ 50 triệu". Bỏ qua "1 tỷ 3 tỷ", "1 tỷ 2 tháng nay", "1 tỷ năm 2026".
+_AFTER_TY = re.compile(rf"\b(\d+|{'|'.join(_NUM)}) (?:ty|ti) (\d{{1,3}}|hai|ba|bon)\b( (?:trieu|tr)\b)?"
+                       r"(?! (?:ty|ti|trieu|tr|ngay|tuan|thang|quy|nam|ky|lan|loai|cach|khoan|nganh|nguoi|quan|ho)\b)")
+
+
+def _in_millions(m: "re.Match") -> str:
+    number = int(re.sub(r"\D", "", m[1]))
+    return f" {number // 10**6},{number % 10**6:06d} triệu "
+
+
+def _as_decimal(m: "re.Match") -> str:
+    """"1 tỷ 2" → 1,2 tỷ; "1 tỷ 200" → 1,200 tỷ; "1 tỷ 50 triệu" → 1,050 tỷ."""
+    part = str(_NUM.get(m[2], m[2]))
+    return f"{_NUM.get(m[1], m[1])} {part.zfill(3) if m[3] else part} ty"
+
+
 def _levels(question: str) -> list[int]:
     """Các mức tiền trong câu, tính ra đồng. Số chỉ dùng để chọn mức quy định, không dùng để tính thuế."""
-    q = normalize(re.sub(r"(?<=\d)[.](?=\d{3}(?:\D|$))", "", question or ""))  # "1.500 triệu" → "1500 triệu"
-    q = re.sub(r"\b(\d+) (?:den|-) (\d+) (ty|trieu)\b", r"\1 \3 den \2 \3", q.replace("-", " - ").replace("  ", " "))  # "1 đến 3 tỷ"
+    q = _FULL_NUMBER.sub(_in_millions, question or "")
+    q = normalize(re.sub(r"(?<=\d)[.](?=\d{3}(?:\D|$))", "", q))  # "1.500 triệu" → "1500 triệu"
+    q = re.sub(r"(\d)(ty|ti|trieu|tr)(?![a-z])", r"\1 \2 ", q.replace("-", " - "))  # "1tỷ2"
+    q = re.sub(rf"\b(\d|{'|'.join(_NUM)}) tram\b", lambda m: f"{_NUM.get(m[1], m[1])}00", re.sub(r" {2,}", " ", q))
+    q = _AFTER_TY.sub(_as_decimal, q)
+    # "1 đến 3 tỷ" → "1 tỷ đến 3 tỷ"; "1 5" là 1,5 vì dấu phẩy đã thành khoảng trắng
+    q = re.sub(r"\b(\d+(?: \d+)?) (?:den|-) (\d+(?: \d+)?) (ty|trieu)\b", r"\1 \3 den \2 \3", q)
     out = []
     for num, unit, half in re.findall(_MONEY, q):
         whole, *frac = num.split()
