@@ -90,7 +90,8 @@ Chủ: Tấn Tài (QA/DevOps) · Phiên bản v0.3 · Theo SRS v1.0 (dự thảo
 | TC-API-004 | Kỳ thuế có đủ trường id, label, revenue_vnd, vat_vnd, pit_vnd, status | tests/contract |
 | TC-TAX-010 | Đọc bảng đối chiếu CSV của BA, so với hàm tính thuế | tests/tax/test_bang_csv.py |
 | TC-SEC-002 | Quét bí mật rò rỉ trong các file Git theo dõi | tests/security/quet_bi_mat.py |
-| TC-LOAD-002 | 100 đơn đồng bộ dưới 30 giây | tests/load/test_tai_100_don.py |
+| TC-LOAD-001 | 100 đơn đồng bộ dưới 30 giây | tests/load/test_tai_100_don.py |
+| TC-LOAD-002 | 100 đơn đồng bộ dưới 30 giây (backend thật) | tests/load/test_tai_100_don_http.py |
 | TC-API-005 | POST /expenses thiếu Idempotency-Key trả 422 (UAT-07) | tests/acceptance/test_nghiem_thu_ledger.py |
 | TC-API-006 | Khoản chi có số tiền không phải số nguyên trả 422 | tests/acceptance/test_nghiem_thu_ledger.py |
 | TC-SEC-003 | API sổ cái không token trả 401 (NFR-04) | tests/acceptance/test_nghiem_thu_ledger.py |
@@ -106,7 +107,7 @@ Chủ: Tấn Tài (QA/DevOps) · Phiên bản v0.3 · Theo SRS v1.0 (dự thảo
 | TC-SYNC-001..006 | 6 | Đạt 6/6 | máy chủ giả | python tests/sync/test_dong_bo.py |
 | TC-SYNC-007..012 | 6 | Chưa chạy (tự bỏ qua) | cần backend thật và BACKEND_TOKEN | python tests/sync/test_dong_bo_http.py |
 | TC-API-002..004 | 3 | Đạt 3/3 | mock Prism cổng 4010 | python tests/contract/test_hop_dong_mock.py |
-| TC-LOAD-002 | 1 | Đạt (chỉ trên máy chủ giả) | máy chủ giả | python tests/load/test_tai_100_don.py |
+| TC-LOAD-001 | 1 | Đạt (chỉ trên máy chủ giả) | máy chủ giả | python tests/load/test_tai_100_don.py |
 | TC-SEC-002 | 1 | Đạt, 0 cảnh báo | các file Git theo dõi | python tests/security/quet_bi_mat.py |
 | Còn lại | | Chưa chạy | cần backend thật hoặc phần của nhóm khác | |
 
@@ -115,10 +116,11 @@ Tổng cộng 18 test case đạt trong bảng Test_case_DT13_QA.xlsx. Dữ li�
 Lưu ý: backend thật trả `sale_id`, `status`, `duplicate` cho mỗi đơn và chưa trả số hóa đơn ngay khi đồng bộ. Các kiểm tra số hóa đơn (TC-SYNC-001..005) hiện chỉ đúng trên máy chủ giả, cần chốt với Dũng cách kiểm tra trên backend thật.
 
 ## 11. Tiêu chí TC-PERF-001 (BA xác nhận 31/12/2026)
+- Đo bằng bản release hoặc profile; không dùng bản debug.
 - Đo 30 đơn offline trên Android thực tế, dùng dữ liệu QA; ghi thiết bị, phiên bản app và điều kiện đo.
 - Bắt đầu khi bấm xác nhận; kết thúc khi giao diện hiện "Đã lưu đơn".
 - PASS chỉ khi cả 30/30 đơn lưu thành công và mỗi đơn dưới 1 giây (nghiêm ngặt dưới 1000 ms). Một đơn từ 1000 ms trở lên hoặc không lưu thành công là FAIL; thiếu số đo thì chưa đủ bằng chứng nghiệm thu.
 - Lưu đủ 30 số đo riêng lẻ; không dùng trung bình thay cho tiêu chí từng đơn.
 - NFR-01: PARTIAL, chờ số đo của Gia Bảo và bằng chứng E2E trên thiết bị.
 - NFR-04: PARTIAL, chờ bằng chứng Firebase, phân tách hộ thực tế và HTTPS của Dũng.
-- Mục 10 là kết quả lịch sử; chỉ chuẩn hóa mã TC-LOAD-002, không thay đổi kết quả hoặc chạy lại 482 test.
+- Mục 10 là kết quả lịch sử; không thay đổi kết quả hoặc chạy lại 482 test.
