@@ -6,6 +6,7 @@
 #   2. $env:BACKEND_URL = "http://127.0.0.1:3000/api/v1"     (mac dinh, co the bo qua)
 #      $env:BACKEND_TOKEN = "<token vua tao>"
 #   3. python tests/sync/test_dong_bo_http.py
+import os as _os
 import json
 import os
 import sys
@@ -51,8 +52,8 @@ def tao_don(so_luong, bat_dau=1):
         ds.append({
             "client_op_id": str(uuid.uuid4()),
             "local_seq": seq,
-            "client_created_at": "2026-11-19T05:12:44Z",
-            "items": [{"product_id": "p-001", "qty": 2, "unit_price_vnd": 45000}],
+            "client_created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "items": [{"product_id": _os.environ.get("QA_PRODUCT_ID", "p-001"), "qty": 2, "unit_price_vnd": 45000}],
             "payments": [{"method": "CASH", "amount_vnd": 90000}],
         })
     return ds
