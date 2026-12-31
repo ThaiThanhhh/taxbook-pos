@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import calendar
+import json
 import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Callable, Optional
 
 from app.core.config import today as get_today
+from app.core.errors import AIError
 from app.services.backend_client import LedgerDataSource, RangeTooLong
 from app.services.rag_service import TaxRAGService
 
@@ -104,6 +107,8 @@ ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4}
 UNIT = r"(?:ngay|tuan|thang|quy|nam|ky)"
 # "2 tháng trước" không phải "tháng trước"
 MANY_AGO = rf"(?:(?<!thang )(?<!quy )(?<!\bq )(?<!\bt )\b\d{{1,2}}|\b(?:hai|ba|bon|may|vai)) {UNIT} (?:truoc|ketiep)\b"
+# "7 ngày qua", "30 ngày gần đây": tính cả hôm nay, giống bộ lọc "7 ngày qua" của app
+LAST_DAYS = r"(?<![\d/-])\b(\d{1,2}|bay|ba muoi) ngay (?:vua )?(?:qua|gan day|gan nhat|vua roi)\b"
 # Từng khoảng thời gian (trừ năm) được nhắc trong câu
 MENTION = (r"(?<![\d/-])(?:20\d{2}[/-]\d{2}-\d{2}|20\d{2}[/-]?q[1-4]|20\d{2}[/-](?:0[1-9]|1[0-2])"
            r"|\d{1,2}[/-]\d{1,2}(?:[/-]20\d{2})?|(?:0?[1-9]|1[0-2])[/-]20\d{2})(?![\d/-])"
@@ -138,6 +143,10 @@ def parse_scope(question: str, today: date, period: Optional[str] = None) -> Sco
     # năm dùng khi tháng/quý không ghi kèm năm
     year = int(min(years)) if years else today.year - 1 if last_year else today.year + 1 if next_year else today.year
 
+    m = re.search(LAST_DAYS, q)
+    if m and (n := int({"bay": 7, "ba muoi": 30}.get(m.group(1), m.group(1)))) > 0:
+        start = today - timedelta(days=n - 1)
+        return Scope(start, today, f"{n} ngày qua ({dmy(start)}–{dmy(today)})", True)
     if "hom qua" in q:
         d = today - timedelta(days=1)
         return Scope(d, d, f"hôm qua ({dmy(d)})", True)
@@ -213,6 +222,9 @@ def _several_or_partial(question: str, scope: Scope, today: date) -> bool:
         q = re.sub(r"\btu dau\b", " ", q)
     if re.search(MANY_AGO, q):
         return True
+    if re.search(LAST_DAYS, q) and (re.search(MENTION, rest := re.sub(LAST_DAYS, " ", q)) or re.search(YEAR, rest)
+                                    or re.search(r"\bnam (?:nay|truoc|ngoai)\b", rest)):
+        return True  # "7 ngày qua và tháng trước"
     one_of_each = (YEAR, r"\bt(?:hang)?\s*(\d{1,2})\b", r"\bq(?:uy)?\s*(\d)\b", r"(?<!\d)(\d{1,2}/\d{1,2})(?!\d)")
     if any(len(set(re.findall(p, q))) > 1 for p in one_of_each):
         return True  # "quý 1 và quý 2"
@@ -283,6 +295,84 @@ def _rent_is_not_tax(raw: str, q: str) -> str:
     return re.sub(r"\b(?:dong|nop) (?:tien )?muon\b", "tra tien muon", q)  # tránh nhầm "dòng tiền" và "hạn nộp" thuế
 
 
+# Mức doanh thu nhắc trong câu: "1 tỷ", "một tỷ rưỡi", "1,5 tỷ", "500 triệu"
+_NUM = {"mot": 1, "hai": 2, "ba": 3, "bon": 4, "nam": 5, "sau": 6, "bay": 7, "tam": 8, "chin": 9, "muoi": 10}
+_MONEY = rf"(\d+(?: \d+)*|{'|'.join(_NUM)}) ?(ty|ti|trieu|tr)\b(?! le)( ruoi)?"
+_LEVEL_WORD = r"\b(?:tren|duoi|hon|vuot|qua|tu|den|toi|muc|doanh thu|thu nhap|ban duoc|tro len|tro xuong)\b"
+_BELOW = r"\bduoi\b|\btro xuong\b|\bkhong (?:qua|vuot)\b|\bchua (?:den|toi|vuot)\b|\bit hon\b"
+_ABOVE = r"\btren\b|\bhon\b|\bvuot\b|\bqua\b|\btro len\b"
+
+
+def _levels(question: str) -> list[int]:
+    """Các mức tiền trong câu, tính ra đồng. Số chỉ dùng để chọn mức quy định, không dùng để tính thuế."""
+    q = normalize(re.sub(r"(?<=\d)[.](?=\d{3}(?:\D|$))", "", question or ""))  # "1.500 triệu" → "1500 triệu"
+    q = re.sub(r"\b(\d+) (?:den|-) (\d+) (ty|trieu)\b", r"\1 \3 den \2 \3", q.replace("-", " - ").replace("  ", " "))  # "1 đến 3 tỷ"
+    out = []
+    for num, unit, half in re.findall(_MONEY, q):
+        whole, *frac = num.split()
+        value = float(_NUM.get(whole) or f"{whole}.{''.join(frac) or 0}") + (0.5 if half else 0)
+        out.append(round(value * (10**9 if unit in ("ty", "ti") else 10**6)))
+    return out
+
+
+def _asks_tax_level(question: str, q: str) -> bool:
+    """Hỏi quy định theo mức doanh thu ("trên 3 tỷ đóng thuế gì", "bao nhiêu thì phải nộp thuế", "được miễn thuế không"),
+    không phải hỏi số thuế của một kỳ."""
+    if not has_any(q, ["thue", "gtgt", "tncn"]) or has_any(q, ["chi phi", "tien mat", "duoc tru", "hoa don", "khoan chi"]):
+        return False
+    asks_period = re.search(r"\b(?:thang|quy|ky|nam|tuan|hom) (?:nay|truoc|qua|ngoai)\b|\b(?:thang|quy) \d|\b20\d\d\b", q)
+    if _levels(question) and re.search(_LEVEL_WORD, q):
+        # "Thuế quý này có trên 5 triệu không" là hỏi số thuế của kỳ, không phải hỏi mức doanh thu
+        return bool(has_any(q, ["doanh thu", "thu nhap", "ban duoc", "ban", "ty", "ti"])
+                    or not asks_period)
+    if not asks_period and re.search(r"\b(?:phai|can) (?:nop|dong|chiu) (?:\w+ )?thue (?:\w+ ){0,2}(?:khong|ko|k)\b", q):
+        return True  # "hộ nhỏ có phải nộp thuế không"; có nhắc kỳ thì trả số thuế của kỳ đó
+    return bool(re.search(r"\bbao nhieu (?:tien )?(?:thi|moi|la) (?:\w+ ){0,3}(?:nop|dong|chiu|khai|tinh)\b", q)
+                or re.search(r"\b(?:duoc|co) (?:\w+ )?mien\b|\bmien thue\b", q))
+
+
+def _asks_how_to_scan(q: str) -> bool:
+    """Hỏi cách ghi khoản chi hoặc quét hóa đơn, không phải hỏi số tiền."""
+    if has_any(q, ["ocr", "chup hoa don", "chup chung tu", "quet hoa don", "quet chung tu", "scan hoa don"]):
+        return True
+    return bool(re.search(r"\b(?:nhap|ghi|them|tao) (?:\w+ )?(?:chi phi|khoan chi)\b", q)
+                and re.search(r"\bcach\b|\blam sao\b|\bthe nao\b|\bhuong dan\b|\bo dau\b|\blam gi\b", q))
+
+
+# Câu hỏi khái niệm, quy định → mục trong kho quy định cần lấy
+_WHAT_IS = r"(?: (?:la|nghia la|co nghia la) (?:thue )?(?:gi|sao)| (?:viet tat|nghia) )"
+DOC_FOR = ((rf"(?<!suat )(?<!ty le )\b(?:gtgt|gia tri gia tang|vat){_WHAT_IS}", "GTGT_LA_GI"),
+           (rf"(?<!suat )(?<!ty le )\b(?:tncn|thu nhap ca nhan){_WHAT_IS}", "TNCN_LA_GI"),
+           (rf"\bthue tam tinh{_WHAT_IS}", "THUE_TAM_TINH"),
+           (r"\bty le (?:hay|hoac)(?: la)?(?: \w+){0,2} (?:loi nhuan|thu nhap|lai)\b|\b(?:loi nhuan|thu nhap) (?:hay|hoac)(?: la)?(?: \w+){0,2} ty le\b"
+            r"|\bchon (?:cach|phuong phap)\b", "PHUONG_PHAP_TNCN"))
+
+
+# Xét sau câu hỏi theo mức doanh thu ("doanh thu trên 1 tỷ nộp thuế thế nào" là hỏi mức, không phải hỏi cách kê khai)
+LATER_DOC_FOR = ((r"\bmon bai\b|\bthue khoan\b", "BO_THUE_KHOAN"),
+                 (rf"\b(?:ke khai|khai thue)(?: thue)?{_WHAT_IS}|\b(?:ke khai|khai|nop|dong) (?:tien )?thue (?:\w+ ){{0,2}}(?:lam sao|the nao|o dau|cach nao|kieu gi)\b"
+                  r"|\bcach (?:ke khai|khai|nop|dong)(?: tien)? thue\b|\bke khai (?:\w+ ){0,2}(?:the nao|o dau|lam sao)\b", "KE_KHAI"))
+
+
+def _docs_for(q: str, table: tuple = DOC_FOR + LATER_DOC_FOR) -> list[str]:
+    q = re.sub(rf"\b(gtgt|tncn) (?:va|voi|hay) (?:thue )?(gtgt|tncn)(?={_WHAT_IS})", r"\1 la gi \2", q + " ")  # "GTGT và TNCN là gì"
+    return [doc for pattern, doc in table if re.search(pattern, q)]
+
+
+def _asks_worst_seller(raw: str) -> bool:
+    """Đọc trên câu còn dấu vì "bán ế" bỏ dấu dễ nhầm. "Bán chậm", "bán ít nhất" cũng là hỏi món bán kém."""
+    return bool(re.search(r"\bbán ế\b|\bế (?:nhất|ẩm)\b|\bban e\b|\bbán (?:chậm|kém)\b|\b(?:bán|ban) (?:được |duoc )?(?:ít|it) (?:nhất|nhat)\b", raw))
+
+
+def _asks_late_tax(raw: str, q: str) -> bool:
+    """"Quên nộp thuế thì sao", "nộp trễ có bị phạt không". "Muộn" đọc trên câu còn dấu để không nhầm với "muốn"."""
+    if not has_any(q, ["thue", "to khai", "ke khai", "nop"]):
+        return False
+    return bool(re.search(r"\b(?:bi|tien|muc) phat\b|\bphat (?:bao nhieu|the nao|gi)\b|\bquen (?:nop|dong|khai|ke khai)\b"
+                          r"|\b(?:nop|dong|khai)(?: thue| to khai)? (?:tre|cham)\b(?! nhat)|\b(?:tre|cham) (?:nop|dong|khai)\b|\btron thue\b", q)
+                or re.search(r"(?:nộp|đóng|khai)(?: thuế| tờ khai)? muộn\b", raw))
+
+
 def detect_intent(question: str) -> str:
     raw = unicodedata.normalize("NFC", question or "").lower()
     q = normalize(question)
@@ -290,6 +380,8 @@ def detect_intent(question: str) -> str:
 
     if has_any(q, ["ho khac", "quan khac", "cua hang khac", "doi thu", "quan ben canh", "nha ben canh", "hang xom"]):
         return "OTHER_HOUSEHOLD"
+    if _asks_late_tax(raw, q):
+        return "REGULATION"
     if has_any(q, ["thue", "nop"]) and re.search(r"(neu|gia su|gia dinh|tinh thu)\b.*\d", q):
         return "TAX_WHAT_IF"
     if re.search(r"\bhan\b", q) or has_any(q, ["khi nao nop", "bao gio nop", "thoi han", "lich nop", "het han"]):
@@ -297,9 +389,13 @@ def detect_intent(question: str) -> str:
             return "TAX_DEADLINE"
     if _asks_tax_deadline(q):
         return "TAX_DEADLINE"
-    if has_any(q, ["nguong", "1 ty", "mot ty"]):
+    if _docs_for(q, DOC_FOR):
+        return "REGULATION"
+    if has_any(q, ["nguong", "1 ty", "mot ty"]) or _asks_tax_level(question, q):
         return "TAX_THRESHOLD"
-    if has_any(q, ["ocr", "chup hoa don", "chup chung tu"]):
+    if _docs_for(q, LATER_DOC_FOR):
+        return "REGULATION"
+    if _asks_how_to_scan(q):
         return "HELP"
     if has_any(q, ["da nganh", "nhieu nganh"]) and has_any(q, ["thue"]):
         return "TAX_RATES"
@@ -310,6 +406,8 @@ def detect_intent(question: str) -> str:
         return "REGULATION"
     if has_any(q, ["thue", "gtgt", "tncn", "nop bao nhieu"]):
         return "TAX_AMOUNT"
+    if _asks_worst_seller(raw):
+        return "TOP_PRODUCTS"
     if has_any(q, ["ban chay", "mon nao", "mat hang nao", "san pham nao", "top", "ban nhieu nhat"]):
         return "TOP_PRODUCTS"
     if has_any(q, ["dong tien", "tien mat", "chuyen khoan", "tien vao", "tien ra"]):
@@ -319,7 +417,7 @@ def detect_intent(question: str) -> str:
         return "PROFIT"
     if has_any(q, ["doanh thu", "ban duoc", "thu duoc", "chi phi", "chi bao nhieu", "chi tieu", "tien hang"]) or _asks_total_expense(raw, q):
         return "REVENUE_EXPENSE"
-    if has_any(q, ["chao", "xin chao", "hello", "hi", "giup", "lam duoc gi", "huong dan", "tro ly"]):
+    if has_any(q, ["chao", "xin chao", "hello", "hi", "giup", "lam duoc gi", "huong dan", "tro ly", "ban la ai", "cam on", "thank", "thanks"]):
         return "HELP"
     return "OUT_OF_SCOPE"
 
@@ -331,6 +429,7 @@ def _asks_previous_period(question: str) -> bool:
 
 class LedgerAssistantService:
     _rag: Optional[TaxRAGService] = None
+    _brackets: Optional[dict] = None
 
     @classmethod
     def rag(cls) -> TaxRAGService:
@@ -468,11 +567,36 @@ class LedgerAssistantService:
         return cls._profit_like(ds, scope, today, "PROFIT")
 
     @classmethod
-    def _h_revenue_expense(cls, ds, scope, today, **_):
+    def _ytd_revenue(cls, ds: LedgerDataSource, today: date) -> Optional[dict]:
+        """"Doanh thu năm nay": lấy lũy kế có sẵn ở kỳ thuế. Không lấy được thì trả None để hỏi lại theo tháng, quý."""
+        try:
+            period = cls._pick_period(ds.tax_periods(), Scope(today, today, "", False), today)
+        except AIError:
+            return None
+        end = (period or {}).get("end_date") or ""
+        if not period or period.get("ytd_revenue_vnd") is None or end[:4] != str(today.year):
+            return None
+        note = cls._draft_note({"status": period.get("param_status")}, period)
+        upto = f" (đến {dmy(date.fromisoformat(end))})" if end < today.isoformat() else ""
+        return {"status": "ANSWERED", "tax_unverified": bool(note), "period": Scope(date(today.year, 1, 1), today, "năm nay", True).as_dict(),
+                "answer": f"Doanh thu từ đầu năm{upto} là {vnd(period['ytd_revenue_vnd'])}, lấy từ màn Thuế tạm tính. "
+                          f"Chi phí của cả năm thì bạn hỏi theo từng tháng hoặc quý giúp mình.{note}",
+                "sources": [{"type": "TAX_PERIOD", "label": "Doanh thu từ đầu năm (Thuế tạm tính)", "screen": "M-70",
+                             "params": {"period_id": period.get("id")}}]}
+
+    @classmethod
+    def _h_revenue_expense(cls, ds, scope, today, question="", **_):
+        this_year = (scope.start, scope.end) == (date(today.year, 1, 1), date(today.year, 12, 31))
+        if this_year and has_any(normalize(question), ["doanh thu", "ban duoc"]) and (ytd := cls._ytd_revenue(ds, today)):
+            return ytd
         return cls._profit_like(ds, scope, today, "REVENUE_EXPENSE")
 
     @classmethod
-    def _h_top_products(cls, ds, scope, today, **_):
+    def _h_top_products(cls, ds, scope, today, question="", **_):
+        if _asks_worst_seller(unicodedata.normalize("NFC", question).lower()):
+            return {"status": "NO_DATA", "sources": [],
+                    "answer": "Báo cáo của app chỉ có món bán chạy, chưa có món bán ế, nên mình không trả lời được câu này. "
+                              "Bạn hỏi món bán chạy nhất thì mình xem được."}
         if (fut := cls._future(scope, today, "M-60")):
             return fut
         s = cls._clip(scope, today)
@@ -634,6 +758,46 @@ class LedgerAssistantService:
                 "period": {"from": period.get("start_date"), "to": period.get("end_date"), "label": label}}
 
     @classmethod
+    def brackets(cls) -> dict:
+        """Cách tính theo từng mức doanh thu, chép từ bộ tham số nháp của nhóm (test đối chiếu với file gốc).
+        API tham số thuế thử nghiệm của backend không trả phần này."""
+        if cls._brackets is None:
+            path = Path(__file__).resolve().parent.parent / "data" / "tax_brackets_2026.json"
+            cls._brackets = json.loads(path.read_text(encoding="utf-8"))
+        return cls._brackets
+
+    @classmethod
+    def _level_rule(cls, question: str, threshold: int) -> str:
+        """Quy tắc ứng với mức doanh thu được hỏi. Chỉ nói cách tính, không tính ra số tiền. Câu không hỏi quy tắc thì trả ""."""
+        q, levels = normalize(question), _levels(question)
+        below = bool(re.search(_BELOW, q))
+        above = not below and bool(re.search(_ABOVE, q))
+        asks_rule = _asks_tax_level(question, q) or bool(re.search(r"\bthi sao\b|\bthe nao\b|\bthue gi\b|\bphai (?:nop|dong)\b", q))
+        if not below and not asks_rule:
+            return ""
+        if len(levels) > 1:
+            low, high = min(levels), max(levels)
+        elif levels:
+            low, high = (0, levels[0]) if below else (levels[0], None) if above else (levels[0], levels[0])
+        else:
+            low, high = (0, threshold) if below else (threshold, None) if above else (0, None)
+        text = ""
+        # Mức hỏi nằm trọn từ ngưỡng trở lên ("trên 1 tỷ", "1 đến 3 tỷ") thì không cần nhắc phần được miễn
+        if low < threshold or low == high == threshold:
+            text = f"Hộ có doanh thu năm từ {vnd(threshold)} trở xuống không phải nộp thuế GTGT và TNCN. "
+        if high is not None and high <= threshold:
+            return text
+        text += f"Hộ có doanh thu năm trên {vnd(threshold)} phải nộp thuế GTGT và TNCN. "
+        table = cls.brackets()
+        if table["threshold_vnd"] != threshold:  # ngưỡng đã đổi thì bảng mức này không còn khớp, không nói theo
+            return text
+        point = low == high
+        rows = [b for b in table["brackets"]
+                if (b["up_to_vnd"] is None or (low <= b["up_to_vnd"] if point else low < b["up_to_vnd"]))
+                and (high is None or high > b["above_vnd"])]
+        return text + table["vat"] + " TNCN: " + "; ".join(f"{b['label']} thì {b['pit']}" for b in rows) + ". "
+
+    @classmethod
     def _h_tax_threshold(cls, ds, scope, today, question="", **_):
         params = ds.tax_params()
         if not params or not params.get("annual_threshold_vnd"):
@@ -643,9 +807,8 @@ class LedgerAssistantService:
                     "answer": f"Mình chỉ so được ngưỡng với doanh thu của năm {today.year}, chưa xem được {scope.label}."}
         threshold = int(params["annual_threshold_vnd"])
         note = cls._draft_note(params)
-        # "Doanh thu dưới 1 tỷ đóng thuế gì?": trả lời thẳng quy tắc trước, rồi mới tới số của hộ
-        rule = (f"Hộ có doanh thu năm từ {vnd(threshold)} trở xuống không phải nộp thuế GTGT và TNCN. "
-                if re.search(r"\bduoi\b|\btro xuong\b|\bkhong (?:qua|vuot)\b|\bchua (?:den|toi|vuot)\b", normalize(question)) else "")
+        # "Doanh thu dưới/trên 1 tỷ đóng thuế gì?": trả lời thẳng quy tắc trước, rồi mới tới số của hộ
+        rule = cls._level_rule(question, threshold)
         warn = float(params.get("warn_ratio", 0.8))
         sources = [cls._params_src(params)]
         period = cls._pick_period(ds.tax_periods(), Scope(today, today, "", False), today)
@@ -659,7 +822,7 @@ class LedgerAssistantService:
         ytd = int(period["ytd_revenue_vnd"])
         ratio = ytd / threshold
         upto = f" (đến {dmy(date.fromisoformat(end))})" if end < today.isoformat() else ""
-        answer = f"{rule}Doanh thu từ đầu năm{upto} {vnd(ytd)}, bằng {pct(ratio)} ngưỡng {vnd(threshold)}."
+        answer = f"{rule}{'Hộ của bạn: doanh' if rule else 'Doanh'} thu từ đầu năm{upto} {vnd(ytd)}, bằng {pct(ratio)} ngưỡng {vnd(threshold)}."
         exempt = "nên hộ hiện không phải nộp thuế GTGT và TNCN."
         if ytd > threshold:
             days = params.get("einvoice_register_days")
@@ -699,14 +862,15 @@ class LedgerAssistantService:
                 "tax_unverified": bool(note)}
 
     @classmethod
-    def _h_tax_what_if(cls, ds, **_):
+    def _h_tax_what_if(cls, ds, question="", **_):
         params = ds.tax_params()
         base = ("Trợ lý chỉ trả lời theo số liệu thật trong sổ, không tự tính thuế cho số giả định, "
                 "vì số thuế chỉ được tính trên máy chủ theo bộ tham số gắn với kỳ.")
         if not params or not params.get("annual_threshold_vnd") or not params.get("sectors"):
             return {"status": "ANSWERED", "answer": base + " Bạn xem màn Thuế tạm tính để biết số của kỳ hiện tại.",
                     "sources": [{"type": "TAX_PERIOD", "label": "Thuế tạm tính", "screen": "M-70", "params": {}}]}
-        answer = (f"{base} Để tự ước lượng: ngưỡng doanh thu năm là {vnd(params['annual_threshold_vnd'])}; "
+        rule = cls._level_rule(question, int(params["annual_threshold_vnd"])) if _asks_tax_level(question, normalize(question)) else ""
+        answer = (f"{rule}{base} Để tự ước lượng: ngưỡng doanh thu năm là {vnd(params['annual_threshold_vnd'])}; "
                   f"tỷ lệ theo ngành: {cls._rates_text(params)}. Màn Bảng tính thuế (M-71) có so sánh hai cách tính TNCN.")
         note = cls._draft_note(params)
         return {"status": "ANSWERED", "answer": answer + note, "sources": [cls._params_src(params)],
@@ -809,7 +973,16 @@ class LedgerAssistantService:
     # ---- quy định (RAG) -------------------------------------------------- #
     @classmethod
     def _h_regulation(cls, question, **_):
-        docs = cls.rag().truy_xuat(question, so_ket_qua=2)
+        raw, q = unicodedata.normalize("NFC", question).lower(), normalize(question)
+        if _asks_late_tax(raw, q):
+            return {"status": "NO_DATA", "sources": [],
+                    "answer": "Mình chưa có quy định về nộp trễ hay mức phạt, nên không đoán. Bạn nên nộp sớm nhất có thể "
+                              "và hỏi cơ quan thuế quản lý hộ của bạn. Muốn xem hạn đang có, bạn hỏi \"Hạn nộp thuế khi nào?\"."}
+        ids = _docs_for(q)
+        if ids:
+            docs = [d for d in cls.rag().lay_tat_ca_luat() if d["id"] in ids]
+        else:
+            docs = cls.rag().truy_xuat(question, so_ket_qua=2)
         if not docs:
             return {"status": "NO_DATA",
                     "answer": "Mình chưa có thông tin chắc chắn cho câu này trong tài liệu quy định của app. "
@@ -820,20 +993,23 @@ class LedgerAssistantService:
         sources = [{"type": "REGULATION", "label": f"{d['title']} — {d['source']}", "screen": None,
                     "params": {"id": d["id"]}} for d in docs]
         draft = any(d.get("status") == "DRAFT_UNVERIFIED" for d in docs)
-        return {"status": "ANSWERED", "answer": top["content"] + (DRAFT_NOTE if draft else ""), "sources": sources,
+        return {"status": "ANSWERED", "answer": (" ".join(d["content"] for d in docs) if ids else top["content"]) + (DRAFT_NOTE if draft else ""), "sources": sources,
                 "tax_unverified": draft}
 
     # ---- trợ giúp / ngoài phạm vi ---------------------------------------- #
     @classmethod
     def _h_help(cls, question="", **_):
-        if has_any(normalize(question), ["ocr", "chup hoa don", "chup chung tu"]):
+        q = normalize(question)
+        if _asks_how_to_scan(q):
             return {"status": "HELP",
                     "answer": "Để ghi chi phí từ hóa đơn: bạn chụp hoặc chọn ảnh hóa đơn, app đọc và điền bản nháp. "
                               "Bạn kiểm tra ngày, số tiền, nhà cung cấp rồi bấm xác nhận thì khoản chi mới vào sổ. "
                               "Ảnh mờ thì chụp lại hoặc nhập tay.",
                     "suggested_questions": cls.suggestions()}
+        hello = ("Không có gì, bạn cần thì cứ hỏi tiếp. " if has_any(q, ["cam on", "thank", "thanks"])
+                 else "Mình là trợ lý sổ sách của app. " if "ban la ai" in q else "")
         return {"status": "HELP",
-                "answer": "Mình trả lời được: lãi, doanh thu, chi phí theo ngày/tháng; món bán chạy; dòng tiền; "
+                "answer": f"{hello}Mình trả lời được: lãi, doanh thu, chi phí theo ngày/tháng; món bán chạy; dòng tiền; "
                           "thuế tạm tính của kỳ; còn bao xa tới ngưỡng doanh thu; hạn kê khai. Bạn muốn xem gì?",
                 "suggested_questions": cls.suggestions()}
 

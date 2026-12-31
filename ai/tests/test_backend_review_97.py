@@ -621,7 +621,7 @@ def test_nhan_ky_nam(monkeypatch, question):
     assert body["refused"] is True and body["answer"].startswith("Chưa có kỳ thuế cho năm 2025")
 
 
-UNCLEAR = ["kỳ 11", "kỳ 3 năm 2025", "tháng 13", "quý 5", "2 tháng trước", "hai năm trước", "7 ngày qua", "kỳ tới", "tháng ba",
+UNCLEAR = ["kỳ 11", "kỳ 3 năm 2025", "tháng 13", "quý 5", "2 tháng trước", "hai năm trước", "200 ngày qua", "7 ngày qua và tháng trước", "kỳ tới", "tháng ba",
            "tháng 10 đến 12", "quý 1 và quý 2", "năm 2025 và 2026", "cuối năm 2025", "5/11", "ngày 31/2/2026", "mỗi tháng",
            # nhiều khoảng một lúc, hoặc chỉ một phần của khoảng
            "tháng 11 và quý 4", "tháng này và tháng trước", "hôm qua và hôm nay", "kỳ này và kỳ trước", "tháng 12 và năm 2025",
