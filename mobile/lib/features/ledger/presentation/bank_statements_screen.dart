@@ -83,8 +83,9 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
           .read(bankStatementRepositoryProvider)
           .importCsv(bytes, filename);
       if (!mounted) return;
-      _showMessage(_importMessage(result));
-      if (!result.isOfflineFallback && result.errorCount > 0) {
+      _showMessage(formatBankImportMessage(result));
+      if (!result.isOfflineFallback &&
+          (result.errorCount > 0 || result.importedCount == 0)) {
         setState(() => _selectedStatus = 'UNMATCHED');
       }
       _refreshMatches();
@@ -94,14 +95,6 @@ class _BankStatementsScreenState extends ConsumerState<BankStatementsScreen> {
     } finally {
       if (mounted) setState(() => _isImporting = false);
     }
-  }
-
-  String _importMessage(BankImportResult result) {
-    if (result.isOfflineFallback) {
-      return 'Đang ngoại tuyến: chưa thể tải tệp lên lúc này.';
-    }
-    return 'Đã nhập ${result.importedCount} dòng; '
-        '${result.errorCount} dòng cần xác nhận.';
   }
 
   Future<void> _matchLine(BankLine line) async {
@@ -669,4 +662,16 @@ String? _normalizeUnambiguousSlashDate(String raw) {
   final mm = month.toString().padLeft(2, '0');
   final dd = day.toString().padLeft(2, '0');
   return '$year-$mm-$dd';
+}
+
+/// Tạo thông báo sau khi tải tệp CSV sao kê lên máy chủ.
+String formatBankImportMessage(BankImportResult result) {
+  if (result.isOfflineFallback) {
+    return 'Đang ngoại tuyến: chưa thể tải tệp lên lúc này.';
+  }
+  if (result.importedCount == 0 && result.errorCount == 0) {
+    return 'Tệp sao kê này đã được nhập trước đó (không tạo trùng giao dịch).';
+  }
+  return 'Đã nhập ${result.importedCount} dòng; '
+      '${result.errorCount} dòng cần xác nhận.';
 }

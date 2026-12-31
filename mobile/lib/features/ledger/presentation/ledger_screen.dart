@@ -200,6 +200,19 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           .read(assistantRepositoryProvider)
           .scanExpenseInvoice(imageBytes: imageBytes, filename: filename);
       if (!mounted) return;
+      if (result.isLowQuality) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Ảnh hóa đơn bị mờ, không đọc rõ thông tin. Đã chuyển sang Nhập chi phí tay.',
+              ),
+            ),
+          );
+        await context.push(AppRoutes.manualExpense);
+        return;
+      }
       await context.push(
         AppRoutes.ocrConfirmation,
         extra: OcrConfirmationArgs(initialData: result, imageBytes: imageBytes),
@@ -787,79 +800,89 @@ class _LedgerItemCard extends StatelessWidget {
     final color = item.isNegative ? AppColors.error : AppColors.success;
 
     return AppCard(
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              item.isNegative ? Icons.arrow_downward : Icons.arrow_upward,
-              color: color,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  item.isNegative ? Icons.arrow_downward : Icons.arrow_upward,
+                  color: color,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(item.title, style: AppTypography.titleSmall),
-                    if (item.isReversal)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.error.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          'Hủy đơn',
-                          style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.error,
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(item.title, style: AppTypography.titleSmall),
+                        if (item.isReversal)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.error.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              'Hủy đơn',
+                              style: AppTypography.bodySmall.copyWith(
+                                color: AppColors.error,
+                              ),
+                            ),
                           ),
-                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.subtitle,
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.textSecondary,
                       ),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  item.subtitle,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                if (onEditExpenseTaxDetails != null) ...[
-                  const SizedBox(height: 4),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    onPressed: onEditExpenseTaxDetails,
-                    icon: const Icon(Icons.edit_document, size: 15),
-                    label: const Text('Bổ sung chứng từ'),
-                  ),
-                ],
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              MoneyText(item.signedAmount),
+            ],
           ),
-          const SizedBox(width: 8),
-          MoneyText(item.signedAmount),
+          if (onEditExpenseTaxDetails != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 46, top: 6),
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: onEditExpenseTaxDetails,
+                icon: const Icon(Icons.edit_document, size: 15),
+                label: const Text(
+                  'Bổ sung chứng từ',
+                  maxLines: 1,
+                  softWrap: false,
+                ),
+              ),
+            ),
         ],
       ),
     );

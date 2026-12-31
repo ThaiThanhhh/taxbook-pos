@@ -25,10 +25,14 @@ abstract final class ReportExporter {
   }
 
   static String formatDailyProfitCsv(DailyProfit profit) {
-    final status = profit.profitVnd < 0 ? 'loss' : 'profit';
+    final parsed = DateTime.tryParse(profit.date);
+    final dateLabel = parsed != null
+        ? _displayDate.format(parsed)
+        : profit.date;
+    final status = profit.profitVnd < 0 ? 'Lỗ' : 'Lãi';
     return [
-      'date,revenue_vnd,expense_vnd,profit_vnd,status',
-      '${_escapeCsv(profit.date)},${profit.revenueVnd},'
+      'Ngày,Tổng doanh thu (VND),Tổng chi phí (VND),Lãi / Lỗ (VND),Kết quả',
+      '${_escapeCsv(dateLabel)},${profit.revenueVnd},'
           '${profit.expenseVnd},${profit.profitVnd},$status',
     ].join('\n');
   }
@@ -61,13 +65,22 @@ abstract final class ReportExporter {
   }
 
   static String formatTopProductsCsv(List<TopProduct> products) {
-    final rows = <String>['rank,product_id,name,qty,revenue_vnd'];
+    final rows = <String>[
+      'STT,Mã sản phẩm,Tên sản phẩm,Số lượng bán,Doanh thu (VND)',
+    ];
+    var totalQty = 0;
+    var totalRevenue = 0;
     for (var index = 0; index < products.length; index++) {
       final product = products[index];
+      totalQty += product.qty;
+      totalRevenue += product.revenueVnd;
       rows.add(
         '${index + 1},${_escapeCsv(product.productId)},'
         '${_escapeCsv(product.name)},${product.qty},${product.revenueVnd}',
       );
+    }
+    if (products.isNotEmpty) {
+      rows.add('Tổng cộng,,,$totalQty,$totalRevenue');
     }
     return rows.join('\n');
   }
@@ -176,17 +189,44 @@ abstract final class ReportExporter {
 
   static String formatCashflowCsv(List<CashflowDay> days) {
     final rows = <String>[
-      'date,inflow_vnd,outflow_vnd,net_vnd,'
-          'cash_inflow_vnd,cash_outflow_vnd,'
-          'bank_inflow_vnd,bank_outflow_vnd,'
-          'other_inflow_vnd,other_outflow_vnd',
+      'Ngày,Tổng tiền vào (VND),Tổng tiền ra (VND),Dòng tiền ròng (VND),'
+          'Tiền mặt vào (VND),Tiền mặt ra (VND),'
+          'Chuyển khoản vào (VND),Chuyển khoản ra (VND),'
+          'Kênh khác vào (VND),Kênh khác ra (VND)',
     ];
+    var totalIn = 0;
+    var totalOut = 0;
+    var totalCashIn = 0;
+    var totalCashOut = 0;
+    var totalBankIn = 0;
+    var totalBankOut = 0;
+    var totalOtherIn = 0;
+    var totalOtherOut = 0;
+
     for (final day in days) {
+      final parsed = day.parsedDate;
+      final dateLabel = parsed != null ? _displayDate.format(parsed) : day.date;
+      totalIn += day.inflowVnd;
+      totalOut += day.outflowVnd;
+      totalCashIn += day.cashInflowVnd;
+      totalCashOut += day.cashOutflowVnd;
+      totalBankIn += day.bankInflowVnd;
+      totalBankOut += day.bankOutflowVnd;
+      totalOtherIn += day.otherInflowVnd;
+      totalOtherOut += day.otherOutflowVnd;
       rows.add(
-        '${_escapeCsv(day.date)},${day.inflowVnd},${day.outflowVnd},${day.netVnd},'
+        '${_escapeCsv(dateLabel)},${day.inflowVnd},${day.outflowVnd},${day.netVnd},'
         '${day.cashInflowVnd},${day.cashOutflowVnd},'
         '${day.bankInflowVnd},${day.bankOutflowVnd},'
         '${day.otherInflowVnd},${day.otherOutflowVnd}',
+      );
+    }
+    if (days.isNotEmpty) {
+      rows.add(
+        'Tổng cộng,$totalIn,$totalOut,${totalIn - totalOut},'
+        '$totalCashIn,$totalCashOut,'
+        '$totalBankIn,$totalBankOut,'
+        '$totalOtherIn,$totalOtherOut',
       );
     }
     return rows.join('\n');

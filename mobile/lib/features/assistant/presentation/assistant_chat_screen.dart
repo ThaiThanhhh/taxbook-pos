@@ -191,7 +191,7 @@ class _AssistantChatScreenState extends ConsumerState<AssistantChatScreen> {
               onTapOutside: (_) =>
                   FocusManager.instance.primaryFocus?.unfocus(),
               decoration: const InputDecoration(
-                hintText: 'Nhập câu hỏi về thuế HKDN...',
+                hintText: 'Nhập câu hỏi...',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -441,7 +441,16 @@ class _SourceChip extends StatelessWidget {
     if (route == null) {
       return Chip(
         visualDensity: VisualDensity.compact,
-        label: Text(labelText, style: AppTypography.labelSmall),
+        label: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 260),
+          child: Text(
+            labelText,
+            style: AppTypography.labelSmall,
+            maxLines: 2,
+            softWrap: true,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
         backgroundColor: AppColors.primaryContainer,
         side: BorderSide.none,
       );
@@ -450,11 +459,17 @@ class _SourceChip extends StatelessWidget {
     return ActionChip(
       visualDensity: VisualDensity.compact,
       avatar: const Icon(Icons.open_in_new, size: 14, color: AppColors.primary),
-      label: Text(
-        labelText,
-        style: AppTypography.labelSmall.copyWith(
-          color: AppColors.primary,
-          fontWeight: FontWeight.w600,
+      label: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 240),
+        child: Text(
+          labelText,
+          style: AppTypography.labelSmall.copyWith(
+            color: AppColors.primary,
+            fontWeight: FontWeight.w600,
+          ),
+          maxLines: 2,
+          softWrap: true,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
       backgroundColor: AppColors.primaryContainer,

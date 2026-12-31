@@ -6,6 +6,7 @@ import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/core/network/token_storage.dart';
 import 'package:dt13_pos/features/ledger/data/bank_statement_repository.dart';
+import 'package:dt13_pos/features/ledger/domain/bank_statement_model.dart';
 import 'package:dt13_pos/features/ledger/presentation/bank_statements_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -220,6 +221,44 @@ void main() {
 
     expect(find.text('Chọn tệp CSV'), findsOneWidget);
     expect(find.text('Dùng CSV mẫu'), findsNothing);
+  });
+
+  group('formatBankImportMessage', () {
+    test('thông báo rõ khi tệp CSV đã được nhập trước đó (0 mới, 0 lỗi)', () {
+      const result = BankImportResult(
+        importedCount: 0,
+        errorCount: 0,
+        isOfflineFallback: false,
+      );
+      expect(
+        formatBankImportMessage(result),
+        'Tệp sao kê này đã được nhập trước đó (không tạo trùng giao dịch).',
+      );
+    });
+
+    test('hiển thị số dòng đã nhập và cần xác nhận khi có dòng mới', () {
+      const result = BankImportResult(
+        importedCount: 5,
+        errorCount: 5,
+        isOfflineFallback: false,
+      );
+      expect(
+        formatBankImportMessage(result),
+        'Đã nhập 5 dòng; 5 dòng cần xác nhận.',
+      );
+    });
+
+    test('hiển thị thông báo ngoại tuyến khi offline fallback', () {
+      const result = BankImportResult(
+        importedCount: 0,
+        errorCount: 0,
+        isOfflineFallback: true,
+      );
+      expect(
+        formatBankImportMessage(result),
+        'Đang ngoại tuyến: chưa thể tải tệp lên lúc này.',
+      );
+    });
   });
 
   group('normalizeBankCsvBytes', () {

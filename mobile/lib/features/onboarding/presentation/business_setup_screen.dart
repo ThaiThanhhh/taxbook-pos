@@ -177,9 +177,15 @@ class _BusinessSetupScreenState extends ConsumerState<BusinessSetupScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'Bắt đầu sử dụng Taxbook-pos',
-                  style: AppTypography.headlineSmall,
+                const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Bắt đầu sử dụng Taxbook-pos',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: AppTypography.headlineSmall,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -6,6 +7,7 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
+import 'package:dt13_pos/core/widgets/vnd_live_group_formatter.dart';
 import 'package:dt13_pos/features/assistant/domain/ocr_invoice_result.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
@@ -208,6 +210,7 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
                             suffixText: '₫',
                           ),
                           keyboardType: TextInputType.number,
+                          inputFormatters: const [VndLiveGroupFormatter()],
                           textInputAction: TextInputAction.done,
                           validator: _validateTotalAmount,
                           onChanged: ref
@@ -568,6 +571,19 @@ class _LowQualityBanner extends StatelessWidget {
                   style: AppTypography.bodySmall.copyWith(
                     color: AppColors.textPrimary,
                   ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final router = GoRouter.maybeOf(context);
+                    if (router != null) {
+                      unawaited(
+                        router.pushReplacement(AppRoutes.manualExpense),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.edit_note_outlined, size: 18),
+                  label: const Text('Chuyển sang Nhập chi phí tay'),
                 ),
               ],
             ),

@@ -8,6 +8,7 @@ import 'package:dt13_pos/core/widgets/app_back_button.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
+import 'package:dt13_pos/core/widgets/vnd_live_group_formatter.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
 import 'package:dt13_pos/features/reports/data/reports_providers.dart';
@@ -284,6 +285,7 @@ class _ManualExpenseScreenState extends ConsumerState<ManualExpenseScreen> {
                           controller: _amountController,
                           enabled: !_isSubmitting,
                           keyboardType: TextInputType.number,
+                          inputFormatters: const [VndLiveGroupFormatter()],
                           textInputAction: TextInputAction.next,
                           autocorrect: false,
                           onTapOutside: (_) =>

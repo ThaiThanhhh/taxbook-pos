@@ -52,12 +52,16 @@ class _DailyProfitScreenState extends ConsumerState<DailyProfitScreen> {
   }
 
   void _showExport(BuildContext context, DailyProfit profit) {
+    final y = _selectedDate.year.toString().padLeft(4, '0');
+    final m = _selectedDate.month.toString().padLeft(2, '0');
+    final d = _selectedDate.day.toString().padLeft(2, '0');
     unawaited(
       ReportExportSheet.show(
         context,
         title: 'Xuất báo cáo lãi/lỗ',
         textContent: ReportExporter.formatDailyProfitText(profit),
         csvContent: ReportExporter.formatDailyProfitCsv(profit),
+        csvFileName: 'bao_cao_lai_lo_$y$m$d.csv',
       ),
     );
   }
