@@ -200,6 +200,19 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           .read(assistantRepositoryProvider)
           .scanExpenseInvoice(imageBytes: imageBytes, filename: filename);
       if (!mounted) return;
+      if (result.isLowQuality) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Ảnh hóa đơn bị mờ, không đọc rõ thông tin. Đã chuyển sang Nhập chi phí tay.',
+              ),
+            ),
+          );
+        await context.push(AppRoutes.manualExpense);
+        return;
+      }
       await context.push(
         AppRoutes.ocrConfirmation,
         extra: OcrConfirmationArgs(initialData: result, imageBytes: imageBytes),

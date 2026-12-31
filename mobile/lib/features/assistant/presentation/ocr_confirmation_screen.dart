@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -570,6 +571,19 @@ class _LowQualityBanner extends StatelessWidget {
                   style: AppTypography.bodySmall.copyWith(
                     color: AppColors.textPrimary,
                   ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final router = GoRouter.maybeOf(context);
+                    if (router != null) {
+                      unawaited(
+                        router.pushReplacement(AppRoutes.manualExpense),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.edit_note_outlined, size: 18),
+                  label: const Text('Chuyển sang Nhập chi phí tay'),
                 ),
               ],
             ),
