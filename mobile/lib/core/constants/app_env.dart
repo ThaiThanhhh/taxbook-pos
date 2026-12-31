@@ -21,6 +21,7 @@ class AppEnv {
     this.enableTaxDemoReminders = false,
     this.pauseOfflineReplay = false,
     this.otpVoiceEnabled = false,
+    this.phase2AllowedHost = '',
   });
 
   factory AppEnv.fromDartDefine() {
@@ -35,6 +36,7 @@ class AppEnv {
     );
     const pauseOfflineReplay = bool.fromEnvironment('PAUSE_OFFLINE_REPLAY');
     const otpVoiceEnabled = bool.fromEnvironment('OTP_VOICE_ENABLED');
+    const phase2AllowedHost = String.fromEnvironment('PHASE2_ALLOWED_HOST');
     const enableHttpLog = bool.fromEnvironment(
       'ENABLE_HTTP_LOG',
       defaultValue: true,
@@ -57,6 +59,7 @@ class AppEnv {
       enableTaxDemoReminders: enableTaxDemoReminders,
       pauseOfflineReplay: pauseOfflineReplay,
       otpVoiceEnabled: otpVoiceEnabled,
+      phase2AllowedHost: phase2AllowedHost.trim().toLowerCase(),
       enableHttpLog: enableHttpLog && flavor != Flavor.prod,
     )..validateForStartup();
   }
@@ -75,6 +78,9 @@ class AppEnv {
 
   /// Hiện lựa chọn "Gọi điện đọc mã" khi máy chủ hỗ trợ (OTP_VOICE_ENABLED).
   final bool otpVoiceEnabled;
+
+  /// Hostname HTTPS được phép cho ghi catalog/Sales Phase2. Rỗng = không mở.
+  final String phase2AllowedHost;
   final bool enableHttpLog;
 
   bool get isProd => flavor == Flavor.prod;
