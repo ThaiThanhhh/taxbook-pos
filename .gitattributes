@@ -1,2 +1,3 @@
 # Preserve the BA fixture checksum across checkouts.
 /backend/tests/fixtures/ba-tax-test-vectors.2026.3-draft.csv -text whitespace=cr-at-eol
+/docs/test-plan/tax-test-vectors.csv -text whitespace=cr-at-eol
