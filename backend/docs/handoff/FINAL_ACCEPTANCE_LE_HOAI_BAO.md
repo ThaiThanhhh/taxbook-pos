@@ -1,5 +1,94 @@
 # Nghiệm thu kỹ thuật Ledger & Tax — Lê Hoài Bảo
 
+## Đối chiếu sau khi #107 vào main tại `1e149e1`
+
+TC-TAX-010 đọc cột theo tên, giữ nguyên bộ BA `2026.3-draft` đủ 19 vector.
+Chạy `python tests/tax/test_bang_csv.py` cho 14 PASS, 5 SKIP, 0 FAIL.
+TV-14 và TV-16 đến TV-19 được kiểm riêng bằng `test_tv14_19.py` theo kỳ vọng BA cố định.
+TV-15 xuất hiện trong cả hai cách kiểm, chỉ tính một lần. Chi tiết trong [báo cáo](FINAL_TEST_REPORT.md).
+Xác nhận này chỉ áp dụng cho sandbox với `DRAFT_UNVERIFIED` và `official=false`.
+
+## Nghiệm thu tại main `9e05443`
+
+### Kết quả thuế dùng để nghiệm thu
+
+Bộ BA `2026.3-draft` gồm đủ TV-01 đến TV-19. Nguồn là BA `40f3f69`;
+[bộ CSV trong test plan](../../../docs/test-plan/tax-test-vectors.csv)
+khớp byte với fixture Backend `ba-tax-test-vectors.2026.3-draft.csv`.
+CSV 6 dòng tại main `9e05443` là bản lịch sử của đường dẫn test plan.
+
+| Ca BA | Kỳ | GTGT của kỳ | TNCN của kỳ |
+|---|---|---:|---:|
+| TV-16 | Q3/2026 | 8.000.000 VND | 1.000.000 VND |
+| TV-17 | Q4/2026 | 8.000.000 VND | 2.000.000 VND |
+
+GTGT lũy kế sau Q4 là 16.000.000 VND. Các số trong bảng là kết quả
+từng kỳ thuộc phạm vi đồ án. Xem [báo cáo kiểm thử](FINAL_TEST_REPORT.md#bằng-chứng-qa-và-backend-khi-review-110)
+để đối chiếu người chạy, SHA và phạm vi kiểm tra.
+
+[Bộ tái hiện TV-14 đến TV-19](QA_BA_TAX_VECTORS_2026_3.md) kiểm cả
+19 vector ở engine và sáu vector TV-14 đến TV-19 qua Tax HTTP/PostgreSQL.
+TV-14 TNCN tỷ lệ là 2.500.000 VND. TV-18/19 TNCN thu nhập là 15.000.000
+và 0 VND. #92 đã merge tại `7fdf0d3`. Review hiện tại của Tài là #110.
+
+### Trạng thái tích hợp
+
+| Hạng mục | Trạng thái | Bằng chứng |
+|---|---|---|
+| Ledger, Tax, Reports, Gateway | PASS sandbox | PostgreSQL 16: 186 Node và 16 Jest. Tax Engine giữ 19/19 vector BA, khóa thuế chính thức. |
+| AI/UAT-14 | PASS sandbox sau merge | #97 đã merge, 475 ca AI đạt. Smoke với Gateway, AI thật và PostgreSQL 16 xác minh Tax/Reports/OCR, 401 và cách ly hộ. |
+| Cashflow M-61 | PASS review và merge | #102 vào main tại `3cc565b`. |
+| Thuế/chứng từ Mobile | REQUEST_CHANGES | #108 `15a2f01` sai dữ liệu lũy kế khi mở lại kỳ sandbox đã xác nhận. |
+| Cashflow theo kênh/CSV Mobile | PROJECT_INTEGRATION_PENDING | #109 `11f0ec9` chờ #108 và xử lý thay đổi byte CSV ảnh hưởng import idempotency. |
+| Android/Firebase và triển khai | PROJECT_INTEGRATION_PENDING | Quang Dũng phụ trách Firebase, thiết bị và tích hợp runner Stage2 đã được Tài hoàn thành. Tài review #110. Compose, dữ liệu nâng cấp và TLS còn chờ nghiệm thu. |
+
+Chưa có lỗi Backend thuộc Lê Hoài Bảo cần sửa sau merge. Các kết quả
+sandbox giữ `DRAFT_UNVERIFIED`, `official=false` và phạm vi đồ án.
+
+## Cập nhật Final Integration tại main `1fe11a0`
+
+- #101 đã vào main. #102 `90921b6` đã ghép main, đạt 31/31 Reports
+  local và CI Flutter proposal 1.102 đạt, 1 skip. Đủ bằng chứng kỹ
+  thuật để Bảo xác nhận Approve. #108/#109 còn đồng bộ sau #102.
+- #97 `aec84a4` ghép sạch với main có #101, đạt 475/475 AI test và smoke
+  Tax/Reports/OCR qua Gateway/PostgreSQL 16. Đủ bằng chứng kỹ thuật để
+  Bảo xác nhận Approve. Triển khai AI trên main chờ #97 merge sau
+  khi Thành đồng bộ và chạy lại CI.
+- Toàn bộ Firebase, Firebase Android, OTP/PIN, tài khoản test và
+  Android Firebase E2E do Quang Dũng phụ trách. Bằng chứng Android
+  trên bản tích hợp cuối vẫn chờ Dũng. Phần Bảo đã xác minh là
+  Backend sandbox và Gateway.
+- Backend demo đã kiểm chứng qua loopback, giữ dữ liệu giả lập, guard
+  sandbox, `DRAFT_UNVERIFIED` và `official=false`. Xem
+  [cách Trinh chạy local](FINAL_HANDOFF_LE_HOAI_BAO.md#backend-demo-cho-trinh).
+
+## Ma trận sau khi #92 vào main (checkpoint lịch sử)
+
+Đối chiếu `main` tại `7fdf0d358` với PR #92 `e1a5206`. Backend, OpenAPI
+và các file cấu hình thuế khớp giữa hai SHA. Nguồn phân công và tiêu chí là
+[backlog BA](https://github.com/ThaiThanhhh/taxbook-pos/blob/40f3f69/docs/srs/backlog.csv),
+[SRS](https://github.com/ThaiThanhhh/taxbook-pos/blob/40f3f69/docs/srs/srs-v1.md),
+[ADR](https://github.com/ThaiThanhhh/taxbook-pos/blob/40f3f69/docs/architecture/adr.md)
+và [UAT](https://github.com/ThaiThanhhh/taxbook-pos/blob/40f3f69/docs/test-plan/uat.md).
+Bảng lưu trạng thái ở checkpoint `7fdf0d358`. Kết quả sau tích hợp nằm ở đầu tài liệu.
+
+| Tiêu chí | Trạng thái | Bằng chứng hoặc phần việc còn lại |
+|---|---|---|
+| FR-08/09, UAT-05/06, US-09/10 | PASS Backend sandbox | Sales Sync ghi Ledger đúng ngày, replay giữ idempotency, FR-08 và Full Refund có reversal và rollback qua PostgreSQL 16. |
+| FR-10, UAT-07/08 | PASS Backend sandbox, PARTIAL Mobile | Chi phí tay, xác nhận OCR và tác động lên Cashflow/Profit đã có test. Trinh đồng bộ #101 và phần OCR/chứng từ trong #108/#109. |
+| FR-11, UAT-09, US-13 | PASS theo BA | Bằng chứng benchmark đã lưu: 7.919/8.314 đề xuất đúng (95,25%), 0 sai, 0 tự chốt. Lượt post-merge chạy regression và giữ kết quả benchmark lịch sử. |
+| FR-12/13/17/18, UAT-10/11/12, US-14/16/17 | PASS sandbox trong phạm vi đồ án | 19/19 vector BA 2026.3, gồm TV-11 tại engine, TV-16/17 qua HTTP, version pin, snapshot, kỳ khóa, export nháp và audit thuế. ADR-019/020/022 áp dụng trong phạm vi đồ án. Luồng chính thức vẫn trả 409 TAX_POLICY_UNAPPROVED. Audit tổng quát thuộc phạm vi toàn nhóm. |
+| FR-14/15, UAT-13, US-15/18 | PASS Backend sandbox, PARTIAL Mobile | Regression Cashflow, Profit, Top Products, ngưỡng và nhắc hạn đạt. CI Mobile trên các nhánh riêng có bằng chứng. Cần nghiệm thu UI trên bản ghép. |
+| FR-16, UAT-14 | PASS Gateway, PROJECT_INTEGRATION_PENDING AI | Gateway trên main qua JWT, forwarding và lỗi provider. AI main còn sai contract Reports và trạng thái sandbox. #97 `da75ac2` ghép sạch với main, 475/475 ca đạt. Thành đồng bộ và chạy CI trước khi merge. |
+| FR-01/04–07, UAT-01–04/15/16, NFR-01–04 | PASS API sandbox, PARTIAL Android | Auth HTTP 27/27 với verifier fixture, Sales và Invoice Outbox qua PostgreSQL 16. Dũng có bằng chứng thiết bị trên checkpoint riêng. Còn chạy Firebase/PIN, cách ly hộ, offline 20 đơn/độ trễ thiết bị và toàn luồng trên bản ghép cuối. |
+| NFR-05/07 | PASS Backend CI, PARTIAL triển khai | OpenAPI và Backend CI main xanh. PostgreSQL 16 sạch áp dụng 29 bước, rehearsal quản lý checksum/upgrade 3/3. Compose hiện có PostgreSQL và Prism. Canonical manifest phát hành, mạng container, cấu hình sandbox và TLS môi trường triển khai còn chờ nhóm. |
+
+**Phạm vi cá nhân** hoàn thành về chức năng Backend sandbox đã giao tại
+checkpoint này. **Nghiệm thu toàn nhóm** còn các hạng mục AI, Mobile,
+Android/Firebase và triển khai. Chấp thuận của BA cho bộ 19 vector dùng
+đánh giá đồ án được ghi theo tin nhắn, giữ `DRAFT_UNVERIFIED`,
+`official=false` và `COURSE_EVALUATION_ONLY`.
+
 ## Xác nhận BA ngày 28/12/2026
 
 Ngọc Thái đã duyệt phần BA qua tin nhắn tại checkpoint `277b97b`, gồm
@@ -74,7 +163,7 @@ kết quả sandbox có `official=false` và luồng chính thức vẫn trả
 Các số liệu 17 vector ở các mục sau thuộc checkpoint `2026.2-draft`.
 
 
-## Chốt phạm vi sau checkpoint `0557b2a`
+## Chốt phạm vi sau checkpoint `0557b2a` (lịch sử)
 
 | Trạng thái | Kết luận |
 | --- | --- |
@@ -84,14 +173,14 @@ Các số liệu 17 vector ở các mục sau thuộc checkpoint `2026.2-draft`.
 | PROJECT_INTEGRATION_PENDING | #97 `772fe6d` và #101 `0ac59e7` đã approve. #102 `7819341` chờ #101 merge và đổi base. #103 `e0e2491` còn năm xung đột Auth khi ghép #92 và đường xóa sản phẩm cục bộ cần đồng bộ với `is_active=false`. Chưa thấy mã Flutter 6A.1–6A.4 mới của Dũng. APK đã build và cài trên emulator. Đăng nhập Android vẫn cần Firebase test và hai hộ. |
 
 - #58 `a7b0e16` đã nằm trong lịch sử #92. UAT-09 đã đạt theo cách chấm BA. UAT-10 đạt tạm theo 17 vector BA.
-- #107 kiểm tỷ lệ sáu ngành, không bao phủ nhiều ngành hoặc khấu trừ số đã khai. TV-14, TV-16, TV-17 dựa trên bộ BA `b56116e`. Chênh lệch phạm vi trên 3 tỷ giữa quyết toán năm và chuyển phương pháp giữa năm cần BA xác nhận trước khi đổi logic.
+- Bản lịch sử của #107 kiểm tỷ lệ sáu ngành, không bao phủ nhiều ngành hoặc khấu trừ số đã khai. TV-14, TV-16, TV-17 dựa trên bộ BA `b56116e`. Chênh lệch phạm vi trên 3 tỷ giữa quyết toán năm và chuyển phương pháp giữa năm cần BA xác nhận trước khi đổi logic.
 - Các mục cũ phía dưới lưu bằng chứng theo checkpoint. Dùng bảng này để quyết định bàn giao hiện tại.
 
-## BA vòng 2
+## BA vòng 2 (lịch sử tại Backend `c05f5d0`, BA `b56116e`, `2026.2-draft`)
 
 - UAT-09 đạt trên bộ QA theo cách chấm BA. Đề xuất đúng trước bước xác nhận chia toàn bộ dòng, kể cả nhiễu. Kết quả 7.919/8.314 (95,25%), 0 sai, 395 xử lý thủ công. Bộ QA gốc trùng ngày bán. Ca lệch một ngày được kiểm riêng.
 - UAT-10 và FR-11 được ghi nhận tạm theo phạm vi BA xác nhận. UAT-10 dùng 17 vector BA với tham số `DRAFT_UNVERIFIED`. Còn bảng Gate 3 của giảng viên và phê duyệt pháp lý.
-- TV-17 kiểm từ Sales API đến Ledger và Tax trên PostgreSQL. Q3 GTGT 24.000.000 VND, TNCN 1.750.000 VND. Chốt Q3 trong sandbox, phát sinh thêm doanh thu Q4 và đọc lại Q3 giữ nguyên. Q4 GTGT 8.000.000 VND, TNCN 3.500.000 VND.
+- Kết quả lịch sử, dùng để tái hiện cấu hình cũ. TV-17 kiểm từ Sales API đến Ledger và Tax trên PostgreSQL. Q3 GTGT 24.000.000 VND, TNCN 1.750.000 VND. Chốt Q3 trong sandbox, phát sinh thêm doanh thu Q4 và đọc lại Q3 giữ nguyên. Q4 GTGT 8.000.000 VND, TNCN 3.500.000 VND.
 
 Ngày cập nhật lần cuối: 2026-12-27
 
@@ -116,7 +205,7 @@ Nhánh: `codex/integration-ledger-tax-reports`
 
 Các PR đã có trong lịch sử #92 gồm #73, #75, #76, #77, #82 và #84–#91. #58 và #94 đã có trong tích hợp. #100/#104 được cherry-pick với tác giả QA. Nội dung Web Demo #83 đã có; #78 chồng lấn với #82. Đối chiếu patch/diff trước khi xử lý các PR cũ để tránh tích hợp lại.
 
-Thứ tự đề xuất là review #92 theo hợp đồng Backend và CI hiện hành, rồi cho các nhánh đồng đội cập nhật trên nền Backend đã được nhóm chấp thuận. Xử lý quan hệ #101/#102 trước khi merge vì #102 đang chứa commit #101. Kiểm tra lại #97 với contract Tax và #103 với Auth sau khi cập nhật base. Nghiệm thu thiết bị ở nhánh tích hợp sau khi các PR phụ thuộc đã sẵn sàng.
+Thứ tự đề xuất tại checkpoint lịch sử này là review #92 theo hợp đồng Backend và CI lúc đó, rồi cho các nhánh đồng đội cập nhật trên nền Backend đã được nhóm chấp thuận. Xử lý quan hệ #101/#102 trước khi merge vì #102 đang chứa commit #101. Kiểm tra lại #97 với contract Tax và #103 với Auth sau khi cập nhật base. Nghiệm thu thiết bị ở nhánh tích hợp sau khi các PR phụ thuộc đã sẵn sàng.
 
 ## Ma trận bàn giao Task 5
 

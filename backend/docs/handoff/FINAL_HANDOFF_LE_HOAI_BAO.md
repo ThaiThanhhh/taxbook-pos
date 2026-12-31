@@ -1,5 +1,200 @@
 # Bàn giao cuối — Lê Hoài Bảo · Ledger & Tax
 
+## Bàn giao cho Tấn Tài sau #92
+
+#92 đã merge vào main tại `7fdf0d3`. Tài đã chạy độc lập
+[bộ QA TV-14 đến TV-19](QA_BA_TAX_VECTORS_2026_3.md) theo BA
+`40f3f69` / `2026.3-draft`. Kết quả TV-16/17 của `c05f5d0` /
+`2026.2-draft` chỉ dùng để tái hiện lịch sử.
+
+Nhánh [runner chung `337bb3d`](https://github.com/ThaiThanhhh/taxbook-pos/commit/337bb3d7448c40e1c6995d2c5cd353b9196845de)
+là phương án chuẩn cho Stage2 sandbox. Tài đã hoàn thành runner 29 bước
+với `backend/migrations/sales-migration-manifest.json`,
+`sales_migration_history` và checksum chuẩn hóa LF. Tài báo K0–K9 đạt
+15/15 trên Docker PostgreSQL 16. Bảo xác minh tĩnh 29 bước và checksum.
+
+#112 đã merge tại `e1af254` với runner chung và bước seed kiểm checksum
+tương thích LF/CRLF. #108 và #109 đã merge. Android/Firebase E2E do
+Quang Dũng phụ trách. TLS và nghiệm thu thiết bị cần bằng chứng riêng.
+
+#107 đã merge tại `1e149e1`. Bảo đồng bộ #110 tại `dc66380`, giữ nguyên
+mã QA của Tài và CSV BA 19 vector. [Kết quả kiểm thử](FINAL_TEST_REPORT.md)
+tách 5 dòng SKIP khỏi 14 dòng PASS của TC-TAX-010. Tài đã xác nhận
+[UAT-10 và HTTP](https://github.com/ThaiThanhhh/taxbook-pos/pull/110#issuecomment-8227776159)
+tại `d4b9dc2`. Việc còn lại là rà soát diff tài liệu và CI trên HEAD mới của #110.
+
+## Tích hợp sau merge #97 và #102
+
+Main `9e05443` đã gồm #92, #101, #102 (`3cc565b`) và #97 (`9e05443`).
+CI sau merge xanh. Trên main, Backend build, 186 ca Ledger/Tax/Reports,
+16 ca Tax HTTP/Gateway và 475 ca AI đều đạt. PostgreSQL 16 sandbox và
+Gateway thật xác minh Q4 đã xác nhận trong sandbox, `official=false`,
+Daily Profit, Cashflow, OCR `LOW_QUALITY`, JWT 401 và cách ly hộ.
+Tích hợp AI ở phạm vi sandbox đã hoàn tất.
+
+- #108 `15a2f01` — REQUEST_CHANGES. Khi mở lại kỳ `DEMO_CONFIRMED`,
+  Mobile dựng lại kết quả lũy kế từ trường thuế kỳ và gán 0 cho chi phí
+  hợp lệ và số đã khai. Probe TV-17 tái hiện VAT YTD 8 triệu thay vì 16
+  triệu. Hiển thị trường có thật trong payload hoặc để trống khi thiếu.
+  CI proposal 1.114 đạt, 1 skip.
+- #109 `11f0ec9` — chờ sửa và review sau #108. Base hiện đúng nhánh
+  #108 tại `15a2f01`, ghép thử sạch. Normalizer CSV đổi CRLF sang LF
+  trước upload và làm đổi hash import. Tái nhập tệp cũ có thể tạo
+  dòng trùng. Normalizer cũng đổi dấu phân cách bên trong trường có
+  quote và đoán ngày mơ hồ. Giữ nguyên tệp hợp lệ; thêm regression
+  cho import lặp, quote và ngày. CI proposal 1.128 đạt, 1 skip.
+- Trinh xử lý #108 trước, rồi chuyển base #109 về main sau merge và
+  kiểm tra diff/CI. Quang Dũng phụ trách toàn bộ Firebase, Android
+  Firebase E2E, OTP/PIN và tài khoản test.
+- Ngọc Thái tích hợp nhánh BA, giữ OpenAPI và JSON thuế của main,
+  lấy CSV BA 19 vector. Tấn Tài chốt QA hợp nhất và runner migration.
+  Docker Compose và manifest phát hành còn chờ nhóm.
+
+## Đối chiếu migration khi review #110 (lịch sử #113)
+
+[Manifest #113 của Tấn Tài tại `d66fe1c`](https://github.com/ThaiThanhhh/taxbook-pos/blob/d66fe1c/infra/release-manifest.json)
+khai báo 25 bước có checksum, gồm 23 migration và hai schema Ledger/Tax.
+[Backend Sales CI tại main `9e05443`](https://github.com/ThaiThanhhh/taxbook-pos/blob/9e05443/.github/workflows/backend-sales.yml)
+áp dụng 29 SQL. Hai danh sách có cùng 25 file theo cùng thứ tự tương đối.
+Sales CI có thêm bốn file trong `backend/migrations/proposals/`:
+
+| File | Vị trí trong Sales CI |
+|---|---|
+| `ledger-tax-sandbox-guard.sql` | Bước 4, sau migration 003 và trước schema Ledger. |
+| `tax-draft-snapshot.sql` | Bước 26, sau migration 026. |
+| `snapshot-list-index.sql` | Bước 27, sau SQL snapshot nháp. |
+| `tax-demo-confirmation.sql` | Bước 28, trước migration 027. |
+
+Bốn file đã có trong repo của #113. Kết quả 25/25 của Tài xác nhận
+phạm vi manifest tại SHA đó. Stage2 hiện thống nhất dùng runner chung 29
+bước mô tả ở đầu tài liệu. Bằng chứng
+Backend sandbox của Bảo và các lượt QA của Tài được ghi riêng trong
+[báo cáo kiểm thử](FINAL_TEST_REPORT.md#bằng-chứng-qa-và-backend-khi-review-110).
+Android/Firebase E2E trên bản ghép do Quang Dũng phụ trách. Nghiệm thu TLS
+thuộc môi trường triển khai và vẫn chờ bằng chứng.
+
+## Chốt tích hợp trên main `1fe11a0`
+
+#101 đã vào main tại `1fe11a0`. Hai PR sau đã được kiểm tra ở đúng HEAD:
+
+- **#97 `aec84a4`: READY_TO_APPROVE.** Thay đổi AI so với
+  `da75ac2` chỉ bỏ một dòng trống trong test OCR. Ghép thử với main đã
+  có #101 sạch. AI 475/475 đạt với Tesseract eng/vie. CI hai check
+  đạt. PostgreSQL 16 qua Gateway xác nhận trạng thái DEMO_CONFIRMED,
+  nhãn sandbox, Profit, Cashflow, OCR LOW_QUALITY, 401 và cách ly hộ.
+  Thành đồng bộ main `1fe11a0` và chạy lại CI trước khi merge.
+- **#102 `90921b6`: READY_TO_APPROVE.** Base main `1fe11a0`; lịch
+  sử #101 đã nằm trong base và diff chỉ còn M-61/Reports cùng điều
+  hướng liên quan. Flutter Reports local 31/31 đạt. Flutter CI trên
+  proposal ghi 1.102 đạt, một skip. Bốn job chính đều xanh. Các ca
+  số tiền sát/vượt ngưỡng, `1e20`, null, ngày sai, 0/0, tổng, CSV và
+  retry đạt. Daily Profit gộp trong tab Reports, Top Products giữ,
+  lối Nhập chi phí tay có ở Trang chủ. GitHub còn trạng thái review
+  cũ CHANGES_REQUESTED cho đến khi ghi review mới.
+- Sau #102, Trinh đồng bộ #108 rồi #109. So #108 với #102 còn xung
+  đột tại `mobile/lib/features/ledger/data/ledger_repository.dart`,
+  `mobile/lib/features/tax/presentation/tax_return_draft_screen.dart`
+  và `mobile/test/features/ledger/ledger_repository_test.dart`. #109
+  đang đặt base #102, và ghép thử với HEAD #102 mới còn xung đột ở
+  `mobile/lib/features/ledger/presentation/bank_statements_screen.dart`,
+  `mobile/lib/features/tax/presentation/tax_return_draft_screen.dart`
+  và `mobile/test/features/tax/tax_return_draft_screen_test.dart`.
+  Giữ chức năng tờ khai/chứng từ từ #108 và phân bổ kênh Cashflow
+  từ #109 khi đồng bộ. Chạy lại CI trên HEAD sau khi xử lý.
+
+### Backend demo cho Trinh
+
+Smoke trên Backend từ main, PostgreSQL 16 sandbox và AI #97 ghép thử dùng
+`http://127.0.0.1:50756/api/v1`. Listener này đã dừng sau test. AI
+`GET /ai/health` trả 200. Backend dùng Reports có JWT để kiểm tra sẵn
+sàng vì không khai báo route `/health`. Chưa có URL demo từ xa được cấp.
+
+Khi hai máy ở mạng khác nhau, Trinh chạy Backend local với PostgreSQL
+riêng tên `taxbook_sales_test`, áp đúng 29 SQL trong
+`.github/workflows/backend-sales.yml` vào DB sạch theo thứ tự, rồi bật
+`REPORTS_MODE=DEMO`, `TAX_DEMO_ENABLED=true`, `HOST=127.0.0.1` và
+`PORT=3000`. Cấu hình `DATABASE_URL` loopback, `JWT_SECRET` sandbox và
+`TAX_CONFIG_DIR=../config/tax` trong môi trường local. Chạy
+`npm ci`, `npm run build` rồi `npm run start:prod` từ `backend`
+với `NODE_ENV=development`. Android Emulator trên máy Trinh dùng
+`API_BASE_URL=http://10.0.2.2:3000/api/v1`. Thiết bị USB dùng
+`adb reverse tcp:3000 tcp:3000` và `http://127.0.0.1:3000/api/v1`.
+
+Khi #97 vào main, chạy AI local, đặt `AI_DATA_SOURCE=backend`,
+`BACKEND_API_URL=http://127.0.0.1:3000/api/v1` và
+`AI_SERVICE_URL=http://127.0.0.1:8000` phía Backend. Có thể dùng
+`npm run token:demo -- <household_fixture>` cho API smoke với dữ liệu
+giả lập. Token OWNER chỉ thuộc hộ fixture, hạn 15 phút. Giữ token trên
+máy, ngoài GitHub. Các luồng đăng nhập Mobile dùng cấu hình test riêng.
+
+**Quang Dũng phụ trách toàn bộ Firebase**, gồm Firebase Android, cấu
+hình project, OTP/PIN test, tài khoản test và Android Firebase E2E.
+Trinh nhận thông tin đó qua kênh riêng từ Dũng. Phạm vi Bảo là Backend
+sandbox và hợp đồng tích hợp.
+
+## Bàn giao sau merge #92
+
+[PR #92](https://github.com/ThaiThanhhh/taxbook-pos/pull/92) đã merge
+`e1a5206` vào main `7fdf0d358`. [CI/OpenAPI main](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/52500456673)
+và [Backend Ledger/Tax main](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/52500456744)
+đều đạt. Lượt hậu merge trong PostgreSQL 16.16 cô lập áp dụng 29/29 SQL,
+Backend build đạt, Jest 461/461, Node 189/189 (gồm Reports và migration
+rehearsal), Auth HTTP 14/14 và đăng ký 13/13 với verifier fixture.
+Đã dừng PostgreSQL thuộc lượt test. Xem [ma trận](FINAL_ACCEPTANCE_LE_HOAI_BAO.md).
+
+### AI, Mobile và triển khai
+
+- Thành: #97 `da75ac2` ghép sạch với main, suite AI sau ghép 475/475.
+  GitHub hiển thị APPROVED từ review ở `772fe6d`. Đồng bộ main, chạy CI
+  và smoke Tax/Reports trên HEAD mới trước khi merge.
+- Trinh: xử lý #101 `0ac59e7` trước, giữ #102 `7819341` trên nền #101
+  tới khi #101 vào main. Sau đó chuyển base #102 về main và chốt review
+  lại ca chặn số vượt giới hạn. #108 `d7227c4` và #109 `b50515b` tích
+  hợp sau #102, ưu tiên #108 rồi đồng bộ #109 để giữ cả hai nhóm chức năng.
+  CI hiện có của bốn PR xanh trên base hiện tại. #109 đã sửa FAQ.
+- Dũng: Sales Sync gốc `7744cda` và Full Refund gốc `08afdeb` có trong
+  main. Nhánh `feature/QDung-sandbox-api-only` tại `644e0c0` thêm chứng
+  cứ E2E/QA và launcher ở `7aff4c3` và `644e0c0`. Cần xác nhận SHA
+  hai bản sửa mới nếu có, mở PR cho phần code còn thiếu và chạy thiết bị
+  trên bản tích hợp cuối bằng Firebase test của Dũng.
+- Ngọc Thái: tích hợp nhánh BA `40f3f69` sau #92. Ở xung đột giữ
+  `api/openapi.yaml` cùng `tax/tax-params.v1.json` từ main, lấy
+  `docs/test-plan/tax-test-vectors.csv` từ BA. Blob CSV
+  `658ab632b414d962f827c78a19c2a32141f0e231` khớp fixture Backend.
+- Lịch sử tại checkpoint này: #106 `cdf7608` là demo runner cũ. Hướng thay thế hiện tại là runner Stage2 `337bb3d` ở đầu tài liệu.
+  Chuỗi CI hiện có 29 file SQL. Chạy lại SQL thô dừng ở bước 001 khi bảng
+  đã tồn tại. Cần manifest phát hành có thứ tự, checksum và lịch sử từng
+  bước. Compose main chỉ có PostgreSQL và Prism. Invoice Worker,
+  Reports, Tax sandbox và một số luồng Sales hiện yêu cầu DB loopback
+  nên cấu hình hostname `postgres` cần được xử lý theo thỏa thuận nhóm.
+  Lượt review lịch sử này chỉ có live smoke loopback. Lượt
+  review triển khai đã ghi nhận AI main trả Profit 503, Cashflow thiếu
+  dữ liệu và trạng thái thuế sandbox sai. #97 cung cấp bản sửa contract.
+
+### Xung đột trên các HEAD đã fetch
+
+Các đường dẫn dưới đây tính từ `mobile/`. Ghép thử trực tiếp với main:
+
+- **#101:** `lib/core/router/main_shell_screen.dart`,
+  `lib/features/onboarding/presentation/business_setup_screen.dart`.
+- **#102:** Hai file #101 cùng
+  `lib/features/reports/data/reports_providers.dart` và
+  `lib/features/reports/presentation/reports_hub_screen.dart`.
+- **#108:** Ghép sạch với main hiện tại. Ghép với #102 hiện có bốn file
+  xung đột của nhóm #102, cộng
+  `lib/features/ledger/data/ledger_repository.dart`,
+  `lib/features/tax/presentation/tax_return_draft_screen.dart` và
+  `test/features/ledger/ledger_repository_test.dart`.
+- **#109:** Bốn file #102, cộng
+  `lib/features/ledger/presentation/bank_statements_screen.dart`,
+  `lib/features/tax/presentation/tax_return_draft_screen.dart` và
+  `test/features/tax/tax_return_draft_screen_test.dart`. Khi ghép #108
+  với #109, bảy file này cùng bốn file sau xung đột:
+  `lib/features/ledger/data/ledger_providers.dart`,
+  `lib/features/ledger/data/ledger_repository.dart`,
+  `test/features/assistant/ocr_confirmation_screen_test.dart` và
+  `test/features/ledger/ledger_repository_test.dart`.
+
 ## Chốt BA 2026.3-draft ngày 28/12/2026
 
 Ngọc Thái duyệt phần BA qua tin nhắn tại checkpoint `277b97b`, gồm
@@ -121,7 +316,7 @@ Xem [kết quả UAT](FINAL_ACCEPTANCE_LE_HOAI_BAO.md), [báo cáo test](FINAL_T
 | Mai Trinh | Sửa #101 để retry payload cũ sau lần thử phương thức khác tái sử dụng key cũ. Sau khi #101 merge, cập nhật base #102 về `main` và xác minh diff M-61 cùng CI. |
 | Tấn Tài | Review bằng chứng TC-LED-004, #104 và kết quả sandbox. Chấm UAT-10 khi có bảng Gate 3. |
 
-Thứ tự tích hợp đề xuất là review #92 trước làm nền Backend, giữ các commit #58 đã có trong lịch sử. Đưa #97 và #103 về base đã cập nhật sau khi xử lý blocker tương ứng. Với Trinh, merge #101 trước rồi mới chuyển base và merge #102. Ghép và nghiệm thu thiết bị sau khi có phần 6A từ Dũng. Các mục dưới đây lưu lịch sử kiểm chứng theo từng checkpoint.
+Thứ tự tích hợp đề xuất tại checkpoint lịch sử này là review #92 trước làm nền Backend, giữ các commit #58 đã có trong lịch sử. Đưa #97 và #103 về base đã cập nhật sau khi xử lý blocker tương ứng. Với Trinh, merge #101 trước rồi mới chuyển base và merge #102. Ghép và nghiệm thu thiết bị sau khi có phần 6A từ Dũng. Các mục dưới đây lưu lịch sử kiểm chứng theo từng checkpoint.
 
 **Chốt kiểm tra:** 21/12/2026 · **Tài khoản GitHub:** `052205001004`
 **Repository:** [ThaiThanhhh/taxbook-pos](https://github.com/ThaiThanhhh/taxbook-pos)
@@ -247,11 +442,11 @@ Mở [http://127.0.0.1:4317](http://127.0.0.1:4317). Trên **Kịch bản tự �
 
 Không cần chờ các bên trên để xem/chạy Web Demo. Cần họ để bật API/nghiệp vụ chính thức, hợp nhất dependency, chạy E2E hệ thống và đưa PR vào main.
 
-## Cập nhật xác minh — 22/12/2026
+## Cập nhật xác minh — 22/12/2026 (lịch sử)
 
 ### BA Tax v2 và PR #85
 
-Đã nhập nguyên trạng nguồn BA mới nhất `ngoc-thai/BA-lead` tại commit `e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9` vào đúng đường dẫn `tax/tax-params.v1.json` (SHA-256 `404049E6535FDAE8BBB944C2051DDD69B2538900E004B77629E67C28CA7C63BD`). Bộ test vector được lấy từ `docs/test-plan/tax-test-vectors.csv` (SHA-256 `975E3FDF3A337596F9DE10F883049C10A1E540D288B9C608F34028EFFB142EB6`). CSV nguồn có TV-01 đến TV-06; TV-07 đến TV-17 không có trong file này, nên không được báo là vector BA đã xác minh. Những ca còn lại mang nhãn DV và là ca dẫn xuất.
+Đã nhập nguyên trạng nguồn BA của checkpoint này từ `ngoc-thai/BA-lead` tại commit `e9ca2dce5dae1f1ad01130d82ffa8f7a076a7cc9` vào đúng đường dẫn `tax/tax-params.v1.json` (SHA-256 `404049E6535FDAE8BBB944C2051DDD69B2538900E004B77629E67C28CA7C63BD`). Bộ test vector được lấy từ `docs/test-plan/tax-test-vectors.csv` (SHA-256 `975E3FDF3A337596F9DE10F883049C10A1E540D288B9C608F34028EFFB142EB6`). CSV nguồn có TV-01 đến TV-06; TV-07 đến TV-17 không có trong file này, nên không được báo là vector BA đã xác minh. Những ca còn lại mang nhãn DV và là ca dẫn xuất.
 
 PR #85 hiện vẫn Draft, base `codex/tax-api-contract-pr`, head `bbee268aef37b19f1ea7c5ded4cddd08457649c5`. Hai commit mới đã push:
 
@@ -276,7 +471,7 @@ Phát hiện và sửa adapter demo kỳ vọng HTTP 201 trong khi route snapsho
 
 Các commit mới trên nhánh #87: `07507e8` (docs BA v2), `e3cf077` (mapping biểu mẫu và export hardening), `592771e` (suy luận khung dự thảo từ ranh giới doanh thu BA), `eb839e8` (test quyền và household isolation). Các commit demo PR #83: `5295493` (sửa snapshot status contract), `c329e02` (UI CSV và browser E2E), `b0ef8de` (hướng dẫn/checklist), `8d4e419` (kết quả browser), `a08b558` (handoff), `fe24b01` (access-control evidence), `609c700` (final handoff). Tại thời điểm ghi nhận, #83 HEAD `609c700` có CI/backend PASS ở [51023677289](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51023677289) và [51023677483](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51023677483); #87 HEAD `eb839e8` có CI/OpenAPI/backend PASS ở [51023503193](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51023503193) và [51023503152](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51023503152). PR #83/#87 vẫn Draft và chưa merge; PR #86 HEAD `6c83a85` vẫn Draft, CI/OpenAPI PASS ở [51020476304](https://github.com/ThaiThanhhh/taxbook-pos/actions/runs/51020476304).
 
-## Xác minh cuối kỳ 22/12/2026 — kết quả mới nhất
+## Xác minh cuối kỳ 22/12/2026 (lịch sử)
 
 Phần này cập nhật và **ghi đè các trạng thái cũ ở trên** khi có khác biệt. PR #83 đang mở và Draft; HEAD GitHub `366f80cfbd67c31256143074cdb10245bf77a0c4`, base `codex/tax-alerts-reminders-impl` (`3d1330d0`). CI hiện có trên HEAD #83: CI/OpenAPI và Backend Ledger/Tax đều SUCCESS. Chưa có review decision/approval. Không merge.
 
