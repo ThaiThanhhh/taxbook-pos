@@ -6,6 +6,7 @@ import 'package:dt13_pos/core/router/app_routes.dart';
 import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
+import 'package:dt13_pos/core/widgets/vnd_live_group_formatter.dart';
 import 'package:dt13_pos/features/assistant/domain/ocr_invoice_result.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_providers.dart';
 import 'package:dt13_pos/features/ledger/data/ledger_repository.dart';
@@ -208,6 +209,7 @@ class _OcrConfirmationScreenState extends ConsumerState<OcrConfirmationScreen> {
                             suffixText: '₫',
                           ),
                           keyboardType: TextInputType.number,
+                          inputFormatters: const [VndLiveGroupFormatter()],
                           textInputAction: TextInputAction.done,
                           validator: _validateTotalAmount,
                           onChanged: ref

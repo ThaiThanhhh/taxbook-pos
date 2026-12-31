@@ -617,7 +617,9 @@ class _ChannelSummaryRow extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      'Vào: +${MoneyFormat.format(inflow)}',
+                      inflow == 0
+                          ? 'Vào: 0 ${MoneyFormat.symbol}'
+                          : 'Vào: +${MoneyFormat.format(inflow)}',
                       maxLines: 1,
                       softWrap: false,
                       style: AppTypography.bodySmall.copyWith(
@@ -641,7 +643,9 @@ class _ChannelSummaryRow extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      'Ra: -${MoneyFormat.format(outflow)}',
+                      outflow == 0
+                          ? 'Ra: 0 ${MoneyFormat.symbol}'
+                          : 'Ra: -${MoneyFormat.format(outflow)}',
                       maxLines: 1,
                       softWrap: false,
                       style: AppTypography.bodySmall.copyWith(

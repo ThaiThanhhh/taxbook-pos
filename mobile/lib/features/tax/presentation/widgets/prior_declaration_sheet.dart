@@ -6,6 +6,7 @@ import 'package:dt13_pos/core/theme/app_colors.dart';
 import 'package:dt13_pos/core/theme/app_spacing.dart';
 import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
+import 'package:dt13_pos/core/widgets/vnd_live_group_formatter.dart';
 import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
 import 'package:dt13_pos/features/tax/domain/tax_engine.dart';
 import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
@@ -406,11 +407,12 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
                 controller: _sectorRows[index].controller,
                 enabled: !_isSaving,
                 keyboardType: TextInputType.number,
+                inputFormatters: const [VndLiveGroupFormatter()],
                 decoration: InputDecoration(
                   labelText: _sectorRows.length == 1
                       ? 'Doanh thu đã kê khai (₫) *'
                       : 'Doanh thu nhóm ngành ${index + 1} (₫) *',
-                  hintText: 'VD: 600000000',
+                  hintText: 'VD: 600.000.000',
                   border: const OutlineInputBorder(),
                 ),
                 onChanged: (_) => setState(() => _error = null),
@@ -432,6 +434,7 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
               controller: _expenseController,
               enabled: !_isSaving,
               keyboardType: TextInputType.number,
+              inputFormatters: const [VndLiveGroupFormatter()],
               decoration: const InputDecoration(
                 labelText: 'Chi phí hợp lệ (₫)',
                 border: OutlineInputBorder(),
@@ -446,6 +449,7 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
                     controller: _vatController,
                     enabled: !_isSaving,
                     keyboardType: TextInputType.number,
+                    inputFormatters: const [VndLiveGroupFormatter()],
                     decoration: const InputDecoration(
                       labelText: 'GTGT đã nộp (₫)',
                       border: OutlineInputBorder(),
@@ -459,6 +463,7 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
                     controller: _pitController,
                     enabled: !_isSaving,
                     keyboardType: TextInputType.number,
+                    inputFormatters: const [VndLiveGroupFormatter()],
                     decoration: const InputDecoration(
                       labelText: 'TNCN đã nộp (₫)',
                       border: OutlineInputBorder(),
