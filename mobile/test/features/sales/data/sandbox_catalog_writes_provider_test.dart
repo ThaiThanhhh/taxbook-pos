@@ -8,6 +8,7 @@ void main() {
     String url, {
     bool pause = true,
     bool isWeb = false,
+    String phase2AllowedHost = '',
     TargetPlatform platform = TargetPlatform.android,
   }) => isSandboxCatalogWriteTarget(
     AppEnv(
@@ -15,6 +16,7 @@ void main() {
       apiBaseUrl: url,
       enableHttpLog: false,
       pauseOfflineReplay: pause,
+      phase2AllowedHost: phase2AllowedHost,
     ),
     platform: platform,
     isWeb: isWeb,
@@ -36,38 +38,57 @@ void main() {
   });
 
   group('HTTPS Cloudflare tunnel (Phase2 QA)', () {
-    test('accepts trycloudflare.com subdomain when replay paused', () {
-      const url =
-          'https://phase2-qa.trycloudflare.com/api/v1';
-      expect(allowed(url), isTrue);
-      expect(allowed(url, isWeb: true), isTrue);
-      expect(allowed(url, platform: TargetPlatform.windows), isTrue);
+    const host = 'phase2-qa.trycloudflare.com';
+    const url = 'https://$host/api/v1';
+
+    test('accepts only the configured Cloudflare host', () {
+      expect(allowed(url, phase2AllowedHost: host), isTrue);
+      expect(allowed(url, phase2AllowedHost: host, isWeb: true), isTrue);
+      expect(
+        allowed(url, phase2AllowedHost: host, platform: TargetPlatform.windows),
+        isTrue,
+      );
+    });
+
+    test('rejects a different host even on the same suffix', () {
+      expect(
+        allowed(url, phase2AllowedHost: 'other.trycloudflare.com'),
+        isFalse,
+      );
+      expect(allowed(url), isFalse);
     });
 
     test('rejects when PAUSE_OFFLINE_REPLAY is false', () {
+      expect(allowed(url, phase2AllowedHost: host, pause: false), isFalse);
+    });
+
+    test('rejects bare trycloudflare.com and non-Cloudflare hosts', () {
       expect(
         allowed(
-          'https://phase2-qa.trycloudflare.com/api/v1',
-          pause: false,
+          'https://trycloudflare.com/api/v1',
+          phase2AllowedHost: 'trycloudflare.com',
+        ),
+        isFalse,
+      );
+      expect(
+        allowed(
+          'https://phase2.trytexture.io/api/v1',
+          phase2AllowedHost: 'phase2.trytexture.io',
+        ),
+        isFalse,
+      );
+      expect(
+        allowed(
+          'https://evil.example.com/api/v1',
+          phase2AllowedHost: 'evil.example.com',
         ),
         isFalse,
       );
     });
 
-    test('rejects bare trycloudflare.com without subdomain', () {
-      expect(allowed('https://trycloudflare.com/api/v1'), isFalse);
-    });
-
-    test('rejects arbitrary https host', () {
-      expect(allowed('https://evil.example.com/api/v1'), isFalse);
-      expect(allowed('https://taxbook.vn/api/v1'), isFalse);
-    });
-
-    test('rejects http on cloudflare tunnel host', () {
+    test('rejects http on the configured tunnel host', () {
       expect(
-        allowed(
-          'http://phase2-qa.trycloudflare.com/api/v1',
-        ),
+        allowed('http://$host/api/v1', phase2AllowedHost: host),
         isFalse,
       );
     });

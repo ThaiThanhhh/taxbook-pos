@@ -46,12 +46,16 @@ bool isSandboxCatalogWriteTarget(
     return const {'127.0.0.1', 'localhost'}.contains(url.host) ||
         (!isWeb && platform == TargetPlatform.android && url.host == '10.0.2.2');
   }
-  // HTTPS tunnel Phase2 QA (ví dụ Cloudflare quick tunnel). Chỉ host thuộc
-  // suffix tunnel đã cho phép; xác thực/guard phiên đăng nhập vẫn giữ nguyên.
+  // HTTPS tunnel Phase2: host của API_BASE_URL phải trùng PHASE2_ALLOWED_HOST
+  // và là subdomain Cloudflare. Không mở .trytexture.io hay host HTTPS khác.
   if (url.scheme == 'https') {
-    return const ['.trycloudflare.com', '.trytexture.io'].any(
-      (suffix) => url.host.endsWith(suffix) && url.host.length > suffix.length,
-    );
+    const suffix = '.trycloudflare.com';
+    final allowed = env.phase2AllowedHost;
+    final host = url.host.toLowerCase();
+    return allowed.isNotEmpty &&
+        host == allowed &&
+        allowed.endsWith(suffix) &&
+        allowed.length > suffix.length;
   }
   return false;
 }
