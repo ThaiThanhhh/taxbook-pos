@@ -634,7 +634,7 @@ class LedgerAssistantService:
                 "period": {"from": period.get("start_date"), "to": period.get("end_date"), "label": label}}
 
     @classmethod
-    def _h_tax_threshold(cls, ds, scope, today, **_):
+    def _h_tax_threshold(cls, ds, scope, today, question="", **_):
         params = ds.tax_params()
         if not params or not params.get("annual_threshold_vnd"):
             return cls._no_params(params, "ngưỡng doanh thu năm")
@@ -643,6 +643,9 @@ class LedgerAssistantService:
                     "answer": f"Mình chỉ so được ngưỡng với doanh thu của năm {today.year}, chưa xem được {scope.label}."}
         threshold = int(params["annual_threshold_vnd"])
         note = cls._draft_note(params)
+        # "Doanh thu dưới 1 tỷ đóng thuế gì?": trả lời thẳng quy tắc trước, rồi mới tới số của hộ
+        rule = (f"Hộ có doanh thu năm từ {vnd(threshold)} trở xuống không phải nộp thuế GTGT và TNCN. "
+                if re.search(r"\bduoi\b|\btro xuong\b|\bkhong (?:qua|vuot)\b|\bchua (?:den|toi|vuot)\b", normalize(question)) else "")
         warn = float(params.get("warn_ratio", 0.8))
         sources = [cls._params_src(params)]
         period = cls._pick_period(ds.tax_periods(), Scope(today, today, "", False), today)
@@ -650,21 +653,25 @@ class LedgerAssistantService:
         # Kỳ gần nhất thuộc năm khác thì lũy kế của kỳ đó không phải doanh thu năm nay
         if not period or period.get("ytd_revenue_vnd") is None or end[:4] != str(today.year):
             return {"status": "ANSWERED", "tax_unverified": bool(note), "sources": sources,
-                    "answer": f"Ngưỡng doanh thu năm trong bộ tham số thuế là {vnd(threshold)}. "
+                    "answer": f"{rule}Ngưỡng doanh thu năm trong bộ tham số thuế là {vnd(threshold)}. "
                               f"Chưa có số doanh thu từ đầu năm để so sánh.{note}"}
         note = cls._draft_note(params, period)  # doanh thu lũy kế lấy từ kỳ này → kỳ là sandbox/nháp thì câu trả lời cũng vậy
         ytd = int(period["ytd_revenue_vnd"])
         ratio = ytd / threshold
         upto = f" (đến {dmy(date.fromisoformat(end))})" if end < today.isoformat() else ""
-        answer = f"Doanh thu từ đầu năm{upto} {vnd(ytd)}, bằng {pct(ratio)} ngưỡng {vnd(threshold)}."
-        if ratio >= 1:
+        answer = f"{rule}Doanh thu từ đầu năm{upto} {vnd(ytd)}, bằng {pct(ratio)} ngưỡng {vnd(threshold)}."
+        exempt = "nên hộ hiện không phải nộp thuế GTGT và TNCN."
+        if ytd > threshold:
             days = params.get("einvoice_register_days")
-            answer += (" Hộ đã vượt ngưỡng: hóa đơn điện tử trở thành bắt buộc"
+            answer += (" Hộ đã vượt ngưỡng nên phải tính thuế GTGT và TNCN, hóa đơn điện tử trở thành bắt buộc"
                        + (f", cần đăng ký trong {days} ngày." if days else "."))
+        elif ytd == threshold:  # đúng bằng ngưỡng vẫn là chưa vượt, giống backend
+            answer += f" Doanh thu vừa bằng ngưỡng, chưa vượt {exempt} Bán thêm là vượt ngưỡng, nên chuẩn bị hóa đơn điện tử ngay."
         elif ratio >= warn:
-            answer += f" Đã gần ngưỡng (từ {pct(warn)}), nên chuẩn bị hóa đơn điện tử. Còn {vnd(threshold - ytd)} nữa là chạm ngưỡng."
+            answer += (f" Chưa vượt ngưỡng {exempt} Đã gần ngưỡng (từ {pct(warn)}), nên chuẩn bị hóa đơn điện tử. "
+                       f"Còn {vnd(threshold - ytd)} nữa là chạm ngưỡng.")
         else:
-            answer += f" Còn {vnd(threshold - ytd)} nữa là chạm ngưỡng."
+            answer += f" Chưa vượt ngưỡng {exempt} Còn {vnd(threshold - ytd)} nữa là chạm ngưỡng."
         sources.insert(0, {"type": "TAX_PERIOD", "label": "Doanh thu từ đầu năm (Thuế tạm tính)", "screen": "M-70",
                            "params": {"period_id": period.get("id")}})
         return {"status": "ANSWERED", "answer": answer + note, "sources": sources, "tax_unverified": bool(note)}
