@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dt13_pos/core/constants/app_env.dart';
@@ -5,9 +6,28 @@ import 'package:dt13_pos/features/auth/domain/entities/auth_user.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_providers.dart';
 import 'package:dt13_pos/features/auth/presentation/providers/auth_state.dart';
 import 'package:dt13_pos/features/tax/data/prior_declaration_history_store.dart';
+import 'package:dt13_pos/features/tax/data/tax_period_repository.dart';
+import 'package:dt13_pos/features/tax/domain/tax_period_model.dart';
+import 'package:dt13_pos/features/tax/presentation/widgets/prior_declaration_sheet.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _DelayedPriorTaxRepo implements TaxPeriodRepository {
+  _DelayedPriorTaxRepo(this._completer);
+
+  final Completer<TaxPriorDeclarationResult> _completer;
+
+  @override
+  Future<TaxPriorDeclarationResult> importPriorDeclaration(
+    TaxPriorDeclarationInput input, {
+    String? idempotencyKey,
+  }) => _completer.future;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _TestAuthController extends AuthController {
   _TestAuthController(this._initial);
@@ -235,6 +255,144 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.containsKey(legacyPriorDeclarationHistoryKey), isFalse);
       expect(prefs.getKeys(), isEmpty);
+    },
+  );
+
+  test(
+    'đăng nhập lại cùng hộ với loginId mới vẫn đọc đúng lịch sử kỳ thuế cũ',
+    () async {
+      final firstLogin = _signedIn(
+        userId: 'user-a',
+        householdId: 'hh-a',
+        loginId: 'login-session-1',
+      );
+      final secondLogin = _signedIn(
+        userId: 'user-a',
+        householdId: 'hh-a',
+        loginId: 'login-session-2',
+      );
+      final authController = _TestAuthController(firstLogin);
+
+      final container = ProviderContainer(
+        overrides: [
+          appEnvProvider.overrideWithValue(envA),
+          authControllerProvider.overrideWith(() => authController),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(authControllerProvider.future);
+      await container.read(priorDeclarationHistoryProvider.future);
+      final firstScope = container.read(priorDeclarationHistoryScopeProvider);
+      expect(firstScope, isNotNull);
+
+      container
+          .read(priorDeclarationHistoryProvider.notifier)
+          .record(
+            _sampleItem('prior-q1', '2026-Q1'),
+            expectedScopeKey: firstScope,
+          );
+      await Future<void>.delayed(Duration.zero);
+
+      // Đăng xuất -> danh sách tạm rỗng.
+      authController.setAuth(const AuthState.signedOut());
+      expect(
+        await container.read(priorDeclarationHistoryProvider.future),
+        isEmpty,
+      );
+
+      // Đăng nhập lại cùng hộ nhưng với loginId mới -> giữ nguyên key và đọc đủ 2026-Q1.
+      authController.setAuth(secondLogin);
+      expect(container.read(priorDeclarationHistoryScopeProvider), firstScope);
+      final restored = await container.read(
+        priorDeclarationHistoryProvider.future,
+      );
+      expect(restored.map((e) => e.periodLabel), ['2026-Q1']);
+    },
+  );
+
+  testWidgets(
+    'request nhập kỳ thuế của hộ A đang chờ response mà phiên đổi sang hộ B thì không ghi nhầm sang cache hộ B',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final completer = Completer<TaxPriorDeclarationResult>();
+      final authA = _signedIn(
+        userId: 'user-a',
+        householdId: 'hh-a',
+        loginId: 'login-a',
+      );
+      final authB = _signedIn(
+        userId: 'user-b',
+        householdId: 'hh-b',
+        loginId: 'login-b',
+      );
+      final authController = _TestAuthController(authA);
+      final container = ProviderContainer(
+        overrides: [
+          appEnvProvider.overrideWithValue(envA),
+          authControllerProvider.overrideWith(() => authController),
+          taxPeriodRepositoryProvider.overrideWithValue(
+            _DelayedPriorTaxRepo(completer),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(authControllerProvider.future);
+      await container.read(priorDeclarationHistoryProvider.future);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(body: PriorDeclarationSheet()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Hộ A nhập kỳ 2026-Q1 và bấm lưu (request đang chờ completer).
+      await tester.enterText(
+        find.byKey(const ValueKey('sector-revenue-0')),
+        '600000000',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Mã / Số tờ khai đã nộp *'),
+        'TK-A-Q1',
+      );
+      await tester.ensureVisible(find.text('Lưu kỳ thuế lịch sử'));
+      await tester.tap(find.text('Lưu kỳ thuế lịch sử'));
+      await tester.pump();
+
+      // Trong lúc request Hộ A đang chờ mạng, phiên đổi sang Hộ B.
+      authController.setAuth(authB);
+      expect(
+        await container.read(priorDeclarationHistoryProvider.future),
+        isEmpty,
+      );
+
+      // Response của Hộ A mới trả về sau khi đã đổi sang Hộ B.
+      completer.complete(
+        const TaxPriorDeclarationResult(
+          id: 'prior-a-inflight',
+          periodLabel: '2026-Q1',
+          startDate: '2026-01-01',
+          endDate: '2026-03-31',
+          createdAt: '2026-12-31T12:00:00Z',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Cache trên RAM lẫn SharedPreferences của Hộ B phải hoàn toàn trống.
+      expect(container.read(priorDeclarationHistoryProvider).value, isEmpty);
+      final scopeB = container.read(priorDeclarationHistoryScopeProvider);
+      expect(scopeB, isNotNull);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(scopeB!), isNull);
     },
   );
 }

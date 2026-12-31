@@ -15,12 +15,13 @@ const String legacyPriorDeclarationHistoryKey = 'prior_declarations_history_v1';
 const String priorDeclarationHistoryKeyPrefix =
     'prior_declarations_history_v2:';
 
-/// Tạo key lưu trữ riêng cho từng `(apiBaseUrl, accountId, householdId, loginId)`.
+/// Tạo key lưu trữ riêng cho từng `(apiBaseUrl, accountId, householdId)`.
+/// Không đưa `loginId` vào key để chủ hộ đăng nhập lại cùng hộ (với `loginId`
+/// mới) vẫn đọc được đầy đủ lịch sử kỳ thuế của chính hộ mình.
 String buildPriorDeclarationScopeKey({
   required String apiBaseUrl,
   required String accountId,
   String? householdId,
-  String? loginId,
 }) {
   final encoded = base64Url.encode(
     utf8.encode(
@@ -28,7 +29,6 @@ String buildPriorDeclarationScopeKey({
         apiBaseUrl.trim(),
         accountId.trim(),
         (householdId ?? '').trim(),
-        (loginId ?? '').trim(),
       ]),
     ),
   );
@@ -45,20 +45,18 @@ final priorDeclarationHistoryScopeProvider = Provider<String?>((ref) {
       if (auth == null || !auth.isSignedIn) return null;
       final accountId = auth.user?.id.trim() ?? '';
       final householdId = auth.householdId?.trim() ?? '';
-      final loginId = auth.loginId?.trim() ?? '';
-      if (accountId.isEmpty && householdId.isEmpty && loginId.isEmpty) {
+      if (accountId.isEmpty && householdId.isEmpty) {
         return null;
       }
-      return (accountId, householdId, loginId);
+      return (accountId, householdId);
     }),
   );
   if (identity == null) return null;
-  final (accountId, householdId, loginId) = identity;
+  final (accountId, householdId) = identity;
   return buildPriorDeclarationScopeKey(
     apiBaseUrl: apiBaseUrl,
     accountId: accountId,
     householdId: householdId,
-    loginId: loginId,
   );
 });
 
@@ -150,7 +148,7 @@ class PriorDeclarationHistoryNotifier
       if (prefs.containsKey(legacyPriorDeclarationHistoryKey)) {
         await prefs.remove(legacyPriorDeclarationHistoryKey);
       }
-      if (scopeKey == null) return const [];
+      if (scopeKey == null || _activeScopeKey != scopeKey) return const [];
       final raw = prefs.getString(scopeKey);
       if (raw == null || raw.isEmpty) return const [];
       final decoded = jsonDecode(raw);
@@ -167,9 +165,14 @@ class PriorDeclarationHistoryNotifier
     }
   }
 
-  void record(SavedPriorDeclaration item) {
+  /// Lưu 1 kỳ thuế vừa nhập vào cache của phiên hiện tại.
+  /// Nếu truyền [expectedScopeKey] (phiên lúc gửi request) mà phiên hiện tại
+  /// đã thay đổi (đăng xuất hoặc sang hộ khác), bỏ qua hoàn toàn để không ghi
+  /// đè sang cache hộ mới.
+  void record(SavedPriorDeclaration item, {String? expectedScopeKey}) {
     final scopeKey = _activeScopeKey;
     if (scopeKey == null) return;
+    if (expectedScopeKey != null && expectedScopeKey != scopeKey) return;
     final current = state.value ?? const <SavedPriorDeclaration>[];
     final next = <SavedPriorDeclaration>[
       item,

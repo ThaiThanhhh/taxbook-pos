@@ -205,15 +205,19 @@ class _PriorDeclarationSheetState extends ConsumerState<PriorDeclarationSheet> {
       _error = null;
     });
 
+    final submitScopeKey = ref.read(priorDeclarationHistoryScopeProvider);
     try {
       final result = await ref
           .read(taxPeriodRepositoryProvider)
           .importPriorDeclaration(input, idempotencyKey: idempotencyKey);
-      ref
-          .read(priorDeclarationHistoryProvider.notifier)
-          .record(
-            SavedPriorDeclaration.fromImport(input: input, result: result),
-          );
+      if (submitScopeKey != null) {
+        ref
+            .read(priorDeclarationHistoryProvider.notifier)
+            .record(
+              SavedPriorDeclaration.fromImport(input: input, result: result),
+              expectedScopeKey: submitScopeKey,
+            );
+      }
       _pendingKeys.clear();
       if (!mounted) return;
       Navigator.of(context).pop(result);
