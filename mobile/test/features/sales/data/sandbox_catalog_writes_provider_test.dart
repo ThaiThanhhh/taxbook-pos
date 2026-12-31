@@ -34,4 +34,42 @@ void main() {
     expect(allowed('http://10.0.2.3:3000/api/v1'), isFalse);
     expect(allowed('https://10.0.2.2:3000/api/v1'), isFalse);
   });
+
+  group('HTTPS Cloudflare tunnel (Phase2 QA)', () {
+    test('accepts trycloudflare.com subdomain when replay paused', () {
+      const url =
+          'https://phase2-qa.trycloudflare.com/api/v1';
+      expect(allowed(url), isTrue);
+      expect(allowed(url, isWeb: true), isTrue);
+      expect(allowed(url, platform: TargetPlatform.windows), isTrue);
+    });
+
+    test('rejects when PAUSE_OFFLINE_REPLAY is false', () {
+      expect(
+        allowed(
+          'https://phase2-qa.trycloudflare.com/api/v1',
+          pause: false,
+        ),
+        isFalse,
+      );
+    });
+
+    test('rejects bare trycloudflare.com without subdomain', () {
+      expect(allowed('https://trycloudflare.com/api/v1'), isFalse);
+    });
+
+    test('rejects arbitrary https host', () {
+      expect(allowed('https://evil.example.com/api/v1'), isFalse);
+      expect(allowed('https://taxbook.vn/api/v1'), isFalse);
+    });
+
+    test('rejects http on cloudflare tunnel host', () {
+      expect(
+        allowed(
+          'http://phase2-qa.trycloudflare.com/api/v1',
+        ),
+        isFalse,
+      );
+    });
+  });
 }

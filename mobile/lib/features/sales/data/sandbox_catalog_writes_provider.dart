@@ -37,11 +37,23 @@ bool isSandboxCatalogWriteTarget(
   required bool isWeb,
 }) {
   final url = Uri.tryParse(env.apiBaseUrl);
-  if (!env.pauseOfflineReplay || url == null || url.scheme != 'http') {
+  if (!env.pauseOfflineReplay || url == null) {
     return false;
   }
-  return const {'127.0.0.1', 'localhost'}.contains(url.host) ||
-      (!isWeb && platform == TargetPlatform.android && url.host == '10.0.2.2');
+  // HTTP loopback (backend chạy trên máy dev): chỉ host loopback hoặc alias
+  // 10.0.2.2 của Android emulator. Không chấp nhận http qua tunnel/mạng.
+  if (url.scheme == 'http') {
+    return const {'127.0.0.1', 'localhost'}.contains(url.host) ||
+        (!isWeb && platform == TargetPlatform.android && url.host == '10.0.2.2');
+  }
+  // HTTPS tunnel Phase2 QA (ví dụ Cloudflare quick tunnel). Chỉ host thuộc
+  // suffix tunnel đã cho phép; xác thực/guard phiên đăng nhập vẫn giữ nguyên.
+  if (url.scheme == 'https') {
+    return const ['.trycloudflare.com', '.trytexture.io'].any(
+      (suffix) => url.host.endsWith(suffix) && url.host.length > suffix.length,
+    );
+  }
+  return false;
 }
 
 final sandboxCatalogWritesProvider = Provider<SandboxCatalogWrites?>((ref) {

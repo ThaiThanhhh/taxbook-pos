@@ -1,0 +1,17 @@
+{
+  "FLAVOR": "dev",
+  "API_BASE_URL": "https://<phase2-tunnel-host>.trycloudflare.com/api/v1",
+  "ORDERS_PATH": "/v1/orders",
+  "ENABLE_FAKE_SYNC": "false",
+  "ENABLE_FAKE_AUTH": "false",
+  "PAUSE_OFFLINE_REPLAY": "true",
+  "ENABLE_BACKEND_CATALOG_READ": "true",
+  "ENABLE_BACKEND_CATALOG_WRITE": "true",
+  "ENABLE_BACKEND_SALES_SYNC": "true",
+  "OTP_VOICE_ENABLED": "true",
+  "ENABLE_HTTP_LOG": "true",
+  "FIREBASE_API_KEY": "<from firebase.local.json>",
+  "FIREBASE_APP_ID": "<from firebase.local.json>",
+  "FIREBASE_MESSAGING_SENDER_ID": "<from firebase.local.json>",
+  "FIREBASE_PROJECT_ID": "taxbook-pos-dev"
+}
