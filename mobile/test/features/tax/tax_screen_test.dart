@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dt13_pos/core/constants/app_env.dart';
 import 'package:dt13_pos/core/network/api_client.dart';
 import 'package:dt13_pos/core/network/token_storage.dart';
@@ -85,6 +87,12 @@ class _FakeTaxPeriodRepository implements TaxPeriodRepository {
     String periodId, {
     SandboxPitMethod? pitMethod,
   }) async => true;
+
+  @override
+  Future<Uint8List?> downloadReturnDraftPdf(
+    String periodId, {
+    SandboxPitMethod? pitMethod,
+  }) async => Uint8List.fromList(const [0x25, 0x50, 0x44, 0x46]);
 }
 
 class _FakeExpenseTaxLedgerRepo extends LedgerRepository {

@@ -110,6 +110,7 @@ class _CashflowScreenState extends ConsumerState<CashflowScreen> {
   }
 
   void _showExport(BuildContext context, List<CashflowDay> days) {
+    final stamp = DateFormat('yyyyMMdd').format(_range.end);
     unawaited(
       ReportExportSheet.show(
         context,
@@ -120,6 +121,7 @@ class _CashflowScreenState extends ConsumerState<CashflowScreen> {
           to: _range.end,
         ),
         csvContent: ReportExporter.formatCashflowCsv(days),
+        csvFileName: 'bao_cao_dong_tien_$stamp.csv',
       ),
     );
   }

@@ -6,6 +6,7 @@ import 'package:dt13_pos/core/theme/app_typography.dart';
 import 'package:dt13_pos/core/widgets/app_back_button.dart';
 import 'package:dt13_pos/core/widgets/app_bottom_nav_bar.dart';
 import 'package:dt13_pos/core/widgets/app_card.dart';
+import 'package:dt13_pos/core/widgets/device_file_exporter.dart';
 import 'package:dt13_pos/core/widgets/money_format.dart';
 import 'package:dt13_pos/core/widgets/primary_button.dart';
 import 'package:dt13_pos/core/widgets/secondary_button.dart';
@@ -168,26 +169,38 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
   bool _isConfirming = false;
   final Map<String, String> _pendingConfirmKeys = {};
 
-  Future<void> _checkDraft() async {
+  Future<void> _exportDraftPdf() async {
     final period = widget.period;
     if (period == null || _isCheckingDraft) return;
     setState(() => _isCheckingDraft = true);
     try {
-      final available = await ref
+      final bytes = await ref
           .read(taxPeriodRepositoryProvider)
-          .checkReturnDraftAvailable(
+          .downloadReturnDraftPdf(
             period.id,
             pitMethod: period.isClosedForDemo ? null : widget.selectedMethod,
           );
       if (!mounted) return;
-      _showMessage(
-        available
-            ? 'Tờ khai nháp PDF đã sẵn sàng.'
-            : 'Chưa có tờ khai nháp PDF cho kỳ này.',
+      if (bytes == null || bytes.isEmpty) {
+        _showMessage('Chưa có tờ khai nháp PDF cho kỳ này.');
+        return;
+      }
+      final fileName = DeviceFileExporter.sanitizeFileName(
+        'to_khai_${period.label}.pdf',
+        fallback: 'to_khai_thue.pdf',
       );
+      final saved = await ref
+          .read(deviceFileExporterProvider)
+          .saveAndOpen(
+            bytes: bytes,
+            fileName: fileName,
+            mimeType: 'application/pdf',
+          );
+      if (!mounted) return;
+      _showMessage('Đã lưu tờ khai PDF vào ${saved.location}.');
     } catch (error) {
       if (!mounted) return;
-      _showMessage('Không thể kiểm tra tờ khai nháp: $error');
+      _showMessage('Không thể xuất tờ khai PDF: $error');
     } finally {
       if (mounted) setState(() => _isCheckingDraft = false);
     }
@@ -508,9 +521,9 @@ class _TaxPeriodContentState extends ConsumerState<_TaxPeriodContent> {
           ),
         const SizedBox(height: AppSpacing.padding),
         SecondaryButton(
-          label: 'Kiểm tra tờ khai PDF',
+          label: 'Xuất tờ khai PDF',
           isLoading: _isCheckingDraft,
-          onPressed: _isCheckingDraft ? null : _checkDraft,
+          onPressed: _isCheckingDraft ? null : _exportDraftPdf,
         ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
