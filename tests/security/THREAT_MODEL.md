@@ -89,11 +89,31 @@ TC-SEC-001: PASS trong pham vi Backend da kiem chung.
 TC-SEC-002: PASS theo pham vi scanner.
 NFR-04 / UAT-15: PARTIAL, cho bang chung deployment.
 
-### Test case ID reconciliation
+### Test case ID reconciliation (BA review, PR #116)
 
-- TC-SEC-002 in Excel refers to HTTP 401 for Ledger.
-- Historical Markdown also uses TC-SEC-002 for secret scanning.
-- Secret scanner evidence: 995 files, 0 warnings.
-- Duplicate Excel IDs: TC-API-002 and TC-API-003.
-- Historical IDs are preserved pending BA confirmation.
-- See the NFR-04 Evidence worksheet for the new checkpoint.
+- Excel row 50: TC-API-002 -> TC-API-005 (missing Idempotency-Key, HTTP 422).
+- Excel row 51: TC-API-003 -> TC-API-006 (non-integer amount, HTTP 422).
+- Excel row 52: TC-SEC-002 -> TC-SEC-003 (Ledger without token, HTTP 401).
+- TC-SEC-002 is reserved for secret scanning: 995 tracked files, 0 warnings.
+- Excel row 32: TC-LOAD-001 -> TC-LOAD-002 (100-order sync).
+- Added TC-PERF-001 (offline save under 1 second) and TC-E2E-003
+  (force-stop and recovery); both not run on Android yet.
+- Added TC-SEC-004 (role-based authorization): sandbox guard evidence
+  exists, but full role matrix and real Auth/membership evidence are pending.
+- Earlier report sections retain historical IDs as recorded at those checkpoints.
+
+### Scope of the 275-test group
+
+- Command: `npm.cmd run test:unit -- src/modules/sales src/modules/catalog src/modules/sync src/modules/households`.
+- Sales, Catalog, Sync and Households: 31 suites, 275 PASS, 0 FAIL, 0 SKIP.
+- Includes `src/modules/sync/sync-changes.integration.spec.ts` (PASS).
+- Does not include a separately selected `src/modules/invoice` suite.
+  Invoice-related calls within selected Sales tests are not a standalone
+  Invoice regression result.
+- PR #110 merged at 4c26ca9. BA confirmed that a repeat of the 482 tests
+  is not required. The recorded QA run remains tied to 1e149e1.
+- NFR-04 / UAT-15 remains PARTIAL; real Firebase Auth, production membership
+  and HTTPS/TLS are pending.
+
+Excel tracker: 56 cases, 34 PASS, 15 not run, 7 waiting for backend,
+0 FAIL. These are distinct from the 482 automated test results.
