@@ -1,7 +1,9 @@
 # Mô hình mối đe dọa (Threat model) – DT13 "Bán là có sổ"
 
-Phiên bản 0.1 – người soạn: Tấn Tài (QA/DevOps). Cần Ngọc Thái (BA) xem lại phần dữ liệu và quyền.
+Phiên bản 0.2 – người soạn: Tấn Tài (QA/DevOps). Cần Ngọc Thái (BA) xem lại phần dữ liệu và quyền.
 Phạm vi: app bán hàng offline-first, đồng bộ lên backend, sổ sách, tính thuế, AI/OCR, hạ tầng Docker và CI.
+
+> Sections 1-4 are the historical v0.1 baseline. See section 5 for the latest QA status (31/12/2026).
 
 ## 1. Tài sản cần bảo vệ
 
@@ -47,3 +49,51 @@ Cột "Trạng thái": **Có** là đã thấy trong code hoặc cấu hình; **
 
 - Cách đăng nhập chung (Auth) chưa có `/auth/login`; ma trận quyền OWNER, ACCOUNTANT, STAFF cần Ngọc Thái chốt.
 - Chưa chạy được test bảo mật trên backend thật vì `POST /sync/sales` mới nằm trên nhánh của Dũng, chưa merge vào `main`.
+
+---
+
+## 5. Cap nhat v0.2 - 31/12/2026
+
+Checkpoint QA: main 1e149e1.
+Nguoi kiem thu: Phan Tan Tai (QA/DevOps).
+Moi truong: Backend local, PostgreSQL 16 sandbox,
+du lieu gia lap, khong su dung database production.
+
+| Ma | Bang chung moi | Trang thai |
+|---|---|---|
+| T1 | Ledger, Tax, Reports, Sales, Catalog va Inventory isolation | PASS trong pham vi test Backend |
+| T2 | Auth HTTP 14/14, Auth Unit 125/125; JWT va role guard | PASS sandbox |
+| T3 | Secret scanner: 995 file Git, 0 canh bao | PASS theo pham vi scanner |
+| T4 | Sales regression va Ledger idempotency | PASS |
+| T6 | Tax Demo confirmation va Ledger period lock | PASS sandbox |
+| T8 | PostgreSQL QA chi bind 127.0.0.1 | PASS local |
+| T9 | JWT guard, kiem tra secret va token expiry | PASS test; deployment pending |
+| T15 | PIN hashing: scrypt, salt, pepper; 12 unit tests | PASS Backend |
+| T16 | OTP replay, refresh rotation va logout | PASS voi verifier gia lap |
+| T17 | Firebase membership va HTTPS/TLS | PENDING deployment evidence |
+
+### Gioi han nghiem thu
+
+- Auth HTTP su dung Firebase verifier gia lap.
+- Sales HTTP guard test su dung service mock.
+- Sales Repository isolation da chay tren PostgreSQL that.
+- Tax Demo Integration su dung PGlite.
+- Secret scanner dung regex, co allowlist va khong quet
+  toan bo lich su Git.
+- Chua xac minh Firebase that, membership production
+  va HTTPS/TLS.
+- T5, T7, T10, T11, T12, T13, T14 chua duoc
+  nghiem thu lai trong checkpoint nay.
+
+TC-SEC-001: PASS trong pham vi Backend da kiem chung.
+TC-SEC-002: PASS theo pham vi scanner.
+NFR-04 / UAT-15: PARTIAL, cho bang chung deployment.
+
+### Test case ID reconciliation
+
+- TC-SEC-002 in Excel refers to HTTP 401 for Ledger.
+- Historical Markdown also uses TC-SEC-002 for secret scanning.
+- Secret scanner evidence: 995 files, 0 warnings.
+- Duplicate Excel IDs: TC-API-002 and TC-API-003.
+- Historical IDs are preserved pending BA confirmation.
+- See the NFR-04 Evidence worksheet for the new checkpoint.

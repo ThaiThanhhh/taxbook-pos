@@ -161,3 +161,71 @@ Chưa kiểm: 403, 409, PERIOD_LOCKED, PROVIDER_UNAVAILABLE, vì cần API hoặ
 Điều chỉnh: TC-TAX-020 (tham số thuế chưa duyệt trả 404 hoặc bảng thuế) chuyển từ Đạt sang Chờ backend. Backend chưa có controller cho `/tax/params`, nên 404 có thể đến từ việc đường dẫn chưa tồn tại; test chấp nhận cả hai kết quả nên bằng chứng yếu.
 
 Tổng Excel sau cập nhật: 52 test case, 33 Đạt, 6 Chờ backend, 13 Chưa chạy, 0 Không đạt.
+
+---
+
+## Cap nhat QA NFR-04 - 31/12/2026
+
+Nguoi kiem thu: Phan Tan Tai.
+Checkpoint: main 1e149e1.
+Moi truong: PostgreSQL 16 sandbox, du lieu gia lap.
+
+| Bo kiem thu | PASS | FAIL | SKIP |
+|---|---:|---:|---:|
+| Auth HTTP | 14 | 0 | 0 |
+| Auth Unit | 125 | 0 | 0 |
+| Sales/Catalog/Sync/Households | 275 | 0 | 0 |
+| Ledger Integration | 57 | 0 | 0 |
+| Tax Demo Integration | 8 | 0 | 0 |
+| Reports PostgreSQL | 3 | 0 | 0 |
+| Tong | 482 | 0 | 0 |
+
+Migration runner: 29/29 steps applied.
+TC-SEC-002: 995 file Git, 0 canh bao.
+PIN hashing: 12/12, da nam trong Auth Unit.
+
+### Bang chung TC-SEC-001
+
+- Ledger va Tax Period: household isolation.
+- Tax Snapshot: tu choi truy cap khac household.
+- Sales: ho so huu doc duoc don; ho khac nhan null.
+- Catalog/Inventory: tu choi truy cap va thay doi
+  du lieu cua household khac.
+- Reports: household isolation tren PostgreSQL that.
+- JWT: tu choi token sai, het han va role khong hop le.
+- Auth: OTP replay protection, refresh rotation, logout.
+- Database error: khong lo SQL noi bo.
+
+### File bang chung QA luu cuc bo
+
+- ket_qua_nfr04_auth_http.txt
+- ket_qua_nfr04_auth_unit.txt
+- ket_qua_nfr04_sales.txt
+- ket_qua_nfr04_ledger.txt
+- ket_qua_nfr04_tax.txt
+- ket_qua_nfr04_reports.txt
+- ket_qua_nfr04_security.txt
+
+### Ket luan
+
+- Backend regression: 482/482 PASS.
+- TC-SEC-001: PASS trong pham vi Backend da kiem chung.
+- TC-SEC-002: PASS theo pham vi scanner.
+- NFR-04 / UAT-15: PARTIAL.
+- Cho Quang Dung cung cap bang chung Firebase Auth that,
+  membership va HTTPS/TLS.
+- Can regression lai sau khi PR #110 merge.
+
+482 la tong test qua cac bo kiem thu, khong phai
+482 test bao mat rieng biet.
+Ket qua nay khong thay the thong ke test case trong Excel.
+Thue sandbox van la DRAFT_UNVERIFIED, official=false.
+
+### Test case ID reconciliation
+
+- TC-SEC-002 in Excel refers to HTTP 401 for Ledger.
+- Historical Markdown also uses TC-SEC-002 for secret scanning.
+- Secret scanner evidence: 995 files, 0 warnings.
+- Duplicate Excel IDs: TC-API-002 and TC-API-003.
+- Historical IDs are preserved pending BA confirmation.
+- See the NFR-04 Evidence worksheet for the new checkpoint.
