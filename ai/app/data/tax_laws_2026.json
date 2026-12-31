@@ -13,7 +13,7 @@
     "source": "docs/tax-rules/tax-rules.md §3, ADR-012",
     "status": "DRAFT_UNVERIFIED",
     "keywords": ["ty le", "thue suat", "phan tram", "nganh", "gtgt", "tncn", "hang hoa", "dich vu", "an uong"],
-    "content": "Thuế tính theo ngành của từng sản phẩm (product.sector_code): GOODS_DISTRIBUTION (hàng hóa), SERVICE (dịch vụ), PRODUCTION_TRANSPORT (sản xuất, vận tải, ăn uống), OTHER (khác). Mỗi ngành có tỷ lệ GTGT và TNCN riêng lấy từ bộ tham số thuế đang gắn với kỳ."
+    "content": "Thuế tính theo ngành của từng sản phẩm: hàng hóa, dịch vụ, sản xuất và vận tải (gồm ăn uống), ngành khác. Mỗi ngành có tỷ lệ GTGT và TNCN riêng lấy từ bộ tham số thuế đang gắn với kỳ."
   },
   {
     "id": "PHUONG_PHAP_TNCN",
@@ -21,7 +21,7 @@
     "source": "docs/tax-rules/tax-rules.md (BR-05, PitMethod)",
     "status": "DRAFT_UNVERIFIED",
     "keywords": ["cach tinh", "phuong phap", "tncn", "loi nhuan", "15", "ratio revenue", "profit"],
-    "content": "Với mức doanh thu từ ngưỡng đến 3 tỷ, hộ chọn một trong hai cách: theo tỷ lệ trên phần doanh thu vượt ngưỡng (RATIO_REVENUE), hoặc 15% trên lợi nhuận là doanh thu trừ chi phí (PROFIT_15). App hiện cả hai số để so sánh trước khi chọn; có thể đổi trong Cài đặt."
+    "content": "Với mức doanh thu từ ngưỡng đến 3 tỷ, hộ chọn một trong hai cách: theo tỷ lệ trên phần doanh thu vượt ngưỡng, hoặc 15% trên lợi nhuận là doanh thu trừ chi phí. App hiện cả hai số để so sánh trước khi chọn; có thể đổi trong Cài đặt."
   },
   {
     "id": "HOA_DON_DIEN_TU",
@@ -29,7 +29,7 @@
     "source": "docs/tax-rules/tax-rules.md (BR-06, BR-09)",
     "status": "DRAFT_UNVERIFIED",
     "keywords": ["hoa don dien tu", "xuat hoa don", "dang ky hoa don", "may tinh tien", "pos"],
-    "content": "Khi doanh thu năm đạt 80% ngưỡng, app nhắc chuẩn bị hóa đơn điện tử. Khi đạt ngưỡng, hóa đơn điện tử trở thành bắt buộc và hộ cần đăng ký trong thời hạn ghi ở bộ tham số thuế. Trong đề tài, hóa đơn gửi qua nhà cung cấp sandbox."
+    "content": "Khi doanh thu năm đạt 80% ngưỡng, app nhắc chuẩn bị hóa đơn điện tử. Khi vượt ngưỡng, hóa đơn điện tử trở thành bắt buộc và hộ cần đăng ký trong thời hạn ghi ở bộ tham số thuế. Trong đề tài, hóa đơn gửi qua nhà cung cấp sandbox."
   },
   {
     "id": "SO_SACH_KE_TOAN",
@@ -37,7 +37,7 @@
     "source": "docs/tax-rules/tax-rules.md §2",
     "status": "DRAFT_UNVERIFIED",
     "keywords": ["so sach", "mau so", "s1a", "s2a", "ke toan", "chung tu", "luu tru"],
-    "content": "Sổ thu chi được xuất theo mẫu S1a hoặc S2a–S2e tùy mức doanh thu. Ngày ghi sổ là ngày tạo đơn trên máy (client_created_at). Đơn đã lưu không sửa, không xóa; sai thì hủy bằng bút toán đảo."
+    "content": "Sổ thu chi được xuất theo mẫu S1a hoặc S2a–S2e tùy mức doanh thu. Ngày ghi sổ là ngày tạo đơn trên máy. Đơn đã lưu không sửa, không xóa; sai thì hủy bằng bút toán đảo."
   },
   {
     "id": "CHI_PHI_TIEN_MAT",
@@ -54,5 +54,45 @@
     "status": "DRAFT_UNVERIFIED",
     "keywords": ["chot ky", "khoa so", "to khai", "sua so lieu", "period locked"],
     "content": "Sau khi chốt kỳ, dữ liệu của kỳ bị khóa: không sửa, không hủy được. Kỳ giữ phiên bản tham số thuế lúc tạo, đổi tham số sau này không làm thay đổi kỳ cũ. Tờ khai nháp chỉ để tham khảo, không thay thế tư vấn thuế."
+  },
+  {
+    "id": "GTGT_LA_GI",
+    "title": "Thuế GTGT là gì",
+    "source": "Bộ tham số thuế nháp 2026.3-draft",
+    "status": "DRAFT_UNVERIFIED",
+    "keywords": ["gia tri gia tang"],
+    "content": "GTGT là viết tắt của giá trị gia tăng. Với hộ kinh doanh, thuế GTGT tính bằng doanh thu nhân tỷ lệ của ngành, không phụ thuộc hộ lãi hay lỗ. Hộ có doanh thu năm không vượt ngưỡng thì không phải nộp."
+  },
+  {
+    "id": "TNCN_LA_GI",
+    "title": "Thuế TNCN là gì",
+    "source": "Bộ tham số thuế nháp 2026.3-draft",
+    "status": "DRAFT_UNVERIFIED",
+    "keywords": ["thu nhap ca nhan"],
+    "content": "TNCN là viết tắt của thu nhập cá nhân. Đây là thuế trên thu nhập từ việc kinh doanh của chủ hộ. Tùy mức doanh thu năm, thuế TNCN tính theo tỷ lệ của ngành hoặc theo lợi nhuận. Hộ có doanh thu năm không vượt ngưỡng thì không phải nộp."
+  },
+  {
+    "id": "THUE_TAM_TINH",
+    "title": "Thuế tạm tính là gì",
+    "source": "Bộ tham số thuế nháp 2026.3-draft",
+    "status": "DRAFT_UNVERIFIED",
+    "keywords": ["thue tam tinh"],
+    "content": "Thuế tạm tính là số thuế app tính từ doanh thu và chi phí đã ghi của kỳ. Số này còn thay đổi cho tới khi chốt kỳ và không thay thế tờ khai nộp cho cơ quan thuế."
+  },
+  {
+    "id": "BO_THUE_KHOAN",
+    "title": "Bỏ thuế khoán và lệ phí môn bài",
+    "source": "Nghị quyết 198/2025/QH15, theo bộ tham số thuế nháp 2026.3-draft",
+    "status": "DRAFT_UNVERIFIED",
+    "keywords": ["mon bai", "thue khoan"],
+    "content": "Từ ngày 01/01/2026 bỏ thuế khoán và lệ phí môn bài. Hộ kinh doanh tự kê khai theo doanh thu thực tế."
+  },
+  {
+    "id": "KE_KHAI",
+    "title": "Kỳ kê khai thuế của hộ kinh doanh",
+    "source": "Bộ tham số thuế nháp 2026.3-draft",
+    "status": "DRAFT_UNVERIFIED",
+    "keywords": ["ke khai", "nop to khai"],
+    "content": "Kê khai thuế là báo doanh thu và số thuế của kỳ cho cơ quan thuế. Hộ có doanh thu năm không vượt ngưỡng kê khai một lần mỗi năm, hạn 31/01. Vượt ngưỡng đến 50 tỷ thì kê khai theo quý. Trên 50 tỷ thì kê khai theo tháng, hạn ngày 20. App chỉ tính số tạm tính và lập tờ khai nháp, không nộp thuế thay hộ."
   }
 ]

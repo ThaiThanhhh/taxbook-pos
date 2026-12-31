@@ -1,0 +1,30 @@
+{
+  "source": "config/tax/fixtures/tax-params.2026.3-draft.fixture.json",
+  "version": "2026.3-draft",
+  "status": "DRAFT_UNVERIFIED",
+  "threshold_vnd": 1000000000,
+  "vat": "GTGT tính bằng doanh thu nhân tỷ lệ của ngành.",
+  "brackets": [
+    {
+      "code": "B1",
+      "above_vnd": 1000000000,
+      "up_to_vnd": 3000000000,
+      "label": "trên 1 tỷ đến 3 tỷ",
+      "pit": "hộ chọn một trong hai cách, là tỷ lệ của ngành nhân phần doanh thu vượt 1 tỷ, hoặc 15% lợi nhuận"
+    },
+    {
+      "code": "B2",
+      "above_vnd": 3000000000,
+      "up_to_vnd": 50000000000,
+      "label": "trên 3 tỷ đến 50 tỷ",
+      "pit": "tính 17% lợi nhuận"
+    },
+    {
+      "code": "B3",
+      "above_vnd": 50000000000,
+      "up_to_vnd": null,
+      "label": "trên 50 tỷ",
+      "pit": "tính 20% lợi nhuận"
+    }
+  ]
+}
