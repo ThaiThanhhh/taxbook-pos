@@ -44,7 +44,7 @@ Chủ: Tấn Tài (QA/DevOps) · Phiên bản v0.3 · Theo SRS v1.0 (dự thảo
 | 04 | Nhà cung cấp hóa đơn lỗi, outbox thử lại | FR-07 | TC-INV-001 | tools/mock-invoice-provider |
 | 05 | Hủy đơn, sổ cái cân bằng | FR-08, BR-02 | TC-LED-001 | tests/acceptance |
 | 06 | Ngày ghi sổ đúng khi đồng bộ trễ | FR-09 | TC-LED-002 | tests/acceptance |
-| 07 | Nhập chi phí tay, lãi đổi đúng | FR-10 | TC-LED-003 | tests/acceptance |
+| 07 | Nhập chi phí tay, lãi đổi đúng | FR-10 | TC-LED-003, TC-API-005 | tests/acceptance |
 | 08 | OCR chi phí, người dùng xác nhận | FR-10 | TC-AI-001 | ai/tests |
 | 09 | Đối soát sao kê >= 80% | FR-11 | TC-LED-004 | tests/acceptance |
 | 10 | Tờ khai nháp khớp bảng giảng viên | FR-12, 13 | TC-TAX-001..006 | tests/tax |
@@ -52,9 +52,11 @@ Chủ: Tấn Tài (QA/DevOps) · Phiên bản v0.3 · Theo SRS v1.0 (dự thảo
 | 12 | Chốt kỳ rồi sửa, PERIOD_LOCKED | FR-13, BR-03 | TC-TAX-008 | tests/acceptance |
 | 13 | Cảnh báo ngưỡng 80% | FR-14 | TC-TAX-009 | tests/acceptance |
 | 14 | Hỏi AI "hôm nay lãi bao nhiêu" | FR-16 | TC-AI-002 | ai/tests |
-| 15 | Hộ A không thấy dữ liệu hộ B | NFR-04 | TC-SEC-001 | tests/acceptance |
-| 16 | Tải: 100 đơn đồng bộ dưới 30 giây | NFR-02 | TC-LOAD-001 | tests/load |
+| 15 | Hộ A không thấy dữ liệu hộ B | NFR-04 | TC-SEC-001, TC-SEC-003, TC-SEC-004 | tests/acceptance; môi trường nghiệm thu |
+| 16 | Tải: 100 đơn đồng bộ dưới 30 giây | NFR-02 | TC-LOAD-002 | tests/load |
 | – | ErrorEnvelope thống nhất, khớp hợp đồng | NFR-05 | TC-API-001 | tests/contract |
+| – | Lưu đơn offline dưới 1 giây | NFR-01 | TC-PERF-001 | Android thực tế |
+| – | Force-stop và mở lại app | NFR-01 | TC-E2E-003 | Android thực tế |
 
 ## 6. Test thuế
 - Nguồn kỳ vọng: tax-test-vectors.csv (TV-01..06) rồi bảng của giảng viên.
@@ -89,6 +91,13 @@ Chủ: Tấn Tài (QA/DevOps) · Phiên bản v0.3 · Theo SRS v1.0 (dự thảo
 | TC-TAX-010 | Đọc bảng đối chiếu CSV của BA, so với hàm tính thuế | tests/tax/test_bang_csv.py |
 | TC-SEC-002 | Quét bí mật rò rỉ trong các file Git theo dõi | tests/security/quet_bi_mat.py |
 | TC-LOAD-001 | 100 đơn đồng bộ dưới 30 giây | tests/load/test_tai_100_don.py |
+| TC-LOAD-002 | 100 đơn đồng bộ dưới 30 giây (backend thật) | tests/load/test_tai_100_don_http.py |
+| TC-API-005 | POST /expenses thiếu Idempotency-Key trả 422 (UAT-07) | tests/acceptance/test_nghiem_thu_ledger.py |
+| TC-API-006 | Khoản chi có số tiền không phải số nguyên trả 422 | tests/acceptance/test_nghiem_thu_ledger.py |
+| TC-SEC-003 | API sổ cái không token trả 401 (NFR-04) | tests/acceptance/test_nghiem_thu_ledger.py |
+| TC-SEC-004 | Kiểm tra quyền theo vai trò (NFR-04); đối chiếu ma trận quyền | Backend và môi trường nghiệm thu |
+| TC-PERF-001 | Lưu đơn offline: cả 30/30 đơn dưới 1 giây (NFR-01) | Android thực tế; Gia Bảo đo |
+| TC-E2E-003 | Force-stop và mở lại app: đơn offline đã lưu vẫn còn, không mất hoặc trùng khi đồng bộ | Android thực tế |
 
 ## 10. Kết quả chạy (cập nhật 04/12/2026)
 | Nhóm | Số test | Kết quả | Chạy trên | Lệnh |
@@ -105,3 +114,13 @@ Chủ: Tấn Tài (QA/DevOps) · Phiên bản v0.3 · Theo SRS v1.0 (dự thảo
 Tổng cộng 18 test case đạt trong bảng Test_case_DT13_QA.xlsx. Dữ liệu giả lập: 50 hộ, 20.000 giao dịch, 8.314 dòng sao kê, 80 đơn kịch bản mất mạng (tools/seed, SEED=2026).
 
 Lưu ý: backend thật trả `sale_id`, `status`, `duplicate` cho mỗi đơn và chưa trả số hóa đơn ngay khi đồng bộ. Các kiểm tra số hóa đơn (TC-SYNC-001..005) hiện chỉ đúng trên máy chủ giả, cần chốt với Dũng cách kiểm tra trên backend thật.
+
+## 11. Tiêu chí TC-PERF-001 (BA xác nhận 31/12/2026)
+- Đo bằng bản release hoặc profile; không dùng bản debug.
+- Đo 30 đơn offline trên Android thực tế, dùng dữ liệu QA; ghi thiết bị, phiên bản app và điều kiện đo.
+- Bắt đầu khi bấm xác nhận; kết thúc khi giao diện hiện "Đã lưu đơn".
+- PASS chỉ khi cả 30/30 đơn lưu thành công và mỗi đơn dưới 1 giây (nghiêm ngặt dưới 1000 ms). Một đơn từ 1000 ms trở lên hoặc không lưu thành công là FAIL; thiếu số đo thì chưa đủ bằng chứng nghiệm thu.
+- Lưu đủ 30 số đo riêng lẻ; không dùng trung bình thay cho tiêu chí từng đơn.
+- NFR-01: PARTIAL, chờ số đo của Gia Bảo và bằng chứng E2E trên thiết bị.
+- NFR-04: PARTIAL, chờ bằng chứng Firebase, phân tách hộ thực tế và HTTPS của Dũng.
+- Mục 10 là kết quả lịch sử; không thay đổi kết quả hoặc chạy lại 482 test.
